@@ -946,6 +946,431 @@ class StandardActivityTests(unittest.TestCase):
             srv.close()
 
 
+class ActivityDirectEditTests(unittest.TestCase):
+    """Click, drag, and arrow-insert on a swimlane activity. See spec 0006.
+
+    The gestures post the same /api/activity ops the diagram uses, and
+    Undo posts restore_files with the snapshot from that response.
+    """
+
+    LINEAR = """
+    package Clinic {
+        part def Nurse;
+        part def Surgeon;
+        use case def Treat {
+            doc /* A visit */
+            actor nurse : Nurse {
+                perform Prepare;
+            }
+            actor surgeon : Surgeon {
+                perform Assess;
+            }
+            action Prepare;
+            action Assess;
+            first start then Prepare;
+            first Prepare then Assess;
+            first Assess then done;
+        }
+    }
+    """
+
+    DECISION = """
+    package Clinic {
+        part def Nurse;
+        part def Surgeon;
+        use case def Treat {
+            doc /* A visit */
+            actor nurse : Nurse {
+                perform Prepare;
+                perform Recover;
+            }
+            actor surgeon : Surgeon {
+                perform Assess;
+                perform TreatPatient;
+                perform 'Call Help';
+            }
+            action Prepare;
+            action Assess {
+                out item payload;
+            }
+            action TreatPatient {
+                in item payload;
+            }
+            action 'Call Help';
+            action Recover;
+            decide decide1;
+            merge merge1;
+            attribute stable : Boolean;
+            first start then Prepare;
+            first Prepare then Assess;
+            first Assess then decide1;
+            if stable then TreatPatient;
+            else 'Call Help';
+            first TreatPatient then merge1;
+            first 'Call Help' then merge1;
+            first merge1 then Recover;
+            first Recover then done;
+            flow Assess.payload to TreatPatient.payload;
+        }
+    }
+    """
+
+    FORK = """
+    package Clinic {
+        part def Nurse;
+        part def Surgeon;
+        use case def Treat {
+            actor nurse : Nurse {
+                perform Prepare;
+                perform Monitor;
+            }
+            actor surgeon : Surgeon {
+                perform Cut;
+                perform Recover;
+            }
+            action Prepare;
+            action Cut;
+            action Monitor;
+            action Recover;
+            fork fork1;
+            join join1;
+            first start then Prepare;
+            first Prepare then fork1;
+            first fork1 then Cut;
+            first fork1 then Monitor;
+            first Cut then join1;
+            first Monitor then join1;
+            first join1 then Recover;
+            first Recover then done;
+        }
+    }
+    """
+
+    def edit(self, text, *commands):
+        from system_explorer.activity_edit import apply_edit
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        folder = Path(tmp.name)
+        path = folder / "treat.sysml"
+        path.write_text(text, encoding="utf-8")
+        before = path.read_text(encoding="utf-8")
+        results = [apply_edit(folder, command) for command in commands]
+        written = path.read_text(encoding="utf-8")
+        model = parse_sysml(written)
+        return folder, before, written, model, results
+
+    def edges(self, model):
+        self.assertEqual(model["warnings"], [], model["warnings"])
+        act = model["activities"][0]
+        return {(e["from"], e["to"], e["label"]) for e in act["edges"]}
+
+    def actor_body(self, text, role):
+        match = re.search(
+            rf"actor {role} : \w+ \{{([^}}]*)\}}", text)
+        self.assertIsNotNone(match, text)
+        return match.group(1)
+
+    def test_rename_updates_successions_performs_and_flows(self):
+        _folder, _before, text, model, _results = self.edit(self.DECISION, {
+            "op": "rename", "owner": "Treat",
+            "name": "Assess", "newName": "Examine",
+        })
+        self.assertNotIn("Assess", text)
+        self.assertIn("action Examine", text)
+        self.assertIn("perform Examine", self.actor_body(text, "surgeon"))
+        self.assertIn("first Prepare then Examine", text)
+        self.assertIn("first Examine then decide1", text)
+        self.assertIn("flow Examine.payload to TreatPatient.payload", text)
+        self.assertIn("A visit", text)
+        self.assertNotIn("activity", text)
+        edges = self.edges(model)
+        self.assertIn(("Prepare", "Examine", ""), edges)
+        self.assertIn(("Examine", "decide1", ""), edges)
+        self.assertIn(("decide1", "TreatPatient", "stable"), edges)
+        self.assertEqual(model["activities"][0]["flows"][0]["from"], "Examine")
+
+    def test_rename_refuses_a_name_already_on_the_diagram(self):
+        from system_explorer.activity_edit import ActivityEditError, apply_edit
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path = folder / "treat.sysml"
+            path.write_text(self.DECISION, encoding="utf-8")
+            before = path.read_text(encoding="utf-8")
+            with self.assertRaises(ActivityEditError) as ctx:
+                apply_edit(folder, {
+                    "op": "rename", "owner": "Treat",
+                    "name": "Assess", "newName": "TreatPatient",
+                })
+            self.assertIn("already on the diagram", str(ctx.exception))
+            with self.assertRaises(ActivityEditError):
+                apply_edit(folder, {
+                    "op": "rename", "owner": "Treat",
+                    "name": "Assess", "newName": "decide1",
+                })
+            self.assertEqual(path.read_text(encoding="utf-8"), before)
+
+    def test_move_lane_moves_perform_and_keeps_successions(self):
+        before_edges = self.edges(parse_sysml(self.DECISION))
+        _folder, _before, text, model, _results = self.edit(self.DECISION, {
+            "op": "move-lane", "owner": "Treat",
+            "name": "Prepare", "lane": "Surgeon",
+        })
+        self.assertNotIn("Prepare", self.actor_body(text, "nurse"))
+        self.assertIn("perform Recover", self.actor_body(text, "nurse"))
+        self.assertIn("perform Prepare", self.actor_body(text, "surgeon"))
+        self.assertLess(text.index("actor nurse"), text.index("actor surgeon"))
+        self.assertEqual(self.edges(model), before_edges)
+        self.assertNotIn("activity", text)
+
+    def test_move_lane_keeps_an_empty_stakeholder(self):
+        _folder, _before, text, model, _results = self.edit(
+            self.LINEAR,
+            {"op": "move-lane", "owner": "Treat", "name": "Prepare", "lane": "Surgeon"},
+        )
+        self.assertIn("actor nurse : Nurse;", text)
+        self.assertNotIn("actor nurse : Nurse {", text)
+        self.assertIn("perform Prepare", self.actor_body(text, "surgeon"))
+        self.assertIn(("start", "Prepare", ""), self.edges(model))
+        from system_explorer.activity_edit import ActivityEditError, apply_edit
+        with self.assertRaises(ActivityEditError) as ctx:
+            apply_edit(_folder, {
+                "op": "move-lane", "owner": "Treat",
+                "name": "Prepare", "lane": "Anesthesiologist",
+            })
+        self.assertIn("no lane", str(ctx.exception))
+
+    def test_reorder_splices_the_step_into_the_new_succession(self):
+        _folder, _before, text, model, _results = self.edit(self.LINEAR, {
+            "op": "reorder", "owner": "Treat", "name": "Prepare",
+            "source": "Assess", "target": "done",
+        })
+        self.assertEqual(self.edges(model), {
+            ("start", "Assess", ""),
+            ("Assess", "Prepare", ""),
+            ("Prepare", "done", ""),
+        })
+        self.assertIn("first start then Assess", text)
+        self.assertIn("first Assess then Prepare", text)
+        self.assertIn("first Prepare then done", text)
+        self.assertNotIn("activity", text)
+
+    def test_reorder_can_cross_a_decision_without_touching_it(self):
+        _folder, _before, text, model, _results = self.edit(self.DECISION, {
+            "op": "reorder", "owner": "Treat", "name": "Prepare",
+            "source": "Recover", "target": "done",
+        })
+        edges = self.edges(model)
+        self.assertIn(("start", "Assess", ""), edges)
+        self.assertIn(("Recover", "Prepare", ""), edges)
+        self.assertIn(("Prepare", "done", ""), edges)
+        self.assertNotIn(("start", "Prepare", ""), edges)
+        self.assertIn(("Assess", "decide1", ""), edges)
+        self.assertIn(("decide1", "TreatPatient", "stable"), edges)
+        self.assertIn(("decide1", "Call Help", "no"), edges)
+        self.assertIn(("TreatPatient", "merge1", ""), edges)
+        self.assertIn(("Call Help", "merge1", ""), edges)
+        self.assertIn(("merge1", "Recover", ""), edges)
+        self.assertIn("A visit", text)
+
+    def test_reorder_refuses_a_decision_branch_and_a_guarded_arrow(self):
+        from system_explorer.activity_edit import ActivityEditError, apply_edit
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path = folder / "treat.sysml"
+            path.write_text(self.DECISION, encoding="utf-8")
+            before = path.read_text(encoding="utf-8")
+            refused = [
+                {"op": "reorder", "owner": "Treat", "name": "TreatPatient",
+                 "source": "start", "target": "Prepare"},
+                {"op": "reorder", "owner": "Treat", "name": "Prepare",
+                 "source": "decide1", "target": "TreatPatient"},
+                {"op": "reorder", "owner": "Treat", "name": "Prepare",
+                 "source": "TreatPatient", "target": "merge1"},
+                {"op": "reorder", "owner": "Treat", "name": "Call Help",
+                 "source": "merge1", "target": "Recover"},
+            ]
+            for command in refused:
+                with self.subTest(command=command):
+                    with self.assertRaises(ActivityEditError) as ctx:
+                        apply_edit(folder, command)
+                    self.assertEqual(
+                        str(ctx.exception),
+                        "That move would break the branch structure.",
+                    )
+                    self.assertEqual(path.read_text(encoding="utf-8"), before)
+
+    def test_reorder_refuses_a_fork_branch(self):
+        from system_explorer.activity_edit import ActivityEditError, apply_edit
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path = folder / "treat.sysml"
+            path.write_text(self.FORK, encoding="utf-8")
+            before = path.read_text(encoding="utf-8")
+            for command in (
+                {"op": "reorder", "owner": "Treat", "name": "Cut",
+                 "source": "Recover", "target": "done"},
+                {"op": "reorder", "owner": "Treat", "name": "Prepare",
+                 "source": "Cut", "target": "join1"},
+                {"op": "reorder", "owner": "Treat", "name": "Monitor",
+                 "source": "start", "target": "Prepare"},
+            ):
+                with self.subTest(name=command["name"], target=command["target"]):
+                    with self.assertRaises(ActivityEditError) as ctx:
+                        apply_edit(folder, command)
+                    self.assertIn("branch structure", str(ctx.exception))
+            self.assertEqual(path.read_text(encoding="utf-8"), before)
+            apply_edit(folder, {
+                "op": "reorder", "owner": "Treat", "name": "Prepare",
+                "source": "Recover", "target": "done",
+            })
+            model = parse_sysml(path.read_text(encoding="utf-8"))
+            edges = self.edges(model)
+            self.assertIn(("start", "fork1", ""), edges)
+            self.assertIn(("Recover", "Prepare", ""), edges)
+            self.assertIn(("Prepare", "done", ""), edges)
+            self.assertIn(("fork1", "Cut", ""), edges)
+            self.assertIn(("fork1", "Monitor", ""), edges)
+            self.assertIn(("Cut", "join1", ""), edges)
+            self.assertIn(("join1", "Recover", ""), edges)
+
+    def test_insert_activity_splices_a_step_and_keeps_a_guard(self):
+        _folder, _before, text, model, _results = self.edit(self.DECISION, {
+            "op": "insert-action", "owner": "Treat", "name": "Wash Hands",
+            "source": "decide1", "target": "TreatPatient", "lane": "Surgeon",
+        })
+        self.assertIn("action 'Wash Hands'", text)
+        self.assertIn("perform 'Wash Hands'", self.actor_body(text, "surgeon"))
+        self.assertIn("if stable then 'Wash Hands'", text)
+        self.assertIn("first 'Wash Hands' then TreatPatient", text)
+        self.assertIn("else 'Call Help'", text)
+        edges = self.edges(model)
+        self.assertIn(("decide1", "Wash Hands", "stable"), edges)
+        self.assertIn(("Wash Hands", "TreatPatient", ""), edges)
+        self.assertNotIn(("decide1", "TreatPatient", "stable"), edges)
+        self.assertNotIn("activity", text)
+
+    def test_insert_activity_defaults_to_the_source_lane(self):
+        _folder, _before, text, model, _results = self.edit(self.LINEAR, {
+            "op": "insert-action", "owner": "Treat", "name": "Greet",
+            "source": "Prepare", "target": "Assess",
+        })
+        self.assertIn("perform Greet", self.actor_body(text, "nurse"))
+        self.assertNotIn("Greet", self.actor_body(text, "surgeon"))
+        self.assertEqual(self.edges(model), {
+            ("start", "Prepare", ""),
+            ("Prepare", "Greet", ""),
+            ("Greet", "Assess", ""),
+            ("Assess", "done", ""),
+        })
+
+    def test_insert_decision_matches_the_decision_tool(self):
+        folder, _before, text, model, _results = self.edit(self.LINEAR, {
+            "op": "insert-decision", "owner": "Treat",
+            "source": "Assess", "target": "done",
+        })
+        self.assertIn("decide decide1", text)
+        self.assertIn("merge merge1", text)
+        self.assertIn("attribute yes : Boolean", text)
+        self.assertIn("action Yes", text)
+        self.assertIn("action No", text)
+        self.assertIn("if yes then Yes", text)
+        self.assertIn("else No", text)
+        self.assertIn("first Assess then decide1", text)
+        self.assertIn("first Yes then merge1", text)
+        self.assertIn("first No then merge1", text)
+        self.assertIn("first merge1 then done", text)
+        self.assertIn("perform Yes", self.actor_body(text, "surgeon"))
+        self.assertIn("perform No", self.actor_body(text, "surgeon"))
+        self.assertNotIn("activity", text)
+        edges = self.edges(model)
+        self.assertIn(("decide1", "Yes", "yes"), edges)
+        self.assertIn(("decide1", "No", "no"), edges)
+        self.assertIn(("merge1", "done", ""), edges)
+        self.assertNotIn(("Assess", "done", ""), edges)
+        env = dict(os.environ, PYTHONPATH=str(SRC))
+        out = subprocess.run(
+            [sys.executable, "-m", "system_explorer", str(folder), "--check"],
+            capture_output=True, text=True, timeout=30, env=env,
+        )
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        from system_explorer.activity_edit import ActivityEditError, apply_edit
+        with self.assertRaises(ActivityEditError) as ctx:
+            apply_edit(folder, {
+                "op": "insert-decision", "owner": "Treat",
+                "source": "decide1", "target": "Yes",
+            })
+        self.assertIn("guarded", str(ctx.exception))
+
+    def test_viewer_keeps_the_activity_bar_and_offers_direct_edits(self):
+        page = (SRC / "system_explorer" / "viewer.html").read_text(encoding="utf-8")
+        for label in ("Add stakeholder", "New activity", ">Rename<",
+                      ">Decision<", ">Fork<", "Item flow"):
+            self.assertIn(label, page)
+        self.assertIn('id="edgePopover"', page)
+        self.assertIn("Insert activity", page)
+        self.assertIn("Insert decision", page)
+        self.assertIn('op: "move-lane"', page)
+        self.assertIn('op: "reorder"', page)
+        self.assertIn('op: "insert-action"', page)
+        self.assertIn('op: "insert-decision"', page)
+        self.assertIn('id="insertMark"', page)
+
+    def test_http_undo_of_each_direct_edit(self):
+        cases = [
+            ("rename", {
+                "op": "rename", "owner": "Treat",
+                "name": "Assess", "newName": "Examine",
+            }, "Examine"),
+            ("move-lane", {
+                "op": "move-lane", "owner": "Treat",
+                "name": "Prepare", "lane": "Surgeon",
+            }, "perform Prepare"),
+            ("reorder", {
+                "op": "reorder", "owner": "Treat", "name": "Prepare",
+                "source": "Assess", "target": "done",
+            }, "first Assess then Prepare"),
+            ("insert-action", {
+                "op": "insert-action", "owner": "Treat", "name": "Greet",
+                "source": "Prepare", "target": "Assess", "lane": "Nurse",
+            }, "perform Greet"),
+            ("insert-decision", {
+                "op": "insert-decision", "owner": "Treat",
+                "source": "Assess", "target": "done", "lane": "Surgeon",
+            }, "decide decide1"),
+        ]
+        for name, command, needle in cases:
+            with self.subTest(name=name):
+                srv = ServerFixture(text=self.LINEAR, views={})
+                try:
+                    before = (srv.folder / "model.sysml").read_text(encoding="utf-8")
+                    created = json.loads(srv.post("/api/activity", command))
+                    self.assertTrue(created["ok"], created)
+                    self.assertTrue(created["snapshots"])
+                    written = (srv.folder / "model.sysml").read_text(encoding="utf-8")
+                    self.assertIn(needle, written)
+                    self.assertNotEqual(written, before)
+                    self.assertEqual(
+                        [snap["before"] for snap in created["snapshots"]],
+                        [before],
+                    )
+                    restored = json.loads(srv.post("/api/model/edit", {
+                        "action": "restore_files",
+                        "files": [
+                            {"name": snap["name"], "text": snap["before"]}
+                            for snap in created["snapshots"]
+                        ],
+                    }))
+                    self.assertTrue(restored["ok"], restored)
+                    # restore_files keeps a trailing newline; the model text
+                    # is the snapshot from before the edit.
+                    self.assertEqual(
+                        (srv.folder / "model.sysml").read_text(encoding="utf-8").strip(),
+                        before.strip(),
+                    )
+                finally:
+                    srv.close()
+
+
 class ValidationTests(unittest.TestCase):
     """Parser validation warnings: syntax trouble, name collisions, and
     unresolved references are reported under model["warnings"] instead of
@@ -2554,8 +2979,8 @@ class ActivityRenderingTests(unittest.TestCase):
             self.assertGreater(h, w, f"lane should be vertical (h={h} w={w})")
 
     def test_actions_locked_to_distinct_lane_x(self):
-        # alice/stepOne and bob/stepTwo get different data-lane-x; drag code
-        # keeps x at that value so actions cannot change swimlane
+        # alice/stepOne and bob/stepTwo get different data-lane-x. A horizontal
+        # drag of an action moves it to the lane under the pointer.
         dom = self.render(self.ACTIVITY_LAYOUT)
         step_one = node_segment(dom, "ActPkg::Interaction::act::stepOne")
         step_two = node_segment(dom, "ActPkg::Interaction::act::stepTwo")

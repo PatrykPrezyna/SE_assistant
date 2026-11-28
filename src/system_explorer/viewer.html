@@ -145,6 +145,23 @@
     text-anchor: middle; dominant-baseline: hanging; }
   .edge.flow path.wire { stroke: #243044; stroke-width: 1.6; fill: none; }
   .edge.flow text { fill: #243044; font-size: 11px; font-weight: 650; }
+  .edge.flow:hover path.wire, .edge.flow.hot path.wire { stroke: #1a6fd4; stroke-width: 2.6; }
+  .lane.target rect.lane-body { stroke: #1a6fd4; stroke-width: 2.5; }
+  .lane.target rect.lane-head { stroke: #1a6fd4; stroke-width: 1.5; }
+  .node.lifting { opacity: .35; }
+  .node.ghost { opacity: .9; pointer-events: none; }
+  .node.ghost rect.body { stroke: #1a6fd4; stroke-width: 2; stroke-dasharray: 4 3; }
+  #insertMark { stroke: #1a6fd4; stroke-width: 3; stroke-linecap: round;
+    visibility: hidden; pointer-events: none; }
+  #insertMark.on { visibility: visible; }
+  #edgePopover { position: fixed; z-index: 25; display: flex; gap: 6px;
+    background: #fff; border: 1px solid #d5dbe3; border-radius: 10px;
+    padding: 6px; box-shadow: 0 4px 16px rgba(20,30,50,.16); }
+  #edgePopover.hidden { display: none; }
+  #edgePopover button { font: inherit; font-size: 13px; min-height: 32px;
+    padding: 4px 10px; border-radius: 8px; border: 1px solid #d5d8de;
+    background: #fff; cursor: pointer; }
+  #edgePopover button:hover { background: #f4f7fb; }
   .edge.itemflow path.wire { stroke: #0f766e; stroke-width: 1.5; fill: none;
     stroke-dasharray: 5 4; }
   .edge.itemflow text { fill: #0f766e; font-size: 11px; font-weight: 650; }
@@ -164,7 +181,8 @@
     padding: 6px 8px; border-radius: 8px; border: 1px solid #1a6bbf;
     min-width: 160px; box-shadow: 0 4px 16px rgba(20,30,50,.16); }
   .edge { cursor: pointer; }
-  .edge line.hit { stroke: transparent; stroke-width: 14; pointer-events: stroke; }
+  .edge line.hit, .edge path.hit { stroke: transparent; stroke-width: 22; fill: none;
+    pointer-events: stroke; }
   .edge line.wire, .edge path { stroke: #555; stroke-width: 1.2; fill: none; }
   .edge.typing line.wire { stroke-dasharray: 5 4; }
   .edge.satisfy line.wire { stroke-dasharray: 5 4; stroke: #a08000; }
@@ -378,7 +396,11 @@
   <button type="button" id="actFlowBtn" disabled>Item flow</button>
   <span id="activityHint">Click a lane to add a step</span>
 </div>
-<input id="actInline" type="text" hidden>
+<input id="actInline" type="text" hidden autocomplete="off" aria-label="Step name">
+<div id="edgePopover" class="hidden" role="menu">
+  <button type="button" id="insertActivityBtn">Insert activity</button>
+  <button type="button" id="insertDecisionBtn">Insert decision</button>
+</div>
 <div id="error"></div>
 <div id="warnings"></div>
 <div id="emptyHint" class="hidden">This view is empty. Check elements in the tree to add them.</div>
@@ -484,6 +506,7 @@
     <g id="laneLayer"></g>
     <g id="edgeLayer"></g>
     <g id="nodeLayer"></g>
+    <line id="insertMark" x1="0" y1="0" x2="0" y2="0"></line>
   </g>
 </svg>
 <script>
@@ -1205,10 +1228,11 @@ async function saveIfDirty() {
 // app.py's dialect notes): one box per nested action plus two control
 // nodes ("start"/"done"), laid out top-to-bottom in succession order and
 // grouped into vertical lanes (columns) by which participant part /
-// actor / subject `perform`s each action. Dragging an action only moves
-// it vertically — its lane (x) is fixed. Not a standard SysML v2 diagram
-// type — this tool's own reading of the pattern used in the CoolSpine
-// example model.
+// actor / subject `perform`s each action. With Edit on, an action can be
+// renamed in place, dragged across into another lane, or dragged up or
+// down to a new place in the succession. See specs/0006. Not a standard
+// SysML v2 diagram type — this tool's own reading of the pattern used in
+// the CoolSpine example model.
 
 let laneBoxes = [];
 let connectFrom = null;
@@ -1661,26 +1685,75 @@ function afterForNewStep(role) {
   return "start";
 }
 
-function beginLaneStep(box, clientX, clientY, follow) {
+let inlineGen = 0;
+let edgeInsert = null;
+
+function beginInline(mode, clientX, clientY, extra) {
   const input = document.getElementById("actInline");
+  inlineGen += 1;
+  input.dataset.gen = String(inlineGen);
+  input.dataset.open = "1";
+  input.dataset.mode = mode;
   input.hidden = false;
-  input.value = "";
-  input.style.left = Math.max(12, clientX - 20) + "px";
-  input.style.top = Math.max(12, clientY - 16) + "px";
-  input.dataset.lane = box.label || box.role;
-  input.dataset.after = follow || "";
+  input.value = (extra && extra.value) || "";
+  input.placeholder = (extra && extra.placeholder) || "";
+  input.dataset.lane = (extra && extra.lane) || "";
+  input.dataset.after = (extra && extra.after) || "";
+  input.dataset.source = (extra && extra.source) || "";
+  input.dataset.target = (extra && extra.target) || "";
+  input.dataset.oldName = (extra && extra.oldName) || "";
+  input.style.left = Math.max(12, clientX) + "px";
+  input.style.top = Math.max(12, clientY) + "px";
+  input.style.width = extra && extra.width ? extra.width + "px" : "";
+  input.setAttribute("aria-label", mode === "rename" ? "Rename step" : "Step name");
   input.focus();
+  input.select();
 }
 
-function commitLaneStep() {
+function closeInline() {
   const input = document.getElementById("actInline");
-  if (!input || input.hidden) return;
+  if (!input) return;
+  inlineGen += 1;
+  input.dataset.gen = String(inlineGen);
+  input.dataset.open = "";
+  input.hidden = true;
+  input.value = "";
+}
+
+function beginLaneStep(box, clientX, clientY, follow) {
+  beginInline("add", Math.max(12, clientX - 20), Math.max(12, clientY - 16), {
+    lane: box.label || box.role,
+    after: follow || "",
+    placeholder: "Step name",
+  });
+}
+
+function commitInline() {
+  const input = document.getElementById("actInline");
+  if (!input || input.dataset.open !== "1") return;
+  const mode = input.dataset.mode || "add";
   const name = input.value.trim();
   const lane = input.dataset.lane;
   const follow = input.dataset.after;
-  input.hidden = true;
-  input.value = "";
-  input.dataset.after = "";
+  const source = input.dataset.source;
+  const target = input.dataset.target;
+  const oldName = input.dataset.oldName;
+  closeInline();
+  if (mode === "rename") {
+    if (!name || name === oldName || !activityOwner) return;
+    activityEdit({
+      op: "rename", owner: activityOwner, name: oldName, newName: name,
+    });
+    return;
+  }
+  if (mode === "insert-action") {
+    if (!name || !activityOwner || !source || !target) return;
+    activityEdit({
+      op: "insert-action", owner: activityOwner, name, source, target,
+      lane: lane || laneOfStep(source) || laneOfStep(target) || firstLaneLabel(),
+    });
+    return;
+  }
   if (!name || !activityOwner || !lane) return;
   const role = (laneBoxes.find(b => (b.label || b.role) === lane) || {}).role;
   activityEdit({
@@ -1688,6 +1761,11 @@ function commitLaneStep() {
     after: follow || afterForNewStep(role),
     splice: true,
   });
+}
+
+function firstLaneLabel() {
+  const box = laneBoxes[0];
+  return box ? (box.label || box.role) : "";
 }
 
 function wireActivityEditing() {
@@ -1792,10 +1870,42 @@ function wireActivityEditing() {
   });
   const input = document.getElementById("actInline");
   input.addEventListener("keydown", evt => {
-    if (evt.key === "Enter") { evt.preventDefault(); commitLaneStep(); }
-    if (evt.key === "Escape") { input.hidden = true; input.value = ""; }
+    if (evt.key === "Enter") {
+      evt.preventDefault();
+      commitInline();
+    }
+    if (evt.key === "Escape") {
+      evt.preventDefault();
+      evt.stopPropagation();
+      closeInline();
+    }
   });
-  input.addEventListener("blur", () => { setTimeout(commitLaneStep, 0); });
+  input.addEventListener("blur", () => {
+    const gen = input.dataset.gen;
+    setTimeout(() => {
+      if (input.dataset.open === "1" && input.dataset.gen === gen) commitInline();
+    }, 0);
+  });
+  document.getElementById("insertActivityBtn").addEventListener("click", () => {
+    const pending = edgeInsert;
+    hideEdgePopover();
+    if (!pending) return;
+    beginInline("insert-action", pending.x, pending.y, {
+      source: pending.source,
+      target: pending.target,
+      lane: pending.lane,
+      placeholder: "Step name",
+    });
+  });
+  document.getElementById("insertDecisionBtn").addEventListener("click", () => {
+    const pending = edgeInsert;
+    hideEdgePopover();
+    if (!pending || !activityOwner) return;
+    activityEdit({
+      op: "insert-decision", owner: activityOwner,
+      source: pending.source, target: pending.target, lane: pending.lane,
+    });
+  });
 }
 
 // ---------------------------------------------------------------- build
@@ -2162,6 +2272,191 @@ function clearSelection() {
   syncActivityBar();
 }
 
+// ---------------------------------------------------------------- direct activity edits
+//
+// Edit on, activity view: a click renames an action in place. A horizontal
+// drag moves its `perform` into another lane. A vertical drag splices it
+// to a new succession. A click on a succession arrow offers insert.
+// Spec: specs/0006-activity-direct-editing.md.
+
+function stepNameFromId(id) {
+  if (!activityOwner) return null;
+  const text = String(id || "");
+  const prefix = activityOwner + "::act::";
+  if (!text.startsWith(prefix)) return null;
+  return text.slice(prefix.length);
+}
+
+function roleOfStep(name) {
+  const act = activityFor(activityOwner);
+  if (!act) return "";
+  return activityLaneInfo(act).laneOfAction[name] || "";
+}
+
+function hideEdgePopover() {
+  const pop = document.getElementById("edgePopover");
+  if (pop) pop.classList.add("hidden");
+  edgeInsert = null;
+}
+
+function showEdgePopover(clientX, clientY, edge) {
+  const source = stepNameFromId(edge.data.from);
+  const target = stepNameFromId(edge.data.to);
+  if (!source || !target) return;
+  const pop = document.getElementById("edgePopover");
+  edgeInsert = {
+    source, target,
+    lane: laneOfStep(source) || laneOfStep(target) || firstLaneLabel(),
+    x: clientX,
+    y: clientY + 12,
+  };
+  pop.classList.remove("hidden");
+  const width = pop.offsetWidth || 260;
+  const height = pop.offsetHeight || 44;
+  pop.style.left = Math.max(8, Math.min(clientX, window.innerWidth - width - 8)) + "px";
+  pop.style.top = Math.max(8, Math.min(clientY + 12, window.innerHeight - height - 8)) + "px";
+}
+
+function highlightLane(role) {
+  let index = 0;
+  for (const g of laneLayer.children) {
+    if (!g.classList || !g.classList.contains("lane")) continue;
+    const box = laneBoxes[index++];
+    g.classList.toggle("target", !!role && !!box && box.role === role);
+  }
+}
+
+function showInsert(edge) {
+  const mark = document.getElementById("insertMark");
+  if (!mark) return;
+  if (!edge) {
+    mark.classList.remove("on");
+    return;
+  }
+  const a = nodes[activityNodeId(activityOwner, edge.from)];
+  const b = nodes[activityNodeId(activityOwner, edge.to)];
+  if (!a || !b) {
+    mark.classList.remove("on");
+    return;
+  }
+  const y = (a.y + a.h + b.y) / 2;
+  mark.setAttribute("x1", Math.min(a.x, b.x) - 12);
+  mark.setAttribute("y1", y);
+  mark.setAttribute("x2", Math.max(a.x + a.w, b.x + b.w) + 12);
+  mark.setAttribute("y2", y);
+  mark.classList.add("on");
+}
+
+function nodeCenterY(name) {
+  const n = nodes[activityNodeId(activityOwner, name)];
+  if (!n) return null;
+  return n.y + n.h / 2;
+}
+
+function isCurrentSlot(step, edge) {
+  const act = activityFor(activityOwner);
+  if (!act || !edge) return false;
+  const same = (e) => e.from === edge.from && e.to === edge.to
+    && (e.label || "") === (edge.label || "");
+  const ins = (act.edges || []).filter(e => e.to === step);
+  const outs = (act.edges || []).filter(e => e.from === step);
+  return (ins.length === 1 && same(ins[0])) || (outs.length === 1 && same(outs[0]));
+}
+
+function nearestFlowEdge(step, pointerY) {
+  const act = activityFor(activityOwner);
+  if (!act) return null;
+  let best = null;
+  let bestDist = Infinity;
+  for (const e of act.edges || []) {
+    const y1 = nodeCenterY(e.from);
+    const y2 = nodeCenterY(e.to);
+    if (y1 == null || y2 == null) continue;
+    const dist = Math.abs(pointerY - (y1 + y2) / 2);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = e;
+    }
+  }
+  if (!best || bestDist > ACT_ROW_H) return null;
+  return best;
+}
+
+function placeGhost(x, y) {
+  if (!drag.ghost) {
+    const g = drag.n.el.cloneNode(true);
+    g.classList.add("ghost");
+    g.classList.remove("lifting", "dragging", "sel", "hl");
+    g.removeAttribute("data-id");
+    nodeLayer.appendChild(g);
+    drag.ghost = g;
+  }
+  drag.ghost.setAttribute("transform", `translate(${Math.round(x)},${Math.round(y)})`);
+}
+
+function clearActivityPreview(state) {
+  if (state && state.ghost && state.ghost.parentNode)
+    state.ghost.parentNode.removeChild(state.ghost);
+  if (state) state.ghost = null;
+  highlightLane(null);
+  showInsert(null);
+}
+
+function beginActionRename(n) {
+  const rect = n.el.getBoundingClientRect();
+  beginInline("rename", rect.left + 8, rect.top + Math.max(4, (rect.height - 28) / 2), {
+    value: n.data.name || "",
+    oldName: n.data.name || "",
+    width: Math.max(120, Math.round(rect.width - 16)),
+  });
+}
+
+function previewActivityDrag(evt) {
+  const dx = evt.clientX - drag.startX;
+  const dy = evt.clientY - drag.startY;
+  const world = toWorld(evt);
+  if (Math.abs(dx) > Math.abs(dy)) {
+    drag.gesture = "lane";
+    const lane = laneBoxes.find(b => world.x >= b.x && world.x <= b.x + b.w) || null;
+    drag.laneTarget = lane;
+    drag.insertEdge = null;
+    highlightLane(lane && lane.role);
+    showInsert(null);
+    placeGhost(world.x - drag.n.w / 2, drag.originY);
+    return;
+  }
+  drag.gesture = "reorder";
+  drag.laneTarget = null;
+  highlightLane(null);
+  const edge = nearestFlowEdge(drag.step, world.y);
+  drag.insertEdge = edge && !isCurrentSlot(drag.step, edge) ? edge : null;
+  showInsert(drag.insertEdge);
+  placeGhost(drag.originX, world.y - drag.n.h / 2);
+}
+
+function applyActivityGesture(finished) {
+  clearActivityPreview(finished);
+  if (!finished.moved) {
+    beginActionRename(finished.n);
+    return;
+  }
+  if (finished.gesture === "lane" && finished.laneTarget && finished.laneTarget.role) {
+    if (finished.laneTarget.role !== roleOfStep(finished.step)) {
+      activityEdit({
+        op: "move-lane", owner: activityOwner, name: finished.step,
+        lane: finished.laneTarget.label || finished.laneTarget.role,
+      });
+    }
+    return;
+  }
+  if (finished.gesture === "reorder" && finished.insertEdge) {
+    activityEdit({
+      op: "reorder", owner: activityOwner, name: finished.step,
+      source: finished.insertEdge.from, target: finished.insertEdge.to,
+    });
+  }
+}
+
 // ---------------------------------------------------------------- interaction
 
 let drag = null; // {kind: "node"|"pan", ...}
@@ -2180,7 +2475,10 @@ function toWorld(evt) {
 function finishDrag() {
   if (!drag) return;
   const finished = drag;
-  if (drag.kind === "node") drag.n.el.classList.remove("dragging");
+  if (drag.kind === "node") {
+    drag.n.el.classList.remove("dragging");
+    drag.n.el.classList.remove("lifting");
+  }
   // A drag pans and leaves the detail sheet up. A tap (no movement) falls
   // through to the click handler, which opens or closes the sheet.
   if (drag.kind === "pan" && drag.moved) {
@@ -2196,6 +2494,7 @@ function finishDrag() {
   }
   svg.classList.remove("panning");
   drag = null;
+  if (finished.direct) applyActivityGesture(finished);
 }
 
 svg.addEventListener("pointerdown", evt => {
@@ -2203,7 +2502,10 @@ svg.addEventListener("pointerdown", evt => {
   activePointers.set(evt.pointerId, true);
   if (activePointers.size >= 2) {
     // second finger: the touch handlers pinch-zoom; this press is not a pan
-    if (drag && drag.kind === "node") drag.n.el.classList.remove("dragging");
+    if (drag && drag.kind === "node") {
+      drag.n.el.classList.remove("dragging", "lifting");
+      clearActivityPreview(drag);
+    }
     svg.classList.remove("panning");
     drag = null;
     return;
@@ -2233,10 +2535,14 @@ svg.addEventListener("pointerdown", evt => {
     hideSheet();
     const n = nodes[nodeEl.dataset.id];
     const p = toWorld(evt);
+    const direct = mode === "activity" && n && n.data.kind === "action";
     drag = { kind: "node", pointerId: evt.pointerId, n, dx: p.x - n.x,
              dy: p.y - n.y, startX: evt.clientX, startY: evt.clientY,
-             moved: false };
-    nodeEl.classList.add("dragging");
+             originX: n.x, originY: n.y, moved: false, direct,
+             step: direct ? activityStepName(n) : null,
+             gesture: null, laneTarget: null, insertEdge: null, ghost: null };
+    if (direct) nodeEl.classList.add("lifting");
+    else nodeEl.classList.add("dragging");
     nodeLayer.appendChild(nodeEl); // raise to front
     return;
   }
@@ -2248,6 +2554,14 @@ svg.addEventListener("pointerdown", evt => {
     return;
   }
   if (edgeEl) {
+    const flow = edges.find(e => e.el === edgeEl);
+    if (expertMode && mode === "activity" && flow && flow.data.kind === "flow") {
+      evt.stopPropagation();
+      selectEdge(edgeEl.dataset.key);
+      showEdgePopover(evt.clientX, evt.clientY, flow);
+      return;
+    }
+    hideEdgePopover();
     selectEdge(edgeEl.dataset.key);
     return;
   }
@@ -2270,7 +2584,13 @@ window.addEventListener("pointermove", evt => {
       drag.moved = true;
     }
     const p = toWorld(evt);
-    // activity actions/controls stay in their swimlane column; only y moves
+    // An action drag is a lane move or a reorder. The node stays put; a
+    // ghost follows the pointer until the edit is saved.
+    if (drag.direct) {
+      previewActivityDrag(evt);
+      return;
+    }
+    // other activity nodes stay in their column; only y moves
     if (mode === "activity" && drag.n.laneX != null) {
       drag.n.x = drag.n.laneX;
       drag.n.y = Math.round(p.y - drag.dy);
@@ -2304,18 +2624,27 @@ function releasePointer(evt, cancelled) {
   if (!tracked) return;
   if (activePointers.size > 0) return;
   if (cancelled) {
-    if (drag && drag.kind === "node") drag.n.el.classList.remove("dragging");
+    if (drag && drag.kind === "node") {
+      drag.n.el.classList.remove("dragging", "lifting");
+      clearActivityPreview(drag);
+    }
     svg.classList.remove("panning");
     drag = null;
     return;
   }
-  const dragged = drag && drag.kind === "node" && drag.moved;
+  const dragged = drag && drag.kind === "node" && drag.moved && !drag.direct;
   finishDrag();
   if (dragged) finishHistory();
 }
+document.addEventListener("pointerdown", evt => {
+  const pop = document.getElementById("edgePopover");
+  if (!pop || pop.classList.contains("hidden") || pop.contains(evt.target)) return;
+  hideEdgePopover();
+});
 window.addEventListener("pointerup", evt => releasePointer(evt, false));
 window.addEventListener("pointercancel", evt => releasePointer(evt, true));
 svg.addEventListener("dblclick", evt => {
+  closeInline();
   const nodeEl = evt.target.closest(".node");
   if (!nodeEl) return;
   const n = nodes[nodeEl.dataset.id];
@@ -2358,7 +2687,10 @@ function touchDistance(touches) {
 document.addEventListener("touchstart", evt => {
   if (document.body.classList.contains("home-open")) return;
   if (evt.touches.length < 2) return;
-  if (drag && drag.kind === "node") drag.n.el.classList.remove("dragging");
+  if (drag && drag.kind === "node") {
+    drag.n.el.classList.remove("dragging", "lifting");
+    clearActivityPreview(drag);
+  }
   svg.classList.remove("panning");
   drag = null;
   pinchDist = touchDistance(evt.touches);
@@ -2417,7 +2749,13 @@ window.addEventListener("mousedown", evt => {
   if (!ctxmenu.contains(evt.target)) hideMenu();
 }, true);
 window.addEventListener("keydown", evt => {
-  if (evt.key === "Escape") { hideMenu(); clearSelection(); hideSheet(); }
+  if (evt.key === "Escape") {
+    hideMenu();
+    hideEdgePopover();
+    closeInline();
+    clearSelection();
+    hideSheet();
+  }
 });
 
 // ---- generic modal dialog (used by the documentation-link file browser) ----

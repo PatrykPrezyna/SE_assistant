@@ -59,7 +59,18 @@ def apply_edit(folder, command):
     owner = _resolve_owner(folder, command.get("owner"))
     text, path = _read_owner_file(folder, owner)
     behavior = _behavior_for(folder, owner)
-    _mutate(behavior, command, op)
+    changed = _mutate(behavior, command, op)
+    # A no-op (same name, same lane, drop on the current arrow) must not
+    # rewrite the file, or Undo would record a formatting-only step.
+    if changed is False:
+        return {
+            "ok": True,
+            "owner": owner["id"],
+            "file": path.name,
+            "files": [],
+            "snapshots": [],
+            "message": "No change.",
+        }
     if owner.get("nested"):
         text = _rewrite_nested(text, owner, behavior)
     else:
@@ -95,7 +106,15 @@ def _mutate(behavior, command, op):
     elif op == "add-flow":
         _add_flow(behavior, command)
     elif op == "rename":
-        _rename(behavior, command)
+        return _rename(behavior, command)
+    elif op == "move-lane":
+        return _move_lane(behavior, command)
+    elif op == "reorder":
+        return _reorder(behavior, command)
+    elif op == "insert-action":
+        return _insert_action(behavior, command)
+    elif op == "insert-decision":
+        return _insert_decision(behavior, command)
     elif op == "delete":
         _delete(behavior, command)
     elif op == "add-subactivity":
@@ -104,6 +123,7 @@ def _mutate(behavior, command, op):
         raise ActivityEditError(
             f"Unknown edit '{op}'. Ask what should change on the diagram."
         )
+    return True
 
 
 def _need(command, key, question):
@@ -125,6 +145,16 @@ def _message(op, command, owner):
         return f"Added the {name} lane to the activity in the SysML model."
     if op == "add-subactivity":
         return f"Added sub-activity '{name}' to the SysML model."
+    if op == "rename":
+        return "Renamed the step in the SysML model."
+    if op == "move-lane":
+        return "Moved the step to another lane in the SysML model."
+    if op == "reorder":
+        return "Reordered the step in the SysML model."
+    if op == "insert-action" and name:
+        return f"Inserted '{name}' in the SysML model."
+    if op == "insert-decision":
+        return "Inserted a decision in the SysML model."
     return f"Updated the activity in the SysML model ({owner['name']})."
 
 
@@ -537,13 +567,25 @@ def _add_flow(behavior, command):
 
 
 def _rename(behavior, command):
+    """Rename one action. The toolbar and the inline field both call this.
+
+    Every reference is updated: the action, successions, item flows, and
+    `perform` lanes. A name already used by a step or a control node is
+    refused, so the diagram does not collapse two boxes into one.
+    """
     old = _need(command, "name", "Which step should be renamed?")
     new = _need(command, "newName", "What is the new name?")
     if not any(a["name"] == old for a in behavior["actions"]):
         raise ActivityEditError(f"There is no step '{old}' to rename.")
+    if new == old:
+        return False
+    if _known(behavior, new):
+        raise ActivityEditError(f"'{new}' is already on the diagram.")
     for action in behavior["actions"]:
         if action["name"] == old:
             action["name"] = new
+            if action.get("sub") == old:
+                action["sub"] = new
     for edge in behavior["edges"]:
         if edge["from"] == old:
             edge["from"] = new
@@ -557,6 +599,7 @@ def _rename(behavior, command):
     for lane in behavior["lanes"]:
         if lane.get("action") == old:
             lane["action"] = new
+    return True
 
 
 def _delete(behavior, command):
@@ -577,6 +620,308 @@ def _delete(behavior, command):
         src, dst = incoming[0]["from"], outgoing[0]["to"]
         if not any(e["from"] == src and e["to"] == dst for e in behavior["edges"]):
             behavior["edges"].append({"from": src, "to": dst, "label": ""})
+
+
+_BRANCH_REFUSAL = "That move would break the branch structure."
+
+
+def _kind_of(behavior, name):
+    if name in ("start", "done"):
+        return name
+    if any(a["name"] == name for a in behavior["actions"]):
+        return "action"
+    for key, kind in (("decisions", "decide"), ("forks", "fork"),
+                      ("joins", "join"), ("merges", "merge")):
+        if name in behavior[key]:
+            return kind
+    return ""
+
+
+def _edge_key(edge):
+    return (edge["from"], edge["to"], edge.get("label") or "")
+
+
+def _find_succession(behavior, source, target):
+    matches = [
+        e for e in behavior["edges"]
+        if e["from"] == source and e["to"] == target
+    ]
+    if not matches:
+        return None
+    plain = [e for e in matches if not e.get("label")]
+    return plain[0] if plain else matches[0]
+
+
+def _drop_edge(behavior, edge):
+    behavior["edges"] = [e for e in behavior["edges"] if e is not edge]
+
+
+def _splice_edges(behavior, edge, replacements):
+    """Replace one succession in place, so a trailing else stays last."""
+    rewritten = []
+    found = False
+    for current in behavior["edges"]:
+        if current is edge:
+            rewritten.extend(replacements)
+            found = True
+        else:
+            rewritten.append(current)
+    if not found:
+        rewritten.extend(replacements)
+    behavior["edges"] = rewritten
+
+
+def _ensure_edge(behavior, source, target, label=""):
+    label = label or ""
+    if any(e["from"] == source and e["to"] == target and (e.get("label") or "") == label
+           for e in behavior["edges"]):
+        return
+    behavior["edges"].append({"from": source, "to": target, "label": label})
+
+
+def _fresh_step_name(behavior, base):
+    if not _known(behavior, base):
+        return base
+    n = 2
+    while _known(behavior, f"{base} {n}"):
+        n += 1
+    return f"{base} {n}"
+
+
+def _branch_regions(behavior):
+    """Steps and arrows that sit inside a decision or a fork.
+
+    Walking starts at each `decide` and stops at the matching `merge`
+    (nested decisions count), and the same for `fork` / `join`. Those
+    steps, and every arrow in the region including the arrow into the
+    merge or join, are not a safe place to splice the main flow.
+    """
+    interior = set()
+    blocked = set()
+
+    def walk(origin, open_kind, close_kind):
+        stack = [(origin, 1)]
+        seen = {(origin, 1)}
+        while stack:
+            node, depth = stack.pop()
+            for edge in behavior["edges"]:
+                if edge["from"] != node:
+                    continue
+                nxt = edge["to"]
+                blocked.add(_edge_key(edge))
+                kind = _kind_of(behavior, nxt)
+                if kind == close_kind:
+                    depth2 = depth - 1
+                    if depth2 <= 0:
+                        continue
+                elif kind == open_kind:
+                    depth2 = depth + 1
+                else:
+                    depth2 = depth
+                if nxt == origin or nxt == "start":
+                    continue
+                if kind != close_kind or depth2 > 0:
+                    interior.add(nxt)
+                state = (nxt, depth2)
+                if state in seen or depth2 <= 0:
+                    continue
+                seen.add(state)
+                stack.append(state)
+
+    for name in behavior["decisions"]:
+        walk(name, "decide", "merge")
+    for name in behavior["forks"]:
+        walk(name, "fork", "join")
+    return interior, blocked
+
+
+def _move_lane(behavior, command):
+    """Move `perform 'Step';` into another actor. Successions stay put."""
+    name = _need(command, "name", "Which step should move?")
+    lane_name = _need(command, "lane", "Which stakeholder's lane?")
+    if not any(a["name"] == name for a in behavior["actions"]):
+        raise ActivityEditError(f"There is no step '{name}' to move.")
+    target = _find_lane(behavior, lane_name)
+    if target is None:
+        raise ActivityEditError(
+            f"There is no lane for '{lane_name}'. Add that stakeholder first."
+        )
+    holders = [lane for lane in behavior["lanes"] if lane.get("action") == name]
+    if holders and all(lane["role"] == target["role"] for lane in holders):
+        return False
+    # Drop the perform, but keep each stakeholder's column in its old order.
+    kept = []
+    for lane in behavior["lanes"]:
+        if lane.get("action") != name:
+            kept.append(dict(lane))
+            continue
+        role = lane["role"]
+        if role == target["role"]:
+            continue
+        still = any(
+            other["role"] == role and other.get("action") != name
+            for other in behavior["lanes"]
+        )
+        if not still and not any(item["role"] == role for item in kept):
+            kept.append({
+                "role": role, "type": lane.get("type") or "", "action": "",
+            })
+    kept = [
+        lane for lane in kept
+        if not (lane["role"] == target["role"] and lane.get("action") == name)
+    ]
+    entry = {
+        "role": target["role"],
+        "type": target.get("type") or "",
+        "action": name,
+    }
+    insert_at = None
+    for index, lane in enumerate(kept):
+        if lane["role"] == target["role"]:
+            insert_at = index + 1
+    if insert_at is None:
+        kept.append(entry)
+    else:
+        kept.insert(insert_at, entry)
+    behavior["lanes"] = kept
+    return True
+
+
+def _simple_chain(behavior, name):
+    """The one unguarded in-edge and out-edge, or an error string."""
+    if _kind_of(behavior, name) != "action":
+        return "Only an activity step can be reordered."
+    incoming = [e for e in behavior["edges"] if e["to"] == name]
+    outgoing = [e for e in behavior["edges"] if e["from"] == name]
+    if (len(incoming) != 1 or len(outgoing) != 1
+            or incoming[0].get("label") or outgoing[0].get("label")):
+        return _BRANCH_REFUSAL
+    pred, succ = incoming[0]["from"], outgoing[0]["to"]
+    if pred == succ or pred == name or succ == name:
+        return _BRANCH_REFUSAL
+    return incoming[0], outgoing[0]
+
+
+def _reorder(behavior, command):
+    """Splice a step out of the main succession and insert it on another.
+
+    See specs/0006-activity-direct-editing.md. A step inside a decision or
+    a fork, or a drop onto an arrow inside one, is refused.
+    """
+    name = _need(command, "name", "Which step should move?")
+    source = _need(command, "source", "Where should this step move?")
+    target = _need(command, "target", "Where should this step move?")
+    if not _known(behavior, source) or not _known(behavior, target):
+        raise ActivityEditError("There is no connection between those steps.")
+    chain = _simple_chain(behavior, name)
+    if isinstance(chain, str):
+        raise ActivityEditError(chain)
+    incoming, outgoing = chain
+    pred, succ = incoming["from"], outgoing["to"]
+    # Dropping on the arrow that already touches the step changes nothing.
+    if ((source == pred and target == name)
+            or (source == name and target == succ)):
+        return False
+    interior, blocked = _branch_regions(behavior)
+    edge = _find_succession(behavior, source, target)
+    if edge is None:
+        raise ActivityEditError("There is no connection between those steps.")
+    if name in interior or _edge_key(edge) in blocked:
+        raise ActivityEditError(_BRANCH_REFUSAL)
+    if _kind_of(behavior, source) in ("decide", "fork"):
+        raise ActivityEditError(_BRANCH_REFUSAL)
+    if _kind_of(behavior, target) in ("merge", "join"):
+        raise ActivityEditError(_BRANCH_REFUSAL)
+    if edge.get("label"):
+        raise ActivityEditError(_BRANCH_REFUSAL)
+    _drop_edge(behavior, incoming)
+    _drop_edge(behavior, outgoing)
+    _ensure_edge(behavior, pred, succ, "")
+    edge = _find_succession(behavior, source, target)
+    if edge is None or edge.get("label"):
+        raise ActivityEditError(_BRANCH_REFUSAL)
+    _drop_edge(behavior, edge)
+    _ensure_edge(behavior, source, name, "")
+    _ensure_edge(behavior, name, target, "")
+    return True
+
+
+def _lane_for_insert(behavior, command, source, target):
+    lane = command.get("lane") or command.get("who") or ""
+    if isinstance(lane, str):
+        lane = lane.strip()
+    if not lane:
+        lane = _lane_of(behavior, source) or _lane_of(behavior, target)
+    return lane
+
+
+def _insert_action(behavior, command):
+    """Splice one new action onto a single succession arrow."""
+    name = _need(command, "name", "What should the step be called?")
+    source = _need(command, "source", "Which step does the arrow leave?")
+    target = _need(command, "target", "Which step does the arrow go to?")
+    if not _known(behavior, source) or not _known(behavior, target):
+        raise ActivityEditError("There is no connection between those steps.")
+    if _known(behavior, name):
+        raise ActivityEditError(f"'{name}' is already on the diagram.")
+    edge = _find_succession(behavior, source, target)
+    if edge is None:
+        raise ActivityEditError("There is no connection between those steps.")
+    lane = _lane_for_insert(behavior, command, source, target)
+    if not lane:
+        raise ActivityEditError(
+            f"Who does '{name}'? Ask which stakeholder's lane it belongs in."
+        )
+    label = edge.get("label") or ""
+    _ensure_action(behavior, name, lane)
+    # A guard stays on the first hop, in its old place, so `else` stays last.
+    _splice_edges(behavior, edge, [
+        {"from": source, "to": name, "label": label},
+        {"from": name, "to": target, "label": ""},
+    ])
+    return True
+
+
+def _insert_decision(behavior, command):
+    """Splice a decide/merge pair onto one unguarded succession.
+
+    Defaults match the Decision tool: a yes guard, an else, and a merge
+    so the original target still follows both outcomes.
+    """
+    source = _need(command, "source", "Which step does the arrow leave?")
+    target = _need(command, "target", "Which step does the arrow go to?")
+    if not _known(behavior, source) or not _known(behavior, target):
+        raise ActivityEditError("There is no connection between those steps.")
+    edge = _find_succession(behavior, source, target)
+    if edge is None:
+        raise ActivityEditError("There is no connection between those steps.")
+    if edge.get("label"):
+        raise ActivityEditError("A decision can't be inserted on a guarded arrow.")
+    lane = _lane_for_insert(behavior, command, source, target)
+    if not lane:
+        raise ActivityEditError(
+            "Who does each outcome? Ask which lane the two steps belong in."
+        )
+    guard = (command.get("guard") or "yes").strip() or "yes"
+    yes = (command.get("yes") or "").strip() or _fresh_step_name(behavior, "Yes")
+    no = (command.get("no") or "").strip() or _fresh_step_name(behavior, "No")
+    if yes == no or _known(behavior, yes) or _known(behavior, no):
+        raise ActivityEditError(
+            "The two outcomes need names that are not already on the diagram."
+        )
+    _ensure_action(behavior, yes, lane)
+    _ensure_action(behavior, no, lane)
+    decide = _fresh(behavior, "decide")
+    merge = _fresh(behavior, "merge")
+    _splice_edges(behavior, edge, [
+        {"from": source, "to": decide, "label": ""},
+        {"from": decide, "to": yes, "label": guard},
+        {"from": decide, "to": no, "label": "no"},
+        {"from": yes, "to": merge, "label": ""},
+        {"from": no, "to": merge, "label": ""},
+        {"from": merge, "to": target, "label": ""},
+    ])
+    return True
 
 
 def _add_subactivity(behavior, command):
