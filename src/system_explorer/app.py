@@ -37,6 +37,7 @@ from .projects import (
     EXAMPLE_ID,
     EXAMPLE_NAME,
     ProjectLibrary,
+    ProjectNameError,
     example_dir,
     project_cookie_header,
     read_project_cookie,
@@ -1280,9 +1281,53 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 if library is None:
                     self.send_error(400, "this folder is a single model")
                     return
-                info = library.create_empty(owner=self._owner_login())
+                # Omit name for the sign-in default. A present name is
+                # checked, including null and blank, before any folder
+                # is created.
+                chosen = None
+                if "name" in body:
+                    chosen = body.get("name")
+                    if chosen is None:
+                        chosen = ""
+                try:
+                    info = library.create_empty(
+                        owner=self._owner_login(), name=chosen
+                    )
+                except ProjectNameError as exc:
+                    self.send_error(400, str(exc))
+                    return
                 self._saved(info["files"], f"Create project '{info['name']}'")
                 self._remember(info["id"])
+                self._send(json.dumps({
+                    "id": info["id"],
+                    "name": info["name"],
+                    "readOnly": False,
+                }))
+                return
+            if path == "/api/projects/rename":
+                if library is None:
+                    self.send_error(400, "this folder is a single model")
+                    return
+                project = self.project or {}
+                if (
+                    self.read_only
+                    or not project.get("id")
+                    or project.get("kind") in ("example", "repository", "model")
+                ):
+                    self.send_error(403, "this project cannot be renamed")
+                    return
+                try:
+                    info = library.rename(project["id"], body.get("name"))
+                except ProjectNameError as exc:
+                    self.send_error(400, str(exc))
+                    return
+                except FileNotFoundError:
+                    self.send_error(404, "project not found")
+                    return
+                self._saved(
+                    info["files"], f"Rename project to '{info['name']}'"
+                )
+                self.project = library.resolve(info["id"])["project"]
                 self._send(json.dumps({
                     "id": info["id"],
                     "name": info["name"],

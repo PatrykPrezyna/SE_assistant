@@ -21,6 +21,34 @@ EXAMPLE_ID = "example"
 REPOSITORY_ID = "repository"
 PROJECT_COOKIE = "sx_project"
 EXAMPLE_NAME = "Insulin pump"
+# Display name of the project created by copying the example on first edit.
+# The SysML packages stay as shipped; see specs/0005-project-naming.md.
+EXAMPLE_COPY_NAME = "Insulin Pump Example"
+DEFAULT_PROJECT_NAME = "New project"
+NAME_MAX = 80
+
+
+class ProjectNameError(ValueError):
+    """A display name the library will not store."""
+
+
+def normalize_project_name(name):
+    """Strip a display name, or raise ProjectNameError.
+
+    The name is the ``name`` field in ``project.json``. It is not a folder
+    id and not a SysML package name, so the only rules are: text, not
+    blank, and at most NAME_MAX characters.
+    """
+    if not isinstance(name, str):
+        raise ProjectNameError("project name must be text")
+    cleaned = name.strip()
+    if not cleaned:
+        raise ProjectNameError("project name is empty")
+    if len(cleaned) > NAME_MAX:
+        raise ProjectNameError(
+            f"project name is longer than {NAME_MAX} characters"
+        )
+    return cleaned
 
 # Folder names we will create. `example` and `repository` are cookie values,
 # not directories, so a project can never shadow them.
@@ -111,28 +139,33 @@ class ProjectLibrary:
             )
         return resolved
 
-    def create_empty(self, owner=None):
-        """Write a package plus an empty context file. Does not commit."""
+    def create_empty(self, owner=None, name=None):
+        """Write a package plus an empty context file. Does not commit.
+
+        ``name`` is the display name. Omit it for the sign-in default.
+        The SysML package stays ``NewProject``; the name is not written
+        into the model. A rejected name raises before any folder exists.
+        """
+        display = (
+            DEFAULT_PROJECT_NAME if name is None
+            else normalize_project_name(name)
+        )
         project_id = self._new_id()
         dest = self.projects_dir / project_id
         dest.mkdir(parents=True)
         meta = {
             "id": project_id,
-            "name": "New project",
+            "name": display,
             "created": _now(),
             "owner": owner or "",
             "kind": "empty",
         }
         files = []
-        for name, text in _SKELETON.items():
-            path = dest / name
+        for filename, text in _SKELETON.items():
+            path = dest / filename
             path.write_text(text, encoding="utf-8")
             files.append(self.assert_project_file(path))
-        meta_path = dest / "project.json"
-        meta_path.write_text(
-            json.dumps(meta, indent=2) + "\n", encoding="utf-8"
-        )
-        files.append(self.assert_project_file(meta_path))
+        files.append(self._store_meta(dest, meta))
         return {**meta, "dir": dest, "files": files, "readOnly": False}
 
     def copy_example(self, owner=None):
@@ -145,21 +178,37 @@ class ProjectLibrary:
         shutil.copytree(source, dest)
         meta = {
             "id": project_id,
-            "name": "Insulin pump copy",
+            "name": EXAMPLE_COPY_NAME,
             "created": _now(),
             "owner": owner or "",
             "kind": "copy",
         }
-        meta_path = dest / "project.json"
-        meta_path.write_text(
-            json.dumps(meta, indent=2) + "\n", encoding="utf-8"
-        )
+        self._store_meta(dest, meta)
         files = [
             self.assert_project_file(p)
             for p in dest.rglob("*")
             if p.is_file()
         ]
         return {**meta, "dir": dest, "files": files, "readOnly": False}
+
+    def rename(self, project_id, name):
+        """Set the display name. The folder id and the SysML files stay.
+
+        Does not commit. The caller passes the returned ``files`` (just
+        ``project.json``) to the same save path as any other project write.
+        """
+        display = normalize_project_name(name)
+        if not self._is_project(project_id):
+            raise FileNotFoundError(project_id)
+        folder = self.projects_dir / project_id
+        meta = self._read_meta(folder)
+        meta["id"] = folder.name
+        meta["name"] = display
+        if not meta.get("created"):
+            meta["created"] = _now()
+        path = self._store_meta(folder, meta)
+        described = self._describe(folder)
+        return {**described, "dir": folder, "files": [path], "readOnly": False}
 
     def list_projects(self):
         """Newest saved project first, then the read-only repository model."""
@@ -217,16 +266,23 @@ class ProjectLibrary:
             }
         return None
 
-    def _describe(self, folder: Path):
-        meta = {}
+    def _read_meta(self, folder: Path):
         meta_path = folder / "project.json"
+        meta = {}
         if meta_path.is_file():
             try:
                 meta = json.loads(meta_path.read_text(encoding="utf-8"))
             except ValueError:
                 meta = {}
-        if not isinstance(meta, dict):
-            meta = {}
+        return meta if isinstance(meta, dict) else {}
+
+    def _store_meta(self, folder: Path, meta):
+        path = folder / "project.json"
+        path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+        return self.assert_project_file(path)
+
+    def _describe(self, folder: Path):
+        meta = self._read_meta(folder)
         return {
             "id": folder.name,
             "name": meta.get("name") or "Project",
