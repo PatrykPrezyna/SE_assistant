@@ -188,6 +188,23 @@ RE_DERIVE = re.compile(
     r"from\s+(?:'([^']+)'|([\w:.\-]+))\s+"
     r"to\s+(?:'([^']+)'|([\w:.\-]+))$"
 )
+# Book form (SysML v2): a connection with two metadata ends.
+#   #derivation connection {
+#       end #original ::> need;
+#       end #derive ::> req;
+#   }
+# `#original` is the source. `#derive` is the derived element.
+RE_DERIVATION_CONNECTION = re.compile(r"^#derivation\s+connection(?:\s+\w+)?$")
+RE_CONNECTION_END = re.compile(
+    r"^end\s+#?(original|derive)\s+::>\s+(?:'([^']+)'|([\w:.\-]+))$"
+)
+# `#refinement dependency` and `#trace dependency`, same from/to direction
+# as a derivation dependency: `from` is the client, `to` is the supplier.
+RE_BOOK_DEPENDENCY = re.compile(
+    r"^#(refinement|trace)\s+dependency\s+(?:\w+\s+)?"
+    r"from\s+(?:'([^']+)'|([\w:.\-]+))\s+"
+    r"to\s+(?:'([^']+)'|([\w:.\-]+))$"
+)
 # connection statement forms (endpoints may be dotted part paths):
 #   connect a.b to c.d                              (standard SysML v2)
 #   connection name : a.b to c.d                    (shorthand, see examples)
@@ -961,6 +978,62 @@ def _interpret_usage(header, children, model, pkg_path, warn):
     return node
 
 
+def _ref_name(quoted, bare):
+    return quoted if quoted is not None else bare
+
+
+def _read_book_trace(flat, children, model, warn):
+    """Book trace forms. Returns True when `flat` is one of those forms.
+
+    A derivation connection becomes a derive edge from the `#derive` end
+    to the `#original` end. Refinement and trace dependencies use the
+    same from/to direction as `#derivation dependency`.
+    """
+    if RE_DERIVATION_CONNECTION.match(flat):
+        original = None
+        derived = None
+        for child in children or []:
+            end = re.sub(r"\s+", " ", child.get("header") or "").strip()
+            match = RE_CONNECTION_END.match(end)
+            if not match:
+                warn(
+                    "derivation connection end was not understood: "
+                    f"'{_snippet(end)}'"
+                )
+                continue
+            target = _ref_name(match.group(2), match.group(3))
+            if match.group(1) == "original":
+                if original is None:
+                    original = target
+                else:
+                    warn("derivation connection repeats end #original")
+            elif derived is None:
+                derived = target
+            else:
+                warn("derivation connection repeats end #derive")
+        if original and derived:
+            model.edges.append({
+                "kind": "derive",
+                "from_name": derived,
+                "to_name": original,
+                "label": "«derive»",
+            })
+        else:
+            warn("derivation connection needs end #original and end #derive")
+        return True
+    match = RE_BOOK_DEPENDENCY.match(flat)
+    if not match:
+        return False
+    kind = "refine" if match.group(1) == "refinement" else "trace"
+    model.edges.append({
+        "kind": kind,
+        "from_name": _ref_name(match.group(2), match.group(3)),
+        "to_name": _ref_name(match.group(4), match.group(5)),
+        "label": f"«{kind}»",
+    })
+    return True
+
+
 def _walk(children, model, pkg_path, deferred_supers, warn):
     for block in children:
         header = block["header"]
@@ -994,6 +1067,8 @@ def _walk(children, model, pkg_path, deferred_supers, warn):
             _interpret_usage(header, block["children"], model, pkg_path, warn)
             continue
         flat = re.sub(r"\s+", " ", header).strip()
+        if _read_book_trace(flat, block.get("children"), model, warn):
+            continue
         derived = RE_DERIVE.match(flat)
         if derived:
             model.edges.append({
@@ -1966,6 +2041,14 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 # workspace root.
                 if cloud is not None and payload.get("notes"):
                     sysml_files = list(self.model_folder.glob("*.sysml"))
+                    process = self.model_folder / "process"
+                    if process.is_dir():
+                        sysml_files.extend(sorted(process.glob("*.yaml")))
+                    requirements_view = (
+                        self.model_folder / "views" / "system-requirements.json"
+                    )
+                    if requirements_view.is_file():
+                        sysml_files.append(requirements_view)
                     if sysml_files:
                         self._saved(sysml_files, "Assistant: update model")
                 status = 200 if not payload.get("error") else 400

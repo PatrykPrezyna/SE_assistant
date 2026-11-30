@@ -1,0 +1,23 @@
+# System requirements derived from user_needs.sysml.
+# Edit this file, then run:
+#   python methodology/system_requirements.py apply methodology/example
+
+system: InfusionPump
+requirements:
+  - id: REQ-1
+    name: SetTemperatureInTheField
+    need: NEED-1
+    text: When the surgeon chooses a target temperature, the InfusionPump shall store that temperature while the surgeon watches the surgical field.
+  - id: REQ-2
+    name: HoldSetTemperature
+    need: NEED-2
+    text: While a procedure is underway, the InfusionPump shall keep the delivered temperature equal to the set value.
+  - id: REQ-3
+    name: ShowDerivedNeed
+    need: NEED-3
+    text: The InfusionPump shall record the stakeholder need each of its requirements comes from.
+  - id: REQ-4
+    name: KeepConformityEvidence
+    need: NEED-4
+    text: Where a requirement applies, the InfusionPump shall hold evidence that the requirement is met.
+deferred: []

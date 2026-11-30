@@ -4299,6 +4299,316 @@ stakeholders:
         return parse_models(texts, names)
 
 
+class SystemRequirementsTests(unittest.TestCase):
+    """System requirements: needs in, shall-statements and derive links out."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(__file__).resolve().parents[1]
+        path = cls.root / "methodology" / "system_requirements.py"
+        spec = importlib.util.spec_from_file_location("system_requirements", path)
+        cls.tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.tool)
+        cls.example = cls.root / "methodology" / "example"
+        cls.methodology = cls.root / "methodology" / "product-development.yaml"
+
+    def test_methodology_declares_the_activity_after_stakeholder_analysis(self):
+        methodology_id, activity = self.tool.load_methodology(self.methodology)
+        self.assertEqual(methodology_id, "product-development")
+        self.assertEqual(activity["id"], "system-requirements")
+        self.assertEqual(activity["order"], 2)
+        self.assertEqual(
+            [step["id"] for step in activity["method"]["steps"]],
+            ["pick", "write", "trace"],
+        )
+        self.assertEqual(
+            [rule["id"] for rule in activity["method"]["exit"]],
+            ["needs-present", "each-need-addressed"],
+        )
+        self.assertEqual(
+            [pattern["id"] for pattern in activity["method"]["patterns"]],
+            ["ubiquitous", "event", "state", "unwanted", "optional"],
+        )
+        _, earlier = _load_stakeholder_tool().load_methodology(self.methodology)
+        self.assertEqual(earlier["id"], "stakeholder-analysis")
+        self.assertLess(earlier["order"], activity["order"])
+
+    def test_check_example_is_done_and_does_not_write(self):
+        before = {
+            path: path.read_bytes()
+            for path in (
+                self.example / "process" / "system_requirements.yaml",
+                self.example / "process" / "system_requirements_state.yaml",
+                self.example / "process" / "stakeholders.yaml",
+                self.example / "process" / "state.yaml",
+                self.example / "system_requirements.sysml",
+                self.example / "stakeholders.sysml",
+                self.example / "user_needs.sysml",
+                self.example / "views" / "system-requirements.json",
+                self.example / "views" / "default.json",
+            )
+        }
+        result = self.tool.execute("check", self.example, self.methodology)
+        self.assertEqual(result.code, 0)
+        self.assertIn("Status: done", result.report)
+        self.assertIn("Hints:\n  none", result.report)
+        self.assertIn("apply would write", result.report)
+        self.assertEqual({path: path.read_bytes() for path in before}, before)
+
+    def test_apply_reproduces_the_example(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "process").mkdir()
+            for name in ("user_needs.sysml",):
+                shutil.copy(self.example / name, folder / name)
+            shutil.copy(
+                self.example / "process" / "system_requirements.yaml",
+                folder / "process" / "system_requirements.yaml",
+            )
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertIn("Status: done", result.report)
+            self.assertIn("Hints:\n  none", result.report)
+            self.assertIn(
+                "Wrote system_requirements.sysml, views/system-requirements.json, "
+                "process/system_requirements_state.yaml.",
+                result.report,
+            )
+            for name in (
+                "system_requirements.sysml",
+                "views/system-requirements.json",
+                "process/system_requirements_state.yaml",
+            ):
+                got = (folder / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+                expected = (self.example / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+                self.assertEqual(got, expected, name)
+            text = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
+            self.assertIn("requirement def SystemRequirement", text)
+            self.assertIn("subject system : InfusionPump;", text)
+            self.assertIn("#derivation connection", text)
+            self.assertNotIn("#derivation dependency", text)
+
+    def test_example_parses_and_derives(self):
+        names = ["stakeholders.sysml", "user_needs.sysml", "system_requirements.sysml"]
+        model = parse_models(
+            [(self.example / name).read_text(encoding="utf-8") for name in names],
+            names,
+        )
+        self.assertEqual(model["warnings"], [])
+        by_short = {node["shortName"]: node for node in model["nodes"] if node.get("shortName")}
+        self.assertEqual(by_short["REQ-1"]["id"], "SystemRequirements::SetTemperatureInTheField")
+        self.assertIn("shall store that temperature", by_short["REQ-1"]["doc"])
+        self.assertEqual(
+            [(edge["from"], edge["to"], edge["label"]) for edge in edges_of(model, "derive")],
+            [
+                ("SystemRequirements::SetTemperatureInTheField", "UserNeeds::SetTargetTemperature", "«derive»"),
+                ("SystemRequirements::HoldSetTemperature", "UserNeeds::StableTemperature", "«derive»"),
+                ("SystemRequirements::ShowDerivedNeed", "UserNeeds::TraceableNeeds", "«derive»"),
+                ("SystemRequirements::KeepConformityEvidence", "UserNeeds::ShownConformity", "«derive»"),
+            ],
+        )
+
+    def test_hints_do_not_block_a_finished_activity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._needs(Path(tmp))
+            self._register(folder, [{
+                "id": "REQ-1",
+                "name": "FastAndEasy",
+                "need": "NEED-1",
+                "text": "The pump is fast and/or easy.",
+            }])
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertIn("Status: done", result.report)
+            self.assertIn("does not say 'shall'", result.report)
+            self.assertIn("vague word 'fast'", result.report)
+            self.assertIn("and/or", result.report)
+            self.assertIn("does not match an EARS pattern", result.report)
+            self.assertTrue((folder / "system_requirements.sysml").is_file())
+
+    def test_untraced_need_stays_open_and_still_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._two_needs(Path(tmp))
+            self._register(folder, [{
+                "id": "REQ-1",
+                "name": "StayWarm",
+                "need": "NEED-1",
+                "text": "The InfusionPump shall hold the set temperature.",
+            }])
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 2)
+            self.assertIn("NEED-2", result.report)
+            text = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
+            self.assertIn("requirement <'REQ-1'> StayWarm", text)
+            self.assertNotIn("NEED-2", text)
+
+    def test_deferred_need_is_done(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._two_needs(Path(tmp))
+            self._register(
+                folder,
+                [{
+                    "id": "REQ-1",
+                    "name": "StayWarm",
+                    "need": "NEED-1",
+                    "text": "The InfusionPump shall hold the set temperature.",
+                }],
+                deferred=[{"need": "NEED-2", "reason": "The team has not agreed a threshold."}],
+            )
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            text = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
+            self.assertNotIn("requirement <'REQ-2'>", text)
+            state = (folder / "process" / "system_requirements_state.yaml").read_text(encoding="utf-8")
+            self.assertIn("The team has not agreed a threshold.", state)
+            self.assertIn("status: done", state)
+
+    def test_bad_need_does_not_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._needs(Path(tmp))
+            self._register(folder, [{
+                "id": "REQ-1",
+                "name": "StayWarm",
+                "need": "NEED-9",
+                "text": "The InfusionPump shall hold the set temperature.",
+            }])
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 1)
+            self.assertIn("Model files were not changed.", result.report)
+            self.assertFalse((folder / "system_requirements.sysml").exists())
+
+    def test_missing_register_check_writes_nothing_and_apply_creates_a_template(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._needs(Path(tmp))
+            (folder / "process" / "stakeholders.yaml").write_text(
+                "system: InfusionPump\nstakeholders: []\n", encoding="utf-8"
+            )
+            checked = self.tool.execute("check", folder, self.methodology)
+            self.assertEqual(checked.code, 2)
+            self.assertIn("apply would write", checked.report)
+            self.assertFalse((folder / "process" / "system_requirements.yaml").exists())
+            self.assertFalse((folder / "system_requirements.sysml").exists())
+            applied = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(applied.code, 2)
+            template = (folder / "process" / "system_requirements.yaml").read_text(encoding="utf-8")
+            self.assertIn("system: InfusionPump", template)
+            self.assertIn("NEED-1", template)
+            self.assertIn("requirements: []", template)
+            self.assertFalse((folder / "system_requirements.sysml").exists())
+
+    def test_missing_needs_file_stays_open(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "process").mkdir()
+            self._register(folder, [])
+            result = self.tool.execute("check", folder, self.methodology)
+            self.assertEqual(result.code, 2)
+            self.assertIn("user_needs.sysml is missing", result.report)
+            self.assertFalse((folder / "system_requirements.sysml").exists())
+
+    def test_apply_leaves_other_views_and_keeps_positions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._needs(Path(tmp))
+            (folder / "views").mkdir()
+            other = folder / "views" / "other.json"
+            other.write_text('{"version": 1, "name": "Other", "elements": []}\n', encoding="utf-8")
+            default = folder / "views" / "default.json"
+            default.write_text('{"version": 1, "name": "Default", "elements": ["keep"]}\n', encoding="utf-8")
+            kept = folder / "views" / "system-requirements.json"
+            kept.write_text(json.dumps({
+                "version": 1,
+                "name": "Old name",
+                "description": "Old description",
+                "elements": [],
+                "nodes": {"SystemRequirements::StayWarm": {"x": 5, "y": 9}},
+                "hiddenEdges": [["SystemRequirements::StayWarm", "UserNeeds::Warm"]],
+                "view": {"x": 3, "y": 4, "scale": 2},
+                "options": {"edgeLabels": False},
+            }), encoding="utf-8")
+            before_other = other.read_bytes()
+            before_default = default.read_bytes()
+            self._register(folder, [{
+                "id": "REQ-1",
+                "name": "StayWarm",
+                "need": "NEED-1",
+                "text": "The InfusionPump shall hold the set temperature.",
+            }])
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertEqual(other.read_bytes(), before_other)
+            self.assertEqual(default.read_bytes(), before_default)
+            view = json.loads(kept.read_text(encoding="utf-8"))
+            self.assertEqual(view["name"], "Old name")
+            self.assertEqual(view["description"], "Old description")
+            self.assertEqual(view["nodes"]["SystemRequirements::StayWarm"], {"x": 5, "y": 9})
+            self.assertEqual(view["nodes"]["UserNeeds::Warm"], {"x": 40, "y": 40})
+            self.assertEqual(view["hiddenEdges"], [["SystemRequirements::StayWarm", "UserNeeds::Warm"]])
+            self.assertEqual(view["view"], {"x": 3, "y": 4, "scale": 2})
+            self.assertEqual(view["options"], {"edgeLabels": False})
+            self.assertEqual(view["elements"], [
+                "UserNeeds::Warm", "SystemRequirements::StayWarm",
+            ])
+
+    def test_duplicate_requirement_id_is_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._needs(Path(tmp))
+            self._register(folder, [
+                {
+                    "id": "REQ-1",
+                    "name": "StayWarm",
+                    "need": "NEED-1",
+                    "text": "The InfusionPump shall hold the set temperature.",
+                },
+                {
+                    "id": "REQ-1",
+                    "name": "StayCool",
+                    "need": "NEED-1",
+                    "text": "The InfusionPump shall hold a second value.",
+                },
+            ])
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 1)
+            self.assertFalse((folder / "system_requirements.sysml").exists())
+
+    def test_viewer_opens_the_system_requirements_view_after_apply(self):
+        source = (self.root / "src" / "system_explorer" / "viewer.html").read_text(encoding="utf-8")
+        start = source.index("async function refreshAfterAssistantEdit")
+        body = source[start:source.index("\nasync function", start + 10)]
+        self.assertIn("system-requirements", body)
+        self.assertIn("SystemRequirements::", body)
+        self.assertIn('.edge.refine', source)
+        self.assertIn('.edge.trace', source)
+
+    def _needs(self, folder):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "process").mkdir(exist_ok=True)
+        (folder / "user_needs.sysml").write_text(
+            "package UserNeeds {\n    requirement <'NEED-1'> Warm;\n}\n",
+            encoding="utf-8",
+        )
+        return folder
+
+    def _two_needs(self, folder):
+        self._needs(folder)
+        (folder / "user_needs.sysml").write_text(
+            "package UserNeeds {\n"
+            "    requirement <'NEED-1'> Warm;\n"
+            "    requirement <'NEED-2'> Steady;\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        return folder
+
+    def _register(self, folder, requirements, deferred=None):
+        payload = {
+            "system": "InfusionPump",
+            "requirements": requirements,
+            "deferred": deferred or [],
+        }
+        text = self.tool.dump_yaml(payload)
+        (folder / "process" / "system_requirements.yaml").write_text(text, encoding="utf-8")
+
+
 class AssistantTests(unittest.TestCase):
     """Local chat: provider client, stakeholder tools, and the session page."""
 
@@ -4442,6 +4752,97 @@ class AssistantTests(unittest.TestCase):
         self.assertNotIn(GREETING, text)
         self.assertIn("still open", text)
         self.assertIn("Surgeon has no user need.", text)
+
+    def test_finished_stakeholder_analysis_points_at_system_requirements(self):
+        from assistant.agent import GREETING, opening_text
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "process").mkdir()
+            (folder / "process" / "state.yaml").write_text(
+                "activity: stakeholder-analysis\nstatus: done\n", encoding="utf-8"
+            )
+            text = opening_text(folder)
+        self.assertIn("System requirements", text)
+        self.assertIn("shall", text)
+        self.assertNotIn(GREETING, text)
+
+    def test_open_system_requirements_names_the_gap(self):
+        from assistant.agent import GREETING, opening_text
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "process").mkdir()
+            (folder / "process" / "system_requirements_state.yaml").write_text(
+                "activity: system-requirements\n"
+                "status: open\n"
+                "exit:\n"
+                "  - id: each-need-addressed\n"
+                "    met: false\n"
+                "    text: Every stakeholder need has at least one system requirement or an explicit deferred reason.\n"
+                "    detail:\n"
+                "      - NEED-2 has no system requirement and no deferred reason.\n",
+                encoding="utf-8",
+            )
+            text = opening_text(folder)
+        self.assertIn("system requirements is still open", text)
+        self.assertIn("NEED-2", text)
+        self.assertNotIn(GREETING, text)
+
+    def test_prompt_names_system_requirements(self):
+        from assistant.agent import TOOLS, system_message
+        names = [tool["function"]["name"] for tool in TOOLS]
+        self.assertIn("system_requirements_check", names)
+        self.assertIn("system_requirements_apply", names)
+        example = Path(__file__).resolve().parents[1] / "methodology" / "example"
+        prompt = system_message(self.settings(example))["content"]
+        self.assertIn("system_requirements_check", prompt)
+        self.assertIn("The <system> shall", prompt)
+        self.assertIn("only after the team has confirmed", prompt)
+
+    def test_system_requirements_apply_tool(self):
+        from assistant.tools import run_tool
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "user_needs.sysml").write_text(
+                "package UserNeeds {\n    requirement <'NEED-1'> Warm;\n}\n",
+                encoding="utf-8",
+            )
+            report = run_tool("system_requirements_apply", {
+                "system": "InfusionPump",
+                "requirements": [{
+                    "id": "REQ-1",
+                    "name": "StayWarm",
+                    "need": "NEED-1",
+                    "text": "The InfusionPump shall hold the set temperature.",
+                }],
+            }, self.settings(folder))
+            self.assertIn("Status: done", report)
+            text = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
+            self.assertIn("#derivation connection", text)
+            self.assertIn("end #original ::> Warm;", text)
+            self.assertIn("end #derive ::> StayWarm;", text)
+            model = parse_models(
+                [(folder / name).read_text(encoding="utf-8")
+                 for name in ("user_needs.sysml", "system_requirements.sysml")],
+                ["user_needs.sysml", "system_requirements.sysml"],
+            )
+            self.assertEqual(model["warnings"], [])
+            derived = edges_of(model, "derive")
+            self.assertEqual(derived[0]["from"], "SystemRequirements::StayWarm")
+            self.assertEqual(derived[0]["to"], "UserNeeds::Warm")
+            rejected = run_tool("system_requirements_apply", {
+                "system": "InfusionPump",
+                "requirements": [{
+                    "id": "REQ-9",
+                    "name": "Missing",
+                    "need": "NEED-9",
+                    "text": "The InfusionPump shall do something.",
+                }],
+            }, self.settings(folder))
+            self.assertIn("not written", rejected.lower())
+            self.assertNotIn(
+                "REQ-9",
+                (folder / "system_requirements.sysml").read_text(encoding="utf-8"),
+            )
 
     def test_apply_writes_the_model_and_a_bad_category_does_not(self):
         from assistant.tools import run_tool
@@ -5372,6 +5773,77 @@ class EmbeddedAssistantTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_hosted_chat_commits_the_requirements_register_and_view(self):
+        """A chat that writes the model also commits the register and the table view."""
+        from assistant.config import explorer_settings
+        from system_explorer.cloud import CloudContext
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "pump.sysml").write_text("package P { part def Pump; }\n", encoding="utf-8")
+            (folder / "process").mkdir()
+            (folder / "process" / "system_requirements.yaml").write_text(
+                "system: Pump\nrequirements: []\ndeferred: []\n", encoding="utf-8"
+            )
+            (folder / "views").mkdir()
+            (folder / "views" / "system-requirements.json").write_text("{}\n", encoding="utf-8")
+            (folder / "views" / "other.json").write_text("{}\n", encoding="utf-8")
+            settings = explorer_settings(
+                folder, "", 8080,
+                environ={
+                    "ASSISTANT_BASE_URL": "https://example.test/v1",
+                    "ASSISTANT_MODEL": "test-model",
+                },
+            )
+            committed = {}
+
+            class Sync:
+                def pull(self):
+                    return None
+
+                def commit_and_push(self, paths, message, user=None):
+                    committed["paths"] = [Path(path).name for path in paths]
+                    committed["message"] = message
+
+            cloud = CloudContext(Sync(), None, folder)
+            handler = make_handler(
+                folder, folder / "layout.json", cloud, assistant_settings=settings
+            )
+            server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                port = server.server_address[1]
+
+                def fake(body, bound, complete):
+                    return {
+                        "messages": [{"role": "assistant", "content": "done"}],
+                        "notes": ["Updated the model from the system requirements register."],
+                    }
+
+                body = json.dumps({"messages": [
+                    {"role": "user", "content": "Apply the requirements"},
+                ]}).encode()
+                request = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/chat",
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                with patch("assistant.server.chat_payload", fake):
+                    payload = json.load(urllib.request.urlopen(request, timeout=10))
+                self.assertEqual(payload["messages"][-1]["content"], "done")
+                self.assertEqual(
+                    committed["message"], "Assistant: update model"
+                )
+                self.assertIn("pump.sysml", committed["paths"])
+                self.assertIn("system_requirements.yaml", committed["paths"])
+                self.assertIn("system-requirements.json", committed["paths"])
+                self.assertNotIn("other.json", committed["paths"])
+            finally:
+                server.shutdown()
+                server.server_close()
+
     def test_panel_assets_are_in_the_wheel(self):
         """pip install (the Docker image) must ship the chat panel files."""
         import zipfile
@@ -5455,6 +5927,82 @@ class TraceLinkParserTests(unittest.TestCase):
         text = " ".join(model["warnings"])
         self.assertIn("Nobody", text)
         self.assertIn("Missing", text)
+
+    def test_derivation_connection_book_form(self):
+        model = parse_sysml("""
+        package P {
+            requirement <'NEED-1'> Warm;
+            requirement <'REQ-1'> Heat;
+            #derivation connection {
+                end #original ::> 'NEED-1';
+                end #derive ::> 'REQ-1';
+            }
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        self.assertEqual(
+            [(e["from"], e["to"], e["label"]) for e in edges_of(model, "derive")],
+            [("P::Heat", "P::Warm", "«derive»")],
+        )
+        reversed_ends = parse_sysml("""
+        package P {
+            requirement def Warm;
+            requirement def Heat;
+            #derivation connection deriveHeat {
+                end #derive ::> Heat;
+                end #original ::> Warm;
+            }
+        }
+        """)
+        self.assertEqual(reversed_ends["warnings"], [])
+        self.assertEqual(
+            [(e["from"], e["to"]) for e in edges_of(reversed_ends, "derive")],
+            [("P::Heat", "P::Warm")],
+        )
+
+    def test_refinement_and_trace_dependencies(self):
+        model = parse_sysml("""
+        package P {
+            requirement def Warm;
+            requirement def Heat;
+            #refinement dependency r from Heat to Warm;
+            #trace dependency t from Heat to Warm;
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        self.assertEqual(
+            [(e["from"], e["to"], e["label"]) for e in edges_of(model, "refine")],
+            [("P::Heat", "P::Warm", "«refine»")],
+        )
+        self.assertEqual(
+            [(e["from"], e["to"], e["label"]) for e in edges_of(model, "trace")],
+            [("P::Heat", "P::Warm", "«trace»")],
+        )
+
+    def test_unresolved_derivation_connection_warns(self):
+        model = parse_sysml("""
+        package P {
+            requirement def Warm;
+            #derivation connection {
+                end #original ::> Warm;
+                end #derive ::> Missing;
+            }
+        }
+        """)
+        self.assertEqual(edges_of(model, "derive"), [])
+        self.assertTrue(any("Missing" in warning for warning in model["warnings"]))
+        incomplete = parse_sysml("""
+        package P {
+            #derivation connection {
+                end #original ::> Warm;
+            }
+        }
+        """)
+        self.assertEqual(edges_of(incomplete, "derive"), [])
+        self.assertTrue(any(
+            "end #original and end #derive" in warning
+            for warning in incomplete["warnings"]
+        ))
 
 
 class ModelEditTests(unittest.TestCase):

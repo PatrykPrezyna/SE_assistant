@@ -1,0 +1,50 @@
+// Generated from process/system_requirements.yaml by system_requirements.py. Edit the register and run the tool again. Hand edits to this file are overwritten.
+package SystemRequirements {
+    private import Stakeholders::*;
+    private import UserNeeds::*;
+
+    requirement def SystemRequirement {
+        doc /* An observable property of the system of interest, derived from a stakeholder need. */
+        subject system : InfusionPump;
+    }
+
+    requirement <'REQ-1'> SetTemperatureInTheField : SystemRequirement {
+        subject system : InfusionPump;
+        doc /* When the surgeon chooses a target temperature, the InfusionPump shall store that temperature while the surgeon watches the surgical field. */
+    }
+
+    #derivation connection {
+        end #original ::> SetTargetTemperature;
+        end #derive ::> SetTemperatureInTheField;
+    }
+
+    requirement <'REQ-2'> HoldSetTemperature : SystemRequirement {
+        subject system : InfusionPump;
+        doc /* While a procedure is underway, the InfusionPump shall keep the delivered temperature equal to the set value. */
+    }
+
+    #derivation connection {
+        end #original ::> StableTemperature;
+        end #derive ::> HoldSetTemperature;
+    }
+
+    requirement <'REQ-3'> ShowDerivedNeed : SystemRequirement {
+        subject system : InfusionPump;
+        doc /* The InfusionPump shall record the stakeholder need each of its requirements comes from. */
+    }
+
+    #derivation connection {
+        end #original ::> TraceableNeeds;
+        end #derive ::> ShowDerivedNeed;
+    }
+
+    requirement <'REQ-4'> KeepConformityEvidence : SystemRequirement {
+        subject system : InfusionPump;
+        doc /* Where a requirement applies, the InfusionPump shall hold evidence that the requirement is met. */
+    }
+
+    #derivation connection {
+        end #original ::> ShownConformity;
+        end #derive ::> KeepConformityEvidence;
+    }
+}

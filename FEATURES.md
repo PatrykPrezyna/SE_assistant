@@ -215,9 +215,9 @@ rejects these constructs the explorer accepts:
 When writing models meant to pass the official parser, use only standard
 syntax; the explorer accepts both spellings of `satisfy`.
 
-Not parsed (see [KNOWN_BUGS.md](KNOWN_BUGS.md)): `#refinement dependency`,
-`#derivation connection`, and `#trace dependency`. A
-`#derivation dependency` is parsed. A Masterclass part-based `perform`
+`#refinement dependency`, `#derivation connection`, and
+`#trace dependency` are parsed and drawn (REQ-PARSE-015). A
+`#derivation dependency` is also parsed. A Masterclass part-based `perform`
 other than the swimlane forms above is not. Constraint bodies, a
 `ScalarValues` or `SI` import, a `DS_Views` view declaration, and an
 initial `transition … start then …` with no source state are skipped
@@ -354,7 +354,9 @@ diagnostics use the validators listed under CLI above.
   typing → **is a** (model edge kinds unchanged; [NOTATION.md](NOTATION.md)
   N6). Satisfy edges are drawn dark yellow so they stay distinguishable
   from typing without labels. **Derive** edges (a derivation dependency)
-  are a brown dashed line labeled "derives from"; **stakeholder** edges
+  are a brown dashed line labeled "derives from"; **refine** edges are a
+  purple dashed line labeled "refines"; **trace** edges are a gray dotted
+  line labeled "traces"; **stakeholder** edges
   (a `stakeholder` feature on a requirement) are a clay dash-dot line
   labeled "stakeholder of". On a traceability view those labels, and the
   satisfy / verify / association labels, stay visible even when edge
@@ -814,10 +816,10 @@ edge labeled with the event. The initial
 (REQ-PARSE-010). Also left out of the diagram, with no warning:
 `assert` / `assume` / `require`
 constraint bodies, `public import` of `ScalarValues` and `SI`, and the
-trailing `view 'Infusion Pump UC View'`. Book forms that are not in this
-file and are not parsed: `#refinement dependency`,
-`#derivation connection`, `#trace dependency`, and a part-based `perform`
-other than the swimlane spelling (REQ-PARSE-015, REQ-PARSE-016).
+trailing `view 'Infusion Pump UC View'`. A part-based `perform`
+other than the swimlane spelling is not parsed (REQ-PARSE-016). The book
+trace forms are parsed when a model writes them (REQ-PARSE-015); this
+file does not use them.
 The curated views are Context,
 Infuse medication, and Infusion behavior. The example passes
 `system-explorer --check` (REQ-PROJ-005).
@@ -975,6 +977,72 @@ not know is an error, rather than a rule that looks enforced and is not.
 would refuse, without writing a file. The assistant uses it before it
 saves a register the team has confirmed.
 
+## System requirements (`methodology/system_requirements.py`, REQ-SYSREQ)
+
+The second guided activity, after stakeholder analysis. A need says why.
+A system requirement says an observable property of the system. The
+design, later, says how. The declaration is the `system-requirements`
+activity in [`methodology/product-development.yaml`](methodology/product-development.yaml).
+The worked model is in [`methodology/example`](methodology/example),
+derived from the needs that stakeholder analysis already wrote.
+
+```
+python methodology/system_requirements.py check <model-folder>
+python methodology/system_requirements.py apply <model-folder>
+```
+
+**Method.** Pick a stakeholder need from `user_needs.sysml`. Write one or
+more system requirements for it. The subject is the system. The text is
+`The <system> shall ...`, using an EARS pattern as a guide (ubiquitous,
+event-driven `When ...`, state-driven `While ...`, unwanted
+`If ... then ...`, optional `Where ...`). Keep each requirement singular
+and verifiable, and do not prescribe a design. Record the derive trace
+back to the need.
+
+**Register.** `<model-folder>/process/system_requirements.yaml`. `system`
+is the subject (taken from `process/stakeholders.yaml` when the key is
+omitted). Each requirement has an `id` such as `REQ-1`, an
+UpperCamelCase `name`, a `need` id from `user_needs.sysml`, and a
+`text`. A need that is not a system requirement yet is listed under
+`deferred` with a `reason`. A need cannot be both derived and deferred.
+
+**Exit rules.** `needs-present` (stakeholder needs are available) and
+`each-need-addressed` (every need has at least one system requirement or
+an explicit deferred reason). An untraced need leaves the activity open
+and still writes the requirements that are valid. An unknown need, a
+duplicate id or name, or a YAML error is a malformed register: no SysML
+is written.
+
+**Hints.** Missing `shall`, a vague word, `and/or`, and a sentence that
+matches no EARS pattern are printed and do not change the exit code.
+
+**Exit codes.** 0 when both exit rules are met, 2 when the activity is
+open, 1 when the folder, the methodology file, or the register is
+malformed.
+
+**check** prints the method, the needs, the requirements, the exit rules,
+and the hints. It does not write files. **apply** writes:
+
+- `system_requirements.sysml` — a `SystemRequirement` requirement
+  definition, one requirement usage per requirement (`subject` is the
+  system, text in `doc`), and a book-form derivation connection from
+  that requirement to its need:
+  `#derivation connection { end #original ::> need; end #derive ::> req; }`.
+  The explorer draws that as a derive edge (REQ-PARSE-015). The boxes
+  are ordinary requirement usages: their docs show in the detail sheet,
+  and their positions can be dragged on the view.
+- `views/system-requirements.json` — a two-column view, needs beside the
+  requirements derived from them, with derive labels on. An existing
+  file keeps its name, description, pan, options, hidden edges, and any
+  saved position. Other view files are left as they are.
+- `process/system_requirements_state.yaml` — open or done, the coverage
+  of each need, and the hints. This file is separate from
+  `process/state.yaml`, which stakeholder analysis still owns.
+
+When the register is missing, `apply` creates a commented template that
+lists the need ids already in `user_needs.sysml`, and an open state file.
+`check` only reports that the register is missing.
+
 ## SE assistant (`src/assistant/`, REQ-ASSIST)
 
 An AI-powered modeling assistant integrated into the System Explorer viewer
@@ -1007,15 +1075,22 @@ the assistant; leave them unset to run the explorer without AI features.
 **First message.** A model folder with no `process/state.yaml` starts with
 the fixed greeting (what the project is, and whether documents already
 exist). An open activity continues that activity and names the unmet exit
-rules. A finished activity says so and waits for a review or a change.
+rules. When stakeholder analysis is finished and system requirements has
+not started, the opening names System requirements and asks which need to
+start with. A finished system-requirements activity says so and waits for
+a review or a change. The suggestion chips follow that opening.
 
 **Tools.** The assistant may call `stakeholder_check`, `stakeholder_apply`,
-and `add_model_element`. `check` does not write. `apply` with a register
-argument validates it, writes `process/stakeholders.yaml`, then generates
-the SysML files. A register that fails validation is not written. `apply`
-without arguments regenerates from the register already in the folder. The
-prompt tells the model to call `apply` only after the team confirms the
-list, and not when the folder already has a SysML model to edit.
+`system_requirements_check`, `system_requirements_apply`, and
+`add_model_element`. `check` does not write. `apply` with a register
+argument validates it, writes the register, then generates the SysML
+files. A register that fails validation is not written. `apply` without
+arguments regenerates from the register already in the folder. The prompt
+tells the model to call `apply` only after the team confirms the list,
+and not when the folder already has a SysML model to edit. The prompt
+also carries the system-requirements method: subject is the system, the
+text is `The <system> shall ...`, and each requirement derives from a
+need already in `user_needs.sysml`.
 `add_model_element` with `element_type: stakeholder` writes a `part def`
 into the existing `*Context.sysml` file (the same shape as Patient and
 Surgeon), after the assistant has asked what the person does. After four
@@ -1029,11 +1104,15 @@ resolve the file from the tool. A missing file is reported in the chat
 instead of dropping the HTTP connection.
 
 **Model writes.** When the assistant generates or updates `.sysml` files,
-they go into the explorer's model folder. In hosted mode, these files are
-automatically committed and pushed to the git repo (authored as the
-signed-in GitHub user), just like manual View saves. The viewer reloads
-the model and adds the new definitions to the diagram (a new context
-element is shown on the context view) without a page reload.
+they go into the explorer's model folder. In hosted mode, those files,
+the `process/*.yaml` registers and state, and
+`views/system-requirements.json` are committed and pushed to the git repo
+(authored as the signed-in GitHub user), just like manual View saves. The
+viewer reloads the model and adds the new definitions to the diagram (a
+new context element is shown on the context view; new system requirements
+open the System requirements view) without a page reload. Drag a box to
+keep its position; the next apply leaves that position in place. The
+requirement text is edited in the register, then applied again.
 
 **Panel assets.** `assistant_panel.js` and `assistant_panel.css` are
 package data. A `pip install` of this tool (including the hosted image)

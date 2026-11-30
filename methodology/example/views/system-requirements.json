@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "name": "System requirements",
+  "description": "Each stakeholder need, and the system requirements derived from it.",
+  "elements": [
+    "UserNeeds::SetTargetTemperature",
+    "SystemRequirements::SetTemperatureInTheField",
+    "UserNeeds::StableTemperature",
+    "SystemRequirements::HoldSetTemperature",
+    "UserNeeds::TraceableNeeds",
+    "SystemRequirements::ShowDerivedNeed",
+    "UserNeeds::ShownConformity",
+    "SystemRequirements::KeepConformityEvidence"
+  ],
+  "nodes": {
+    "UserNeeds::SetTargetTemperature": {
+      "x": 40,
+      "y": 40
+    },
+    "SystemRequirements::SetTemperatureInTheField": {
+      "x": 480,
+      "y": 40
+    },
+    "UserNeeds::StableTemperature": {
+      "x": 40,
+      "y": 220
+    },
+    "SystemRequirements::HoldSetTemperature": {
+      "x": 480,
+      "y": 220
+    },
+    "UserNeeds::TraceableNeeds": {
+      "x": 40,
+      "y": 400
+    },
+    "SystemRequirements::ShowDerivedNeed": {
+      "x": 480,
+      "y": 400
+    },
+    "UserNeeds::ShownConformity": {
+      "x": 40,
+      "y": 580
+    },
+    "SystemRequirements::KeepConformityEvidence": {
+      "x": 480,
+      "y": 580
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {
+    "edgeLabels": true
+  }
+}

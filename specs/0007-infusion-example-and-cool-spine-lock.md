@@ -87,7 +87,8 @@ the block view can show faithfully:
   transition). It has no source state in this model, so it is not drawn.
 
 `#refinement dependency`, `#derivation connection`, `#trace dependency`,
-and `perform` on parts are not in this file. Other Masterclass files
+and `perform` on parts are not in this file. Spec 0013 parses the three
+trace forms. Other Masterclass files
 (chapter 4 requirements, `UCWithActionsPkg.sysml`) describe other
 systems and were not combined.
 

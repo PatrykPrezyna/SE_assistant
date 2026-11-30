@@ -22,6 +22,20 @@
     "Which requirements are still open?"
   ];
 
+  const REQUIREMENT_SUGGESTIONS = [
+    "Write a system requirement for a stakeholder need",
+    "Which needs are still untraced?",
+    "What should the shall-statement say?"
+  ];
+
+  function suggestionList() {
+    const greeting = (messages[0] && messages[0].content) || "";
+    if (greeting.toLowerCase().indexOf("system requirements") !== -1) {
+      return REQUIREMENT_SUGGESTIONS;
+    }
+    return SUGGESTIONS;
+  }
+
   function renderMarkdown(text) {
     if (!text) return "";
     text = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -61,7 +75,7 @@
     if (!onlyGreeting || isLoading) return;
     const $row = document.createElement("div");
     $row.className = "assistant-suggestions";
-    for (const prompt of SUGGESTIONS) {
+    for (const prompt of suggestionList()) {
       const $btn = document.createElement("button");
       $btn.type = "button";
       $btn.className = "assistant-suggestion";
