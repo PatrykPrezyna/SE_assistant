@@ -419,7 +419,7 @@
 <div id="lockScreen" hidden>
   <form id="unlockForm">
     <p class="lock-mark" aria-hidden="true">&#128274;</p>
-    <h2>Cool Spine</h2>
+    <h2 id="unlockTitle">Locked project</h2>
     <p>Enter the password to open this project.</p>
     <label for="unlockPassword">Password</label>
     <input id="unlockPassword" name="password" type="password" autocomplete="current-password">
@@ -3577,9 +3577,9 @@ async function fetchModel() {
   if (res.status === 403) {
     try {
       const body = await res.json();
-      if (body && body.locked) return { locked: true };
+      if (body && body.locked) return { locked: true, name: body.name || "" };
     } catch (e) { /* not the lock response */ }
-    return { error: "Cool Spine is locked", locked: true };
+    return { error: "This project is locked", locked: true };
   }
   return await res.json();
 }
@@ -3587,7 +3587,7 @@ async function fetchModel() {
 async function loadModel() {
   const m = await fetchModel();
   if (m && m.locked) {
-    showLockScreen();
+    showLockScreen(m.name);
     return;
   }
   const errEl = document.getElementById("error");
@@ -3933,7 +3933,8 @@ async function renameProject(name) {
 }
 
 function openRenameDialog() {
-  if (!currentProject || currentProject.readOnly) return;
+  if (!currentProject || currentProject.readOnly || currentProject.locked) return;
+  if (currentProject.kind === "repository") return;
   askProjectName("Rename project", currentProject.name, renameProject);
 }
 
@@ -3946,13 +3947,14 @@ async function loadProjectChrome() {
     currentProject = data.current || null;
     if (data.current) currentProjectId = data.current.id || null;
     const canRename = !!(data.canCreate && currentProject
-      && !currentProject.readOnly && currentProject.id);
+      && !currentProject.readOnly && !currentProject.locked
+      && currentProject.id && currentProject.kind !== "repository");
     if (label) {
       const name = currentProject && currentProject.name ? currentProject.name : "";
       const suffix = currentProject && currentProject.readOnly ? " (read-only)" : "";
       label.textContent = name + suffix;
       label.disabled = !canRename;
-      label.title = canRename ? ("Rename " + name) : (name ? name + " (read-only)" : "");
+      label.title = canRename ? ("Rename " + name) : (name ? name + suffix : "");
     }
     const menu = document.getElementById("projectMenu");
     if (!menu) return;
@@ -4038,10 +4040,12 @@ document.getElementById("exampleMenu").addEventListener("click", evt => {
   openProject(btn.dataset.example);
 });
 
-function showLockScreen() {
+function showLockScreen(name) {
   document.body.classList.add("locked");
   const screen = document.getElementById("lockScreen");
   if (screen) screen.hidden = false;
+  const title = document.getElementById("unlockTitle");
+  if (title) title.textContent = name || "Locked project";
   const input = document.getElementById("unlockPassword");
   if (input) input.focus();
 }
@@ -4074,7 +4078,7 @@ async function init() {
   if (!projectOk) showLinkNotice("That project is not available.");
   else hideLinkNotice();
   if (listed && listed.current && listed.current.locked) {
-    showLockScreen();
+    showLockScreen(listed.current.name);
     syncDeepLink(false);
     return;
   }
@@ -4092,7 +4096,7 @@ async function init() {
 
   const m = await fetchModel();
   if (m && m.locked) {
-    showLockScreen();
+    showLockScreen(m.name || (listed && listed.current && listed.current.name));
     syncDeepLink(false);
     return;
   }

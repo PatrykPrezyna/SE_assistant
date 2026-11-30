@@ -182,7 +182,7 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 - **Priority:** P2
 - **Traces:** DP1. R3. REQ-STK-003.
 - **Requirements:** REQ-VAL-004.
-- **Rationale:** This repo writes its own requirements in EARS form. The same check belongs on requirement statements in a model.
+- **Rationale:** This repo writes its own requirements in EARS form. The same check belongs on requirement statements in a model. Spec 0012 adds light wording notes on stakeholder needs (vague words, a possible split, a design prescription). Those notes are not an EARS check, they do not require "shall" or units, and they do not apply to system requirements. This item is still open.
 
 ### FEAT-024 — Ask the coding agent to validate views
 

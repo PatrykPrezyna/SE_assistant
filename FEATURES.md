@@ -746,8 +746,8 @@ already has `.sysml` files still opens that folder as the one model.
   The same dialog saves the new display name. In hosted mode that write
   is committed with the other project saves. The page updates the toolbar
   and the menu without reloading, so undo steps for the open project stay.
-  The packaged example and the repository model are read-only and cannot
-  be renamed.
+  The packaged examples are read-only and cannot be renamed. Cool Spine
+  cannot be renamed either.
 - **Open recent.** The **Projects** toolbar menu lists saved projects,
   newest first, by display name. Choosing one sets the `sx_project`
   cookie, clears the undo history, and reads that project in place (the
@@ -756,10 +756,13 @@ already has `.sysml` files still opens that folder as the one model.
   with `?project=<id>` selects that project when the id is one this
   request may read; an unknown id stays on the current project and the
   page shows a short notice. See [specs/0010-deep-links.md](specs/0010-deep-links.md).
-- **Repository model.** `.sysml` files that already sit in the workspace
-  root (the spine-cooling model, in the Render deployment) are listed as
-  **Repository model (read-only)**. The server never writes, deletes, or
-  `git add`s a path outside `projects/<id>/`.
+- **Cool Spine.** `.sysml` files that already sit in the workspace root
+  (the spine-cooling model, in the Render deployment) are listed as
+  **Cool Spine**. A view, layout, or model save writes those files. In
+  hosted mode that save is committed and pushed as the signed-in user,
+  the same path as a project save. The save stays inside the workspace
+  root and does not change `projects/`. A project save still cannot
+  write the root. See [specs/0011-editable-cool-spine-and-project-passwords.md](specs/0011-editable-cool-spine-and-project-passwords.md).
 - **Example.** The **Example** button opens a menu. **Insulin pump** is
   the model in `system_explorer/examples/insulin-pump/`. **Infusion pump
   (SysML v2 Masterclass)** is the model in
@@ -784,23 +787,35 @@ already has `.sysml` files still opens that folder as the one model.
   `POST /api/projects/example` opens an example. The body may be
   `{"id": "infusion"}`; omit `id` for the insulin pump (`example`).
   The ids `example` and `infusion` are the packages, and `repository` is
-  the read-only root model. None of them is a directory name under
-  `projects/`.
-- **Cool Spine password** (REQ-HOST-004). In hosted mode, `COOL_SPINE_PASSWORD` locks
-  the workspace-root model (the spine-cooling files, listed as **Cool
-  Spine** with a lock icon). Opening it shows a password prompt. The
-  model, its views, its layout, documentation, and the browse listing
-  are not returned until the password matches, and writes stay refused.
-  The check hashes both sides and compares the digests. A success is
-  stored as `coolSpine: true` on the signed session cookie; the password
-  is not stored. Unset or blank leaves the model readable and listed as
-  **Repository model**, which is the previous behavior. Local
-  `system-explorer` does not ask for the password. Anonymous hosted mode
-  has no session cookie, so it cannot unlock the project while the
-  variable is set. `POST /api/projects/unlock` with `{"password": "..."}`
-  is the only call that checks it. A link `?project=repository` does not
-  bind Cool Spine and does not return its files unless that session is
+  Cool Spine. None of them is a directory name under `projects/`.
+- **Project passwords** (REQ-HOST-004, REQ-HOST-007). In hosted mode a
+  project can be locked by an environment variable. Cool Spine
+  (`repository`) uses `COOL_SPINE_PASSWORD`. PeritasAI (`peritasai`) uses
+  `PERITASAI_PASSWORD`. Any other project id uses
+  `PROJECT_PASSWORD_<ID>`, where `<ID>` is the id in uppercase and
+  hyphens are underscores (`ward-cooling` reads
+  `PROJECT_PASSWORD_WARD_COOLING`). A row in `PROJECT_PASSWORD_ENV` in
+  `app.py` gives a project its own variable name; that row wins over
+  `PROJECT_PASSWORD_<ID>`. Unset or blank means the project is not
+  locked. Opening a locked project from the menu shows a password
+  prompt and a lock icon. The model, its views, its layout,
+  documentation, and the browse listing are not returned, and writes
+  are refused, until the password matches. The check hashes both sides
+  and compares the digests. A success is stored as
+  `unlocked: {"<id>": true}` on the signed session cookie. Unlocking
+  one project does not unlock another. The password is not stored.
+  After a match, saves are committed like any other save. Local
+  `system-explorer` does not ask. Anonymous hosted mode has no session
+  cookie, so it cannot unlock a locked project. `POST /api/projects/unlock`
+  with `{"password": "..."}` checks the project that is open; a project
+  id in the body is ignored. A link `?project=<id>` does not bind a
+  locked project and does not return its files unless that session is
   already unlocked (REQ-PROJ-007).
+- **PeritasAI** (REQ-HOST-008). Hosted startup creates
+  `projects/peritasai/` when that folder is not already a project: an
+  empty `PeritasAI` package, an empty context file, and the display
+  name PeritasAI. The folder is committed with the usual sync. An
+  existing folder is left as it is. Local mode does not create it.
 
 The Masterclass infusion pump is one package, `InfusionPumpExample`:
 the pump, the patient, and the clinician; the use case
@@ -853,8 +868,10 @@ truth — the container holds only a disposable clone:
   repo, and it must be a directory). It does not have to contain `.sysml`
   files. Signing in creates a project under `projects/` and opens that,
   not the files already at the workspace root. Those stay in git and can
-  be opened read-only from the Projects menu. When `COOL_SPINE_PASSWORD`
-  is set, that model stays locked until the password is entered. See
+  be opened as **Cool Spine**; a save there is committed like a project
+  save. If `projects/peritasai/` is missing, startup creates that project
+  and commits it. When `COOL_SPINE_PASSWORD` or `PERITASAI_PASSWORD` is
+  set, that project stays locked until its password is entered. See
   **Projects**.
 - **Reads pull** — every signed-in GET first runs `git pull --rebase`, at
   most once per `PULL_INTERVAL` seconds (default 30), so `.sysml` edits and
@@ -904,7 +921,9 @@ Environment variables:
 | `WORK_DIR` | no | where the clone lives, default `/tmp/system-explorer/repo` |
 | `GIT_REMOTE` | no | clone URL override (non-GitHub host, or a local path for testing) |
 | `ALLOW_ANONYMOUS` | no | `1` turns sign-in off (*not needed then). Local testing only |
-| `COOL_SPINE_PASSWORD` | no | locks the workspace-root model (Cool Spine) until this password is entered. Unset or blank leaves it readable |
+| `COOL_SPINE_PASSWORD` | no | locks Cool Spine until this password is entered. Unset or blank leaves it readable and, in hosted mode, writable |
+| `PERITASAI_PASSWORD` | no | locks the PeritasAI project the same way. Unset or blank leaves it unlocked |
+| `PROJECT_PASSWORD_<ID>` | no | locks any other project id. `<ID>` is the id in uppercase with hyphens as underscores. Not used when that id has a row in `PROJECT_PASSWORD_ENV` |
 
 ## Stakeholder analysis (`methodology/stakeholder_analysis.py`, REQ-ASSIST-005)
 
@@ -921,41 +940,78 @@ python methodology/stakeholder_analysis.py apply <model-folder>
 `--methodology` overrides the activities file. The default is
 `product-development.yaml` beside the script.
 
-**Method.** Three steps, printed by both commands:
+**Method.** Four steps, printed by both commands:
 
 1. Write a list of stakeholders.
-2. Write at least one user need for each stakeholder.
-3. Categorize each stakeholder as customer, internal, or regulatory.
+2. Ask who uses the product, who is affected by it, who pays for it, who
+   regulates it, who maintains it, and who develops it. Add anyone the
+   list does not cover.
+3. Write at least one user need for each stakeholder. A need says why
+   they care. It does not have to say shall, give units, or use EARS.
+4. Optionally tag each stakeholder as customer, internal, regulatory, or
+   other.
 
 **Register.** `<model-folder>/process/stakeholders.yaml`. `system` is an
 UpperCamelCase name (default `SystemOfInterest` when the key is omitted).
 Each stakeholder has an UpperCamelCase `name`, an optional `description`,
-a `category` of `customer`, `internal`, or `regulatory`, and a `needs`
-list. Each need has an `id` such as `NEED-1`, an UpperCamelCase `name`,
-and a `text`. Names must not collide with each other or with the generated
-definitions `Stakeholder`, `Customer`, `InternalStakeholder`,
-`RegulatoryStakeholder`, `OperationalContext`, and `UserNeed`.
+an optional `category` of `customer`, `internal`, `regulatory`, or
+`other`, an optional `interacts` boolean, and a `needs` list. Each need
+has an `id` such as `NEED-1`, an UpperCamelCase `name`, and a `text`.
+Names must not collide with each other or with the generated definitions
+`Stakeholder`, `Customer`, `InternalStakeholder`, `RegulatoryStakeholder`,
+`OperationalContext`, and `UserNeed`.
 
-**Exit rules.** `has-stakeholder` (at least one stakeholder),
-`each-has-need` (every stakeholder has at least one need),
-`each-categorized` (every stakeholder has one of the three categories).
-A missing category or a missing need leaves the activity open and still
-writes the model. An unknown category, a duplicate id or name, a bad
-identifier, or a YAML syntax error is a malformed register: nothing is
-written.
+`interacts: true` means this stakeholder interacts with the system (an
+actor; not necessarily a person). `interacts: false` means they have a
+stake and do not interact. Omit the key when that has not been decided.
+The book distinction is: stakeholders care about the system; actors
+interact with it.
+
+**Exit rules.** `has-stakeholder` (at least one stakeholder) and
+`each-has-need` (every stakeholder has at least one need). A missing
+need leaves the activity open and still writes the model. A missing
+category, or the tag `other`, does not. An unknown category, a duplicate
+id or name, a bad identifier, `interacts` set to something other than
+`true` or `false`, or a YAML syntax error is a malformed register:
+nothing is written. Empty need text is a wording note, not a malformed
+register, and that need still counts toward `each-has-need`.
 
 **Exit codes.** 0 when every exit rule is met, 2 when the activity is
 open, 1 when the folder, the methodology file, or the register is
-malformed.
+malformed. The two notes below never change the code.
 
-**check** prints the method, the roster, and the exit rules. It does not
-create or modify files. **apply** writes:
+**Notes that do not block done.** When the register lists at least one
+stakeholder, both commands print them. They are not stored in
+`process/state.yaml`. A register with nobody in it does not print them.
+
+- **Who might be missing.** The six roles from step 2. A role looks
+  covered when a stakeholder's name, description, or category matches a
+  small word list (spec 0012). Name-only words such as `patient` match
+  the stakeholder's name, so "on a patient" in the surgeon's description
+  does not count as a patient. Need text is not scanned. `customer` and
+  `internal` match none of the six roles. `regulatory` matches "who
+  regulates". Uncovered roles are listed. The activity can still be done.
+- **Need wording.** Empty text; fewer than four words; vague wording
+  (`user-friendly`, `fast`, `easy`, `adequate`, `flexible`, and a few
+  like them); ` and ` or ` or `, which may hide two needs; a named
+  component or technology (`sensor`, `bluetooth`, `software`, and a few
+  like them). The design note says a need says why and a system
+  requirement says what. The script does not ask for shall, units, or
+  EARS. That check on system requirements is still open (FEAT-023).
+
+**check** prints the method, the roster, the two notes, and the exit
+rules. It does not create or modify files. **apply** writes:
 
 - `stakeholders.sysml` — abstract category definitions, one `part def` per
-  stakeholder specializing its category (or `Stakeholder` when the
-  category is still unset), the system of interest, and an
-  `OperationalContext` that composes them. Written only when the register
-  lists at least one stakeholder.
+  stakeholder specializing its category when that category is `customer`,
+  `internal`, or `regulatory` (or `Stakeholder` when the category is
+  `other` or still unset), the system of interest, and an
+  `OperationalContext` that composes them. When `interacts` is true or
+  false, the part def also has `attribute interacts : Boolean = true;`
+  or `false`. The explorer already shows that attribute compartment
+  (the same shape as `attribute yes : Boolean;` on a decision). Omitting
+  `interacts` writes no attribute. Written only when the register lists
+  at least one stakeholder.
 - `user_needs.sysml` — a `UserNeed` requirement definition and one
   requirement usage per need, with the need text and stakeholder in
   `doc` and a `stakeholder` feature typed by that stakeholder's part def.

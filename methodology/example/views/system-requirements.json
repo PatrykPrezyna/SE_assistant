@@ -7,6 +7,8 @@
     "SystemRequirements::SetTemperatureInTheField",
     "UserNeeds::StableTemperature",
     "SystemRequirements::HoldSetTemperature",
+    "UserNeeds::SafeTissueTemperature",
+    "SystemRequirements::KeepTissueTemperatureSafe",
     "UserNeeds::TraceableNeeds",
     "SystemRequirements::ShowDerivedNeed",
     "UserNeeds::ShownConformity",
@@ -29,21 +31,29 @@
       "x": 480,
       "y": 220
     },
-    "UserNeeds::TraceableNeeds": {
+    "UserNeeds::SafeTissueTemperature": {
       "x": 40,
       "y": 400
+    },
+    "SystemRequirements::KeepTissueTemperatureSafe": {
+      "x": 480,
+      "y": 400
+    },
+    "UserNeeds::TraceableNeeds": {
+      "x": 40,
+      "y": 580
     },
     "SystemRequirements::ShowDerivedNeed": {
       "x": 480,
-      "y": 400
+      "y": 580
     },
     "UserNeeds::ShownConformity": {
       "x": 40,
-      "y": 580
+      "y": 760
     },
     "SystemRequirements::KeepConformityEvidence": {
       "x": 480,
-      "y": 580
+      "y": 760
     }
   },
   "hiddenEdges": [],

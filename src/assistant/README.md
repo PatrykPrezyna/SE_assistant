@@ -32,7 +32,7 @@ python -m system_explorer local-model --port 8202 --no-open
 
 ## A session
 
-A new folder starts with: what the project is, and whether the team already has documents or is at the beginning. The assistant then collects stakeholders, a category (`customer`, `internal`, or `regulatory`), and at least one user need each. After the team confirms the list, it writes `process/stakeholders.yaml`, `stakeholders.sysml`, and `user_needs.sysml`. Refresh the explorer to see them.
+A new folder starts with: what the project is, and whether the team already has documents or is at the beginning. The assistant then collects stakeholders and at least one user need each. A category (`customer`, `internal`, `regulatory`, or `other`) is optional. After the team confirms the list, it writes `process/stakeholders.yaml`, `stakeholders.sysml`, and `user_needs.sysml`. Refresh the explorer to see them.
 
 Text files (`.txt`, `.md`, `.csv`) dropped in the model folder are read. PDFs are listed and not parsed. An open `process/state.yaml` continues stakeholder analysis. When that activity is finished, the opening offers System requirements: pick a need and write what the system shall do. An open `process/system_requirements_state.yaml` continues that activity and names the unmet rule.
 

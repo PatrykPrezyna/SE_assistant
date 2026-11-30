@@ -28,6 +28,16 @@ package SystemRequirements {
         end #derive ::> HoldSetTemperature;
     }
 
+    requirement <'REQ-5'> KeepTissueTemperatureSafe : SystemRequirement {
+        subject system : InfusionPump;
+        doc /* While a procedure is underway, the InfusionPump shall keep the treated tissue at a safe temperature. */
+    }
+
+    #derivation connection {
+        end #original ::> SafeTissueTemperature;
+        end #derive ::> KeepTissueTemperatureSafe;
+    }
+
     requirement <'REQ-3'> ShowDerivedNeed : SystemRequirement {
         subject system : InfusionPump;
         doc /* The InfusionPump shall record the stakeholder need each of its requirements comes from. */

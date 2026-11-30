@@ -57,7 +57,7 @@ The address bar is a link to what is open:
 dropdown, copies it. Opening the link selects that project and that view,
 locally and on the hosted site. An unknown project or view, or a hosted
 project the session is not allowed to read, opens the usual one and shows
-a short notice. It does not skip sign-in or the Cool Spine password.
+a short notice. It does not skip sign-in or a project password.
 
 Validate without starting the server:
 
@@ -213,8 +213,10 @@ sign in with GitHub, with nothing to install. The container clones the
 *model* repo, pulls teammates' pushes about every 30 s, and turns every View
 save into a commit on `main` authored by whoever saved it. Each sign-in
 starts a new project under `projects/` in that repo. Files already in the
-repo (the spine-cooling model, in the current deployment) are left as they
-are and stay reachable as a read-only repository model. *Hosted mode* and
+repo (the spine-cooling model, in the current deployment) stay reachable
+as **Cool Spine**, and a save there is committed like any other project.
+If `projects/peritasai/` is missing, the first boot creates that project
+and commits it. *Hosted mode* and
 *Projects* in
 [FEATURES.md](FEATURES.md) describe how it behaves. The setup below uses
 [Render](https://render.com) via the blueprint in `render.yaml`. Any platform
@@ -247,14 +249,23 @@ Cloud Run) with the same environment variables.
    - `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`: from step 3
    - `ALLOWED_USERS`: leave empty to let in every collaborator on the model
      repo, or list GitHub logins (`alice,bob`)
-   - `COOL_SPINE_PASSWORD`: optional. When set, the workspace-root model
-     (Cool Spine, the spine-cooling files) asks for this password before
-     it can be opened, viewed, or edited, including over the API. A
-     successful unlock is remembered in the signed session cookie. Leave
-     it unset to keep that model readable, which is how the service
-     behaves today. Do not commit the password. Anonymous mode
-     (`ALLOW_ANONYMOUS=1`) has no session cookie, so it cannot unlock
-     Cool Spine while the variable is set.
+   - `COOL_SPINE_PASSWORD`: optional. When set, Cool Spine (the
+     spine-cooling files at the workspace root) asks for this password
+     before it can be opened, viewed, or edited, including over the API
+     and including a `?project=repository` link. A successful unlock is
+     remembered on the signed session, for that project only. Leave it
+     unset to keep Cool Spine readable and editable. Do not commit the
+     password.
+   - `PERITASAI_PASSWORD`: optional, same rules for the PeritasAI project
+     (`projects/peritasai/`). Leave it unset to leave that project
+     unlocked. Do not commit the password. To lock another project
+     later, add `PROJECT_PASSWORD_<ID>` in the dashboard the same way
+     (`<ID>` is the project id in uppercase, hyphens written as
+     underscores). A friendlier variable name is a row in
+     `PROJECT_PASSWORD_ENV` in `src/system_explorer/app.py`.
+
+   Anonymous mode (`ALLOW_ANONYMOUS=1`) has no session cookie, so it
+   cannot unlock a project while its password is set.
 
    `SESSION_SECRET` is generated for you. `GITHUB_REPO` (default
    `PatrykPrezyna/cool-spine-model`), `MODEL_PATH` (default `.`, the repo
@@ -335,24 +346,27 @@ when it edits models meant to be viewed here.
 
 The first process step lives outside the viewer. The activity is declared in
 [`methodology/product-development.yaml`](methodology/product-development.yaml):
-write a list of stakeholders, write at least one user need for each, and
-categorize each stakeholder as customer, internal, or regulatory. A model
-folder holds the register at `process/stakeholders.yaml`. The script checks
-that register and writes standard SysML v2.
+write a list of stakeholders, ask who uses, is affected by, pays for,
+regulates, maintains, and develops the product, and write at least one
+user need for each. A category tag (`customer`, `internal`, `regulatory`,
+or `other`) is optional. A model folder holds the register at
+`process/stakeholders.yaml`. The script checks that register and writes
+standard SysML v2.
 
 ```
 python methodology/stakeholder_analysis.py check methodology/example
 python methodology/stakeholder_analysis.py apply methodology/example
 ```
 
-`check` prints the method and which exit rules are still open, and does not
-write files. `apply` writes `stakeholders.sysml`, `user_needs.sysml`, and
-`process/state.yaml` when the register is well formed. Exit code 0 means the
-activity is done, 2 means it is still open, and 1 means the register is
-malformed. `methodology/example` is a finished register for a small infusion
-pump. Open that folder with `system-explorer` to see the stakeholders, the
-three categories, and the needs. Details are in
-[FEATURES.md](FEATURES.md) under *Stakeholder analysis*.
+`check` prints the method, which exit rules are still open, and two notes
+that do not change the result: roles that look uncovered, and light wording
+hints on needs. It does not write files. `apply` writes `stakeholders.sysml`,
+`user_needs.sysml`, and `process/state.yaml` when the register is well formed.
+Exit code 0 means the activity is done, 2 means it is still open, and 1 means
+the register is malformed. `methodology/example` is a finished register for a
+small infusion pump, including the patient the surgeon treats. Open that
+folder with `system-explorer` to see the stakeholders, the category tags, and
+the needs. Details are in [FEATURES.md](FEATURES.md) under *Stakeholder analysis*.
 
 ## Guided activity: system requirements
 

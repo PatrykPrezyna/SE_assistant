@@ -16,6 +16,10 @@ needs:
     name: StableTemperature
     requirements:
       - REQ-2
+  - id: NEED-5
+    name: SafeTissueTemperature
+    requirements:
+      - REQ-5
   - id: NEED-3
     name: TraceableNeeds
     requirements:
@@ -31,6 +35,9 @@ requirements:
   - id: REQ-2
     name: HoldSetTemperature
     need: NEED-2
+  - id: REQ-5
+    name: KeepTissueTemperatureSafe
+    need: NEED-5
   - id: REQ-3
     name: ShowDerivedNeed
     need: NEED-3

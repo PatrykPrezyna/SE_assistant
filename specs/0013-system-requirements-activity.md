@@ -67,8 +67,8 @@ stopped that form from drawing.
       and system requirements has not started, the opening names System
       requirements and asks which need to start with.
 - [x] `methodology/example` has a register and generated output for the
-      needs in that folder. Patient is not in that register on this
-      branch; the tool reads whatever `user_needs.sysml` lists.
+      needs in that folder, including Patient's NEED-5. The tool reads
+      whatever `user_needs.sysml` lists.
 
 ## Design
 

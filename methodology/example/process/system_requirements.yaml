@@ -12,6 +12,10 @@ requirements:
     name: HoldSetTemperature
     need: NEED-2
     text: While a procedure is underway, the InfusionPump shall keep the delivered temperature equal to the set value.
+  - id: REQ-5
+    name: KeepTissueTemperatureSafe
+    need: NEED-5
+    text: While a procedure is underway, the InfusionPump shall keep the treated tissue at a safe temperature.
   - id: REQ-3
     name: ShowDerivedNeed
     need: NEED-3

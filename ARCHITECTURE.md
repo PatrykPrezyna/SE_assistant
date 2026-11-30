@@ -286,12 +286,12 @@ confirmed, then the SysML. System requirements is the second activity
    with process state in the model folder. The first activity is
    stakeholder analysis (`methodology/product-development.yaml`,
    `methodology/stakeholder_analysis.py`): a register of stakeholders,
-   at least one user need each, categorized as customer, internal, or
-   regulatory, written out as standard SysML v2. System requirements is
-   the next activity (`methodology/system_requirements.py`): one or more
-   shall-statements per stakeholder need, with a derive link back to
-   that need. Later activities (tradespace runner, risk, verification)
-   follow the same shape.
+   at least one user need each, with optional category tags, written out
+   as standard SysML v2. System requirements is the next activity
+   (`methodology/system_requirements.py`): one or more shall-statements
+   per stakeholder need, with a derive link back to that need. Later
+   activities (tradespace runner, risk, verification) follow the same
+   shape.
    The chatbot is the panel in the explorer; the plan and the provider
    settings are under "Assistant and viewer".
 6. **Stage 2 — structured edits:** small write-side MCP server
