@@ -687,18 +687,34 @@ Locally, `system-explorer <folder> --workspace` is one, and so is a folder
 that has no `.sysml` files yet. `system-explorer <folder>` on a folder that
 already has `.sysml` files still opens that folder as the one model.
 
+- **Name.** The toolbar and the Projects menu show the `name` field in
+  `project.json`. The folder id stays put, and the SysML packages are not
+  rewritten: an empty project stays `package NewProject`, and the insulin
+  pump stays `InsulinPump*`, because those names are imported across files
+  and stored in views. See [specs/0005-project-naming.md](specs/0005-project-naming.md).
+  A name must not be empty or only whitespace, and it is at most 80
+  characters.
 - **New project.** A package file `NewProject.sysml` and an empty context
   file `NewProjectContext.sysml`, plus `project.json`. In hosted mode each
-  successful sign-in creates one and opens it. A refresh stays on it; the
-  next sign-in creates another. Locally the process creates one at startup.
-  **Projects → New project** creates another at any time.
+  successful sign-in creates one and opens it, named "New project". A
+  refresh stays on it; the next sign-in creates another. Locally the
+  process creates one at startup with that same default. **Projects → New
+  project** opens a small dialog (the suggestion is "New Project") and
+  creates the project with the name you enter. Click the name in the
+  toolbar to rename a project that still has the default.
 - **Where they live.** `<workspace>/projects/<id>/`. `<id>` is a lowercase
   token. The decision to keep them in the git repo, and not on the
   container disk, is [docs/adr/0007-git-backed-projects.md](docs/adr/0007-git-backed-projects.md).
+- **Rename.** Click the project name, or choose **Projects → Rename**.
+  The same dialog saves the new display name. In hosted mode that write
+  is committed with the other project saves. The page updates the toolbar
+  and the menu without reloading, so undo steps for the open project stay.
+  The packaged example and the repository model are read-only and cannot
+  be renamed.
 - **Open recent.** The **Projects** toolbar menu lists saved projects,
-  newest first. Choosing one sets the `sx_project` cookie, clears the
-  undo history, and reloads. Creating a project does the same. Undo
-  steps belong to the project that was open.
+  newest first, by display name. Choosing one sets the `sx_project`
+  cookie, clears the undo history, and reloads. Creating a project does
+  the same. Undo steps belong to the project that was open.
 - **Repository model.** `.sysml` files that already sit in the workspace
   root (the spine-cooling model, in the Render deployment) are listed as
   **Repository model (read-only)**. The server never writes, deletes, or
@@ -706,16 +722,21 @@ already has `.sysml` files still opens that folder as the one model.
 - **Example.** The **Example** button opens the insulin pump shipped in
   the package (`system_explorer/examples/insulin-pump/`). The package copy
   is never modified. In a workspace the first save or other write copies
-  it to a new project (`Insulin pump copy`) and continues there. The
+  it to a new project named **Insulin Pump Example** and continues there. The
   response includes `switchedProject` with the new id, and the page
   reloads with an empty undo history so example steps are not replayed
   in the copy. Without a workspace the example is read-only.
-- **One toolbar.** After the flexible space: the project name,
-  **Projects**, **Example**, **Undo**, **Redo**, and the save-status
-  word, then Chat and Edit. **Save** stays with the edit controls.
+- **One toolbar.** After the flexible space: the project name (a button;
+  click it to rename), **Projects**, **Example**, **Undo**, **Redo**, and
+  the save-status word, then Chat and Edit. **Save** stays with the edit
+  controls.
 - **Routes.** `GET /api/projects` returns `{current, projects, canCreate}`.
-  `POST /api/projects` creates an empty project. `POST /api/projects/open`
-  with `{"id"}` switches. `POST /api/projects/example` opens the example.
+  `POST /api/projects` creates an empty project. The body may be
+  `{"name": "..."}`; omit `name` for "New project". A blank, whitespace-only,
+  or over-long name is a 400 and creates nothing. `POST /api/projects/rename`
+  with `{"name"}` renames the open project (403 when that project is
+  read-only). `POST /api/projects/open` with `{"id"}` switches.
+  `POST /api/projects/example` opens the example.
   The id `example` is the package, and `repository` is the read-only root
   model. Neither is a directory name under `projects/`.
 

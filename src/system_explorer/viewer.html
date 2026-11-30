@@ -27,8 +27,17 @@
     min-height: 36px; border-radius: 8px; border: 1px solid #d5d8de;
     background: #fff; padding: 4px 8px; }
   #toolbar .grow { flex: 1; min-width: 8px; }
-  #projectLabel { font-weight: 650; max-width: 220px; overflow: hidden;
-    text-overflow: ellipsis; white-space: nowrap; }
+  /* Beats `#toolbar button`, which would otherwise draw the name and the
+     menu rows as bordered toolbar buttons. */
+  #toolbar #projectLabel { font-weight: 650; max-width: 220px; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; flex: none;
+    border: none; background: transparent; border-radius: 8px;
+    min-height: 36px; padding: 4px 8px; }
+  #toolbar #projectLabel:hover:not(:disabled) { background: #eef4fb; }
+  #toolbar #projectLabel:disabled { opacity: 1; cursor: default; }
+  #toolbar .menu-panel button.item { border: none; background: none;
+    min-height: 0; padding: 5px 14px; border-radius: 0; font-size: 13px; }
+  #toolbar .menu-panel button.item:hover { background: #eef4fb; }
   #projectMenu { right: 0; left: auto; min-width: 260px; max-height: 70vh;
     overflow: auto; }
   #projectMenu button.item { height: auto; white-space: normal; }
@@ -251,6 +260,7 @@
   #modalBox { background: #fff; border-radius: 6px;
     box-shadow: 0 4px 20px rgba(0,0,0,.25); width: 440px; max-width: 90vw;
     max-height: 80vh; display: flex; flex-direction: column; font-size: 13px; }
+  #modalBox.compact { width: 320px; }
   #modalHead { padding: 10px 14px; font-weight: 600; border-bottom: 1px solid #eee; }
   #modalBody { padding: 12px 14px; overflow-y: auto; flex: 1; }
   #modalBody p { margin: 0 0 8px; color: #444; }
@@ -332,7 +342,7 @@
     </div>
   </div>
   <span class="grow"></span>
-  <span id="projectLabel"></span>
+  <button type="button" id="projectLabel" title="Rename this project" disabled></button>
   <div class="menu-wrap" id="projectWrap">
     <button type="button" id="projectsBtn" title="Open a recent project">Projects</button>
     <div id="projectMenu" class="menu-panel" role="menu"></div>
@@ -1641,6 +1651,45 @@ function formModal(title, fields, onSubmit) {
   if (first) first.focus();
 }
 
+// One text field. Used for a project name so we do not call prompt().
+// An empty field stays open; Cancel and Escape close the dialog.
+const PROJECT_NAME_MAX = 80;
+function askProjectName(title, initial, onSubmit) {
+  modalHead.textContent = title;
+  document.getElementById("modalBox").classList.add("compact");
+  modalBody.innerHTML =
+    `<label for="projectNameInput" style="display:block;margin:0 0 4px">Name</label>`
+    + `<input type="text" id="projectNameInput" maxlength="${PROJECT_NAME_MAX}"`
+    + ` value="${escapeHtml(initial || "")}" autocomplete="off">`
+    + `<p id="projectNameError" role="alert"`
+    + ` style="color:#a12622;min-height:1.2em;margin:6px 0 0"></p>`;
+  modalFoot.innerHTML =
+    `<button type="button" id="formCancel">Cancel</button>`
+    + `<button type="button" id="formOk">OK</button>`;
+  const input = document.getElementById("projectNameInput");
+  const error = document.getElementById("projectNameError");
+  const submit = () => {
+    const name = input.value.trim();
+    if (!name) {
+      error.textContent = "Enter a name.";
+      input.focus();
+      return;
+    }
+    closeModal();
+    onSubmit(name);
+  };
+  document.getElementById("formCancel").onclick = closeModal;
+  document.getElementById("formOk").onclick = submit;
+  input.addEventListener("focus", () => input.select());
+  input.addEventListener("keydown", evt => {
+    if (evt.key === "Enter") { evt.preventDefault(); submit(); }
+  });
+  input.addEventListener("input", () => { error.textContent = ""; });
+  modalOverlay.classList.remove("hidden");
+  input.focus();
+  input.select();
+}
+
 function afterForNewStep(role) {
   const act = activityFor(activityOwner);
   if (!act) return "start";
@@ -2428,6 +2477,7 @@ const modalFoot = document.getElementById("modalFoot");
 
 function closeModal() {
   modalOverlay.classList.add("hidden");
+  document.getElementById("modalBox").classList.remove("compact");
   modalBody.innerHTML = "";
   modalFoot.innerHTML = "";
 }
@@ -3161,6 +3211,7 @@ function projectStamp(project) {
 }
 
 let currentProjectId = null;
+let currentProject = null;
 
 function leaveProject() {
   // A different project must not replay this tab's undo steps. Those
@@ -3186,16 +3237,52 @@ async function openProject(id) {
   leaveProject();
 }
 
+async function createProject(name) {
+  const res = await fetch("/api/projects", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: name }),
+  });
+  if (res.ok) leaveProject();
+  else setSaveStatus("error");
+}
+
+async function renameProject(name) {
+  setSaveStatus("saving");
+  const res = await fetch("/api/projects/rename", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: name }),
+  });
+  if (!res.ok) {
+    setSaveStatus("error");
+    return;
+  }
+  setSaveStatus("saved");
+  await loadProjectChrome();
+}
+
+function openRenameDialog() {
+  if (!currentProject || currentProject.readOnly) return;
+  askProjectName("Rename project", currentProject.name, renameProject);
+}
+
 async function loadProjectChrome() {
   const label = document.getElementById("projectLabel");
   try {
     const res = await fetch("/api/projects");
     if (!res.ok) return;
     const data = await res.json();
+    currentProject = data.current || null;
     if (data.current) currentProjectId = data.current.id || null;
-    if (label && data.current && data.current.name) {
-      label.textContent = data.current.name
-        + (data.current.readOnly ? " (read-only)" : "");
+    const canRename = !!(data.canCreate && currentProject
+      && !currentProject.readOnly && currentProject.id);
+    if (label) {
+      const name = currentProject && currentProject.name ? currentProject.name : "";
+      const suffix = currentProject && currentProject.readOnly ? " (read-only)" : "";
+      label.textContent = name + suffix;
+      label.disabled = !canRename;
+      label.title = canRename ? ("Rename " + name) : (name ? name + " (read-only)" : "");
     }
     const menu = document.getElementById("projectMenu");
     if (!menu) return;
@@ -3204,18 +3291,33 @@ async function loadProjectChrome() {
       const create = document.createElement("button");
       create.type = "button";
       create.className = "item";
+      create.id = "newProjectBtn";
       create.textContent = "New project";
-      create.addEventListener("click", async () => {
-        const made = await fetch("/api/projects", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: "{}",
-        });
-        if (made.ok) leaveProject();
+      create.addEventListener("click", () => {
+        closeMenus();
+        askProjectName("New project", "New Project", createProject);
       });
       menu.appendChild(create);
     }
-    for (const project of data.projects || []) {
+    if (canRename) {
+      const rename = document.createElement("button");
+      rename.type = "button";
+      rename.className = "item";
+      rename.id = "renameProjectBtn";
+      rename.textContent = "Rename";
+      rename.addEventListener("click", () => {
+        closeMenus();
+        openRenameDialog();
+      });
+      menu.appendChild(rename);
+    }
+    const listed = data.projects || [];
+    if ((data.canCreate || canRename) && listed.length) {
+      const sep = document.createElement("div");
+      sep.className = "sep";
+      menu.appendChild(sep);
+    }
+    for (const project of listed) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "item"
@@ -3234,6 +3336,7 @@ async function loadProjectChrome() {
   } catch (e) { /* the diagram still loads without the project menu */ }
 }
 
+document.getElementById("projectLabel").addEventListener("click", openRenameDialog);
 document.getElementById("projectsBtn").addEventListener("click", evt => {
   evt.stopPropagation();
   const menu = document.getElementById("projectMenu");

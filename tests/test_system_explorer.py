@@ -1326,14 +1326,19 @@ class ServerTests(unittest.TestCase):
         self.assertIn(">Projects<", page)
         # One toolbar: view, Save, then Projects, Example, Undo, Redo, status.
         order = [
-            'id="viewDropdown"', 'id="saveBtn"', 'id="projectsBtn"',
-            'id="exampleBtn"', 'id="undoBtn"', 'id="redoBtn"', 'id="status"',
+            'id="viewDropdown"', 'id="saveBtn"', 'id="projectLabel"',
+            'id="projectsBtn"', 'id="exampleBtn"', 'id="undoBtn"',
+            'id="redoBtn"', 'id="status"',
         ]
         positions = [page.index(token) for token in order]
         self.assertEqual(positions, sorted(positions))
         src = (SRC / "system_explorer" / "viewer.html").read_text(encoding="utf-8")
         self.assertIn("function leaveProject()", src)
         self.assertIn("resetHistory();", src)
+        self.assertIn("function askProjectName(", src)
+        self.assertIn('"New Project"', src)
+        self.assertIn('"/api/projects/rename"', src)
+        self.assertIn('textContent = "Rename"', src)
 
     def test_version_has_a_single_source(self):
         # pyproject.toml reads the version from version.py, so there is no
@@ -5315,6 +5320,58 @@ class ProjectLibraryTests(unittest.TestCase):
             self.assertIn("package NewProjectContext", context)
             self.assertIn("private import NewProject::*;", context)
 
+    def test_create_stores_a_display_name_and_refuses_a_blank_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            library = projects_mod.ProjectLibrary(root)
+            info = library.create_empty(name="  Cooling Study  ")
+            self.assertEqual(info["name"], "Cooling Study")
+            self.assertEqual(info["id"], info["dir"].name)
+            package = (info["dir"] / "NewProject.sysml").read_text(encoding="utf-8")
+            self.assertIn("package NewProject", package)
+            self.assertNotIn("Cooling Study", package)
+            with self.assertRaises(projects_mod.ProjectNameError):
+                library.create_empty(name="   ")
+            with self.assertRaises(projects_mod.ProjectNameError):
+                library.create_empty(name="x" * (projects_mod.NAME_MAX + 1))
+            self.assertEqual(
+                [p.name for p in (root / "projects").iterdir()], [info["id"]]
+            )
+
+    def test_rename_keeps_the_folder_and_the_sysml(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            library = projects_mod.ProjectLibrary(Path(tmp))
+            info = library.copy_example(owner="ada")
+            self.assertEqual(info["name"], projects_mod.EXAMPLE_COPY_NAME)
+            before = {
+                p.relative_to(info["dir"]).as_posix(): p.read_bytes()
+                for p in info["dir"].rglob("*.sysml")
+            }
+            renamed = library.rename(info["id"], "  Clinic Pump  ")
+            self.assertEqual(renamed["id"], info["id"])
+            self.assertEqual(renamed["dir"], info["dir"])
+            self.assertEqual(renamed["name"], "Clinic Pump")
+            self.assertEqual(renamed["files"], [info["dir"] / "project.json"])
+            meta = json.loads((info["dir"] / "project.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["name"], "Clinic Pump")
+            self.assertEqual(meta["id"], info["id"])
+            self.assertEqual(meta["kind"], "copy")
+            after = {
+                p.relative_to(info["dir"]).as_posix(): p.read_bytes()
+                for p in info["dir"].rglob("*.sysml")
+            }
+            self.assertEqual(after, before)
+            self.assertEqual(library.list_projects()[0]["name"], "Clinic Pump")
+            kept = (info["dir"] / "project.json").read_text(encoding="utf-8")
+            for bad in ("", "   ", "\n\t", None, 3, "z" * (projects_mod.NAME_MAX + 1)):
+                with self.assertRaises(projects_mod.ProjectNameError):
+                    library.rename(info["id"], bad)
+            self.assertEqual(
+                (info["dir"] / "project.json").read_text(encoding="utf-8"), kept
+            )
+            exact = library.rename(info["id"], "y" * projects_mod.NAME_MAX)
+            self.assertEqual(len(exact["name"]), projects_mod.NAME_MAX)
+
     def test_list_is_newest_first_and_root_model_is_read_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -5538,6 +5595,116 @@ class ProjectServerTests(unittest.TestCase):
             self.example_before,
         )
         self.assertEqual(self.sentinel.read_bytes(), self.before)
+        status, _, listed = self.request("GET", "/api/projects", cookie=copied)
+        self.assertEqual(status, 200)
+        copied_payload = json.loads(listed)
+        self.assertEqual(
+            copied_payload["current"]["name"], projects_mod.EXAMPLE_COPY_NAME
+        )
+        self.assertEqual(copied_payload["current"]["id"], saved["switchedProject"])
+
+    def test_new_project_uses_the_posted_name(self):
+        _, headers, _ = self.request("GET", "/api/projects")
+        cookie = _cookie_pair(headers["Set-Cookie"])
+        before = {p.name for p in (self.root / "projects").iterdir()}
+        status, _, err = self.request(
+            "POST", "/api/projects", {"name": "   "}, cookie
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("project name is empty", err)
+        status, _, err = self.request(
+            "POST", "/api/projects", {"name": "x" * (projects_mod.NAME_MAX + 1)}, cookie
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("longer than", err)
+        self.assertEqual(
+            {p.name for p in (self.root / "projects").iterdir()}, before
+        )
+        status, headers, body = self.request(
+            "POST", "/api/projects", {"name": "  Cooling Study  "}, cookie
+        )
+        self.assertEqual(status, 200, body)
+        created = json.loads(body)
+        self.assertEqual(created["name"], "Cooling Study")
+        opened = _cookie_pair(headers["Set-Cookie"])
+        status, _, listed = self.request("GET", "/api/projects", cookie=opened)
+        payload = json.loads(listed)
+        self.assertEqual(payload["current"]["id"], created["id"])
+        self.assertEqual(payload["current"]["name"], "Cooling Study")
+        folder = self.root / "projects" / created["id"]
+        meta = json.loads((folder / "project.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["name"], "Cooling Study")
+        self.assertEqual(meta["id"], created["id"])
+        package = (folder / "NewProject.sysml").read_text(encoding="utf-8")
+        self.assertIn("package NewProject", package)
+        self.assertNotIn("Cooling Study", package)
+        self.assertEqual(self.sentinel.read_bytes(), self.before)
+
+    def test_rename_persists_and_rejects_a_bad_name(self):
+        _, headers, _ = self.request("GET", "/api/projects")
+        cookie = _cookie_pair(headers["Set-Cookie"])
+        status, _, listed = self.request("GET", "/api/projects", cookie=cookie)
+        project_id = json.loads(listed)["current"]["id"]
+        folder = self.root / "projects" / project_id
+        before_sysml = {p.name: p.read_bytes() for p in folder.glob("*.sysml")}
+        status, _, body = self.request(
+            "POST", "/api/projects/rename", {"name": "Ward Cooling"}, cookie
+        )
+        self.assertEqual(status, 200, body)
+        renamed = json.loads(body)
+        self.assertEqual(renamed["id"], project_id)
+        self.assertEqual(renamed["name"], "Ward Cooling")
+        status, _, listed = self.request("GET", "/api/projects", cookie=cookie)
+        payload = json.loads(listed)
+        self.assertEqual(payload["current"]["id"], project_id)
+        self.assertEqual(payload["current"]["name"], "Ward Cooling")
+        match = [item for item in payload["projects"] if item["id"] == project_id]
+        self.assertEqual(match[0]["name"], "Ward Cooling")
+        meta = json.loads((folder / "project.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["name"], "Ward Cooling")
+        self.assertEqual(
+            {p.name: p.read_bytes() for p in folder.glob("*.sysml")}, before_sysml
+        )
+        kept = (folder / "project.json").read_bytes()
+        for bad in ("", "   ", "\n\t", "z" * (projects_mod.NAME_MAX + 1)):
+            status, _, err = self.request(
+                "POST", "/api/projects/rename", {"name": bad}, cookie
+            )
+            self.assertEqual(status, 400, bad)
+            self.assertIn("project name", err)
+        self.assertEqual((folder / "project.json").read_bytes(), kept)
+        status, _, body = self.request(
+            "POST", "/api/projects/rename",
+            {"name": "y" * projects_mod.NAME_MAX}, cookie,
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(json.loads(body)["name"], "y" * projects_mod.NAME_MAX)
+        self.assertEqual(self.sentinel.read_bytes(), self.before)
+        self.assertTrue(folder.is_dir())
+
+    def test_read_only_projects_cannot_be_renamed(self):
+        status, headers, _ = self.request("POST", "/api/projects/example", {})
+        self.assertEqual(status, 200)
+        cookie = _cookie_pair(headers["Set-Cookie"])
+        before_dirs = {p.name for p in (self.root / "projects").iterdir()}
+        status, _, err = self.request(
+            "POST", "/api/projects/rename", {"name": "Nope"}, cookie
+        )
+        self.assertEqual(status, 403, err)
+        self.assertEqual(
+            {p.name for p in (self.root / "projects").iterdir()}, before_dirs
+        )
+        status, headers, _ = self.request(
+            "POST", "/api/projects/open", {"id": "repository"}
+        )
+        self.assertEqual(status, 200)
+        cookie = _cookie_pair(headers["Set-Cookie"])
+        status, _, err = self.request(
+            "POST", "/api/projects/rename", {"name": "Nope"}, cookie
+        )
+        self.assertEqual(status, 403, err)
+        self.assertFalse((self.root / "project.json").exists())
+        self.assertEqual(self.sentinel.read_bytes(), self.before)
 
     def test_model_edit_writes_the_open_project(self):
         _, headers, _ = self.request("GET", "/api/projects")
@@ -5702,6 +5869,75 @@ class ProjectCloudTests(unittest.TestCase):
         self.assertEqual(self.sentinel.read_bytes(), self.before)
         self.assertEqual(_git(self.bare, "log", "--oneline"), before_log)
         self.assertFalse((self.work / "layout.json").exists())
+
+    def test_named_create_and_rename_are_committed(self):
+        cookie = self.login()
+        session = [part for part in cookie.split("; ")
+                   if part.startswith(cloud_mod.SESSION_COOKIE + "=")][0]
+        base = _git(self.bare, "rev-parse", "HEAD")
+        status, _, err = self.request(
+            "POST", "/api/projects", {"name": "   "}, cookie
+        )
+        self.assertEqual(status, 400, err)
+        self.assertIn("project name is empty", err)
+        self.assertEqual(_git(self.bare, "rev-parse", "HEAD"), base)
+
+        status, headers, body = self.request(
+            "POST", "/api/projects", {"name": "  Cooling Study  "}, cookie
+        )
+        self.assertEqual(status, 200, body)
+        created = json.loads(body)
+        self.assertEqual(created["name"], "Cooling Study")
+        opened = session + "; " + _cookie_pair(headers["Set-Cookie"])
+        status, _, listed = self.request("GET", "/api/projects", cookie=opened)
+        payload = json.loads(listed)
+        self.assertEqual(payload["current"]["id"], created["id"])
+        self.assertEqual(payload["current"]["name"], "Cooling Study")
+        shown = _git(
+            self.bare, "show", f"main:projects/{created['id']}/project.json"
+        )
+        self.assertIn('"name": "Cooling Study"', shown)
+        package = _git(
+            self.bare, "show", f"main:projects/{created['id']}/NewProject.sysml"
+        )
+        self.assertIn("package NewProject", package)
+        self.assertNotIn("Cooling Study", package)
+
+        before = _git(self.bare, "rev-parse", "HEAD")
+        for bad in ("", "   ", "z" * (projects_mod.NAME_MAX + 1)):
+            status, _, err = self.request(
+                "POST", "/api/projects/rename", {"name": bad}, opened
+            )
+            self.assertEqual(status, 400, bad)
+            self.assertIn("project name", err)
+        self.assertEqual(_git(self.bare, "rev-parse", "HEAD"), before)
+
+        status, _, body = self.request(
+            "POST", "/api/projects/rename", {"name": "Ward Cooling"}, opened
+        )
+        self.assertEqual(status, 200, body)
+        renamed = json.loads(body)
+        self.assertEqual(renamed["id"], created["id"])
+        self.assertEqual(renamed["name"], "Ward Cooling")
+        status, _, listed = self.request("GET", "/api/projects", cookie=opened)
+        payload = json.loads(listed)
+        self.assertEqual(payload["current"]["name"], "Ward Cooling")
+        names = {item["id"]: item["name"] for item in payload["projects"]}
+        self.assertEqual(names[created["id"]], "Ward Cooling")
+        shown = _git(
+            self.bare, "show", f"main:projects/{created['id']}/project.json"
+        )
+        self.assertIn('"name": "Ward Cooling"', shown)
+        message = _git(self.work, "log", "-1", "--pretty=%s")
+        self.assertIn("Rename project to 'Ward Cooling'", message)
+        self.assertTrue((self.work / "projects" / created["id"]).is_dir())
+        self.assertFalse((self.work / "projects" / "Ward Cooling").exists())
+        self.assertEqual(self.sentinel.read_bytes(), self.before)
+        committed = _git(self.work, "log", "-1", "--name-only", "--pretty=format:")
+        self.assertEqual(
+            [line for line in committed.splitlines() if line.strip()],
+            [f"projects/{created['id']}/project.json"],
+        )
 
 
 class ProjectCliTests(unittest.TestCase):
