@@ -200,8 +200,10 @@ are left as they are until someone edits that activity.
 
 **Explorer.** The page draws the subset this tool parses. A statement whose
 first word is a known keyword the tool does not draw (`constraint`,
-`state`, `view`, and the others listed with them in the parser) is skipped
-with no warning. An unknown first word produces a validation warning
+`state def`, `view`, and the others listed with them in the parser) is skipped
+with no warning. A `state Name { }` block that contains nested states is
+drawn as state nodes and transition edges (see FEATURES.md, the infusion
+pump). An unknown first word produces a validation warning
 (`unrecognized statement`).
 
 **Published Viewer.** Same model JSON, so the same subset.

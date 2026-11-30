@@ -2,7 +2,7 @@
 
 AI-powered Systems Engineering assistant for small/medium organizations.
 This file captures the agreed direction (2026-07-25) so it survives between
-sessions. See `TODO.md` for tool-level tasks.
+sessions. See `ROADMAP.md` for the backlog (`TODO.md` points there).
 
 ## Principles
 
@@ -10,10 +10,11 @@ sessions. See `TODO.md` for tool-level tasks.
    Model files stay 100% standard SysML v2 — no custom dialect. Anything
    extra (views, layouts, links to docs/pictures, rationale) lives in
    sidecar files next to the model.
-2. **`system_explorer` is a viewer only.** Its job is simplifying the
-   graphical notation — curated views, manual placement, drill-down — so
-   non-modelers can read the model. It is *not* a model API or a modeling
-   platform, and never edits the model.
+2. **`system_explorer` shows the model and can edit it.** It simplifies
+   the graphical notation — curated views, manual placement — so
+   non-modelers can read the model. Interview quick-add and the activity
+   diagram write `.sysml`. The published Viewer (`--publish`) stays
+   view-only. The explorer is not a full commercial modeling platform.
 3. **A deterministic parser guards model validity.** The official OMG pilot
    parser validates every change — interactively while the agent works, and
    again in CI on every commit. The agent never relies on its own idea of
@@ -85,9 +86,10 @@ deterministic checks, each with an ID, so violations can be reported in CI,
 surfaced to the coding agent, and suppressed case-by-case with a recorded
 justification when a rule genuinely shouldn't apply.
 
-### system_explorer (viewer)
-Read-only visualization of the model: simplified diagrams, manual layout,
-views saved as sidecars and validated against the model.
+### system_explorer
+Browser views of the model, plus the edits that page can make (quick-add,
+activity editing, view layout). The published site is view-only. Views
+are sidecars next to the model.
 
 ### Change awareness (later phase)
 Because everything is text in git: on session start, diff the model since
@@ -124,7 +126,7 @@ flowchart TB
     PARSER["Deterministic parser<br/>(OMG pilot, conda env)"]
     LINT["Convention linter<br/>(naming, single-usage,<br/>model simplicity rules)"]
     CI["CI gate:<br/>validate + lint + consistency checks"]
-    VIEWER["system_explorer<br/>(viewer only —<br/>simplified diagrams)"]
+    VIEWER["system_explorer<br/>(browser views and<br/>small model edits)"]
     CHANGE["Change awareness:<br/>element-level git diff →<br/>session-start briefing"]
 
     SE <--> AGENT
@@ -142,20 +144,20 @@ flowchart TB
 
 ## Assistant and viewer
 
-The engineering team uses two local pages. The assistant is a separate
-application from `system_explorer`. The explorer keeps reading the model
-folder and drawing it. The assistant is the only process that talks to a
-language model, asks the team what to do next, and runs the activity
-tools that write the folder. A cloud subscription and a future local
-model are two settings of that assistant, using the same chat protocol.
+The team uses one explorer page. The chat panel is part of that page.
+The assistant talks to the language model, asks what to do next, and runs
+activity tools that write the model folder. Quick-add and the activity
+diagram write `.sysml` from the same page. A cloud subscription and a
+future local model are two settings of that assistant, using the same
+chat protocol.
 
 ```mermaid
 flowchart TB
     team([Engineering team])
 
-    subgraph ASSISTANT["Assistant application"]
+    subgraph ASSISTANT["Assistant, inside the explorer"]
         direction TB
-        chat[Chat page]
+        chat[Chat panel]
         agent[Methodology agent]
         provider["Model provider<br/>OpenAI-compatible chat"]
     end
@@ -165,7 +167,7 @@ flowchart TB
     method["product-development.yaml<br/>activities, steps, exit rules"]
     tool["Activity tools<br/>stakeholder_analysis.py today"]
     folder["Model folder in git<br/>*.sysml and process/*.yaml"]
-    explorer["system_explorer<br/>viewer only"]
+    explorer["system_explorer<br/>views, model edits,<br/>chat panel embedded"]
 
     team <--> chat
     chat --> agent
@@ -179,19 +181,14 @@ flowchart TB
     explorer --> team
 ```
 
-### Why a separate application
+### Why the chat sits in the explorer
 
-The explorer's job is the diagram. It stays free of API keys, chat
-transcripts, and model writes, including when a folder is published as a
-static viewer. The assistant owns the conversation and the credentials.
-Both live in this repo and share the model folder on disk. Locally the
-team opens the chat on one port and the explorer on another; the chat
-page links to the explorer rather than embedding it.
-
-Putting the chat inside `viewer.html` would make the viewer a modeling
-tool and would tie every future model change to the diagram page. A
-second repository would split the methodology file from the tool that
-implements it.
+The chat is a panel in the explorer (spec 0001). The same server writes
+`.sysml` for quick-add, activity edits, and assistant tools, and in
+hosted mode it commits those writes. The API key stays on the server.
+The published Viewer (`--publish`) has no chat and no key. `python -m
+assistant` remains for a local check of the provider. An earlier plan
+kept the chat on its own port; that is not how the team uses it now.
 
 ### Model provider
 
@@ -226,8 +223,9 @@ write `.sysml` itself. A turn runs like this:
 3. When the model asks for a tool, the server runs only the activity
    tools named in the methodology file (`check` and `apply` for
    stakeholder analysis). The model receives the tool's text report.
-4. `apply` writes the register, the SysML, and the state. The team
-   refreshes the explorer, or follows the link, to see the diagram.
+4. `apply` writes the register, the SysML, and the state. The embedded
+   panel reloads the diagram. The standalone assistant still links to
+   the explorer.
 
 Documents the team wants to share go in the model folder. The assistant
 may read them and propose register rows. `apply` runs after the team
@@ -255,8 +253,11 @@ confirms the proposal.
    brings one tool and the same loop. The provider client and the chat
    page stay as they are.
 
-*Status 2026-11-21:* steps 1–4 are the `assistant` package (`python -m assistant`).
-The provider speaks OpenAI chat completions, including tool calls.
+*Status 2026-11-28:* steps 1–5 run inside the explorer. The chat panel
+is on the same page as the diagram (spec 0001), and a tool that writes
+the model updates the open view without a separate reload. `python -m
+assistant` is still there for a local provider check. The provider
+speaks OpenAI chat completions, including tool calls.
 `ASSISTANT_AUTH=api-key` covers subscriptions that do not use a bearer
 token. Step 5 reads `.txt`, `.md`, and `.csv` files already in the model
 folder; PDFs are listed and not parsed. The model may call
@@ -267,7 +268,7 @@ the team confirmed, then the SysML.
 
 1. **Migrate the model dialect to pure standard SysML v2** (drop `ibd def`
    / `use case useDiagram` forms; use `connect` + `view def`/`view`).
-   Cheapest now, expensive later. (Already top of `TODO.md`.)
+   Cheapest now, expensive later. (See `ROADMAP.md`, FEAT-018.)
    *Status 2026-11:* the explorer no longer parses either form and the
    CoolSpine example no longer uses them; still to do is getting the
    official parser green on the example.
@@ -286,15 +287,15 @@ the team confirmed, then the SysML.
    at least one user need each, categorized as customer, internal, or
    regulatory, written out as standard SysML v2. Later activities
    (requirements linter, tradespace runner) follow the same shape.
-   The chatbot that drives this file is a separate application; the
-   plan and the provider settings are under "Assistant and viewer".
+   The chatbot is the panel in the explorer; the plan and the provider
+   settings are under "Assistant and viewer".
 6. **Stage 2 — structured edits:** small write-side MCP server
    (add element / add relationship / rename with reference updates) that
    validates *before* writing; block direct `.sysml` edits for covered
    operations. Read/query side: reuse the JamieD (`daltskin/sysml-v2-lsp`)
    MCP server rather than building one.
 7. **Change-awareness briefing** at session start (element-level diff +
-   rationale from commit messages).
+   rationale from commit messages). See ROADMAP FEAT-001.
 8. **Later / optional:** stand up the pilot `SysML-v2-API-Services` server
    as a *derived read-only index* (republished from git by CI) only when a
    second consumer needs to query the live model via the standard API.
