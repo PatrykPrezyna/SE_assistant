@@ -22,6 +22,12 @@
     "Which requirements are still open?"
   ];
 
+  const CONTEXT_SUGGESTIONS = [
+    "The system delivers temperature-controlled fluid during a procedure",
+    "Who or what is outside the system?",
+    "What crosses the boundary?"
+  ];
+
   const REQUIREMENT_SUGGESTIONS = [
     "Write a system requirement for a stakeholder need",
     "Which needs are still untraced?",
@@ -30,8 +36,12 @@
 
   function suggestionList() {
     const greeting = (messages[0] && messages[0].content) || "";
-    if (greeting.toLowerCase().indexOf("system requirements") !== -1) {
+    const lower = greeting.toLowerCase();
+    if (lower.indexOf("system requirements") !== -1) {
       return REQUIREMENT_SUGGESTIONS;
+    }
+    if (lower.indexOf("a new project starts with the context diagram") !== -1) {
+      return CONTEXT_SUGGESTIONS;
     }
     return SUGGESTIONS;
   }

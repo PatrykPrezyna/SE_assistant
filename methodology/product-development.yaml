@@ -6,6 +6,8 @@
 # (see `register` and `outputs`), not in this file.
 #
 # Worked example:
+#   python methodology/context_diagram.py check methodology/example
+#   python methodology/context_diagram.py apply methodology/example
 #   python methodology/stakeholder_analysis.py check methodology/example
 #   python methodology/stakeholder_analysis.py apply methodology/example
 #   python methodology/system_requirements.py check methodology/example
@@ -14,9 +16,56 @@
 id: product-development
 name: Product development
 activities:
+  - id: context-diagram
+    name: Context diagram
+    order: 1
+    summary: Name the system of interest and list the people, external systems, and places that interact with it. One line on what crosses the boundary. No user needs yet.
+    method:
+      steps:
+        - id: name-system
+          text: Name the system of interest and write one line of purpose.
+        - id: list-outside
+          text: List everything outside it that interacts with it. Tag each as person, system, or environment.
+        - id: interaction
+          text: For each, write one short line on what flows or happens across the boundary. Direction (in, out, or both) is optional.
+      kinds:
+        - id: person
+          label: Person
+          sysml: Person
+          doc: A person or role outside the system of interest.
+        - id: system
+          label: External system
+          sysml: ExternalSystem
+          doc: A device, software system, or utility outside the system of interest.
+        - id: environment
+          label: Environment
+          sysml: Environment
+          doc: A place or surroundings the system is used, stored, or transported in.
+      prompts:
+        - id: power-data-material
+          text: Who or what supplies power, data, or material?
+        - id: place
+          text: Where is it used, stored, or transported?
+        - id: maintain-dispose
+          text: Who maintains or disposes of it?
+      exit:
+        - id: has-system
+          text: The system is named and has a one-line purpose.
+        - id: has-entity
+          text: At least one external entity is listed.
+        - id: each-has-kind
+          text: Every entity is tagged as person, system, or environment.
+        - id: each-has-interaction
+          text: Every entity has an interaction line.
+    tool: methodology/context_diagram.py
+    register: process/context.yaml
+    outputs:
+      context: context.sysml
+      view: views/context.json
+      state: process/context_state.yaml
   - id: stakeholder-analysis
     name: Stakeholder analysis
-    order: 1
+    order: 2
     summary: Name who has a stake in the product, ask which roles are missing, and write at least one user need for each. Category tags are optional.
     method:
       steps:
@@ -54,7 +103,7 @@ activities:
       state: process/state.yaml
   - id: system-requirements
     name: System requirements
-    order: 2
+    order: 3
     summary: A need says why. A system requirement says an observable property of the system. The design, later, says how.
     method:
       steps:

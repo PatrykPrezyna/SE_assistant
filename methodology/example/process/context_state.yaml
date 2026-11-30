@@ -1,0 +1,47 @@
+# Written by context_diagram.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: context-diagram
+status: done
+register: process/context.yaml
+system: InfusionPump
+purpose: Delivers temperature-controlled fluid to a patient during a procedure.
+outputs:
+  - context.sysml
+  - views/context.json
+entities:
+  - name: Surgeon
+    kind: person
+    direction: in
+    definedIn: Stakeholders
+  - name: Patient
+    kind: person
+    direction: out
+    definedIn: Stakeholders
+  - name: Nurse
+    kind: person
+    direction: both
+  - name: PowerSupply
+    kind: system
+    direction: in
+  - name: HospitalNetwork
+    kind: system
+    direction: both
+  - name: OperatingRoom
+    kind: environment
+    direction: in
+  - name: ServiceTechnician
+    kind: person
+    direction: both
+exit:
+  - id: has-system
+    met: true
+    text: The system is named and has a one-line purpose.
+  - id: has-entity
+    met: true
+    text: At least one external entity is listed.
+  - id: each-has-kind
+    met: true
+    text: Every entity is tagged as person, system, or environment.
+  - id: each-has-interaction
+    met: true
+    text: Every entity has an interaction line.
