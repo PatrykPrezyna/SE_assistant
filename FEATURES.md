@@ -744,8 +744,8 @@ already has `.sysml` files still opens that folder as the one model.
   The same dialog saves the new display name. In hosted mode that write
   is committed with the other project saves. The page updates the toolbar
   and the menu without reloading, so undo steps for the open project stay.
-  The packaged example and the repository model are read-only and cannot
-  be renamed.
+  The packaged examples are read-only and cannot be renamed. Cool Spine
+  cannot be renamed either.
 - **Open recent.** The **Projects** toolbar menu lists saved projects,
   newest first, by display name. Choosing one sets the `sx_project`
   cookie, clears the undo history, and reads that project in place (the
@@ -754,10 +754,13 @@ already has `.sysml` files still opens that folder as the one model.
   with `?project=<id>` selects that project when the id is one this
   request may read; an unknown id stays on the current project and the
   page shows a short notice. See [specs/0010-deep-links.md](specs/0010-deep-links.md).
-- **Repository model.** `.sysml` files that already sit in the workspace
-  root (the spine-cooling model, in the Render deployment) are listed as
-  **Repository model (read-only)**. The server never writes, deletes, or
-  `git add`s a path outside `projects/<id>/`.
+- **Cool Spine.** `.sysml` files that already sit in the workspace root
+  (the spine-cooling model, in the Render deployment) are listed as
+  **Cool Spine**. A view, layout, or model save writes those files. In
+  hosted mode that save is committed and pushed as the signed-in user,
+  the same path as a project save. The save stays inside the workspace
+  root and does not change `projects/`. A project save still cannot
+  write the root. See [specs/0011-editable-cool-spine-and-project-passwords.md](specs/0011-editable-cool-spine-and-project-passwords.md).
 - **Example.** The **Example** button opens a menu. **Insulin pump** is
   the model in `system_explorer/examples/insulin-pump/`. **Infusion pump
   (SysML v2 Masterclass)** is the model in
@@ -782,23 +785,35 @@ already has `.sysml` files still opens that folder as the one model.
   `POST /api/projects/example` opens an example. The body may be
   `{"id": "infusion"}`; omit `id` for the insulin pump (`example`).
   The ids `example` and `infusion` are the packages, and `repository` is
-  the read-only root model. None of them is a directory name under
-  `projects/`.
-- **Cool Spine password** (REQ-HOST-004). In hosted mode, `COOL_SPINE_PASSWORD` locks
-  the workspace-root model (the spine-cooling files, listed as **Cool
-  Spine** with a lock icon). Opening it shows a password prompt. The
-  model, its views, its layout, documentation, and the browse listing
-  are not returned until the password matches, and writes stay refused.
-  The check hashes both sides and compares the digests. A success is
-  stored as `coolSpine: true` on the signed session cookie; the password
-  is not stored. Unset or blank leaves the model readable and listed as
-  **Repository model**, which is the previous behavior. Local
-  `system-explorer` does not ask for the password. Anonymous hosted mode
-  has no session cookie, so it cannot unlock the project while the
-  variable is set. `POST /api/projects/unlock` with `{"password": "..."}`
-  is the only call that checks it. A link `?project=repository` does not
-  bind Cool Spine and does not return its files unless that session is
+  Cool Spine. None of them is a directory name under `projects/`.
+- **Project passwords** (REQ-HOST-004, REQ-HOST-007). In hosted mode a
+  project can be locked by an environment variable. Cool Spine
+  (`repository`) uses `COOL_SPINE_PASSWORD`. PeritasAI (`peritasai`) uses
+  `PERITASAI_PASSWORD`. Any other project id uses
+  `PROJECT_PASSWORD_<ID>`, where `<ID>` is the id in uppercase and
+  hyphens are underscores (`ward-cooling` reads
+  `PROJECT_PASSWORD_WARD_COOLING`). A row in `PROJECT_PASSWORD_ENV` in
+  `app.py` gives a project its own variable name; that row wins over
+  `PROJECT_PASSWORD_<ID>`. Unset or blank means the project is not
+  locked. Opening a locked project from the menu shows a password
+  prompt and a lock icon. The model, its views, its layout,
+  documentation, and the browse listing are not returned, and writes
+  are refused, until the password matches. The check hashes both sides
+  and compares the digests. A success is stored as
+  `unlocked: {"<id>": true}` on the signed session cookie. Unlocking
+  one project does not unlock another. The password is not stored.
+  After a match, saves are committed like any other save. Local
+  `system-explorer` does not ask. Anonymous hosted mode has no session
+  cookie, so it cannot unlock a locked project. `POST /api/projects/unlock`
+  with `{"password": "..."}` checks the project that is open; a project
+  id in the body is ignored. A link `?project=<id>` does not bind a
+  locked project and does not return its files unless that session is
   already unlocked (REQ-PROJ-007).
+- **PeritasAI** (REQ-HOST-008). Hosted startup creates
+  `projects/peritasai/` when that folder is not already a project: an
+  empty `PeritasAI` package, an empty context file, and the display
+  name PeritasAI. The folder is committed with the usual sync. An
+  existing folder is left as it is. Local mode does not create it.
 
 The Masterclass infusion pump is one package, `InfusionPumpExample`:
 the pump, the patient, and the clinician; the use case
@@ -851,8 +866,10 @@ truth — the container holds only a disposable clone:
   repo, and it must be a directory). It does not have to contain `.sysml`
   files. Signing in creates a project under `projects/` and opens that,
   not the files already at the workspace root. Those stay in git and can
-  be opened read-only from the Projects menu. When `COOL_SPINE_PASSWORD`
-  is set, that model stays locked until the password is entered. See
+  be opened as **Cool Spine**; a save there is committed like a project
+  save. If `projects/peritasai/` is missing, startup creates that project
+  and commits it. When `COOL_SPINE_PASSWORD` or `PERITASAI_PASSWORD` is
+  set, that project stays locked until its password is entered. See
   **Projects**.
 - **Reads pull** — every signed-in GET first runs `git pull --rebase`, at
   most once per `PULL_INTERVAL` seconds (default 30), so `.sysml` edits and
@@ -902,7 +919,9 @@ Environment variables:
 | `WORK_DIR` | no | where the clone lives, default `/tmp/system-explorer/repo` |
 | `GIT_REMOTE` | no | clone URL override (non-GitHub host, or a local path for testing) |
 | `ALLOW_ANONYMOUS` | no | `1` turns sign-in off (*not needed then). Local testing only |
-| `COOL_SPINE_PASSWORD` | no | locks the workspace-root model (Cool Spine) until this password is entered. Unset or blank leaves it readable |
+| `COOL_SPINE_PASSWORD` | no | locks Cool Spine until this password is entered. Unset or blank leaves it readable and, in hosted mode, writable |
+| `PERITASAI_PASSWORD` | no | locks the PeritasAI project the same way. Unset or blank leaves it unlocked |
+| `PROJECT_PASSWORD_<ID>` | no | locks any other project id. `<ID>` is the id in uppercase with hyphens as underscores. Not used when that id has a row in `PROJECT_PASSWORD_ENV` |
 
 ## Stakeholder analysis (`methodology/stakeholder_analysis.py`, REQ-ASSIST-005)
 

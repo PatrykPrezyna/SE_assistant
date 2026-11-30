@@ -5,8 +5,9 @@ requirement it affects. Workarounds are what a user can do today.
 Fixed notes from [TODO.md](TODO.md) are listed at the end so they are
 not re-filed.
 
-Nothing here is a password. `COOL_SPINE_PASSWORD` is an environment
-variable; the value is never written into the repo.
+Nothing here is a password. `COOL_SPINE_PASSWORD`, `PERITASAI_PASSWORD`,
+and `PROJECT_PASSWORD_<ID>` are environment variables; the values are
+never written into the repo.
 
 ## Parser gaps
 

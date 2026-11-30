@@ -3486,11 +3486,22 @@ class CloudSessionTests(unittest.TestCase):
     def test_cool_spine_unlock_is_part_of_the_signed_session(self):
         user = {"login": "alice", "name": "Alice", "id": 7,
                 "exp": int(time.time()) + 3600}
-        cookie = self.auth.session_with_cool_spine(user)
+        cookie = self.auth.session_with_unlock(user, "repository")
         got = self.auth.verify(cookie)
         self.assertEqual(got["login"], "alice")
-        self.assertIs(got["coolSpine"], True)
+        self.assertIs(got["unlocked"]["repository"], True)
+        self.assertNotIn("peritasai", got["unlocked"])
         self.assertNotIn("password", json.dumps(got))
+        self.assertNotIn("dummy", json.dumps(got))
+        again = self.auth.session_with_unlock(got, "peritasai")
+        both = self.auth.verify(again)
+        self.assertIs(both["unlocked"]["repository"], True)
+        self.assertIs(both["unlocked"]["peritasai"], True)
+        legacy = self.auth.sign({
+            "login": "alice", "name": "Alice", "id": 7,
+            "exp": int(time.time()) + 3600, "coolSpine": True,
+        })
+        self.assertIs(self.auth.verify(legacy)["coolSpine"], True)
         body, mac = cookie.rsplit(".", 1)
         import base64
         payload = json.loads(base64.urlsafe_b64decode(body.encode()))
@@ -5919,13 +5930,12 @@ class ProjectLibraryTests(unittest.TestCase):
             exact = library.rename(info["id"], "y" * projects_mod.NAME_MAX)
             self.assertEqual(len(exact["name"]), projects_mod.NAME_MAX)
 
-    def test_list_is_newest_first_and_root_model_is_read_only(self):
+    def test_list_is_newest_first_and_root_model_is_cool_spine(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "CoolSpineSystemContext.sysml").write_text(
-                SPINE_SENTINEL, encoding="utf-8"
-            )
-            before = (root / "CoolSpineSystemContext.sysml").read_bytes()
+            sentinel = root / "CoolSpineSystemContext.sysml"
+            sentinel.write_text(SPINE_SENTINEL, encoding="utf-8")
+            before = sentinel.read_bytes()
             library = projects_mod.ProjectLibrary(root)
             older = library.create_empty()
             newer = library.create_empty()
@@ -5942,13 +5952,111 @@ class ProjectLibraryTests(unittest.TestCase):
                 [item["id"] for item in listed],
                 [newer["id"], older["id"], "repository"],
             )
-            self.assertTrue(listed[-1]["readOnly"])
-            self.assertEqual(listed[-1]["name"], "Repository model")
-            with self.assertRaises(PermissionError):
-                library.assert_project_file(root / "CoolSpineSystemContext.sysml")
+            self.assertFalse(listed[-1]["readOnly"])
+            self.assertEqual(listed[-1]["name"], "Cool Spine")
             self.assertEqual(
-                (root / "CoolSpineSystemContext.sysml").read_bytes(), before
+                library.assert_repository_file(sentinel), sentinel.resolve()
             )
+            layout = root / "layout.json"
+            self.assertEqual(
+                library.assert_repository_file(layout), layout.resolve()
+            )
+            with self.assertRaises(PermissionError):
+                library.assert_project_file(sentinel)
+            with self.assertRaises(PermissionError):
+                library.assert_repository_file(older["dir"] / "NewProject.sysml")
+            outside = root.parent / "outside.sysml"
+            with self.assertRaises(PermissionError):
+                library.assert_repository_file(outside)
+            with self.assertRaises(PermissionError):
+                library.assert_repository_file(root / ".." / "outside.sysml")
+            self.assertEqual(sentinel.read_bytes(), before)
+
+    def test_peritasai_skeleton_is_created_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            library = projects_mod.ProjectLibrary(root)
+            info = library.ensure_project(
+                projects_mod.PERITASAI_ID,
+                projects_mod.PERITASAI_NAME,
+                projects_mod.PERITASAI_PACKAGE,
+            )
+            self.assertEqual(info["id"], "peritasai")
+            self.assertEqual(info["name"], "PeritasAI")
+            self.assertFalse(info["readOnly"])
+            package = (info["dir"] / "PeritasAI.sysml").read_text(encoding="utf-8")
+            context = (info["dir"] / "PeritasAIContext.sysml").read_text(encoding="utf-8")
+            self.assertIn("package PeritasAI {", package)
+            self.assertIn("package PeritasAIContext {", context)
+            self.assertIn("private import PeritasAI::*;", context)
+            meta = json.loads((info["dir"] / "project.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["name"], "PeritasAI")
+            self.assertEqual(meta["id"], "peritasai")
+            self.assertNotIn("password", json.dumps(meta).lower())
+            marker = info["dir"] / "PeritasAI.sysml"
+            marker.write_text(package + "\n// keep\n", encoding="utf-8")
+            self.assertIsNone(library.ensure_project(
+                "peritasai", "PeritasAI", "PeritasAI"
+            ))
+            self.assertIn("// keep", marker.read_text(encoding="utf-8"))
+            self.assertFalse((root / "projects" / "peritasai").joinpath(
+                "NewProject.sysml"
+            ).exists())
+
+    def test_password_env_names_and_render_blueprint(self):
+        keys = (
+            "COOL_SPINE_PASSWORD",
+            "PERITASAI_PASSWORD",
+            "PROJECT_PASSWORD_REPOSITORY",
+            "PROJECT_PASSWORD_WARD_COOLING",
+        )
+        for key in keys:
+            os.environ.pop(key, None)
+        os.environ["COOL_SPINE_PASSWORD"] = "dummy-cool-spine"
+        os.environ["PROJECT_PASSWORD_REPOSITORY"] = "dummy-other"
+        os.environ["PERITASAI_PASSWORD"] = "dummy-peritasai"
+        os.environ["PROJECT_PASSWORD_WARD_COOLING"] = "dummy-ward"
+        try:
+            self.assertEqual(
+                app_mod.password_env_name("repository"), "COOL_SPINE_PASSWORD"
+            )
+            self.assertEqual(
+                app_mod.project_password("repository"), "dummy-cool-spine"
+            )
+            self.assertEqual(
+                app_mod.password_env_name("peritasai"), "PERITASAI_PASSWORD"
+            )
+            self.assertEqual(
+                app_mod.project_password("peritasai"), "dummy-peritasai"
+            )
+            self.assertEqual(
+                app_mod.password_env_name("ward-cooling"),
+                "PROJECT_PASSWORD_WARD_COOLING",
+            )
+            self.assertEqual(
+                app_mod.project_password("ward-cooling"), "dummy-ward"
+            )
+            self.assertEqual(app_mod.project_password("nope"), "")
+            os.environ["PERITASAI_PASSWORD"] = "   "
+            self.assertEqual(app_mod.project_password("peritasai"), "")
+            os.environ.pop("PERITASAI_PASSWORD", None)
+            self.assertEqual(app_mod.project_password("peritasai"), "")
+        finally:
+            for key in keys:
+                os.environ.pop(key, None)
+        text = Path(__file__).resolve().parents[1].joinpath("render.yaml").read_text(
+            encoding="utf-8"
+        )
+        lines = text.splitlines()
+        for key in ("COOL_SPINE_PASSWORD", "PERITASAI_PASSWORD"):
+            idx = next(
+                i for i, line in enumerate(lines) if line.strip() == f"- key: {key}"
+            )
+            window = "\n".join(lines[idx:idx + 3])
+            self.assertIn("sync: false", window)
+            self.assertNotIn("value:", window)
+        self.assertNotIn("dummy-cool-spine", text)
+        self.assertNotIn("dummy-peritasai", text)
 
     def test_example_model_checks_clean_and_has_the_requested_content(self):
         folder = projects_mod.example_dir()
@@ -6103,7 +6211,7 @@ class ProjectLibraryTests(unittest.TestCase):
 
 
 class ProjectServerTests(unittest.TestCase):
-    """Local workspace: new project, list, example, and the read-only root."""
+    """Local workspace: new project, list, example, and Cool Spine."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -6151,6 +6259,10 @@ class ProjectServerTests(unittest.TestCase):
         ids = [item["id"] for item in payload["projects"]]
         self.assertIn(payload["current"]["id"], ids)
         self.assertIn("repository", ids)
+        repo = [item for item in payload["projects"] if item["id"] == "repository"][0]
+        self.assertEqual(repo["name"], "Cool Spine")
+        self.assertFalse(repo["readOnly"])
+        self.assertFalse((self.root / "projects" / "peritasai").exists())
         self.assertEqual(self.sentinel.read_bytes(), self.before)
 
     def test_new_project_is_listed_and_can_be_opened(self):
@@ -6381,22 +6493,39 @@ class ProjectServerTests(unittest.TestCase):
         self.assertEqual(list(self.root.glob("*.sysml")), [self.sentinel])
         self.assertEqual(self.sentinel.read_bytes(), self.before)
 
-    def test_repository_model_is_readable_and_not_writable(self):
-        status, headers, _ = self.request(
+    def test_repository_model_saves_its_own_files(self):
+        status, headers, body = self.request(
             "POST", "/api/projects/open", {"id": "repository"}
         )
-        self.assertEqual(status, 200)
+        self.assertEqual(status, 200, body)
+        opened = json.loads(body)
+        self.assertEqual(opened["name"], "Cool Spine")
+        self.assertFalse(opened["readOnly"])
         cookie = _cookie_pair(headers["Set-Cookie"])
         status, _, body = self.request("GET", "/api/model", cookie=cookie)
         self.assertEqual(status, 200)
         self.assertIn("DoNotTouch", [n["name"] for n in json.loads(body)["nodes"]])
         self.assertIn("sentinel-spine-cooling", body)
-        status, _, _ = self.request(
-            "PUT", "/api/views/context", {"name": "Nope", "elements": []}, cookie
+        status, _, written = self.request(
+            "PUT", "/api/views/context",
+            {"name": "Context", "elements": ["Spine::DoNotTouch"]}, cookie,
         )
-        self.assertEqual(status, 403)
+        self.assertEqual(status, 200, written)
+        view = self.root / "views" / "context.json"
+        self.assertTrue(view.is_file())
+        self.assertIn("Spine::DoNotTouch", view.read_text(encoding="utf-8"))
+        status, _, written = self.request(
+            "POST", "/api/layout", {"docs": {"Spine::DoNotTouch": "notes"}}, cookie
+        )
+        self.assertEqual(status, 200, written)
+        layout = self.root / "layout.json"
+        self.assertIn("notes", layout.read_text(encoding="utf-8"))
         self.assertEqual(self.sentinel.read_bytes(), self.before)
-        self.assertFalse((self.root / "layout.json").exists())
+        self.assertFalse((self.root / "projects" / "context.json").exists())
+        status, _, _ = self.request("DELETE", "/api/views/context", cookie=cookie)
+        self.assertEqual(status, 200)
+        self.assertFalse(view.exists())
+        layout.unlink()
 
     def test_infusion_example_opens_and_a_write_copies_it(self):
         source = projects_mod.infusion_dir() / "InfusionPumpExample.sysml"
@@ -6450,10 +6579,19 @@ class ProjectServerTests(unittest.TestCase):
             )
             self.assertEqual(status, 200, body)
             opened = json.loads(body)
-            self.assertEqual(opened["name"], "Repository model")
+            self.assertEqual(opened["name"], "Cool Spine")
             self.assertFalse(opened.get("locked"))
+            self.assertFalse(opened["readOnly"])
             cookie = _cookie_pair(headers["Set-Cookie"])
             status, _, body = self.request("GET", "/api/model", cookie=cookie)
+            self.assertEqual(status, 200)
+            self.assertIn("sentinel-spine-cooling", body)
+            status, headers, page = self.request("GET", "/?project=repository")
+            self.assertEqual(status, 200)
+            self.assertNotIn("sentinel-spine-cooling", page)
+            pinned_repo = _cookie_pair(headers["Set-Cookie"])
+            self.assertIn("repository", pinned_repo)
+            status, _, body = self.request("GET", "/api/model", cookie=pinned_repo)
             self.assertEqual(status, 200)
             self.assertIn("sentinel-spine-cooling", body)
             status, _, listed = self.request("GET", "/api/projects", cookie=cookie)
@@ -6461,10 +6599,28 @@ class ProjectServerTests(unittest.TestCase):
                 item for item in json.loads(listed)["projects"]
                 if item["id"] == "repository"
             ][0]
-            self.assertEqual(repo["name"], "Repository model")
+            self.assertEqual(repo["name"], "Cool Spine")
             self.assertFalse(repo.get("protected"))
+            os.environ["PERITASAI_PASSWORD"] = "dummy-peritasai"
+            made = self.library.ensure_project("peritasai", "PeritasAI", "PeritasAI")
+            self.assertIsNotNone(made)
+            status, headers, body = self.request(
+                "POST", "/api/projects/open", {"id": "peritasai"}
+            )
+            self.assertEqual(status, 200, body)
+            peritas = json.loads(body)
+            self.assertEqual(peritas["name"], "PeritasAI")
+            self.assertFalse(peritas.get("locked"))
+            self.assertFalse(peritas.get("protected"))
+            pinned = _cookie_pair(headers["Set-Cookie"])
+            status, _, body = self.request("GET", "/api/model", cookie=pinned)
+            self.assertEqual(status, 200)
+            model = json.loads(body)
+            self.assertIn("PeritasAI", model["package"])
+            self.assertIn("PeritasAI.sysml", model["file"])
         finally:
             os.environ.pop("COOL_SPINE_PASSWORD", None)
+            os.environ.pop("PERITASAI_PASSWORD", None)
 
 
 class ProjectCloudTests(unittest.TestCase):
@@ -6572,28 +6728,95 @@ class ProjectCloudTests(unittest.TestCase):
         status, _, _ = self.request("GET", "/api/model")
         self.assertEqual(status, 401)
 
-    def test_repository_model_cannot_be_committed(self):
-        cookie = self.login()
-        status, headers, _ = self.request(
-            "POST", "/api/projects/open", {"id": "repository"}, cookie
-        )
-        self.assertEqual(status, 200)
-        opened = _cookie_pair(
-            [c for c in headers.get_all("Set-Cookie")
-             if c.startswith(projects_mod.PROJECT_COOKIE + "=")][0]
-        )
-        # keep the session cookie too
+    def _session_and_project(self, cookie, headers):
         session = [part for part in cookie.split("; ")
                    if part.startswith(cloud_mod.SESSION_COOKIE + "=")][0]
-        both = session + "; " + opened
-        before_log = _git(self.bare, "log", "--oneline")
-        status, _, _ = self.request(
-            "POST", "/api/layout", {"docs": {"hacked": True}}, both
+        opened = _cookie_pair([
+            c for c in headers.get_all("Set-Cookie")
+            if c.startswith(projects_mod.PROJECT_COOKIE + "=")
+        ][0])
+        return session + "; " + opened
+
+    def test_cool_spine_save_is_committed_as_the_user(self):
+        cookie = self.login()
+        status, headers, body = self.request(
+            "POST", "/api/projects/open", {"id": "repository"}, cookie
         )
-        self.assertEqual(status, 403)
-        self.assertEqual(self.sentinel.read_bytes(), self.before)
-        self.assertEqual(_git(self.bare, "log", "--oneline"), before_log)
-        self.assertFalse((self.work / "layout.json").exists())
+        self.assertEqual(status, 200, body)
+        opened = json.loads(body)
+        self.assertEqual(opened["name"], "Cool Spine")
+        self.assertFalse(opened["readOnly"])
+        both = self._session_and_project(cookie, headers)
+        project_dir = next(
+            (self.work / "projects").iterdir()
+        )
+        project_before = {
+            p.name: p.read_bytes() for p in project_dir.glob("*") if p.is_file()
+        }
+        try:
+            status, _, written = self.request(
+                "POST", "/api/layout", {"docs": {"Spine::DoNotTouch": "notes"}}, both
+            )
+            self.assertEqual(status, 200, written)
+            log = _git(self.work, "log", "-1", "--format=%an <%ae>|%s").strip()
+            self.assertEqual(
+                log,
+                "Alice <42+alice@users.noreply.github.com>|Update explorer layout",
+            )
+            remote = _git(self.bare, "log", "-1", "--format=%an <%ae>|%s").strip()
+            self.assertEqual(remote, log)
+            names = _git(self.work, "log", "-1", "--name-only", "--pretty=format:")
+            self.assertIn("layout.json", names.split())
+            self.assertNotIn("projects/", names)
+            shown = _git(self.bare, "show", "main:layout.json")
+            self.assertIn("notes", shown)
+            self.assertNotIn("dummy", shown)
+            self.assertEqual(self.sentinel.read_bytes(), self.before)
+
+            status, _, written = self.request(
+                "PUT", "/api/views/context",
+                {"name": "Context", "elements": ["Spine::DoNotTouch"]}, both,
+            )
+            self.assertEqual(status, 200, written)
+            view_log = _git(self.work, "log", "-1", "--name-only", "--pretty=format:")
+            self.assertIn("views/context.json", view_log.split())
+            self.assertNotIn("projects/", view_log)
+
+            status, _, written = self.request("POST", "/api/model/edit", {
+                "action": "add_stakeholder",
+                "name": "Nurse",
+                "description": "On the ward",
+            }, both)
+            self.assertEqual(status, 200, written)
+            self.assertTrue(json.loads(written)["ok"])
+            self.assertIn("Nurse", self.sentinel.read_text(encoding="utf-8"))
+            model_log = _git(self.work, "log", "-1", "--format=%an <%ae>|%s").strip()
+            self.assertTrue(model_log.startswith(
+                "Alice <42+alice@users.noreply.github.com>|"
+            ))
+            committed = _git(self.work, "log", "-1", "--name-only", "--pretty=format:")
+            self.assertIn("CoolSpineSystemContext.sysml", committed.split())
+            self.assertNotIn("projects/", committed)
+            pushed = _git(self.bare, "show", "main:CoolSpineSystemContext.sysml")
+            self.assertIn("part def Nurse", pushed)
+            self.assertEqual(
+                {p.name: p.read_bytes() for p in project_dir.glob("*") if p.is_file()},
+                project_before,
+            )
+        finally:
+            self.sentinel.write_bytes(self.before)
+            layout = self.work / "layout.json"
+            view = self.work / "views" / "context.json"
+            if layout.exists():
+                layout.unlink()
+            if view.exists():
+                view.unlink()
+            self.sync.commit_and_push(
+                [self.sentinel, layout, view],
+                "Restore Cool Spine after test",
+            )
+            self.assertEqual(self.sentinel.read_bytes(), self.before)
+            self.assertFalse(layout.exists())
 
     def test_named_create_and_rename_are_committed(self):
         cookie = self.login()
@@ -6739,7 +6962,39 @@ class ProjectCloudTests(unittest.TestCase):
             status, _, body = self.request("GET", "/api/model", cookie=locked)
             self.assertEqual(status, 403)
             self.assertNotIn("DoNotTouch", body)
+            status, _, written = self.request(
+                "POST", "/api/layout", {"docs": {"ok": True}}, unlocked
+            )
+            self.assertEqual(status, 200, written)
+            self.assertTrue((self.work / "layout.json").is_file())
+            self.assertNotIn(
+                "dummy-cool-spine",
+                (self.work / "layout.json").read_text(encoding="utf-8"),
+            )
+            saved = _git(self.work, "log", "-1", "--format=%an <%ae>|%s").strip()
+            self.assertEqual(
+                saved,
+                "Alice <42+alice@users.noreply.github.com>|Update explorer layout",
+            )
+            self.assertIn('"ok": true', _git(self.bare, "show", "main:layout.json"))
+            self.assertIn(
+                "layout.json",
+                _git(self.work, "log", "-1", "--name-only", "--pretty=format:").split(),
+            )
+            # A locked session still cannot write.
+            status, _, _ = self.request(
+                "POST", "/api/layout", {"docs": {"nope": True}}, locked
+            )
+            self.assertEqual(status, 403)
+            self.assertNotIn(
+                "nope", (self.work / "layout.json").read_text(encoding="utf-8")
+            )
             self.assertEqual(self.sentinel.read_bytes(), self.before)
+            (self.work / "layout.json").unlink()
+            self.sync.commit_and_push(
+                [self.work / "layout.json"], "Remove Cool Spine layout test file"
+            )
+            self.assertFalse((self.work / "layout.json").exists())
         finally:
             os.environ.pop("COOL_SPINE_PASSWORD", None)
 
@@ -6772,9 +7027,24 @@ class ProjectCloudTests(unittest.TestCase):
             status, _, blocked = self.request(
                 "GET", "/api/model?project=repository", cookie=cookie)
             self.assertNotIn("DoNotTouch", blocked)
+            # The password is checked for the open project. A body id does
+            # not aim it at Cool Spine, and this session is on a new project.
+            status, _, missed = self.request(
+                "POST", "/api/projects/unlock",
+                {"password": "dummy-cool-spine", "id": "repository"}, cookie)
+            self.assertEqual(status, 400, missed)
+            self.assertNotIn("dummy-cool-spine", missed)
+            status, _, still = self.request(
+                "GET", "/api/model?project=repository", cookie=cookie)
+            self.assertNotIn("DoNotTouch", still)
+            status, open_headers, opened = self.request(
+                "POST", "/api/projects/open", {"id": "repository"}, cookie)
+            self.assertEqual(status, 200, opened)
+            self.assertTrue(json.loads(opened)["locked"])
+            locked = self._session_and_project(cookie, open_headers)
             status, good_headers, body = self.request(
                 "POST", "/api/projects/unlock",
-                {"password": "dummy-cool-spine"}, cookie)
+                {"password": "dummy-cool-spine"}, locked)
             self.assertEqual(status, 200, body)
             new_session = _cookie_pair([
                 c for c in good_headers.get_all("Set-Cookie")
@@ -6800,9 +7070,229 @@ class ProjectCloudTests(unittest.TestCase):
                 "GET", "/api/model?project=repository", cookie=cookie)
             self.assertNotIn("DoNotTouch", still)
             self.assertNotIn("sentinel-spine-cooling", still)
+            legacy = self.auth.sign({
+                "login": "alice", "name": "Alice", "id": 42,
+                "exp": int(time.time()) + 3600,
+                "coolSpine": True,
+            })
+            status, _, body = self.request(
+                "GET", "/api/model?project=repository",
+                cookie=f"{cloud_mod.SESSION_COOKIE}={legacy}",
+            )
+            self.assertEqual(status, 200)
+            self.assertIn("DoNotTouch", body)
             self.assertEqual(self.sentinel.read_bytes(), self.before)
         finally:
             os.environ.pop("COOL_SPINE_PASSWORD", None)
+
+    def test_peritasai_is_created_and_password_locked(self):
+        os.environ["PERITASAI_PASSWORD"] = "dummy-peritasai"
+        os.environ["COOL_SPINE_PASSWORD"] = "dummy-cool-spine"
+        ward_env = None
+        try:
+            folder = self.work / "projects" / "peritasai"
+            if self.library._is_project("peritasai"):
+                tracked = [p for p in folder.rglob("*") if p.is_file()]
+                shutil.rmtree(folder)
+                self.sync.commit_and_push(tracked, "Remove PeritasAI before recreate test")
+            before = _git(self.bare, "rev-parse", "HEAD").strip()
+            created = cloud_mod.ensure_hosted_projects(self.library, self.sync)
+            self.assertIsNotNone(created)
+            self.assertEqual(created["id"], "peritasai")
+            self.assertEqual(created["name"], "PeritasAI")
+            package = _git(self.bare, "show", "main:projects/peritasai/PeritasAI.sysml")
+            context = _git(
+                self.bare, "show", "main:projects/peritasai/PeritasAIContext.sysml"
+            )
+            meta = _git(self.bare, "show", "main:projects/peritasai/project.json")
+            self.assertIn("package PeritasAI {", package)
+            self.assertIn("package PeritasAIContext {", context)
+            self.assertIn("private import PeritasAI::*;", context)
+            self.assertIn('"name": "PeritasAI"', meta)
+            self.assertIn('"id": "peritasai"', meta)
+            self.assertNotIn("dummy-peritasai", package + context + meta)
+            message = _git(self.work, "log", "-1", "--format=%s").strip()
+            self.assertEqual(message, "Create project 'PeritasAI'")
+            again = cloud_mod.ensure_hosted_projects(self.library, self.sync)
+            self.assertIsNone(again)
+            self.assertEqual(
+                _git(self.bare, "rev-parse", "HEAD").strip(),
+                _git(self.work, "rev-parse", "HEAD").strip(),
+            )
+            self.assertNotEqual(_git(self.bare, "rev-parse", "HEAD").strip(), before)
+
+            cookie = self.login()
+            status, headers, body = self.request(
+                "POST", "/api/projects/open", {"id": "peritasai"}, cookie
+            )
+            self.assertEqual(status, 200, body)
+            opened = json.loads(body)
+            self.assertEqual(opened["name"], "PeritasAI")
+            self.assertTrue(opened["locked"])
+            self.assertTrue(opened["protected"])
+            self.assertFalse(opened["readOnly"])
+            locked = self._session_and_project(cookie, headers)
+            status, _, page = self.request("GET", "/", cookie=locked)
+            self.assertEqual(status, 200)
+            self.assertIn('id="unlockTitle"', page)
+            self.assertNotIn("package PeritasAI", page)
+            status, _, listed = self.request("GET", "/api/projects", cookie=locked)
+            item = [
+                row for row in json.loads(listed)["projects"]
+                if row["id"] == "peritasai"
+            ][0]
+            self.assertTrue(item["protected"])
+            self.assertTrue(item["locked"])
+            self.assertEqual(item["name"], "PeritasAI")
+            for path in (
+                "/api/model",
+                "/api/model?project=peritasai&view=context",
+                "/api/views",
+                "/api/layout",
+            ):
+                status, _, body = self.request("GET", path, cookie=locked)
+                if "project=peritasai" in path:
+                    # The deep link is refused, so the cookie's project is
+                    # still PeritasAI and the model stays withheld.
+                    self.assertEqual(status, 403, path)
+                else:
+                    self.assertEqual(status, 403, path)
+                self.assertNotIn("package PeritasAI", body)
+                self.assertTrue(json.loads(body)["locked"])
+            status, _, body = self.request(
+                "GET", "/api/model?project=peritasai", cookie=cookie
+            )
+            self.assertNotIn("package PeritasAI", body)
+            self.assertNotIn("PeritasAIContext", body)
+
+            status, bad_headers, body = self.request(
+                "POST", "/api/projects/unlock",
+                {"password": "dummy-cool-spine"}, locked,
+            )
+            self.assertEqual(status, 403, body)
+            self.assertNotIn("dummy-cool-spine", body)
+            self.assertFalse(bad_headers.get_all("Set-Cookie"))
+
+            status, good_headers, body = self.request(
+                "POST", "/api/projects/unlock",
+                {"password": "dummy-peritasai"}, locked,
+            )
+            self.assertEqual(status, 200, body)
+            self.assertNotIn("dummy-peritasai", body)
+            new_session = _cookie_pair([
+                c for c in good_headers.get_all("Set-Cookie")
+                if c.startswith(cloud_mod.SESSION_COOKIE + "=")
+            ][0])
+            project = [
+                part for part in locked.split("; ")
+                if part.startswith(projects_mod.PROJECT_COOKIE + "=")
+            ][0]
+            unlocked = new_session + "; " + project
+            status, _, body = self.request("GET", "/api/model", cookie=unlocked)
+            self.assertEqual(status, 200)
+            model = json.loads(body)
+            self.assertIn("PeritasAI", model["package"])
+            self.assertIn("PeritasAI.sysml", model["file"])
+            status, _, body = self.request(
+                "GET", "/api/model?project=repository", cookie=unlocked
+            )
+            self.assertNotIn("sentinel-spine-cooling", body)
+            self.assertNotIn("DoNotTouch", body)
+            status, _, body = self.request("GET", "/api/model", cookie=locked)
+            self.assertEqual(status, 403)
+            self.assertNotIn("package PeritasAI", body)
+
+            os.environ["PERITASAI_PASSWORD"] = "   "
+            status, _, body = self.request(
+                "GET", "/api/model?project=peritasai", cookie=cookie
+            )
+            self.assertEqual(status, 200, body)
+            model = json.loads(body)
+            self.assertIn("PeritasAI", model["package"])
+            self.assertIn("PeritasAI.sysml", model["file"])
+
+            os.environ.pop("PERITASAI_PASSWORD", None)
+            status, headers, body = self.request(
+                "POST", "/api/projects", {"name": "Ward"}, cookie
+            )
+            self.assertEqual(status, 200, body)
+            ward = json.loads(body)
+            ward_env = "PROJECT_PASSWORD_" + ward["id"].upper().replace("-", "_")
+            os.environ[ward_env] = "dummy-ward"
+            status, _, body = self.request(
+                "POST", "/api/projects/open", {"id": ward["id"]}, cookie
+            )
+            self.assertEqual(status, 200, body)
+            self.assertTrue(json.loads(body)["locked"])
+            self.assertEqual(json.loads(body)["name"], "Ward")
+        finally:
+            os.environ.pop("PERITASAI_PASSWORD", None)
+            os.environ.pop("COOL_SPINE_PASSWORD", None)
+            if ward_env:
+                os.environ.pop(ward_env, None)
+
+    def test_anonymous_cannot_unlock_a_locked_project(self):
+        os.environ["COOL_SPINE_PASSWORD"] = "dummy-cool-spine"
+        os.environ["PERITASAI_PASSWORD"] = "dummy-peritasai"
+        server = None
+        info = None
+        try:
+            cloud_mod.ensure_hosted_projects(self.library, self.sync)
+            info = self.library.create_empty(name="Anon holder")
+            self.sync.commit_and_push(
+                info["files"], "Create project 'Anon holder'"
+            )
+            cookie = f"{projects_mod.PROJECT_COOKIE}={info['id']}"
+            ctx = cloud_mod.CloudContext(self.sync, None, self.work)
+            server = ThreadingHTTPServer(
+                ("127.0.0.1", 0),
+                make_handler(
+                    self.work, self.work / "layout.json", ctx, library=self.library
+                ),
+            )
+            port = server.server_address[1]
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            status, _, body = _http(
+                port, "GET", "/api/model?project=repository", cookie=cookie
+            )
+            self.assertEqual(status, 200)
+            self.assertNotIn("sentinel-spine-cooling", body)
+            self.assertNotIn("DoNotTouch", body)
+            status, _, body = _http(
+                port, "GET", "/api/model?project=peritasai", cookie=cookie
+            )
+            self.assertNotIn("package PeritasAI", body)
+            status, headers, body = _http(
+                port, "POST", "/api/projects/open",
+                {"id": "peritasai"}, cookie=cookie,
+            )
+            self.assertEqual(status, 200, body)
+            self.assertTrue(json.loads(body)["locked"])
+            pinned = _cookie_pair([
+                c for c in headers.get_all("Set-Cookie")
+                if c.startswith(projects_mod.PROJECT_COOKIE + "=")
+            ][0])
+            status, _, body = _http(port, "GET", "/api/model", cookie=pinned)
+            self.assertEqual(status, 403)
+            self.assertTrue(json.loads(body)["locked"])
+            self.assertNotIn("package PeritasAI", body)
+            status, _, body = _http(
+                port, "POST", "/api/projects/unlock",
+                {"password": "dummy-peritasai"}, cookie=pinned,
+            )
+            self.assertEqual(status, 401)
+            self.assertNotIn("dummy-peritasai", body)
+            self.assertEqual(self.sentinel.read_bytes(), self.before)
+        finally:
+            if server is not None:
+                server.shutdown()
+                server.server_close()
+            if info is not None and info["dir"].exists():
+                tracked = [p for p in info["dir"].rglob("*") if p.is_file()]
+                shutil.rmtree(info["dir"])
+                self.sync.commit_and_push(tracked, "Remove anon holder")
+            os.environ.pop("COOL_SPINE_PASSWORD", None)
+            os.environ.pop("PERITASAI_PASSWORD", None)
 
 
 class ProjectCliTests(unittest.TestCase):

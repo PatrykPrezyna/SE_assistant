@@ -41,6 +41,13 @@ services:
       # dashboard; do not commit the password.
       - key: COOL_SPINE_PASSWORD
         sync: false
+      # Locks the PeritasAI project (projects/peritasai/). Leave it unset
+      # to keep that project readable. Set it in the Render dashboard;
+      # do not commit the password. Another project can be locked later
+      # with PROJECT_PASSWORD_<ID> (the id in uppercase, hyphens as
+      # underscores) without adding a row here.
+      - key: PERITASAI_PASSWORD
+        sync: false
       # SE Assistant (AI chat) configuration
       - key: ASSISTANT_BASE_URL
         sync: false

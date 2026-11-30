@@ -39,9 +39,10 @@ The cloned repo is a **workspace**. Each project is a directory:
 ```
 
 `<id>` is a lowercase token (`p` + time + a short random suffix). The
-server commits only files under `projects/<id>/`, with the same
+server commits project files under `projects/<id>/`, with the same
 `commit_and_push` path used for View saves, authored as the signed-in
-user when there is one.
+user when there is one. Spec 0011 also commits a Cool Spine save, which
+writes files in the workspace root and not under `projects/`.
 
 The active project is not stored in git. It is the `sx_project` cookie,
 so two people can work on two projects without one login overwriting the
@@ -50,9 +51,10 @@ project", not "open whatever was committed last".
 
 Files that already live in the workspace root, including every
 spine-cooling `.sysml` file, `views/`, and `layout.json`, are outside
-`projects/`. The library refuses to write, delete, or `git add` them.
-When the root contains `.sysml` files they stay openable as a read-only
-"Repository model" so the old model is still reachable.
+`projects/`. A save of a project under `projects/<id>/` still cannot
+write them. Spec 0011 opens that root model as Cool Spine and, while
+it is the open model, allows a save to write those root files and
+commit them. That save cannot write under `projects/`.
 
 The insulin-pump example is not stored in the model repo. It is package
 data inside `system-explorer`. Opening it does not copy anything until

@@ -8,6 +8,10 @@ published viewer already puts the open view in the query string
 (`publish_viewer.html`, `?v=` and `?e=`). This spec does the same job for
 the main explorer.
 
+Spec 0011 uses this same rule for every password-locked project: a deep
+link does not bind it, and does not return its files, until that
+project's own session flag is set.
+
 ## Summary
 
 The explorer remembers the open project in the `sx_project` cookie and the
