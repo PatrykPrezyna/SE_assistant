@@ -36,7 +36,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from .projects import (
+    COOL_SPINE_NAME,
     EXAMPLE_ID,
+    PERITASAI_ID,
     REPOSITORY_ID,
     ProjectLibrary,
     ProjectNameError,
@@ -188,6 +190,23 @@ RE_DERIVE = re.compile(
     r"from\s+(?:'([^']+)'|([\w:.\-]+))\s+"
     r"to\s+(?:'([^']+)'|([\w:.\-]+))$"
 )
+# Book form (SysML v2): a connection with two metadata ends.
+#   #derivation connection {
+#       end #original ::> need;
+#       end #derive ::> req;
+#   }
+# `#original` is the source. `#derive` is the derived element.
+RE_DERIVATION_CONNECTION = re.compile(r"^#derivation\s+connection(?:\s+\w+)?$")
+RE_CONNECTION_END = re.compile(
+    r"^end\s+#?(original|derive)\s+::>\s+(?:'([^']+)'|([\w:.\-]+))$"
+)
+# `#refinement dependency` and `#trace dependency`, same from/to direction
+# as a derivation dependency: `from` is the client, `to` is the supplier.
+RE_BOOK_DEPENDENCY = re.compile(
+    r"^#(refinement|trace)\s+dependency\s+(?:\w+\s+)?"
+    r"from\s+(?:'([^']+)'|([\w:.\-]+))\s+"
+    r"to\s+(?:'([^']+)'|([\w:.\-]+))$"
+)
 # connection statement forms (endpoints may be dotted part paths):
 #   connect a.b to c.d                              (standard SysML v2)
 #   connection name : a.b to c.d                    (shorthand, see examples)
@@ -257,19 +276,43 @@ RE_TRANSITION = re.compile(
     r"^transition\s+(?:([\w:]+)\s+)?(?:accept\s+(\w+)\s+)?then\s+([\w:]+)$"
 )
 
-# Hosted lock for the spine-cooling model at the workspace root.
-# Blank or unset means the repository model stays readable.
+# Hosted locks. The named variable is the one that counts for that id.
+# A project id that is not listed here is locked when PROJECT_PASSWORD_<ID>
+# is set. <ID> is the project id in uppercase with "-" replaced by "_".
+# Example: project id "ward-cooling" reads PROJECT_PASSWORD_WARD_COOLING.
+# Add a row to give a project a friendlier variable name.
+# Unset or blank means that project is not locked. The value is never logged.
 COOL_SPINE_ENV = "COOL_SPINE_PASSWORD"
-COOL_SPINE_NAME = "Cool Spine"
+PERITASAI_ENV = "PERITASAI_PASSWORD"
+PROJECT_PASSWORD_ENV = {
+    REPOSITORY_ID: COOL_SPINE_ENV,
+    PERITASAI_ID: PERITASAI_ENV,
+}
+
+
+def password_env_name(project_id):
+    """Environment variable that locks ``project_id``, or None."""
+    if not isinstance(project_id, str) or not project_id:
+        return None
+    mapped = PROJECT_PASSWORD_ENV.get(project_id)
+    if mapped:
+        return mapped
+    if not RE_PROJECT_ID.match(project_id):
+        return None
+    return "PROJECT_PASSWORD_" + project_id.upper().replace("-", "_")
+
+
+def project_password(project_id):
+    """Password for one hosted project, or '' when that lock is off."""
+    env = password_env_name(project_id)
+    if not env:
+        return ""
+    return (os.environ.get(env) or "").strip()
 
 
 def cool_spine_password():
-    """Password that locks Cool Spine in hosted mode, or '' when the lock is off.
-
-    ``COOL_SPINE_PASSWORD`` unset or blank keeps today's behavior: the
-    repository model can be opened. The value is never logged.
-    """
-    return (os.environ.get(COOL_SPINE_ENV) or "").strip()
+    """Password that locks Cool Spine, or '' when that lock is off."""
+    return project_password(REPOSITORY_ID)
 
 
 def passwords_match(got, expected):
@@ -961,6 +1004,62 @@ def _interpret_usage(header, children, model, pkg_path, warn):
     return node
 
 
+def _ref_name(quoted, bare):
+    return quoted if quoted is not None else bare
+
+
+def _read_book_trace(flat, children, model, warn):
+    """Book trace forms. Returns True when `flat` is one of those forms.
+
+    A derivation connection becomes a derive edge from the `#derive` end
+    to the `#original` end. Refinement and trace dependencies use the
+    same from/to direction as `#derivation dependency`.
+    """
+    if RE_DERIVATION_CONNECTION.match(flat):
+        original = None
+        derived = None
+        for child in children or []:
+            end = re.sub(r"\s+", " ", child.get("header") or "").strip()
+            match = RE_CONNECTION_END.match(end)
+            if not match:
+                warn(
+                    "derivation connection end was not understood: "
+                    f"'{_snippet(end)}'"
+                )
+                continue
+            target = _ref_name(match.group(2), match.group(3))
+            if match.group(1) == "original":
+                if original is None:
+                    original = target
+                else:
+                    warn("derivation connection repeats end #original")
+            elif derived is None:
+                derived = target
+            else:
+                warn("derivation connection repeats end #derive")
+        if original and derived:
+            model.edges.append({
+                "kind": "derive",
+                "from_name": derived,
+                "to_name": original,
+                "label": "«derive»",
+            })
+        else:
+            warn("derivation connection needs end #original and end #derive")
+        return True
+    match = RE_BOOK_DEPENDENCY.match(flat)
+    if not match:
+        return False
+    kind = "refine" if match.group(1) == "refinement" else "trace"
+    model.edges.append({
+        "kind": kind,
+        "from_name": _ref_name(match.group(2), match.group(3)),
+        "to_name": _ref_name(match.group(4), match.group(5)),
+        "label": f"«{kind}»",
+    })
+    return True
+
+
 def _walk(children, model, pkg_path, deferred_supers, warn):
     for block in children:
         header = block["header"]
@@ -994,6 +1093,8 @@ def _walk(children, model, pkg_path, deferred_supers, warn):
             _interpret_usage(header, block["children"], model, pkg_path, warn)
             continue
         flat = re.sub(r"\s+", " ", header).strip()
+        if _read_book_trace(flat, block.get("children"), model, warn):
+            continue
         derived = RE_DERIVE.match(flat)
         if derived:
             model.edges.append({
@@ -1269,12 +1370,18 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             return False
 
         def _saved(self, paths, message):
-            # A workspace may only commit files under projects/<id>/.
-            # That is what keeps the repository model (spine-cooling, at
-            # the workspace root) from being rewritten.
+            # A project save stays inside projects/<id>/. A Cool Spine save
+            # stays inside the workspace root and does not touch projects/.
+            # Either way the path cannot leave the open model folder.
             if library is not None:
+                kind = (getattr(self, "project", None) or {}).get("kind")
+                check = (
+                    library.assert_repository_file
+                    if kind == "repository"
+                    else library.assert_project_file
+                )
                 for path in paths:
-                    library.assert_project_file(path)
+                    check(path)
             if cloud is not None:
                 cloud.sync.commit_and_push(paths, message, self.user)
 
@@ -1293,41 +1400,54 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 project_id, secure=self._cookie_secure(), max_age=max_age
             )]
 
-        def _cool_spine_unlocked(self):
+        def _project_unlocked(self, project_id):
+            """True when this session already entered that project's password.
+
+            A session issued before per-project flags, with ``coolSpine``,
+            still unlocks Cool Spine. The password itself is not on the session.
+            """
             user = getattr(self, "user", None)
-            return isinstance(user, dict) and user.get("coolSpine") is True
+            if not isinstance(user, dict) or not project_id:
+                return False
+            unlocked = user.get("unlocked")
+            if isinstance(unlocked, dict) and unlocked.get(project_id) is True:
+                return True
+            if project_id == REPOSITORY_ID and user.get("coolSpine") is True:
+                return True
+            return False
 
-        def _cool_spine_active(self):
-            """Hosted mode with COOL_SPINE_PASSWORD set. Local mode never locks."""
-            return cloud is not None and bool(cool_spine_password())
+        def _password_active(self, project_id):
+            """Hosted mode with that project's password set. Local mode never locks."""
+            return cloud is not None and bool(project_password(project_id))
 
-        def _protect_repository(self, project):
-            """Name the root model Cool Spine and mark the lock, when it is on."""
-            if not isinstance(project, dict) or project.get("id") != REPOSITORY_ID:
+        def _lock_state(self, project):
+            """Mark a password lock. The display name of Cool Spine stays put."""
+            if not isinstance(project, dict):
                 return project
-            if not self._cool_spine_active():
+            project_id = project.get("id")
+            if not self._password_active(project_id):
                 return project
             project = dict(project)
-            project["name"] = COOL_SPINE_NAME
+            if project_id == REPOSITORY_ID:
+                project["name"] = COOL_SPINE_NAME
             project["protected"] = True
-            project["locked"] = not self._cool_spine_unlocked()
+            project["locked"] = not self._project_unlocked(project_id)
             return project
 
-        def _repository_locked(self):
+        def _project_is_locked(self):
             project = getattr(self, "project", None) or {}
-            return (
-                self._cool_spine_active()
-                and project.get("id") == REPOSITORY_ID
-                and not self._cool_spine_unlocked()
-            )
+            return bool(project.get("locked"))
 
         def _send_locked(self):
             # JSON, not the HTML error page, so the viewer can show the prompt
             # and the body never includes the model.
+            project = getattr(self, "project", None) or {}
+            name = project.get("name") or ""
             self._send(json.dumps({
                 "locked": True,
-                "name": COOL_SPINE_NAME,
-                "error": "Cool Spine is locked",
+                "name": name,
+                "id": project.get("id"),
+                "error": f"{name} is locked" if name else "This project is locked",
             }), status=403)
 
         def _apply_binding(self, binding, pin=False):
@@ -1335,7 +1455,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             self.layout_path = binding["folder"] / "layout.json"
             self.views_dir = binding["folder"] / "views"
             self.read_only = binding["readOnly"]
-            self.project = self._protect_repository(binding["project"])
+            self.project = self._lock_state(binding["project"])
             if pin:
                 self._remember(binding["project"]["id"])
 
@@ -1352,16 +1472,17 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             return raw.strip()
 
         def _binding_locked(self, binding):
-            """Cool Spine from a deep link, before the session has unlocked it.
+            """A password-locked project from a deep link, before this session unlocked it.
 
             Local mode never locks. A locked binding is not selected from
-            the query; the cookie or the default project stays.
+            the query; the cookie or the default project stays. The same
+            rule covers Cool Spine and any other locked project.
             """
             project = (binding or {}).get("project") or {}
+            project_id = project.get("id")
             return (
-                self._cool_spine_active()
-                and project.get("id") == REPOSITORY_ID
-                and not self._cool_spine_unlocked()
+                self._password_active(project_id)
+                and not self._project_unlocked(project_id)
             )
 
         def _bind_folder_model(self):
@@ -1451,8 +1572,8 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             """True when this request may write.
 
             The packaged example is copied into a new project on the first
-            write when a workspace is in use. The repository model is never
-            copied and never written.
+            write when a workspace is in use. Cool Spine is written in
+            place. A locked project is refused earlier, before this runs.
             """
             if self.model_folder is None:
                 self.send_error(409, "no project")
@@ -1505,7 +1626,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     "id": None, "name": "", "readOnly": True, "kind": None,
                 }
             else:
-                current = self._protect_repository(self.project)
+                current = self._lock_state(self.project)
             examples = self._examples_payload()
             if library is None:
                 return {
@@ -1522,7 +1643,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             return {
                 "current": current,
                 "projects": [
-                    self._protect_repository(item)
+                    self._lock_state(item)
                     for item in library.list_projects()
                 ],
                 "examples": examples,
@@ -1571,6 +1692,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     self.send_error(400, "this folder is a single model")
                     return
                 project = self.project or {}
+                if self._project_is_locked():
+                    self._send_locked()
+                    return
                 if (
                     self.read_only
                     or not project.get("id")
@@ -1589,7 +1713,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 self._saved(
                     info["files"], f"Rename project to '{info['name']}'"
                 )
-                self.project = library.resolve(info["id"])["project"]
+                self.project = self._lock_state(
+                    library.resolve(info["id"])["project"]
+                )
                 self._send(json.dumps({
                     "id": info["id"],
                     "name": info["name"],
@@ -1597,7 +1723,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 }))
                 return
             if path == "/api/projects/unlock":
-                self._unlock_cool_spine(body)
+                self._unlock_project(body)
                 return
             if path not in ("/api/projects/example", "/api/projects/open"):
                 self.send_error(404)
@@ -1637,7 +1763,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             if binding is None:
                 self.send_error(404, "project not found")
                 return
-            shown = self._protect_repository(binding["project"])
+            shown = self._lock_state(binding["project"])
             self._remember(project_id)
             self._send(json.dumps({
                 "id": project_id,
@@ -1647,18 +1773,22 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 "protected": bool(shown.get("protected")),
             }))
 
-        def _unlock_cool_spine(self, body):
-            """Check the password and remember a success on the session cookie.
+        def _unlock_project(self, body):
+            """Check the open project's password and remember that on the session.
 
+            The project id comes from the bound project, not from the body,
+            so a deep link cannot aim the password at a different project.
             The compare hashes both sides first. A miss does not set a cookie
             and does not echo the password.
             """
             if cloud is None or cloud.auth is None or not isinstance(self.user, dict):
                 self.send_error(401, "sign in required")
                 return
-            expected = cool_spine_password()
+            project = self.project or {}
+            project_id = project.get("id")
+            expected = project_password(project_id) if project_id else ""
             if not expected:
-                self.send_error(400, "Cool Spine is not password protected")
+                self.send_error(400, "this project is not password protected")
                 return
             got = body.get("password")
             if not passwords_match(got, expected):
@@ -1667,8 +1797,12 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     status=403,
                 )
                 return
-            self._set_cookies = [cloud.auth.unlock_cookie(self.user)]
-            self._send(json.dumps({"ok": True, "name": COOL_SPINE_NAME}))
+            self._set_cookies = [cloud.auth.unlock_cookie(self.user, project_id)]
+            self._send(json.dumps({
+                "ok": True,
+                "id": project_id,
+                "name": project.get("name") or "",
+            }))
 
         def _assistant_for_request(self):
             if not assistant_settings or self.model_folder is None:
@@ -1775,7 +1909,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             The page, its scripts, and the project list stay available so
             the unlock prompt and the Projects menu still work.
             """
-            if not self._repository_locked():
+            if not self._project_is_locked():
                 return False
             if path in ("/", "/assistant_panel.css", "/assistant_panel.js",
                         "/api/projects"):
@@ -1932,7 +2066,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             if path == "/api/projects" or path.startswith("/api/projects/"):
                 self._projects_post(path)
                 return
-            if self._repository_locked():
+            if self._project_is_locked():
                 self._send_locked()
                 return
             writing = path in (
@@ -1964,11 +2098,19 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                         "notes": [],
                         "error": f"The assistant failed: {exc}",
                     }
-                # If assistant wrote model files, commit them in hosted mode.
-                # Only the active project folder is staged, never the
-                # workspace root.
+                # If the assistant wrote model files, commit them. Only
+                # *.sysml in the open folder are staged: a project's
+                # folder, or the workspace root while Cool Spine is open.
                 if cloud is not None and payload.get("notes"):
                     sysml_files = list(self.model_folder.glob("*.sysml"))
+                    process = self.model_folder / "process"
+                    if process.is_dir():
+                        sysml_files.extend(sorted(process.glob("*.yaml")))
+                    requirements_view = (
+                        self.model_folder / "views" / "system-requirements.json"
+                    )
+                    if requirements_view.is_file():
+                        sysml_files.append(requirements_view)
                     if sysml_files:
                         self._saved(sysml_files, "Assistant: update model")
                 status = 200 if not payload.get("error") else 400
@@ -2076,7 +2218,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 return
             self._bind_model()
             path = self.path.split("?")[0]
-            if self._repository_locked():
+            if self._project_is_locked():
                 self._send_locked()
                 return
             if not path.startswith("/api/views/"):
@@ -2100,7 +2242,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 return
             self._bind_model()
             path = self.path.split("?")[0]
-            if self._repository_locked():
+            if self._project_is_locked():
                 self._send_locked()
                 return
             if not path.startswith("/api/views/"):
@@ -2151,7 +2293,7 @@ def main():
         help="treat the folder as a workspace and start a new empty project "
              "under projects/. A folder with no .sysml files does this "
              "without the flag. Existing files in the folder stay put and "
-             "can be opened read-only as the repository model.",
+             "can be opened as Cool Spine.",
     )
     args = ap.parse_args()
 

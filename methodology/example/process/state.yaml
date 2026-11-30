@@ -10,15 +10,23 @@ outputs:
 stakeholders:
   - name: Surgeon
     category: customer
+    interacts: true
     needs:
       - NEED-1
       - NEED-2
+  - name: Patient
+    category: customer
+    interacts: true
+    needs:
+      - NEED-5
   - name: SystemsEngineer
     category: internal
+    interacts: false
     needs:
       - NEED-3
   - name: NotifiedBody
     category: regulatory
+    interacts: false
     needs:
       - NEED-4
 exit:
@@ -28,6 +36,3 @@ exit:
   - id: each-has-need
     met: true
     text: Every stakeholder has at least one user need.
-  - id: each-categorized
-    met: true
-    text: Every stakeholder is categorized as customer, internal, or regulatory.

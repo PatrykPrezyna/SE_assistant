@@ -215,9 +215,9 @@ rejects these constructs the explorer accepts:
 When writing models meant to pass the official parser, use only standard
 syntax; the explorer accepts both spellings of `satisfy`.
 
-Not parsed (see [KNOWN_BUGS.md](KNOWN_BUGS.md)): `#refinement dependency`,
-`#derivation connection`, and `#trace dependency`. A
-`#derivation dependency` is parsed. A Masterclass part-based `perform`
+`#refinement dependency`, `#derivation connection`, and
+`#trace dependency` are parsed and drawn (REQ-PARSE-015). A
+`#derivation dependency` is also parsed. A Masterclass part-based `perform`
 other than the swimlane forms above is not. Constraint bodies, a
 `ScalarValues` or `SI` import, a `DS_Views` view declaration, and an
 initial `transition … start then …` with no source state are skipped
@@ -285,18 +285,25 @@ diagnostics use the validators listed under CLI above.
 - **Save** (or Ctrl+S) persists the active View (membership, positions,
   pan/zoom, display options) and the global state (docs, tree panel, active
   View). The same write runs on its own about 400 ms after an edit, and
-  as soon as a drag ends: moving an element, changing membership, display
-  options, hidden connections, a documentation link, Edit, or the tree
-  panel. Pan, zoom, pinch, and Fit are included on a project that is not
-  read-only. Panning the packaged example does not write, because a write
+  as soon as an element drag ends: moving an element, changing membership,
+  display options, hidden connections, a documentation link, Edit, or the
+  tree panel. Pan, zoom, pinch, and Fit on a project that is not read-only
+  are stored in the browser at once (`localStorage` key
+  `sx-camera:<project id>:<view id>`) and written to the view with the
+  next diagram edit, when the page is hidden or left, or at most once
+  per 30 seconds if the user only moves the camera. A burst is one write:
+  the timer is not reset on every wheel tick, and the first write in a
+  quiet period waits 1.5 seconds. A camera-only change does not warn on
+  close. Panning the packaged example does not write, because a write
   copies the example into a project. Renaming a view, quick-add, activity
   edits (including an inline rename), and assistant model writes already
   save inside their own request. Hiding the tab or leaving the page flushes
-  a write that is still waiting (`fetch` with `keepalive`). Closing a page
-  that is still dirty warns. Switching project saves first.
+  a write that is still waiting, including a camera change (`fetch` with
+  `keepalive`). Closing a page that still has a diagram edit warns.
+  Switching project or view saves first.
   The toolbar status stays visible: **Saving…** while a write is in
   flight, **All changes saved** when it landed, **Error** when it did not,
-  and **Unsaved** until the write starts.
+  and **Unsaved** until a diagram write starts.
 - **Undo** and **Redo** sit on the toolbar (also Ctrl+Z and Ctrl+Shift+Z,
   or Command on a Mac). One step is one edit: a move, a membership change,
   a display option, a documentation link, hiding a connection, one
@@ -363,7 +370,9 @@ diagnostics use the validators listed under CLI above.
   typing → **is a** (model edge kinds unchanged; [NOTATION.md](NOTATION.md)
   N6). Satisfy edges are drawn dark yellow so they stay distinguishable
   from typing without labels. **Derive** edges (a derivation dependency)
-  are a brown dashed line labeled "derives from"; **stakeholder** edges
+  are a brown dashed line labeled "derives from"; **refine** edges are a
+  purple dashed line labeled "refines"; **trace** edges are a gray dotted
+  line labeled "traces"; **stakeholder** edges
   (a `stakeholder` feature on a requirement) are a clay dash-dot line
   labeled "stakeholder of". On a traceability view those labels, and the
   satisfy / verify / association labels, stay visible even when edge
@@ -753,8 +762,8 @@ already has `.sysml` files still opens that folder as the one model.
   The same dialog saves the new display name. In hosted mode that write
   is committed with the other project saves. The page updates the toolbar
   and the menu without reloading, so undo steps for the open project stay.
-  The packaged example and the repository model are read-only and cannot
-  be renamed.
+  The packaged examples are read-only and cannot be renamed. Cool Spine
+  cannot be renamed either.
 - **Open recent.** The **Projects** toolbar menu lists saved projects,
   newest first, by display name. Choosing one sets the `sx_project`
   cookie, clears the undo history, and reads that project in place (the
@@ -763,10 +772,13 @@ already has `.sysml` files still opens that folder as the one model.
   with `?project=<id>` selects that project when the id is one this
   request may read; an unknown id stays on the current project and the
   page shows a short notice. See [specs/0010-deep-links.md](specs/0010-deep-links.md).
-- **Repository model.** `.sysml` files that already sit in the workspace
-  root (the spine-cooling model, in the Render deployment) are listed as
-  **Repository model (read-only)**. The server never writes, deletes, or
-  `git add`s a path outside `projects/<id>/`.
+- **Cool Spine.** `.sysml` files that already sit in the workspace root
+  (the spine-cooling model, in the Render deployment) are listed as
+  **Cool Spine**. A view, layout, or model save writes those files. In
+  hosted mode that save is committed and pushed as the signed-in user,
+  the same path as a project save. The save stays inside the workspace
+  root and does not change `projects/`. A project save still cannot
+  write the root. See [specs/0011-editable-cool-spine-and-project-passwords.md](specs/0011-editable-cool-spine-and-project-passwords.md).
 - **Example.** The **Example** button opens a menu. **Insulin pump** is
   the model in `system_explorer/examples/insulin-pump/`. **Infusion pump
   (SysML v2 Masterclass)** is the model in
@@ -791,23 +803,35 @@ already has `.sysml` files still opens that folder as the one model.
   `POST /api/projects/example` opens an example. The body may be
   `{"id": "infusion"}`; omit `id` for the insulin pump (`example`).
   The ids `example` and `infusion` are the packages, and `repository` is
-  the read-only root model. None of them is a directory name under
-  `projects/`.
-- **Cool Spine password** (REQ-HOST-004). In hosted mode, `COOL_SPINE_PASSWORD` locks
-  the workspace-root model (the spine-cooling files, listed as **Cool
-  Spine** with a lock icon). Opening it shows a password prompt. The
-  model, its views, its layout, documentation, and the browse listing
-  are not returned until the password matches, and writes stay refused.
-  The check hashes both sides and compares the digests. A success is
-  stored as `coolSpine: true` on the signed session cookie; the password
-  is not stored. Unset or blank leaves the model readable and listed as
-  **Repository model**, which is the previous behavior. Local
-  `system-explorer` does not ask for the password. Anonymous hosted mode
-  has no session cookie, so it cannot unlock the project while the
-  variable is set. `POST /api/projects/unlock` with `{"password": "..."}`
-  is the only call that checks it. A link `?project=repository` does not
-  bind Cool Spine and does not return its files unless that session is
+  Cool Spine. None of them is a directory name under `projects/`.
+- **Project passwords** (REQ-HOST-004, REQ-HOST-007). In hosted mode a
+  project can be locked by an environment variable. Cool Spine
+  (`repository`) uses `COOL_SPINE_PASSWORD`. PeritasAI (`peritasai`) uses
+  `PERITASAI_PASSWORD`. Any other project id uses
+  `PROJECT_PASSWORD_<ID>`, where `<ID>` is the id in uppercase and
+  hyphens are underscores (`ward-cooling` reads
+  `PROJECT_PASSWORD_WARD_COOLING`). A row in `PROJECT_PASSWORD_ENV` in
+  `app.py` gives a project its own variable name; that row wins over
+  `PROJECT_PASSWORD_<ID>`. Unset or blank means the project is not
+  locked. Opening a locked project from the menu shows a password
+  prompt and a lock icon. The model, its views, its layout,
+  documentation, and the browse listing are not returned, and writes
+  are refused, until the password matches. The check hashes both sides
+  and compares the digests. A success is stored as
+  `unlocked: {"<id>": true}` on the signed session cookie. Unlocking
+  one project does not unlock another. The password is not stored.
+  After a match, saves are committed like any other save. Local
+  `system-explorer` does not ask. Anonymous hosted mode has no session
+  cookie, so it cannot unlock a locked project. `POST /api/projects/unlock`
+  with `{"password": "..."}` checks the project that is open; a project
+  id in the body is ignored. A link `?project=<id>` does not bind a
+  locked project and does not return its files unless that session is
   already unlocked (REQ-PROJ-007).
+- **PeritasAI** (REQ-HOST-008). Hosted startup creates
+  `projects/peritasai/` when that folder is not already a project: an
+  empty `PeritasAI` package, an empty context file, and the display
+  name PeritasAI. The folder is committed with the usual sync. An
+  existing folder is left as it is. Local mode does not create it.
 
 The Masterclass infusion pump is one package, `InfusionPumpExample`:
 the pump, the patient, and the clinician; the use case
@@ -823,10 +847,10 @@ edge labeled with the event. The initial
 (REQ-PARSE-010). Also left out of the diagram, with no warning:
 `assert` / `assume` / `require`
 constraint bodies, `public import` of `ScalarValues` and `SI`, and the
-trailing `view 'Infusion Pump UC View'`. Book forms that are not in this
-file and are not parsed: `#refinement dependency`,
-`#derivation connection`, `#trace dependency`, and a part-based `perform`
-other than the swimlane spelling (REQ-PARSE-015, REQ-PARSE-016).
+trailing `view 'Infusion Pump UC View'`. A part-based `perform`
+other than the swimlane spelling is not parsed (REQ-PARSE-016). The book
+trace forms are parsed when a model writes them (REQ-PARSE-015); this
+file does not use them.
 The curated views are Context,
 Infuse medication, and Infusion behavior. The example passes
 `system-explorer --check` (REQ-PROJ-005).
@@ -860,8 +884,10 @@ truth — the container holds only a disposable clone:
   repo, and it must be a directory). It does not have to contain `.sysml`
   files. Signing in creates a project under `projects/` and opens that,
   not the files already at the workspace root. Those stay in git and can
-  be opened read-only from the Projects menu. When `COOL_SPINE_PASSWORD`
-  is set, that model stays locked until the password is entered. See
+  be opened as **Cool Spine**; a save there is committed like a project
+  save. If `projects/peritasai/` is missing, startup creates that project
+  and commits it. When `COOL_SPINE_PASSWORD` or `PERITASAI_PASSWORD` is
+  set, that project stays locked until its password is entered. See
   **Projects**.
 - **Reads pull** — every signed-in GET first runs `git pull --rebase`, at
   most once per `PULL_INTERVAL` seconds (default 30), so `.sysml` edits and
@@ -875,10 +901,13 @@ truth — the container holds only a disposable clone:
   git signing key, and fsmonitor is left off, so a developer gitconfig
   cannot block a save. A save that changes nothing makes no commit.
   Pushes run in the background, so a burst of saves goes out as one push about
-  1 s after the last save. When the process stops (Render sends SIGTERM on
+  1 s after the last save. A pan, zoom, or fit is not one of those saves on
+  its own: the camera stays in the browser and is committed with the next
+  diagram edit, on leave, or at most once per 30 seconds (REQ-VIEW-014).
+  When the process stops (Render sends SIGTERM on
   restart), a push that is still waiting runs immediately, and a push that
   has already started is waited on, so the commit is not left only on the
-  container disk. A push rejected because someone else pushed first is retried
+  container disk (REQ-HOST-009). A push rejected because someone else pushed first is retried
   once after a rebase. Concurrent edits to the *same* View are not merged:
   the last save wins.
 - **Sign-in** — every page and API request needs a session; signed out, `/`
@@ -914,7 +943,9 @@ Environment variables:
 | `WORK_DIR` | no | where the clone lives, default `/tmp/system-explorer/repo` |
 | `GIT_REMOTE` | no | clone URL override (non-GitHub host, or a local path for testing) |
 | `ALLOW_ANONYMOUS` | no | `1` turns sign-in off (*not needed then). Local testing only |
-| `COOL_SPINE_PASSWORD` | no | locks the workspace-root model (Cool Spine) until this password is entered. Unset or blank leaves it readable |
+| `COOL_SPINE_PASSWORD` | no | locks Cool Spine until this password is entered. Unset or blank leaves it readable and, in hosted mode, writable |
+| `PERITASAI_PASSWORD` | no | locks the PeritasAI project the same way. Unset or blank leaves it unlocked |
+| `PROJECT_PASSWORD_<ID>` | no | locks any other project id. `<ID>` is the id in uppercase with hyphens as underscores. Not used when that id has a row in `PROJECT_PASSWORD_ENV` |
 
 ## Stakeholder analysis (`methodology/stakeholder_analysis.py`, REQ-ASSIST-005)
 
@@ -931,41 +962,78 @@ python methodology/stakeholder_analysis.py apply <model-folder>
 `--methodology` overrides the activities file. The default is
 `product-development.yaml` beside the script.
 
-**Method.** Three steps, printed by both commands:
+**Method.** Four steps, printed by both commands:
 
 1. Write a list of stakeholders.
-2. Write at least one user need for each stakeholder.
-3. Categorize each stakeholder as customer, internal, or regulatory.
+2. Ask who uses the product, who is affected by it, who pays for it, who
+   regulates it, who maintains it, and who develops it. Add anyone the
+   list does not cover.
+3. Write at least one user need for each stakeholder. A need says why
+   they care. It does not have to say shall, give units, or use EARS.
+4. Optionally tag each stakeholder as customer, internal, regulatory, or
+   other.
 
 **Register.** `<model-folder>/process/stakeholders.yaml`. `system` is an
 UpperCamelCase name (default `SystemOfInterest` when the key is omitted).
 Each stakeholder has an UpperCamelCase `name`, an optional `description`,
-a `category` of `customer`, `internal`, or `regulatory`, and a `needs`
-list. Each need has an `id` such as `NEED-1`, an UpperCamelCase `name`,
-and a `text`. Names must not collide with each other or with the generated
-definitions `Stakeholder`, `Customer`, `InternalStakeholder`,
-`RegulatoryStakeholder`, `OperationalContext`, and `UserNeed`.
+an optional `category` of `customer`, `internal`, `regulatory`, or
+`other`, an optional `interacts` boolean, and a `needs` list. Each need
+has an `id` such as `NEED-1`, an UpperCamelCase `name`, and a `text`.
+Names must not collide with each other or with the generated definitions
+`Stakeholder`, `Customer`, `InternalStakeholder`, `RegulatoryStakeholder`,
+`OperationalContext`, and `UserNeed`.
 
-**Exit rules.** `has-stakeholder` (at least one stakeholder),
-`each-has-need` (every stakeholder has at least one need),
-`each-categorized` (every stakeholder has one of the three categories).
-A missing category or a missing need leaves the activity open and still
-writes the model. An unknown category, a duplicate id or name, a bad
-identifier, or a YAML syntax error is a malformed register: nothing is
-written.
+`interacts: true` means this stakeholder interacts with the system (an
+actor; not necessarily a person). `interacts: false` means they have a
+stake and do not interact. Omit the key when that has not been decided.
+The book distinction is: stakeholders care about the system; actors
+interact with it.
+
+**Exit rules.** `has-stakeholder` (at least one stakeholder) and
+`each-has-need` (every stakeholder has at least one need). A missing
+need leaves the activity open and still writes the model. A missing
+category, or the tag `other`, does not. An unknown category, a duplicate
+id or name, a bad identifier, `interacts` set to something other than
+`true` or `false`, or a YAML syntax error is a malformed register:
+nothing is written. Empty need text is a wording note, not a malformed
+register, and that need still counts toward `each-has-need`.
 
 **Exit codes.** 0 when every exit rule is met, 2 when the activity is
 open, 1 when the folder, the methodology file, or the register is
-malformed.
+malformed. The two notes below never change the code.
 
-**check** prints the method, the roster, and the exit rules. It does not
-create or modify files. **apply** writes:
+**Notes that do not block done.** When the register lists at least one
+stakeholder, both commands print them. They are not stored in
+`process/state.yaml`. A register with nobody in it does not print them.
+
+- **Who might be missing.** The six roles from step 2. A role looks
+  covered when a stakeholder's name, description, or category matches a
+  small word list (spec 0012). Name-only words such as `patient` match
+  the stakeholder's name, so "on a patient" in the surgeon's description
+  does not count as a patient. Need text is not scanned. `customer` and
+  `internal` match none of the six roles. `regulatory` matches "who
+  regulates". Uncovered roles are listed. The activity can still be done.
+- **Need wording.** Empty text; fewer than four words; vague wording
+  (`user-friendly`, `fast`, `easy`, `adequate`, `flexible`, and a few
+  like them); ` and ` or ` or `, which may hide two needs; a named
+  component or technology (`sensor`, `bluetooth`, `software`, and a few
+  like them). The design note says a need says why and a system
+  requirement says what. The script does not ask for shall, units, or
+  EARS. That check on system requirements is still open (FEAT-023).
+
+**check** prints the method, the roster, the two notes, and the exit
+rules. It does not create or modify files. **apply** writes:
 
 - `stakeholders.sysml` — abstract category definitions, one `part def` per
-  stakeholder specializing its category (or `Stakeholder` when the
-  category is still unset), the system of interest, and an
-  `OperationalContext` that composes them. Written only when the register
-  lists at least one stakeholder.
+  stakeholder specializing its category when that category is `customer`,
+  `internal`, or `regulatory` (or `Stakeholder` when the category is
+  `other` or still unset), the system of interest, and an
+  `OperationalContext` that composes them. When `interacts` is true or
+  false, the part def also has `attribute interacts : Boolean = true;`
+  or `false`. The explorer already shows that attribute compartment
+  (the same shape as `attribute yes : Boolean;` on a decision). Omitting
+  `interacts` writes no attribute. Written only when the register lists
+  at least one stakeholder.
 - `user_needs.sysml` — a `UserNeed` requirement definition and one
   requirement usage per need, with the need text and stakeholder in
   `doc` and a `stakeholder` feature typed by that stakeholder's part def.
@@ -986,6 +1054,72 @@ not know is an error, rather than a rule that looks enforced and is not.
 `validate_register(register)` returns the same structural errors `apply`
 would refuse, without writing a file. The assistant uses it before it
 saves a register the team has confirmed.
+
+## System requirements (`methodology/system_requirements.py`, REQ-SYSREQ)
+
+The second guided activity, after stakeholder analysis. A need says why.
+A system requirement says an observable property of the system. The
+design, later, says how. The declaration is the `system-requirements`
+activity in [`methodology/product-development.yaml`](methodology/product-development.yaml).
+The worked model is in [`methodology/example`](methodology/example),
+derived from the needs that stakeholder analysis already wrote.
+
+```
+python methodology/system_requirements.py check <model-folder>
+python methodology/system_requirements.py apply <model-folder>
+```
+
+**Method.** Pick a stakeholder need from `user_needs.sysml`. Write one or
+more system requirements for it. The subject is the system. The text is
+`The <system> shall ...`, using an EARS pattern as a guide (ubiquitous,
+event-driven `When ...`, state-driven `While ...`, unwanted
+`If ... then ...`, optional `Where ...`). Keep each requirement singular
+and verifiable, and do not prescribe a design. Record the derive trace
+back to the need.
+
+**Register.** `<model-folder>/process/system_requirements.yaml`. `system`
+is the subject (taken from `process/stakeholders.yaml` when the key is
+omitted). Each requirement has an `id` such as `REQ-1`, an
+UpperCamelCase `name`, a `need` id from `user_needs.sysml`, and a
+`text`. A need that is not a system requirement yet is listed under
+`deferred` with a `reason`. A need cannot be both derived and deferred.
+
+**Exit rules.** `needs-present` (stakeholder needs are available) and
+`each-need-addressed` (every need has at least one system requirement or
+an explicit deferred reason). An untraced need leaves the activity open
+and still writes the requirements that are valid. An unknown need, a
+duplicate id or name, or a YAML error is a malformed register: no SysML
+is written.
+
+**Hints.** Missing `shall`, a vague word, `and/or`, and a sentence that
+matches no EARS pattern are printed and do not change the exit code.
+
+**Exit codes.** 0 when both exit rules are met, 2 when the activity is
+open, 1 when the folder, the methodology file, or the register is
+malformed.
+
+**check** prints the method, the needs, the requirements, the exit rules,
+and the hints. It does not write files. **apply** writes:
+
+- `system_requirements.sysml` — a `SystemRequirement` requirement
+  definition, one requirement usage per requirement (`subject` is the
+  system, text in `doc`), and a book-form derivation connection from
+  that requirement to its need:
+  `#derivation connection { end #original ::> need; end #derive ::> req; }`.
+  The explorer draws that as a derive edge (REQ-PARSE-015). The boxes
+  are ordinary requirement usages: their docs show in the detail sheet,
+  and their positions can be dragged on the view.
+- `views/system-requirements.json` — a two-column view, needs beside the
+  requirements derived from them, with derive labels on. An existing
+  file keeps its name, description, pan, options, hidden edges, and any
+  saved position. Other view files are left as they are.
+- `process/system_requirements_state.yaml` — open or done, the coverage
+  of each need, and the hints. This file is separate from
+  `process/state.yaml`, which stakeholder analysis still owns.
+
+When the register is missing, `apply` creates a commented template that
+lists the need ids already in `user_needs.sysml`, and an open state file.
+`check` only reports that the register is missing.
 
 ## SE assistant (`src/assistant/`, REQ-ASSIST)
 
@@ -1032,15 +1166,22 @@ the assistant; leave them unset to run the explorer without AI features.
 **First message.** A model folder with no `process/state.yaml` starts with
 the fixed greeting (what the project is, and whether documents already
 exist). An open activity continues that activity and names the unmet exit
-rules. A finished activity says so and waits for a review or a change.
+rules. When stakeholder analysis is finished and system requirements has
+not started, the opening names System requirements and asks which need to
+start with. A finished system-requirements activity says so and waits for
+a review or a change. The suggestion chips follow that opening.
 
 **Tools.** The assistant may call `stakeholder_check`, `stakeholder_apply`,
-and `add_model_element`. `check` does not write. `apply` with a register
-argument validates it, writes `process/stakeholders.yaml`, then generates
-the SysML files. A register that fails validation is not written. `apply`
-without arguments regenerates from the register already in the folder. The
-prompt tells the model to call `apply` only after the team confirms the
-list, and not when the folder already has a SysML model to edit.
+`system_requirements_check`, `system_requirements_apply`, and
+`add_model_element`. `check` does not write. `apply` with a register
+argument validates it, writes the register, then generates the SysML
+files. A register that fails validation is not written. `apply` without
+arguments regenerates from the register already in the folder. The prompt
+tells the model to call `apply` only after the team confirms the list,
+and not when the folder already has a SysML model to edit. The prompt
+also carries the system-requirements method: subject is the system, the
+text is `The <system> shall ...`, and each requirement derives from a
+need already in `user_needs.sysml`.
 `add_model_element` with `element_type: stakeholder` writes a `part def`
 into the existing `*Context.sysml` file (the same shape as Patient and
 Surgeon), after the assistant has asked what the person does. After four
@@ -1054,11 +1195,15 @@ resolve the file from the tool. A missing file is reported in the chat
 instead of dropping the HTTP connection.
 
 **Model writes.** When the assistant generates or updates `.sysml` files,
-they go into the explorer's model folder. In hosted mode, these files are
-automatically committed and pushed to the git repo (authored as the
-signed-in GitHub user), just like manual View saves. The viewer reloads
-the model and adds the new definitions to the diagram (a new context
-element is shown on the context view) without a page reload.
+they go into the explorer's model folder. In hosted mode, those files,
+the `process/*.yaml` registers and state, and
+`views/system-requirements.json` are committed and pushed to the git repo
+(authored as the signed-in GitHub user), just like manual View saves. The
+viewer reloads the model and adds the new definitions to the diagram (a
+new context element is shown on the context view; new system requirements
+open the System requirements view) without a page reload. Drag a box to
+keep its position; the next apply leaves that position in place. The
+requirement text is edited in the register, then applied again.
 
 **Panel assets.** `assistant_panel.js` and `assistant_panel.css` are
 package data. A `pip install` of this tool (including the hosted image)

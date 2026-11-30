@@ -3486,11 +3486,22 @@ class CloudSessionTests(unittest.TestCase):
     def test_cool_spine_unlock_is_part_of_the_signed_session(self):
         user = {"login": "alice", "name": "Alice", "id": 7,
                 "exp": int(time.time()) + 3600}
-        cookie = self.auth.session_with_cool_spine(user)
+        cookie = self.auth.session_with_unlock(user, "repository")
         got = self.auth.verify(cookie)
         self.assertEqual(got["login"], "alice")
-        self.assertIs(got["coolSpine"], True)
+        self.assertIs(got["unlocked"]["repository"], True)
+        self.assertNotIn("peritasai", got["unlocked"])
         self.assertNotIn("password", json.dumps(got))
+        self.assertNotIn("dummy", json.dumps(got))
+        again = self.auth.session_with_unlock(got, "peritasai")
+        both = self.auth.verify(again)
+        self.assertIs(both["unlocked"]["repository"], True)
+        self.assertIs(both["unlocked"]["peritasai"], True)
+        legacy = self.auth.sign({
+            "login": "alice", "name": "Alice", "id": 7,
+            "exp": int(time.time()) + 3600, "coolSpine": True,
+        })
+        self.assertIs(self.auth.verify(legacy)["coolSpine"], True)
         body, mac = cookie.rsplit(".", 1)
         import base64
         payload = json.loads(base64.urlsafe_b64decode(body.encode()))
@@ -4062,6 +4073,17 @@ def _load_stakeholder_tool():
     return module
 
 
+def _report_section(report, heading):
+    lines = report.splitlines()
+    start = lines.index(heading)
+    picked = [lines[start]]
+    for line in lines[start + 1:]:
+        if not line.startswith("  "):
+            break
+        picked.append(line)
+    return "\n".join(picked)
+
+
 class StakeholderAnalysisTests(unittest.TestCase):
     """The stakeholder-analysis activity: register in, SysML and process state out."""
 
@@ -4072,21 +4094,28 @@ class StakeholderAnalysisTests(unittest.TestCase):
         cls.example = cls.root / "methodology" / "example"
         cls.methodology = cls.root / "methodology" / "product-development.yaml"
 
-    def test_methodology_file_declares_the_three_rules(self):
+    def test_methodology_file_declares_steps_and_exit_rules(self):
         methodology_id, activity = self.tool.load_methodology(self.methodology)
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["order"], 1)
         self.assertEqual(
             [step["id"] for step in activity["method"]["steps"]],
-            ["list", "needs", "categorize"],
+            ["list", "who-is-missing", "needs", "categorize"],
         )
+        who = activity["method"]["steps"][1]["text"]
+        for phrase in (
+            "uses", "affected", "pays", "regulates", "maintains", "develops",
+        ):
+            self.assertIn(phrase, who)
+        self.assertIn("Optionally", activity["method"]["steps"][3]["text"])
+        self.assertIn("other", activity["method"]["steps"][3]["text"])
         self.assertEqual(
             [item["id"] for item in activity["method"]["categories"]],
             ["customer", "internal", "regulatory"],
         )
         self.assertEqual(
             [rule["id"] for rule in activity["method"]["exit"]],
-            ["has-stakeholder", "each-has-need", "each-categorized"],
+            ["has-stakeholder", "each-has-need"],
         )
 
     def test_yaml_keeps_quoted_colons_and_drops_comments(self):
@@ -4113,19 +4142,36 @@ class StakeholderAnalysisTests(unittest.TestCase):
             for e in edges_of(model, "specialization")
         }
         self.assertIn(("Surgeon", "Customer"), specs)
+        self.assertIn(("Patient", "Customer"), specs)
         self.assertIn(("SystemsEngineer", "InternalStakeholder"), specs)
         self.assertIn(("NotifiedBody", "RegulatoryStakeholder"), specs)
         self.assertIn(("Customer", "Stakeholder"), specs)
+        self.assertEqual(
+            node(model, "Surgeon")["attributes"],
+            ["interacts : Boolean = true"],
+        )
+        self.assertEqual(
+            node(model, "Patient")["attributes"],
+            ["interacts : Boolean = true"],
+        )
+        self.assertEqual(
+            node(model, "NotifiedBody")["attributes"],
+            ["interacts : Boolean = false"],
+        )
         need = node(model, "SetTargetTemperature")
         self.assertEqual(need["kind"], "requirement")
         self.assertEqual(need["shortName"], "NEED-1")
         self.assertIn("Stakeholder: Surgeon (Customer).", need["doc"])
+        patient_need = node(model, "SafeTissueTemperature")
+        self.assertEqual(patient_need["shortName"], "NEED-5")
+        self.assertIn("Stakeholder: Patient (Customer).", patient_need["doc"])
         comps = [
             (e["from"].split("::")[-1], e["to"].split("::")[-1], e["label"])
             for e in edges_of(model, "composition")
             if e["label"]
         ]
         self.assertIn(("OperationalContext", "Surgeon", "surgeon"), comps)
+        self.assertIn(("OperationalContext", "Patient", "patient"), comps)
         self.assertIn(("OperationalContext", "InfusionPump", "infusionPump"), comps)
 
     def test_check_example_is_done_and_does_not_write(self):
@@ -4141,10 +4187,27 @@ class StakeholderAnalysisTests(unittest.TestCase):
         buf = io.StringIO()
         with redirect_stdout(buf):
             code = self.tool.main(["check", str(self.example)])
+        report = buf.getvalue()
         self.assertEqual(code, 0)
-        self.assertIn("Status: done", buf.getvalue())
-        self.assertIn("apply would write", buf.getvalue())
-        self.assertNotIn("Wrote ", buf.getvalue())
+        self.assertIn("Status: done", report)
+        self.assertIn("apply would write", report)
+        self.assertNotIn("Wrote ", report)
+        self.assertIn("Patient — customer — interacts — 1 need", report)
+        self.assertIn(
+            "Who might be missing (does not block done):\n"
+            "  - who pays for the product\n"
+            "  - who maintains the product\n",
+            report,
+        )
+        self.assertNotIn("  - who uses the product", report)
+        self.assertNotIn("  - who is affected by the product", report)
+        self.assertNotIn("  - who regulates the product", report)
+        self.assertNotIn("  - who develops the product", report)
+        self.assertIn("Need wording (does not block done):\n  - none\n", report)
+        state = (self.example / "process" / "state.yaml").read_text(encoding="utf-8")
+        self.assertNotIn("does not block done", state)
+        self.assertNotIn("each-categorized", state)
+        self.assertIn("interacts: true", state)
         after = {
             name: (self.example / name).read_bytes()
             for name in before
@@ -4213,8 +4276,10 @@ stakeholders:
             folder = Path(tmp)
             self._write_register(folder, register)
             result = self.tool.execute("apply", folder, self.methodology)
-            self.assertEqual(result.code, 2)
-            self.assertIn("Surgeon has no category.", result.report)
+            self.assertEqual(result.code, 0)
+            self.assertIn("Status: done", result.report)
+            self.assertNotIn("has no category", result.report)
+            self.assertNotIn("Status: open", result.report)
             model = self._parsed(folder)
             specs = {
                 (e["from"].split("::")[-1], e["to"].split("::")[-1])
@@ -4222,6 +4287,11 @@ stakeholders:
             }
             self.assertIn(("Surgeon", "Stakeholder"), specs)
             self.assertIn("Category: not set.", node(model, "Surgeon")["doc"])
+            state = self.tool.load_yaml_file(folder / "process" / "state.yaml")
+            self.assertEqual(state["status"], "done")
+            self.assertEqual(state["stakeholders"][0]["category"], "unset")
+            unmet = [rule["id"] for rule in state["exit"] if not rule["met"]]
+            self.assertEqual(unmet, [])
 
     def test_bad_category_does_not_change_the_model(self):
         register = """
@@ -4281,12 +4351,318 @@ stakeholders:
             applied = self.tool.execute("apply", folder, self.methodology)
             self.assertEqual(applied.code, 2)
             self.assertIn("Wrote process/stakeholders.yaml, process/state.yaml.", applied.report)
+            self.assertNotIn("Who might be missing", checked.report)
+            self.assertNotIn("Need wording", checked.report)
+            self.assertNotIn("Who might be missing", applied.report)
             self.assertFalse((folder / "stakeholders.sysml").exists())
             template = self.tool.load_yaml_file(folder / "process" / "stakeholders.yaml")
             self.assertEqual(template["system"], "SystemOfInterest")
             self.assertEqual(template["stakeholders"], [])
             state = self.tool.load_yaml_file(folder / "process" / "state.yaml")
             self.assertEqual(state["status"], "open")
+
+    def test_uncovered_roles_do_not_change_the_exit(self):
+        # "on a patient" does not cover the affected role. The surgeon's
+        # own "Uses" does cover who uses the product.
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    category: customer
+    description: Uses the device on a patient during the procedure.
+    needs:
+      - id: NEED-1
+        name: SetTargetTemperature
+        text: The surgeon needs to set the target temperature during the procedure.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            result = self.tool.execute("check", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertIn("Status: done", result.report)
+            self.assertFalse((folder / "stakeholders.sysml").exists())
+            for role in (
+                "who is affected by the product",
+                "who pays for the product",
+                "who regulates the product",
+                "who maintains the product",
+                "who develops the product",
+            ):
+                self.assertIn(f"  - {role}", result.report)
+            self.assertNotIn("  - who uses the product", result.report)
+
+    def test_covered_roles_print_none(self):
+        need = (
+            "The person needs the procedure to finish without injury "
+            "to the person treated."
+        )
+        register = f"""
+system: InfusionPump
+stakeholders:
+  - name: Operator
+    category: customer
+    description: Stands at the device during the procedure.
+    needs:
+      - id: NEED-1
+        name: ClearField
+        text: {need}
+  - name: Patient
+    category: other
+    description: The person treated during the procedure.
+    needs:
+      - id: NEED-2
+        name: SafeTissueTemperature
+        text: {need}
+  - name: Buyer
+    category: other
+    description: Pays for the product before the hospital receives it.
+    needs:
+      - id: NEED-3
+        name: FinishedDevice
+        text: {need}
+  - name: Reviewer
+    category: regulatory
+    description: Reads the technical file.
+    needs:
+      - id: NEED-4
+        name: ShownConformity
+        text: {need}
+  - name: Maintainer
+    category: other
+    description: Maintains the product every year.
+    needs:
+      - id: NEED-5
+        name: KeptAvailable
+        text: {need}
+  - name: Engineer
+    category: internal
+    description: Keeps the model consistent with later work.
+    needs:
+      - id: NEED-6
+        name: TraceableNeeds
+        text: {need}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            result = self.tool.execute("check", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertIn(
+                "Who might be missing (does not block done):\n  - none\n",
+                result.report,
+            )
+            self.assertIn(
+                "Need wording (does not block done):\n  - none\n",
+                result.report,
+            )
+
+    def test_interacts_is_a_boolean_attribute(self):
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    category: customer
+    interacts: true
+    description: Uses the device during the procedure.
+    needs:
+      - id: NEED-1
+        name: SetTargetTemperature
+        text: The surgeon needs to set the target temperature during the procedure.
+  - name: NotifiedBody
+    category: regulatory
+    interacts: false
+    description: Reviews the technical file before sale.
+    needs:
+      - id: NEED-2
+        name: ShownConformity
+        text: The notified body needs evidence that each requirement was checked.
+  - name: Sponsor
+    category: other
+    description: Pays for the work.
+    needs:
+      - id: NEED-3
+        name: FinishedDevice
+        text: The sponsor needs the device to be ready before the hospital buys it.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
+            self.assertIn("attribute interacts : Boolean = true;", text)
+            self.assertIn("attribute interacts : Boolean = false;", text)
+            self.assertIn("part def Sponsor :> Stakeholder {", text)
+            self.assertIn("part def Surgeon :> Customer {", text)
+            self.assertIn("Category: Other.", text)
+            model = self._parsed(folder)
+            self.assertEqual(model["warnings"], [])
+            self.assertEqual(
+                node(model, "Surgeon")["attributes"],
+                ["interacts : Boolean = true"],
+            )
+            self.assertEqual(
+                node(model, "NotifiedBody")["attributes"],
+                ["interacts : Boolean = false"],
+            )
+            self.assertEqual(node(model, "Sponsor")["attributes"], [])
+            specs = {
+                (e["from"].split("::")[-1], e["to"].split("::")[-1])
+                for e in edges_of(model, "specialization")
+            }
+            self.assertIn(("Sponsor", "Stakeholder"), specs)
+            self.assertIn(("NotifiedBody", "RegulatoryStakeholder"), specs)
+
+    def test_bad_interacts_does_not_change_the_model(self):
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    category: customer
+    interacts: yes
+    description: Uses the device.
+    needs:
+      - id: NEED-1
+        name: SetTargetTemperature
+        text: The surgeon needs to set the target temperature during the procedure.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 1)
+            self.assertIn("true or false", result.report)
+            self.assertIn("Model files were not changed.", result.report)
+            self.assertFalse((folder / "stakeholders.sysml").exists())
+            self.assertFalse((folder / "process" / "state.yaml").exists())
+
+    def test_other_and_unset_are_done(self):
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Sponsor
+    category: other
+    description: Pays for the work.
+    needs:
+      - id: NEED-1
+        name: FinishedDevice
+        text: The sponsor needs the device to be ready before the hospital buys it.
+  - name: Surgeon
+    description: Uses the device during the procedure.
+    needs:
+      - id: NEED-2
+        name: SetTargetTemperature
+        text: The surgeon needs to set the target temperature during the procedure.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertIn("Status: done", result.report)
+            self.assertNotIn("each-categorized", result.report)
+            model = self._parsed(folder)
+            specs = {
+                (e["from"].split("::")[-1], e["to"].split("::")[-1])
+                for e in edges_of(model, "specialization")
+            }
+            self.assertIn(("Sponsor", "Stakeholder"), specs)
+            self.assertIn(("Surgeon", "Stakeholder"), specs)
+            self.assertIn("Category: Other.", node(model, "Sponsor")["doc"])
+            self.assertIn("Category: not set.", node(model, "Surgeon")["doc"])
+            state = self.tool.load_yaml_file(folder / "process" / "state.yaml")
+            categories = {
+                item["name"]: item["category"] for item in state["stakeholders"]
+            }
+            self.assertEqual(categories, {"Sponsor": "other", "Surgeon": "unset"})
+            self.assertEqual(state["status"], "done")
+
+    def test_wording_hints_do_not_change_the_exit(self):
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    category: customer
+    needs:
+      - id: NEED-1
+        name: ShortNeed
+        text: Faster.
+      - id: NEED-2
+        name: VagueNeed
+        text: The surgeon needs a user-friendly and flexible pump.
+      - id: NEED-3
+        name: DesignNeed
+        text: The surgeon needs a bluetooth sensor to read the temperature.
+      - id: NEED-4
+        name: EmptyNeed
+        text: ""
+      - id: NEED-5
+        name: PlainNeed
+        text: The surgeon needs a standard view of the surgical field.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            checked = self.tool.execute("check", folder, self.methodology)
+            self.assertEqual(checked.code, 0)
+            self.assertFalse((folder / "stakeholders.sysml").exists())
+            section = _report_section(
+                checked.report, "Need wording (does not block done):"
+            )
+            self.assertIn("NEED-1 (ShortNeed): text is very short (fewer than 4 words).", section)
+            self.assertIn(
+                "NEED-2 (VagueNeed): vague wording ('user-friendly', 'flexible').",
+                section,
+            )
+            self.assertIn(
+                "NEED-2 (VagueNeed): 'and' may hide two needs. Consider splitting it.",
+                section,
+            )
+            self.assertIn(
+                "NEED-3 (DesignNeed): mentions a component or technology "
+                "('sensor', 'bluetooth').",
+                section,
+            )
+            self.assertIn("NEED-4 (EmptyNeed): text is empty.", section)
+            self.assertNotIn("NEED-5", section)
+            self.assertNotIn("shall", section.lower())
+            self.assertNotIn("ears", section.lower())
+            self.assertNotIn("unit", section.lower())
+            applied = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(applied.code, 0)
+            model = self._parsed(folder)
+            self.assertEqual(model["warnings"], [])
+            self.assertEqual(
+                node(model, "EmptyNeed")["doc"],
+                "Stakeholder: Surgeon (Customer).",
+            )
+
+    def test_notes_stay_when_the_activity_is_open(self):
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    category: customer
+    description: Uses the device during the procedure.
+    needs:
+      - id: NEED-1
+        name: VagueNeed
+        text: The surgeon needs a fast and easy control during the procedure.
+  - name: SystemsEngineer
+    category: internal
+    description: Develops the product.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            result = self.tool.execute("check", folder, self.methodology)
+            self.assertEqual(result.code, 2)
+            self.assertIn("Status: open", result.report)
+            self.assertIn("SystemsEngineer has no user need.", result.report)
+            self.assertIn("vague wording ('fast', 'easy')", result.report)
+            self.assertIn("'and' may hide two needs", result.report)
+            self.assertIn("does not block done", result.report)
 
     def _write_register(self, folder, text):
         path = folder / "process" / "stakeholders.yaml"
@@ -4297,6 +4673,317 @@ stakeholders:
         names = ["stakeholders.sysml", "user_needs.sysml"]
         texts = [(folder / name).read_text(encoding="utf-8") for name in names]
         return parse_models(texts, names)
+
+
+class SystemRequirementsTests(unittest.TestCase):
+    """System requirements: needs in, shall-statements and derive links out."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(__file__).resolve().parents[1]
+        path = cls.root / "methodology" / "system_requirements.py"
+        spec = importlib.util.spec_from_file_location("system_requirements", path)
+        cls.tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.tool)
+        cls.example = cls.root / "methodology" / "example"
+        cls.methodology = cls.root / "methodology" / "product-development.yaml"
+
+    def test_methodology_declares_the_activity_after_stakeholder_analysis(self):
+        methodology_id, activity = self.tool.load_methodology(self.methodology)
+        self.assertEqual(methodology_id, "product-development")
+        self.assertEqual(activity["id"], "system-requirements")
+        self.assertEqual(activity["order"], 2)
+        self.assertEqual(
+            [step["id"] for step in activity["method"]["steps"]],
+            ["pick", "write", "trace"],
+        )
+        self.assertEqual(
+            [rule["id"] for rule in activity["method"]["exit"]],
+            ["needs-present", "each-need-addressed"],
+        )
+        self.assertEqual(
+            [pattern["id"] for pattern in activity["method"]["patterns"]],
+            ["ubiquitous", "event", "state", "unwanted", "optional"],
+        )
+        _, earlier = _load_stakeholder_tool().load_methodology(self.methodology)
+        self.assertEqual(earlier["id"], "stakeholder-analysis")
+        self.assertLess(earlier["order"], activity["order"])
+
+    def test_check_example_is_done_and_does_not_write(self):
+        before = {
+            path: path.read_bytes()
+            for path in (
+                self.example / "process" / "system_requirements.yaml",
+                self.example / "process" / "system_requirements_state.yaml",
+                self.example / "process" / "stakeholders.yaml",
+                self.example / "process" / "state.yaml",
+                self.example / "system_requirements.sysml",
+                self.example / "stakeholders.sysml",
+                self.example / "user_needs.sysml",
+                self.example / "views" / "system-requirements.json",
+                self.example / "views" / "default.json",
+            )
+        }
+        result = self.tool.execute("check", self.example, self.methodology)
+        self.assertEqual(result.code, 0)
+        self.assertIn("Status: done", result.report)
+        self.assertIn("Hints:\n  none", result.report)
+        self.assertIn("apply would write", result.report)
+        self.assertEqual({path: path.read_bytes() for path in before}, before)
+
+    def test_apply_reproduces_the_example(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "process").mkdir()
+            for name in ("user_needs.sysml",):
+                shutil.copy(self.example / name, folder / name)
+            shutil.copy(
+                self.example / "process" / "system_requirements.yaml",
+                folder / "process" / "system_requirements.yaml",
+            )
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertIn("Status: done", result.report)
+            self.assertIn("Hints:\n  none", result.report)
+            self.assertIn(
+                "Wrote system_requirements.sysml, views/system-requirements.json, "
+                "process/system_requirements_state.yaml.",
+                result.report,
+            )
+            for name in (
+                "system_requirements.sysml",
+                "views/system-requirements.json",
+                "process/system_requirements_state.yaml",
+            ):
+                got = (folder / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+                expected = (self.example / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+                self.assertEqual(got, expected, name)
+            text = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
+            self.assertIn("requirement def SystemRequirement", text)
+            self.assertIn("subject system : InfusionPump;", text)
+            self.assertIn("#derivation connection", text)
+            self.assertNotIn("#derivation dependency", text)
+
+    def test_example_parses_and_derives(self):
+        names = ["stakeholders.sysml", "user_needs.sysml", "system_requirements.sysml"]
+        model = parse_models(
+            [(self.example / name).read_text(encoding="utf-8") for name in names],
+            names,
+        )
+        self.assertEqual(model["warnings"], [])
+        by_short = {node["shortName"]: node for node in model["nodes"] if node.get("shortName")}
+        self.assertEqual(by_short["REQ-1"]["id"], "SystemRequirements::SetTemperatureInTheField")
+        self.assertIn("shall store that temperature", by_short["REQ-1"]["doc"])
+        self.assertEqual(
+            [(edge["from"], edge["to"], edge["label"]) for edge in edges_of(model, "derive")],
+            [
+                ("SystemRequirements::SetTemperatureInTheField", "UserNeeds::SetTargetTemperature", "«derive»"),
+                ("SystemRequirements::HoldSetTemperature", "UserNeeds::StableTemperature", "«derive»"),
+                ("SystemRequirements::KeepTissueTemperatureSafe", "UserNeeds::SafeTissueTemperature", "«derive»"),
+                ("SystemRequirements::ShowDerivedNeed", "UserNeeds::TraceableNeeds", "«derive»"),
+                ("SystemRequirements::KeepConformityEvidence", "UserNeeds::ShownConformity", "«derive»"),
+            ],
+        )
+
+    def test_hints_do_not_block_a_finished_activity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._needs(Path(tmp))
+            self._register(folder, [{
+                "id": "REQ-1",
+                "name": "FastAndEasy",
+                "need": "NEED-1",
+                "text": "The pump is fast and/or easy.",
+            }])
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertIn("Status: done", result.report)
+            self.assertIn("does not say 'shall'", result.report)
+            self.assertIn("vague word 'fast'", result.report)
+            self.assertIn("and/or", result.report)
+            self.assertIn("does not match an EARS pattern", result.report)
+            self.assertTrue((folder / "system_requirements.sysml").is_file())
+
+    def test_untraced_need_stays_open_and_still_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._two_needs(Path(tmp))
+            self._register(folder, [{
+                "id": "REQ-1",
+                "name": "StayWarm",
+                "need": "NEED-1",
+                "text": "The InfusionPump shall hold the set temperature.",
+            }])
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 2)
+            self.assertIn("NEED-2", result.report)
+            text = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
+            self.assertIn("requirement <'REQ-1'> StayWarm", text)
+            self.assertNotIn("NEED-2", text)
+
+    def test_deferred_need_is_done(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._two_needs(Path(tmp))
+            self._register(
+                folder,
+                [{
+                    "id": "REQ-1",
+                    "name": "StayWarm",
+                    "need": "NEED-1",
+                    "text": "The InfusionPump shall hold the set temperature.",
+                }],
+                deferred=[{"need": "NEED-2", "reason": "The team has not agreed a threshold."}],
+            )
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            text = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
+            self.assertNotIn("requirement <'REQ-2'>", text)
+            state = (folder / "process" / "system_requirements_state.yaml").read_text(encoding="utf-8")
+            self.assertIn("The team has not agreed a threshold.", state)
+            self.assertIn("status: done", state)
+
+    def test_bad_need_does_not_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._needs(Path(tmp))
+            self._register(folder, [{
+                "id": "REQ-1",
+                "name": "StayWarm",
+                "need": "NEED-9",
+                "text": "The InfusionPump shall hold the set temperature.",
+            }])
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 1)
+            self.assertIn("Model files were not changed.", result.report)
+            self.assertFalse((folder / "system_requirements.sysml").exists())
+
+    def test_missing_register_check_writes_nothing_and_apply_creates_a_template(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._needs(Path(tmp))
+            (folder / "process" / "stakeholders.yaml").write_text(
+                "system: InfusionPump\nstakeholders: []\n", encoding="utf-8"
+            )
+            checked = self.tool.execute("check", folder, self.methodology)
+            self.assertEqual(checked.code, 2)
+            self.assertIn("apply would write", checked.report)
+            self.assertFalse((folder / "process" / "system_requirements.yaml").exists())
+            self.assertFalse((folder / "system_requirements.sysml").exists())
+            applied = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(applied.code, 2)
+            template = (folder / "process" / "system_requirements.yaml").read_text(encoding="utf-8")
+            self.assertIn("system: InfusionPump", template)
+            self.assertIn("NEED-1", template)
+            self.assertIn("requirements: []", template)
+            self.assertFalse((folder / "system_requirements.sysml").exists())
+
+    def test_missing_needs_file_stays_open(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "process").mkdir()
+            self._register(folder, [])
+            result = self.tool.execute("check", folder, self.methodology)
+            self.assertEqual(result.code, 2)
+            self.assertIn("user_needs.sysml is missing", result.report)
+            self.assertFalse((folder / "system_requirements.sysml").exists())
+
+    def test_apply_leaves_other_views_and_keeps_positions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._needs(Path(tmp))
+            (folder / "views").mkdir()
+            other = folder / "views" / "other.json"
+            other.write_text('{"version": 1, "name": "Other", "elements": []}\n', encoding="utf-8")
+            default = folder / "views" / "default.json"
+            default.write_text('{"version": 1, "name": "Default", "elements": ["keep"]}\n', encoding="utf-8")
+            kept = folder / "views" / "system-requirements.json"
+            kept.write_text(json.dumps({
+                "version": 1,
+                "name": "Old name",
+                "description": "Old description",
+                "elements": [],
+                "nodes": {"SystemRequirements::StayWarm": {"x": 5, "y": 9}},
+                "hiddenEdges": [["SystemRequirements::StayWarm", "UserNeeds::Warm"]],
+                "view": {"x": 3, "y": 4, "scale": 2},
+                "options": {"edgeLabels": False},
+            }), encoding="utf-8")
+            before_other = other.read_bytes()
+            before_default = default.read_bytes()
+            self._register(folder, [{
+                "id": "REQ-1",
+                "name": "StayWarm",
+                "need": "NEED-1",
+                "text": "The InfusionPump shall hold the set temperature.",
+            }])
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertEqual(other.read_bytes(), before_other)
+            self.assertEqual(default.read_bytes(), before_default)
+            view = json.loads(kept.read_text(encoding="utf-8"))
+            self.assertEqual(view["name"], "Old name")
+            self.assertEqual(view["description"], "Old description")
+            self.assertEqual(view["nodes"]["SystemRequirements::StayWarm"], {"x": 5, "y": 9})
+            self.assertEqual(view["nodes"]["UserNeeds::Warm"], {"x": 40, "y": 40})
+            self.assertEqual(view["hiddenEdges"], [["SystemRequirements::StayWarm", "UserNeeds::Warm"]])
+            self.assertEqual(view["view"], {"x": 3, "y": 4, "scale": 2})
+            self.assertEqual(view["options"], {"edgeLabels": False})
+            self.assertEqual(view["elements"], [
+                "UserNeeds::Warm", "SystemRequirements::StayWarm",
+            ])
+
+    def test_duplicate_requirement_id_is_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._needs(Path(tmp))
+            self._register(folder, [
+                {
+                    "id": "REQ-1",
+                    "name": "StayWarm",
+                    "need": "NEED-1",
+                    "text": "The InfusionPump shall hold the set temperature.",
+                },
+                {
+                    "id": "REQ-1",
+                    "name": "StayCool",
+                    "need": "NEED-1",
+                    "text": "The InfusionPump shall hold a second value.",
+                },
+            ])
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 1)
+            self.assertFalse((folder / "system_requirements.sysml").exists())
+
+    def test_viewer_opens_the_system_requirements_view_after_apply(self):
+        source = (self.root / "src" / "system_explorer" / "viewer.html").read_text(encoding="utf-8")
+        start = source.index("async function refreshAfterAssistantEdit")
+        body = source[start:source.index("\nasync function", start + 10)]
+        self.assertIn("system-requirements", body)
+        self.assertIn("SystemRequirements::", body)
+        self.assertIn('.edge.refine', source)
+        self.assertIn('.edge.trace', source)
+
+    def _needs(self, folder):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "process").mkdir(exist_ok=True)
+        (folder / "user_needs.sysml").write_text(
+            "package UserNeeds {\n    requirement <'NEED-1'> Warm;\n}\n",
+            encoding="utf-8",
+        )
+        return folder
+
+    def _two_needs(self, folder):
+        self._needs(folder)
+        (folder / "user_needs.sysml").write_text(
+            "package UserNeeds {\n"
+            "    requirement <'NEED-1'> Warm;\n"
+            "    requirement <'NEED-2'> Steady;\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        return folder
+
+    def _register(self, folder, requirements, deferred=None):
+        payload = {
+            "system": "InfusionPump",
+            "requirements": requirements,
+            "deferred": deferred or [],
+        }
+        text = self.tool.dump_yaml(payload)
+        (folder / "process" / "system_requirements.yaml").write_text(text, encoding="utf-8")
 
 
 class AssistantTests(unittest.TestCase):
@@ -4443,6 +5130,97 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("still open", text)
         self.assertIn("Surgeon has no user need.", text)
 
+    def test_finished_stakeholder_analysis_points_at_system_requirements(self):
+        from assistant.agent import GREETING, opening_text
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "process").mkdir()
+            (folder / "process" / "state.yaml").write_text(
+                "activity: stakeholder-analysis\nstatus: done\n", encoding="utf-8"
+            )
+            text = opening_text(folder)
+        self.assertIn("System requirements", text)
+        self.assertIn("shall", text)
+        self.assertNotIn(GREETING, text)
+
+    def test_open_system_requirements_names_the_gap(self):
+        from assistant.agent import GREETING, opening_text
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "process").mkdir()
+            (folder / "process" / "system_requirements_state.yaml").write_text(
+                "activity: system-requirements\n"
+                "status: open\n"
+                "exit:\n"
+                "  - id: each-need-addressed\n"
+                "    met: false\n"
+                "    text: Every stakeholder need has at least one system requirement or an explicit deferred reason.\n"
+                "    detail:\n"
+                "      - NEED-2 has no system requirement and no deferred reason.\n",
+                encoding="utf-8",
+            )
+            text = opening_text(folder)
+        self.assertIn("system requirements is still open", text)
+        self.assertIn("NEED-2", text)
+        self.assertNotIn(GREETING, text)
+
+    def test_prompt_names_system_requirements(self):
+        from assistant.agent import TOOLS, system_message
+        names = [tool["function"]["name"] for tool in TOOLS]
+        self.assertIn("system_requirements_check", names)
+        self.assertIn("system_requirements_apply", names)
+        example = Path(__file__).resolve().parents[1] / "methodology" / "example"
+        prompt = system_message(self.settings(example))["content"]
+        self.assertIn("system_requirements_check", prompt)
+        self.assertIn("The <system> shall", prompt)
+        self.assertIn("only after the team has confirmed", prompt)
+
+    def test_system_requirements_apply_tool(self):
+        from assistant.tools import run_tool
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "user_needs.sysml").write_text(
+                "package UserNeeds {\n    requirement <'NEED-1'> Warm;\n}\n",
+                encoding="utf-8",
+            )
+            report = run_tool("system_requirements_apply", {
+                "system": "InfusionPump",
+                "requirements": [{
+                    "id": "REQ-1",
+                    "name": "StayWarm",
+                    "need": "NEED-1",
+                    "text": "The InfusionPump shall hold the set temperature.",
+                }],
+            }, self.settings(folder))
+            self.assertIn("Status: done", report)
+            text = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
+            self.assertIn("#derivation connection", text)
+            self.assertIn("end #original ::> Warm;", text)
+            self.assertIn("end #derive ::> StayWarm;", text)
+            model = parse_models(
+                [(folder / name).read_text(encoding="utf-8")
+                 for name in ("user_needs.sysml", "system_requirements.sysml")],
+                ["user_needs.sysml", "system_requirements.sysml"],
+            )
+            self.assertEqual(model["warnings"], [])
+            derived = edges_of(model, "derive")
+            self.assertEqual(derived[0]["from"], "SystemRequirements::StayWarm")
+            self.assertEqual(derived[0]["to"], "UserNeeds::Warm")
+            rejected = run_tool("system_requirements_apply", {
+                "system": "InfusionPump",
+                "requirements": [{
+                    "id": "REQ-9",
+                    "name": "Missing",
+                    "need": "NEED-9",
+                    "text": "The InfusionPump shall do something.",
+                }],
+            }, self.settings(folder))
+            self.assertIn("not written", rejected.lower())
+            self.assertNotIn(
+                "REQ-9",
+                (folder / "system_requirements.sysml").read_text(encoding="utf-8"),
+            )
+
     def test_apply_writes_the_model_and_a_bad_category_does_not(self):
         from assistant.tools import run_tool
         register = {
@@ -4511,6 +5289,31 @@ class AssistantTests(unittest.TestCase):
                 run_tool("delete_model", {}, settings),
             )
 
+    def test_apply_accepts_other_and_interacts(self):
+        from assistant.tools import run_tool
+        register = {
+            "system": "InfusionPump",
+            "stakeholders": [{
+                "name": "Sponsor",
+                "category": "Other",
+                "interacts": False,
+                "description": "Pays for the work.",
+                "needs": [{
+                    "id": "NEED-1",
+                    "name": "FinishedDevice",
+                    "text": "The sponsor needs the device to be ready for purchase.",
+                }],
+            }],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            report = run_tool("stakeholder_apply", register, self.settings(folder))
+            self.assertIn("Status: done", report)
+            text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
+            self.assertIn("part def Sponsor :> Stakeholder {", text)
+            self.assertIn("attribute interacts : Boolean = false;", text)
+            self.assertIn("Category: Other.", text)
+
     def test_turn_calls_check_then_answers(self):
         from assistant.agent import run_turn
 
@@ -4569,6 +5372,11 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("The surgeon needs a quiet pump.", content)
         self.assertIn("brief.pdf (PDF, not read)", content)
         self.assertIn("only after the team has confirmed", content)
+        self.assertIn("A category is an optional tag", content)
+        self.assertIn("do not mean the activity is still open", content)
+        self.assertNotIn(
+            "Categories are only customer, internal, or regulatory.", content
+        )
         self.assertNotIn("sk-test-secret", content)
 
     def test_session_and_chat_hide_the_key(self):
@@ -5443,6 +6251,77 @@ class EmbeddedAssistantTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_hosted_chat_commits_the_requirements_register_and_view(self):
+        """A chat that writes the model also commits the register and the table view."""
+        from assistant.config import explorer_settings
+        from system_explorer.cloud import CloudContext
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "pump.sysml").write_text("package P { part def Pump; }\n", encoding="utf-8")
+            (folder / "process").mkdir()
+            (folder / "process" / "system_requirements.yaml").write_text(
+                "system: Pump\nrequirements: []\ndeferred: []\n", encoding="utf-8"
+            )
+            (folder / "views").mkdir()
+            (folder / "views" / "system-requirements.json").write_text("{}\n", encoding="utf-8")
+            (folder / "views" / "other.json").write_text("{}\n", encoding="utf-8")
+            settings = explorer_settings(
+                folder, "", 8080,
+                environ={
+                    "ASSISTANT_BASE_URL": "https://example.test/v1",
+                    "ASSISTANT_MODEL": "test-model",
+                },
+            )
+            committed = {}
+
+            class Sync:
+                def pull(self):
+                    return None
+
+                def commit_and_push(self, paths, message, user=None):
+                    committed["paths"] = [Path(path).name for path in paths]
+                    committed["message"] = message
+
+            cloud = CloudContext(Sync(), None, folder)
+            handler = make_handler(
+                folder, folder / "layout.json", cloud, assistant_settings=settings
+            )
+            server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                port = server.server_address[1]
+
+                def fake(body, bound, complete):
+                    return {
+                        "messages": [{"role": "assistant", "content": "done"}],
+                        "notes": ["Updated the model from the system requirements register."],
+                    }
+
+                body = json.dumps({"messages": [
+                    {"role": "user", "content": "Apply the requirements"},
+                ]}).encode()
+                request = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/chat",
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                with patch("assistant.server.chat_payload", fake):
+                    payload = json.load(urllib.request.urlopen(request, timeout=10))
+                self.assertEqual(payload["messages"][-1]["content"], "done")
+                self.assertEqual(
+                    committed["message"], "Assistant: update model"
+                )
+                self.assertIn("pump.sysml", committed["paths"])
+                self.assertIn("system_requirements.yaml", committed["paths"])
+                self.assertIn("system-requirements.json", committed["paths"])
+                self.assertNotIn("other.json", committed["paths"])
+            finally:
+                server.shutdown()
+                server.server_close()
+
     def test_panel_assets_are_in_the_wheel(self):
         """pip install (the Docker image) must ship the chat panel files."""
         import zipfile
@@ -5526,6 +6405,82 @@ class TraceLinkParserTests(unittest.TestCase):
         text = " ".join(model["warnings"])
         self.assertIn("Nobody", text)
         self.assertIn("Missing", text)
+
+    def test_derivation_connection_book_form(self):
+        model = parse_sysml("""
+        package P {
+            requirement <'NEED-1'> Warm;
+            requirement <'REQ-1'> Heat;
+            #derivation connection {
+                end #original ::> 'NEED-1';
+                end #derive ::> 'REQ-1';
+            }
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        self.assertEqual(
+            [(e["from"], e["to"], e["label"]) for e in edges_of(model, "derive")],
+            [("P::Heat", "P::Warm", "«derive»")],
+        )
+        reversed_ends = parse_sysml("""
+        package P {
+            requirement def Warm;
+            requirement def Heat;
+            #derivation connection deriveHeat {
+                end #derive ::> Heat;
+                end #original ::> Warm;
+            }
+        }
+        """)
+        self.assertEqual(reversed_ends["warnings"], [])
+        self.assertEqual(
+            [(e["from"], e["to"]) for e in edges_of(reversed_ends, "derive")],
+            [("P::Heat", "P::Warm")],
+        )
+
+    def test_refinement_and_trace_dependencies(self):
+        model = parse_sysml("""
+        package P {
+            requirement def Warm;
+            requirement def Heat;
+            #refinement dependency r from Heat to Warm;
+            #trace dependency t from Heat to Warm;
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        self.assertEqual(
+            [(e["from"], e["to"], e["label"]) for e in edges_of(model, "refine")],
+            [("P::Heat", "P::Warm", "«refine»")],
+        )
+        self.assertEqual(
+            [(e["from"], e["to"], e["label"]) for e in edges_of(model, "trace")],
+            [("P::Heat", "P::Warm", "«trace»")],
+        )
+
+    def test_unresolved_derivation_connection_warns(self):
+        model = parse_sysml("""
+        package P {
+            requirement def Warm;
+            #derivation connection {
+                end #original ::> Warm;
+                end #derive ::> Missing;
+            }
+        }
+        """)
+        self.assertEqual(edges_of(model, "derive"), [])
+        self.assertTrue(any("Missing" in warning for warning in model["warnings"]))
+        incomplete = parse_sysml("""
+        package P {
+            #derivation connection {
+                end #original ::> Warm;
+            }
+        }
+        """)
+        self.assertEqual(edges_of(incomplete, "derive"), [])
+        self.assertTrue(any(
+            "end #original and end #derive" in warning
+            for warning in incomplete["warnings"]
+        ))
 
 
 class ModelEditTests(unittest.TestCase):
@@ -5990,13 +6945,12 @@ class ProjectLibraryTests(unittest.TestCase):
             exact = library.rename(info["id"], "y" * projects_mod.NAME_MAX)
             self.assertEqual(len(exact["name"]), projects_mod.NAME_MAX)
 
-    def test_list_is_newest_first_and_root_model_is_read_only(self):
+    def test_list_is_newest_first_and_root_model_is_cool_spine(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "CoolSpineSystemContext.sysml").write_text(
-                SPINE_SENTINEL, encoding="utf-8"
-            )
-            before = (root / "CoolSpineSystemContext.sysml").read_bytes()
+            sentinel = root / "CoolSpineSystemContext.sysml"
+            sentinel.write_text(SPINE_SENTINEL, encoding="utf-8")
+            before = sentinel.read_bytes()
             library = projects_mod.ProjectLibrary(root)
             older = library.create_empty()
             newer = library.create_empty()
@@ -6013,13 +6967,111 @@ class ProjectLibraryTests(unittest.TestCase):
                 [item["id"] for item in listed],
                 [newer["id"], older["id"], "repository"],
             )
-            self.assertTrue(listed[-1]["readOnly"])
-            self.assertEqual(listed[-1]["name"], "Repository model")
-            with self.assertRaises(PermissionError):
-                library.assert_project_file(root / "CoolSpineSystemContext.sysml")
+            self.assertFalse(listed[-1]["readOnly"])
+            self.assertEqual(listed[-1]["name"], "Cool Spine")
             self.assertEqual(
-                (root / "CoolSpineSystemContext.sysml").read_bytes(), before
+                library.assert_repository_file(sentinel), sentinel.resolve()
             )
+            layout = root / "layout.json"
+            self.assertEqual(
+                library.assert_repository_file(layout), layout.resolve()
+            )
+            with self.assertRaises(PermissionError):
+                library.assert_project_file(sentinel)
+            with self.assertRaises(PermissionError):
+                library.assert_repository_file(older["dir"] / "NewProject.sysml")
+            outside = root.parent / "outside.sysml"
+            with self.assertRaises(PermissionError):
+                library.assert_repository_file(outside)
+            with self.assertRaises(PermissionError):
+                library.assert_repository_file(root / ".." / "outside.sysml")
+            self.assertEqual(sentinel.read_bytes(), before)
+
+    def test_peritasai_skeleton_is_created_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            library = projects_mod.ProjectLibrary(root)
+            info = library.ensure_project(
+                projects_mod.PERITASAI_ID,
+                projects_mod.PERITASAI_NAME,
+                projects_mod.PERITASAI_PACKAGE,
+            )
+            self.assertEqual(info["id"], "peritasai")
+            self.assertEqual(info["name"], "PeritasAI")
+            self.assertFalse(info["readOnly"])
+            package = (info["dir"] / "PeritasAI.sysml").read_text(encoding="utf-8")
+            context = (info["dir"] / "PeritasAIContext.sysml").read_text(encoding="utf-8")
+            self.assertIn("package PeritasAI {", package)
+            self.assertIn("package PeritasAIContext {", context)
+            self.assertIn("private import PeritasAI::*;", context)
+            meta = json.loads((info["dir"] / "project.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["name"], "PeritasAI")
+            self.assertEqual(meta["id"], "peritasai")
+            self.assertNotIn("password", json.dumps(meta).lower())
+            marker = info["dir"] / "PeritasAI.sysml"
+            marker.write_text(package + "\n// keep\n", encoding="utf-8")
+            self.assertIsNone(library.ensure_project(
+                "peritasai", "PeritasAI", "PeritasAI"
+            ))
+            self.assertIn("// keep", marker.read_text(encoding="utf-8"))
+            self.assertFalse((root / "projects" / "peritasai").joinpath(
+                "NewProject.sysml"
+            ).exists())
+
+    def test_password_env_names_and_render_blueprint(self):
+        keys = (
+            "COOL_SPINE_PASSWORD",
+            "PERITASAI_PASSWORD",
+            "PROJECT_PASSWORD_REPOSITORY",
+            "PROJECT_PASSWORD_WARD_COOLING",
+        )
+        for key in keys:
+            os.environ.pop(key, None)
+        os.environ["COOL_SPINE_PASSWORD"] = "dummy-cool-spine"
+        os.environ["PROJECT_PASSWORD_REPOSITORY"] = "dummy-other"
+        os.environ["PERITASAI_PASSWORD"] = "dummy-peritasai"
+        os.environ["PROJECT_PASSWORD_WARD_COOLING"] = "dummy-ward"
+        try:
+            self.assertEqual(
+                app_mod.password_env_name("repository"), "COOL_SPINE_PASSWORD"
+            )
+            self.assertEqual(
+                app_mod.project_password("repository"), "dummy-cool-spine"
+            )
+            self.assertEqual(
+                app_mod.password_env_name("peritasai"), "PERITASAI_PASSWORD"
+            )
+            self.assertEqual(
+                app_mod.project_password("peritasai"), "dummy-peritasai"
+            )
+            self.assertEqual(
+                app_mod.password_env_name("ward-cooling"),
+                "PROJECT_PASSWORD_WARD_COOLING",
+            )
+            self.assertEqual(
+                app_mod.project_password("ward-cooling"), "dummy-ward"
+            )
+            self.assertEqual(app_mod.project_password("nope"), "")
+            os.environ["PERITASAI_PASSWORD"] = "   "
+            self.assertEqual(app_mod.project_password("peritasai"), "")
+            os.environ.pop("PERITASAI_PASSWORD", None)
+            self.assertEqual(app_mod.project_password("peritasai"), "")
+        finally:
+            for key in keys:
+                os.environ.pop(key, None)
+        text = Path(__file__).resolve().parents[1].joinpath("render.yaml").read_text(
+            encoding="utf-8"
+        )
+        lines = text.splitlines()
+        for key in ("COOL_SPINE_PASSWORD", "PERITASAI_PASSWORD"):
+            idx = next(
+                i for i, line in enumerate(lines) if line.strip() == f"- key: {key}"
+            )
+            window = "\n".join(lines[idx:idx + 3])
+            self.assertIn("sync: false", window)
+            self.assertNotIn("value:", window)
+        self.assertNotIn("dummy-cool-spine", text)
+        self.assertNotIn("dummy-peritasai", text)
 
     def test_example_model_checks_clean_and_has_the_requested_content(self):
         folder = projects_mod.example_dir()
@@ -6174,7 +7226,7 @@ class ProjectLibraryTests(unittest.TestCase):
 
 
 class ProjectServerTests(unittest.TestCase):
-    """Local workspace: new project, list, example, and the read-only root."""
+    """Local workspace: new project, list, example, and Cool Spine."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -6222,6 +7274,10 @@ class ProjectServerTests(unittest.TestCase):
         ids = [item["id"] for item in payload["projects"]]
         self.assertIn(payload["current"]["id"], ids)
         self.assertIn("repository", ids)
+        repo = [item for item in payload["projects"] if item["id"] == "repository"][0]
+        self.assertEqual(repo["name"], "Cool Spine")
+        self.assertFalse(repo["readOnly"])
+        self.assertFalse((self.root / "projects" / "peritasai").exists())
         self.assertEqual(self.sentinel.read_bytes(), self.before)
 
     def test_new_project_is_listed_and_can_be_opened(self):
@@ -6452,22 +7508,39 @@ class ProjectServerTests(unittest.TestCase):
         self.assertEqual(list(self.root.glob("*.sysml")), [self.sentinel])
         self.assertEqual(self.sentinel.read_bytes(), self.before)
 
-    def test_repository_model_is_readable_and_not_writable(self):
-        status, headers, _ = self.request(
+    def test_repository_model_saves_its_own_files(self):
+        status, headers, body = self.request(
             "POST", "/api/projects/open", {"id": "repository"}
         )
-        self.assertEqual(status, 200)
+        self.assertEqual(status, 200, body)
+        opened = json.loads(body)
+        self.assertEqual(opened["name"], "Cool Spine")
+        self.assertFalse(opened["readOnly"])
         cookie = _cookie_pair(headers["Set-Cookie"])
         status, _, body = self.request("GET", "/api/model", cookie=cookie)
         self.assertEqual(status, 200)
         self.assertIn("DoNotTouch", [n["name"] for n in json.loads(body)["nodes"]])
         self.assertIn("sentinel-spine-cooling", body)
-        status, _, _ = self.request(
-            "PUT", "/api/views/context", {"name": "Nope", "elements": []}, cookie
+        status, _, written = self.request(
+            "PUT", "/api/views/context",
+            {"name": "Context", "elements": ["Spine::DoNotTouch"]}, cookie,
         )
-        self.assertEqual(status, 403)
+        self.assertEqual(status, 200, written)
+        view = self.root / "views" / "context.json"
+        self.assertTrue(view.is_file())
+        self.assertIn("Spine::DoNotTouch", view.read_text(encoding="utf-8"))
+        status, _, written = self.request(
+            "POST", "/api/layout", {"docs": {"Spine::DoNotTouch": "notes"}}, cookie
+        )
+        self.assertEqual(status, 200, written)
+        layout = self.root / "layout.json"
+        self.assertIn("notes", layout.read_text(encoding="utf-8"))
         self.assertEqual(self.sentinel.read_bytes(), self.before)
-        self.assertFalse((self.root / "layout.json").exists())
+        self.assertFalse((self.root / "projects" / "context.json").exists())
+        status, _, _ = self.request("DELETE", "/api/views/context", cookie=cookie)
+        self.assertEqual(status, 200)
+        self.assertFalse(view.exists())
+        layout.unlink()
 
     def test_infusion_example_opens_and_a_write_copies_it(self):
         source = projects_mod.infusion_dir() / "InfusionPumpExample.sysml"
@@ -6521,10 +7594,19 @@ class ProjectServerTests(unittest.TestCase):
             )
             self.assertEqual(status, 200, body)
             opened = json.loads(body)
-            self.assertEqual(opened["name"], "Repository model")
+            self.assertEqual(opened["name"], "Cool Spine")
             self.assertFalse(opened.get("locked"))
+            self.assertFalse(opened["readOnly"])
             cookie = _cookie_pair(headers["Set-Cookie"])
             status, _, body = self.request("GET", "/api/model", cookie=cookie)
+            self.assertEqual(status, 200)
+            self.assertIn("sentinel-spine-cooling", body)
+            status, headers, page = self.request("GET", "/?project=repository")
+            self.assertEqual(status, 200)
+            self.assertNotIn("sentinel-spine-cooling", page)
+            pinned_repo = _cookie_pair(headers["Set-Cookie"])
+            self.assertIn("repository", pinned_repo)
+            status, _, body = self.request("GET", "/api/model", cookie=pinned_repo)
             self.assertEqual(status, 200)
             self.assertIn("sentinel-spine-cooling", body)
             status, _, listed = self.request("GET", "/api/projects", cookie=cookie)
@@ -6532,10 +7614,28 @@ class ProjectServerTests(unittest.TestCase):
                 item for item in json.loads(listed)["projects"]
                 if item["id"] == "repository"
             ][0]
-            self.assertEqual(repo["name"], "Repository model")
+            self.assertEqual(repo["name"], "Cool Spine")
             self.assertFalse(repo.get("protected"))
+            os.environ["PERITASAI_PASSWORD"] = "dummy-peritasai"
+            made = self.library.ensure_project("peritasai", "PeritasAI", "PeritasAI")
+            self.assertIsNotNone(made)
+            status, headers, body = self.request(
+                "POST", "/api/projects/open", {"id": "peritasai"}
+            )
+            self.assertEqual(status, 200, body)
+            peritas = json.loads(body)
+            self.assertEqual(peritas["name"], "PeritasAI")
+            self.assertFalse(peritas.get("locked"))
+            self.assertFalse(peritas.get("protected"))
+            pinned = _cookie_pair(headers["Set-Cookie"])
+            status, _, body = self.request("GET", "/api/model", cookie=pinned)
+            self.assertEqual(status, 200)
+            model = json.loads(body)
+            self.assertIn("PeritasAI", model["package"])
+            self.assertIn("PeritasAI.sysml", model["file"])
         finally:
             os.environ.pop("COOL_SPINE_PASSWORD", None)
+            os.environ.pop("PERITASAI_PASSWORD", None)
 
 
 class ProjectCloudTests(unittest.TestCase):
@@ -6643,28 +7743,95 @@ class ProjectCloudTests(unittest.TestCase):
         status, _, _ = self.request("GET", "/api/model")
         self.assertEqual(status, 401)
 
-    def test_repository_model_cannot_be_committed(self):
-        cookie = self.login()
-        status, headers, _ = self.request(
-            "POST", "/api/projects/open", {"id": "repository"}, cookie
-        )
-        self.assertEqual(status, 200)
-        opened = _cookie_pair(
-            [c for c in headers.get_all("Set-Cookie")
-             if c.startswith(projects_mod.PROJECT_COOKIE + "=")][0]
-        )
-        # keep the session cookie too
+    def _session_and_project(self, cookie, headers):
         session = [part for part in cookie.split("; ")
                    if part.startswith(cloud_mod.SESSION_COOKIE + "=")][0]
-        both = session + "; " + opened
-        before_log = _git(self.bare, "log", "--oneline")
-        status, _, _ = self.request(
-            "POST", "/api/layout", {"docs": {"hacked": True}}, both
+        opened = _cookie_pair([
+            c for c in headers.get_all("Set-Cookie")
+            if c.startswith(projects_mod.PROJECT_COOKIE + "=")
+        ][0])
+        return session + "; " + opened
+
+    def test_cool_spine_save_is_committed_as_the_user(self):
+        cookie = self.login()
+        status, headers, body = self.request(
+            "POST", "/api/projects/open", {"id": "repository"}, cookie
         )
-        self.assertEqual(status, 403)
-        self.assertEqual(self.sentinel.read_bytes(), self.before)
-        self.assertEqual(_git(self.bare, "log", "--oneline"), before_log)
-        self.assertFalse((self.work / "layout.json").exists())
+        self.assertEqual(status, 200, body)
+        opened = json.loads(body)
+        self.assertEqual(opened["name"], "Cool Spine")
+        self.assertFalse(opened["readOnly"])
+        both = self._session_and_project(cookie, headers)
+        project_dir = next(
+            (self.work / "projects").iterdir()
+        )
+        project_before = {
+            p.name: p.read_bytes() for p in project_dir.glob("*") if p.is_file()
+        }
+        try:
+            status, _, written = self.request(
+                "POST", "/api/layout", {"docs": {"Spine::DoNotTouch": "notes"}}, both
+            )
+            self.assertEqual(status, 200, written)
+            log = _git(self.work, "log", "-1", "--format=%an <%ae>|%s").strip()
+            self.assertEqual(
+                log,
+                "Alice <42+alice@users.noreply.github.com>|Update explorer layout",
+            )
+            remote = _git(self.bare, "log", "-1", "--format=%an <%ae>|%s").strip()
+            self.assertEqual(remote, log)
+            names = _git(self.work, "log", "-1", "--name-only", "--pretty=format:")
+            self.assertIn("layout.json", names.split())
+            self.assertNotIn("projects/", names)
+            shown = _git(self.bare, "show", "main:layout.json")
+            self.assertIn("notes", shown)
+            self.assertNotIn("dummy", shown)
+            self.assertEqual(self.sentinel.read_bytes(), self.before)
+
+            status, _, written = self.request(
+                "PUT", "/api/views/context",
+                {"name": "Context", "elements": ["Spine::DoNotTouch"]}, both,
+            )
+            self.assertEqual(status, 200, written)
+            view_log = _git(self.work, "log", "-1", "--name-only", "--pretty=format:")
+            self.assertIn("views/context.json", view_log.split())
+            self.assertNotIn("projects/", view_log)
+
+            status, _, written = self.request("POST", "/api/model/edit", {
+                "action": "add_stakeholder",
+                "name": "Nurse",
+                "description": "On the ward",
+            }, both)
+            self.assertEqual(status, 200, written)
+            self.assertTrue(json.loads(written)["ok"])
+            self.assertIn("Nurse", self.sentinel.read_text(encoding="utf-8"))
+            model_log = _git(self.work, "log", "-1", "--format=%an <%ae>|%s").strip()
+            self.assertTrue(model_log.startswith(
+                "Alice <42+alice@users.noreply.github.com>|"
+            ))
+            committed = _git(self.work, "log", "-1", "--name-only", "--pretty=format:")
+            self.assertIn("CoolSpineSystemContext.sysml", committed.split())
+            self.assertNotIn("projects/", committed)
+            pushed = _git(self.bare, "show", "main:CoolSpineSystemContext.sysml")
+            self.assertIn("part def Nurse", pushed)
+            self.assertEqual(
+                {p.name: p.read_bytes() for p in project_dir.glob("*") if p.is_file()},
+                project_before,
+            )
+        finally:
+            self.sentinel.write_bytes(self.before)
+            layout = self.work / "layout.json"
+            view = self.work / "views" / "context.json"
+            if layout.exists():
+                layout.unlink()
+            if view.exists():
+                view.unlink()
+            self.sync.commit_and_push(
+                [self.sentinel, layout, view],
+                "Restore Cool Spine after test",
+            )
+            self.assertEqual(self.sentinel.read_bytes(), self.before)
+            self.assertFalse(layout.exists())
 
     def test_named_create_and_rename_are_committed(self):
         cookie = self.login()
@@ -6810,7 +7977,39 @@ class ProjectCloudTests(unittest.TestCase):
             status, _, body = self.request("GET", "/api/model", cookie=locked)
             self.assertEqual(status, 403)
             self.assertNotIn("DoNotTouch", body)
+            status, _, written = self.request(
+                "POST", "/api/layout", {"docs": {"ok": True}}, unlocked
+            )
+            self.assertEqual(status, 200, written)
+            self.assertTrue((self.work / "layout.json").is_file())
+            self.assertNotIn(
+                "dummy-cool-spine",
+                (self.work / "layout.json").read_text(encoding="utf-8"),
+            )
+            saved = _git(self.work, "log", "-1", "--format=%an <%ae>|%s").strip()
+            self.assertEqual(
+                saved,
+                "Alice <42+alice@users.noreply.github.com>|Update explorer layout",
+            )
+            self.assertIn('"ok": true', _git(self.bare, "show", "main:layout.json"))
+            self.assertIn(
+                "layout.json",
+                _git(self.work, "log", "-1", "--name-only", "--pretty=format:").split(),
+            )
+            # A locked session still cannot write.
+            status, _, _ = self.request(
+                "POST", "/api/layout", {"docs": {"nope": True}}, locked
+            )
+            self.assertEqual(status, 403)
+            self.assertNotIn(
+                "nope", (self.work / "layout.json").read_text(encoding="utf-8")
+            )
             self.assertEqual(self.sentinel.read_bytes(), self.before)
+            (self.work / "layout.json").unlink()
+            self.sync.commit_and_push(
+                [self.work / "layout.json"], "Remove Cool Spine layout test file"
+            )
+            self.assertFalse((self.work / "layout.json").exists())
         finally:
             os.environ.pop("COOL_SPINE_PASSWORD", None)
 
@@ -6843,9 +8042,24 @@ class ProjectCloudTests(unittest.TestCase):
             status, _, blocked = self.request(
                 "GET", "/api/model?project=repository", cookie=cookie)
             self.assertNotIn("DoNotTouch", blocked)
+            # The password is checked for the open project. A body id does
+            # not aim it at Cool Spine, and this session is on a new project.
+            status, _, missed = self.request(
+                "POST", "/api/projects/unlock",
+                {"password": "dummy-cool-spine", "id": "repository"}, cookie)
+            self.assertEqual(status, 400, missed)
+            self.assertNotIn("dummy-cool-spine", missed)
+            status, _, still = self.request(
+                "GET", "/api/model?project=repository", cookie=cookie)
+            self.assertNotIn("DoNotTouch", still)
+            status, open_headers, opened = self.request(
+                "POST", "/api/projects/open", {"id": "repository"}, cookie)
+            self.assertEqual(status, 200, opened)
+            self.assertTrue(json.loads(opened)["locked"])
+            locked = self._session_and_project(cookie, open_headers)
             status, good_headers, body = self.request(
                 "POST", "/api/projects/unlock",
-                {"password": "dummy-cool-spine"}, cookie)
+                {"password": "dummy-cool-spine"}, locked)
             self.assertEqual(status, 200, body)
             new_session = _cookie_pair([
                 c for c in good_headers.get_all("Set-Cookie")
@@ -6871,9 +8085,229 @@ class ProjectCloudTests(unittest.TestCase):
                 "GET", "/api/model?project=repository", cookie=cookie)
             self.assertNotIn("DoNotTouch", still)
             self.assertNotIn("sentinel-spine-cooling", still)
+            legacy = self.auth.sign({
+                "login": "alice", "name": "Alice", "id": 42,
+                "exp": int(time.time()) + 3600,
+                "coolSpine": True,
+            })
+            status, _, body = self.request(
+                "GET", "/api/model?project=repository",
+                cookie=f"{cloud_mod.SESSION_COOKIE}={legacy}",
+            )
+            self.assertEqual(status, 200)
+            self.assertIn("DoNotTouch", body)
             self.assertEqual(self.sentinel.read_bytes(), self.before)
         finally:
             os.environ.pop("COOL_SPINE_PASSWORD", None)
+
+    def test_peritasai_is_created_and_password_locked(self):
+        os.environ["PERITASAI_PASSWORD"] = "dummy-peritasai"
+        os.environ["COOL_SPINE_PASSWORD"] = "dummy-cool-spine"
+        ward_env = None
+        try:
+            folder = self.work / "projects" / "peritasai"
+            if self.library._is_project("peritasai"):
+                tracked = [p for p in folder.rglob("*") if p.is_file()]
+                shutil.rmtree(folder)
+                self.sync.commit_and_push(tracked, "Remove PeritasAI before recreate test")
+            before = _git(self.bare, "rev-parse", "HEAD").strip()
+            created = cloud_mod.ensure_hosted_projects(self.library, self.sync)
+            self.assertIsNotNone(created)
+            self.assertEqual(created["id"], "peritasai")
+            self.assertEqual(created["name"], "PeritasAI")
+            package = _git(self.bare, "show", "main:projects/peritasai/PeritasAI.sysml")
+            context = _git(
+                self.bare, "show", "main:projects/peritasai/PeritasAIContext.sysml"
+            )
+            meta = _git(self.bare, "show", "main:projects/peritasai/project.json")
+            self.assertIn("package PeritasAI {", package)
+            self.assertIn("package PeritasAIContext {", context)
+            self.assertIn("private import PeritasAI::*;", context)
+            self.assertIn('"name": "PeritasAI"', meta)
+            self.assertIn('"id": "peritasai"', meta)
+            self.assertNotIn("dummy-peritasai", package + context + meta)
+            message = _git(self.work, "log", "-1", "--format=%s").strip()
+            self.assertEqual(message, "Create project 'PeritasAI'")
+            again = cloud_mod.ensure_hosted_projects(self.library, self.sync)
+            self.assertIsNone(again)
+            self.assertEqual(
+                _git(self.bare, "rev-parse", "HEAD").strip(),
+                _git(self.work, "rev-parse", "HEAD").strip(),
+            )
+            self.assertNotEqual(_git(self.bare, "rev-parse", "HEAD").strip(), before)
+
+            cookie = self.login()
+            status, headers, body = self.request(
+                "POST", "/api/projects/open", {"id": "peritasai"}, cookie
+            )
+            self.assertEqual(status, 200, body)
+            opened = json.loads(body)
+            self.assertEqual(opened["name"], "PeritasAI")
+            self.assertTrue(opened["locked"])
+            self.assertTrue(opened["protected"])
+            self.assertFalse(opened["readOnly"])
+            locked = self._session_and_project(cookie, headers)
+            status, _, page = self.request("GET", "/", cookie=locked)
+            self.assertEqual(status, 200)
+            self.assertIn('id="unlockTitle"', page)
+            self.assertNotIn("package PeritasAI", page)
+            status, _, listed = self.request("GET", "/api/projects", cookie=locked)
+            item = [
+                row for row in json.loads(listed)["projects"]
+                if row["id"] == "peritasai"
+            ][0]
+            self.assertTrue(item["protected"])
+            self.assertTrue(item["locked"])
+            self.assertEqual(item["name"], "PeritasAI")
+            for path in (
+                "/api/model",
+                "/api/model?project=peritasai&view=context",
+                "/api/views",
+                "/api/layout",
+            ):
+                status, _, body = self.request("GET", path, cookie=locked)
+                if "project=peritasai" in path:
+                    # The deep link is refused, so the cookie's project is
+                    # still PeritasAI and the model stays withheld.
+                    self.assertEqual(status, 403, path)
+                else:
+                    self.assertEqual(status, 403, path)
+                self.assertNotIn("package PeritasAI", body)
+                self.assertTrue(json.loads(body)["locked"])
+            status, _, body = self.request(
+                "GET", "/api/model?project=peritasai", cookie=cookie
+            )
+            self.assertNotIn("package PeritasAI", body)
+            self.assertNotIn("PeritasAIContext", body)
+
+            status, bad_headers, body = self.request(
+                "POST", "/api/projects/unlock",
+                {"password": "dummy-cool-spine"}, locked,
+            )
+            self.assertEqual(status, 403, body)
+            self.assertNotIn("dummy-cool-spine", body)
+            self.assertFalse(bad_headers.get_all("Set-Cookie"))
+
+            status, good_headers, body = self.request(
+                "POST", "/api/projects/unlock",
+                {"password": "dummy-peritasai"}, locked,
+            )
+            self.assertEqual(status, 200, body)
+            self.assertNotIn("dummy-peritasai", body)
+            new_session = _cookie_pair([
+                c for c in good_headers.get_all("Set-Cookie")
+                if c.startswith(cloud_mod.SESSION_COOKIE + "=")
+            ][0])
+            project = [
+                part for part in locked.split("; ")
+                if part.startswith(projects_mod.PROJECT_COOKIE + "=")
+            ][0]
+            unlocked = new_session + "; " + project
+            status, _, body = self.request("GET", "/api/model", cookie=unlocked)
+            self.assertEqual(status, 200)
+            model = json.loads(body)
+            self.assertIn("PeritasAI", model["package"])
+            self.assertIn("PeritasAI.sysml", model["file"])
+            status, _, body = self.request(
+                "GET", "/api/model?project=repository", cookie=unlocked
+            )
+            self.assertNotIn("sentinel-spine-cooling", body)
+            self.assertNotIn("DoNotTouch", body)
+            status, _, body = self.request("GET", "/api/model", cookie=locked)
+            self.assertEqual(status, 403)
+            self.assertNotIn("package PeritasAI", body)
+
+            os.environ["PERITASAI_PASSWORD"] = "   "
+            status, _, body = self.request(
+                "GET", "/api/model?project=peritasai", cookie=cookie
+            )
+            self.assertEqual(status, 200, body)
+            model = json.loads(body)
+            self.assertIn("PeritasAI", model["package"])
+            self.assertIn("PeritasAI.sysml", model["file"])
+
+            os.environ.pop("PERITASAI_PASSWORD", None)
+            status, headers, body = self.request(
+                "POST", "/api/projects", {"name": "Ward"}, cookie
+            )
+            self.assertEqual(status, 200, body)
+            ward = json.loads(body)
+            ward_env = "PROJECT_PASSWORD_" + ward["id"].upper().replace("-", "_")
+            os.environ[ward_env] = "dummy-ward"
+            status, _, body = self.request(
+                "POST", "/api/projects/open", {"id": ward["id"]}, cookie
+            )
+            self.assertEqual(status, 200, body)
+            self.assertTrue(json.loads(body)["locked"])
+            self.assertEqual(json.loads(body)["name"], "Ward")
+        finally:
+            os.environ.pop("PERITASAI_PASSWORD", None)
+            os.environ.pop("COOL_SPINE_PASSWORD", None)
+            if ward_env:
+                os.environ.pop(ward_env, None)
+
+    def test_anonymous_cannot_unlock_a_locked_project(self):
+        os.environ["COOL_SPINE_PASSWORD"] = "dummy-cool-spine"
+        os.environ["PERITASAI_PASSWORD"] = "dummy-peritasai"
+        server = None
+        info = None
+        try:
+            cloud_mod.ensure_hosted_projects(self.library, self.sync)
+            info = self.library.create_empty(name="Anon holder")
+            self.sync.commit_and_push(
+                info["files"], "Create project 'Anon holder'"
+            )
+            cookie = f"{projects_mod.PROJECT_COOKIE}={info['id']}"
+            ctx = cloud_mod.CloudContext(self.sync, None, self.work)
+            server = ThreadingHTTPServer(
+                ("127.0.0.1", 0),
+                make_handler(
+                    self.work, self.work / "layout.json", ctx, library=self.library
+                ),
+            )
+            port = server.server_address[1]
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            status, _, body = _http(
+                port, "GET", "/api/model?project=repository", cookie=cookie
+            )
+            self.assertEqual(status, 200)
+            self.assertNotIn("sentinel-spine-cooling", body)
+            self.assertNotIn("DoNotTouch", body)
+            status, _, body = _http(
+                port, "GET", "/api/model?project=peritasai", cookie=cookie
+            )
+            self.assertNotIn("package PeritasAI", body)
+            status, headers, body = _http(
+                port, "POST", "/api/projects/open",
+                {"id": "peritasai"}, cookie=cookie,
+            )
+            self.assertEqual(status, 200, body)
+            self.assertTrue(json.loads(body)["locked"])
+            pinned = _cookie_pair([
+                c for c in headers.get_all("Set-Cookie")
+                if c.startswith(projects_mod.PROJECT_COOKIE + "=")
+            ][0])
+            status, _, body = _http(port, "GET", "/api/model", cookie=pinned)
+            self.assertEqual(status, 403)
+            self.assertTrue(json.loads(body)["locked"])
+            self.assertNotIn("package PeritasAI", body)
+            status, _, body = _http(
+                port, "POST", "/api/projects/unlock",
+                {"password": "dummy-peritasai"}, cookie=pinned,
+            )
+            self.assertEqual(status, 401)
+            self.assertNotIn("dummy-peritasai", body)
+            self.assertEqual(self.sentinel.read_bytes(), self.before)
+        finally:
+            if server is not None:
+                server.shutdown()
+                server.server_close()
+            if info is not None and info["dir"].exists():
+                tracked = [p for p in info["dir"].rglob("*") if p.is_file()]
+                shutil.rmtree(info["dir"])
+                self.sync.commit_and_push(tracked, "Remove anon holder")
+            os.environ.pop("COOL_SPINE_PASSWORD", None)
+            os.environ.pop("PERITASAI_PASSWORD", None)
 
 
 class ProjectCliTests(unittest.TestCase):
@@ -7037,6 +8471,9 @@ class PersistenceSourceTests(unittest.TestCase):
         self.assertIn('addEventListener("beforeunload"', src)
         self.assertIn("evt.returnValue", src)
         self.assertIn("function saveBeforeLeave()", src)
+        self.assertIn("const VIEWPORT_MIN_MS = 30000", src)
+        self.assertIn('"sx-camera:"', src)
+        self.assertNotIn("(dragged || panned)", src)
 
 
 @unittest.skipUnless(shutil.which("git"), "git not found; skipping git flush tests")
@@ -7111,6 +8548,61 @@ class GitSyncFlushTests(unittest.TestCase):
         cloud_mod.serve_until_stopped(server, Sync())
         server.server_close()
         self.assertEqual(flushed, [30])
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ViewportCoalesceTests(unittest.TestCase):
+    def test_a_burst_of_camera_moves_schedules_one_write(self):
+        src = viewer_js("const VIEWPORT_MIN_MS", "function flash")
+        setup = """
+let delays = [];
+const realSetTimeout = window.setTimeout;
+window.setTimeout = (fn, ms) => {
+  delays.push(ms);
+  return realSetTimeout(fn, 60000);
+};
+let view = {tx: 0, ty: 0, s: 1};
+let activeViewId = "context";
+let activeView = {};
+let currentProject = {readOnly: false};
+let currentProjectId = "pump";
+let dirty = false;
+let saveCalls = 0;
+function applyView() {}
+function save() { saveCalls += 1; return Promise.resolve(); }
+""" + src + """
+rememberCamera();
+view.tx = 10;
+rememberCamera();
+view.s = 2;
+rememberCamera();
+const burstDelays = delays.slice();
+const stashed = localStorage.getItem("sx-camera:pump:context");
+lastViewportWrite = Date.now();
+viewportTimer = null;
+rememberCamera();
+const laterDelay = delays[delays.length - 1];
+const beforeReadOnly = delays.length;
+currentProject.readOnly = true;
+localStorage.removeItem("sx-camera:pump:context");
+view.tx = 99;
+rememberCamera();
+const readOnlyKey = localStorage.getItem("sx-camera:pump:context");
+localStorage.removeItem("sx-camera:pump:context");
+const extraTimers = delays.length - beforeReadOnly;
+"""
+        out = run_js(setup, """({
+          burst: burstDelays, saveCalls, stashed, dirty, laterDelay,
+          extraTimers, readOnlyKey
+        })""")
+        self.assertEqual(out["burst"], [1500])
+        self.assertEqual(out["saveCalls"], 0)
+        self.assertFalse(out["dirty"])
+        cam = json.loads(out["stashed"])
+        self.assertEqual(cam, {"tx": 10, "ty": 0, "s": 2})
+        self.assertGreaterEqual(out["laterDelay"], 30000)
+        self.assertEqual(out["extraTimers"], 0)
+        self.assertIsNone(out["readOnlyKey"])
 
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")

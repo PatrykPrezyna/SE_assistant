@@ -16,7 +16,9 @@ Two reports from people using the explorer, locally and on Render:
 
 The chat is stored in the browser. Edits that only marked the page dirty
 are written on their own. A hosted shutdown pushes a commit that is still
-waiting.
+waiting. Pan, zoom, and fit are not a commit on every move.
+
+Requirements: REQ-ASSIST-012, REQ-ASSIST-013, REQ-VIEW-014, REQ-HOST-009.
 
 ## Where the chat is stored
 
@@ -65,26 +67,48 @@ These already write inside the request, then the hosted server commits:
 
 These used to set a dirty flag and wait for **Save**, a view switch, or
 Ctrl+S. They now schedule a write about 400 ms after the last change, and
-a finished drag writes immediately:
+a finished element drag writes immediately:
 
 - moving an element, membership (tree, show related, remove from view)
 - display options, hidden connections, documentation link
 - Edit and the tree panel
-- pan, wheel, pinch, the zoom buttons, and **Fit**, on a project that is
-  not read-only
 
-Panning the packaged example does not mark it dirty. A write is what
-copies that example into a project, and looking around is not an edit.
-An actual edit of the example still saves, which copies it, as **Save**
-already did.
+Panning the packaged example does not write. A write is what copies that
+example into a project, and looking around is not an edit. An actual edit
+of the example still saves, which copies it, as **Save** already did.
+
+## Camera changes are not a commit each
+
+Pan, wheel, pinch, the zoom buttons, and **Fit** change the camera. In
+hosted mode every save of the view is a git commit. Writing on the same
+400 ms timer as a diagram edit would commit once per gesture.
+
+The camera is stored in `localStorage` immediately, under
+`sx-camera:<project id>:<view id>` as `{tx, ty, s}`. A reload applies
+that value and does not commit it. It is written to the view file, and
+therefore committed in hosted mode, only in one of these cases:
+
+- the next real diagram edit (that save already includes the camera)
+- the page is hidden or left (one keepalive write)
+- the user only moves the camera, and at least 30 seconds have passed
+  since the previous camera-only write. The first write in a quiet
+  period waits 1.5 seconds and is not reset by the next wheel tick, so
+  a burst is one write of the latest camera
+
+A camera-only change does not mark the page dirty and does not warn on
+close. The copy in `localStorage` is what a reload uses until a write
+lands, and that write removes the key. The same rule applies locally, so
+the two modes do not diverge. Looking around the packaged example still
+does not write.
 
 Hiding the tab (`visibilitychange`) or leaving the page (`pagehide`)
-flushes a pending write with `fetch` and `keepalive: true`. `sendBeacon`
-only POSTs, and the view is stored with PUT, so one keepalive fetch per
-file uses the same two routes as **Save**. The toolbar shows **Unsaved**
-until that write starts, **Saving…** while it is in flight, and **All
-changes saved** when it has landed. **Error** is unchanged. If the page
-is still dirty, `beforeunload` warns.
+flushes a pending write with `fetch` and `keepalive: true`, including a
+camera change that has not been written yet. `sendBeacon` only POSTs, and
+the view is stored with PUT, so one keepalive fetch per file uses the
+same two routes as **Save**. The toolbar shows **Unsaved** until a
+diagram write starts, **Saving…** while it is in flight, and **All
+changes saved** when it has landed. **Error** is unchanged. If a diagram
+edit is still dirty, `beforeunload` warns. A camera-only change does not.
 
 Switching project or following a project link saves first. It no longer
 asks to discard.
@@ -111,6 +135,9 @@ is waited on, not started a second time.
 - [x] The model is given at most the last 40 user and assistant messages.
 - [x] A diagram edit listed above is written without a separate **Save**
       click. Leaving the page flushes a write that is still waiting.
+- [x] A burst of pan, zoom, or fit is not a commit per event. The camera
+      is in `localStorage` immediately, and a hosted commit happens with
+      the next diagram edit, on leave, or at most once per 30 seconds.
 - [x] The toolbar reads **Saving…** and then **All changes saved**. A
       dirty page warns on close.
 - [x] Stopping the hosted server pushes a commit that was still waiting.

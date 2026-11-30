@@ -235,6 +235,10 @@
   .edge.association text { fill: #6a3fa0; }
   .edge.derive line.wire { stroke-dasharray: 2 3; stroke: #8a4b08; }
   .edge.derive text { fill: #8a4b08; }
+  .edge.refine line.wire { stroke-dasharray: 2 3; stroke: #5c4a9a; }
+  .edge.refine text { fill: #5c4a9a; }
+  .edge.trace line.wire { stroke-dasharray: 1 3; stroke: #555; }
+  .edge.trace text { fill: #555; }
   .edge.stakeholder line.wire { stroke: #b85c38; stroke-dasharray: 8 3 2 3; }
   .edge.stakeholder text { fill: #b85c38; }
   .edge text { font-size: 11px; fill: #444; paint-order: stroke;
@@ -415,7 +419,7 @@
 <div id="lockScreen" hidden>
   <form id="unlockForm">
     <p class="lock-mark" aria-hidden="true">&#128274;</p>
-    <h2>Cool Spine</h2>
+    <h2 id="unlockTitle">Locked project</h2>
     <p>Enter the password to open this project.</p>
     <label for="unlockPassword">Password</label>
     <input id="unlockPassword" name="password" type="password" autocomplete="current-password">
@@ -766,17 +770,102 @@ function flushPendingSave(keepalive) {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
+  if (typeof flushViewport === "function"
+      && typeof viewportDirty !== "undefined" && viewportDirty) {
+    return flushViewport(keepalive);
+  }
   if (!dirty) return Promise.resolve();
   return save({ keepalive: !!keepalive });
 }
 
-// Pan and zoom are part of the view, so they are saved too. The packaged
-// example is copied into a project on the first write; looking around
-// must not do that.
+// Pan, zoom, and fit are camera state. Each one used to mark the diagram
+// dirty, and hosted mode commits every save, so a wheel gesture became a
+// commit. The camera is written into localStorage immediately (so a reload
+// restores it) and into the view file only with the next real edit, when
+// the page is hidden, or at most once per 30 seconds. The packaged example
+// is copied into a project on the first write; looking around must not do
+// that, so a read-only project is left alone.
+const VIEWPORT_MIN_MS = 30000;
+const VIEWPORT_FLOOR_MS = 1500;
+let viewportDirty = false;
+let viewportTimer = null;
+let viewportGen = 0;
+let lastViewportWrite = 0;
+
+function cameraKey() {
+  const project = (typeof currentProjectId !== "undefined" && currentProjectId) || "model";
+  const viewId = (typeof activeViewId !== "undefined" && activeViewId) || "";
+  return "sx-camera:" + project + ":" + viewId;
+}
+
+function stashCamera() {
+  if (typeof activeViewId === "undefined" || !activeViewId) return;
+  try {
+    localStorage.setItem(cameraKey(), JSON.stringify({
+      tx: view.tx, ty: view.ty, s: view.s,
+    }));
+  } catch (err) { /* quota or a private window */ }
+}
+
+function applyStashedCamera() {
+  if (typeof currentProject !== "undefined" && currentProject && currentProject.readOnly)
+    return;
+  let cam = null;
+  try {
+    cam = JSON.parse(localStorage.getItem(cameraKey()) || "null");
+  } catch (err) {
+    return;
+  }
+  if (!cam || typeof cam.s !== "number") return;
+  if (view.tx === cam.tx && view.ty === cam.ty && view.s === cam.s) return;
+  view.tx = cam.tx;
+  view.ty = cam.ty;
+  view.s = cam.s;
+  applyView();
+  if (typeof activeView !== "undefined" && activeView)
+    activeView.view = { tx: view.tx, ty: view.ty, s: view.s };
+  viewportDirty = true;
+}
+
 function rememberCamera() {
   if (typeof currentProject !== "undefined" && currentProject && currentProject.readOnly)
     return;
-  setDirty(true);
+  viewportDirty = true;
+  viewportGen += 1;
+  stashCamera();
+  scheduleViewportWrite();
+}
+
+function scheduleViewportWrite() {
+  if (typeof save !== "function") return;
+  if (viewportTimer) return;
+  const elapsed = Date.now() - lastViewportWrite;
+  const wait = Math.max(VIEWPORT_MIN_MS - elapsed, VIEWPORT_FLOOR_MS);
+  viewportTimer = setTimeout(() => {
+    viewportTimer = null;
+    if (viewportDirty) flushViewport(false);
+  }, wait);
+}
+
+function flushViewport(keepalive) {
+  if (viewportTimer) {
+    clearTimeout(viewportTimer);
+    viewportTimer = null;
+  }
+  if (!viewportDirty && !(typeof dirty !== "undefined" && dirty))
+    return Promise.resolve();
+  return save({ keepalive: !!keepalive });
+}
+
+function noteViewportSaved(gen) {
+  if (gen !== viewportGen) return;
+  viewportDirty = false;
+  lastViewportWrite = Date.now();
+  if (viewportTimer) {
+    clearTimeout(viewportTimer);
+    viewportTimer = null;
+  }
+  try { localStorage.removeItem(cameraKey()); } catch (err) { /* ignore */ }
 }
 
 function flash(msg) {
@@ -1191,6 +1280,7 @@ function createEdgeEl(data) {
   if (data.kind === "satisfy") line.setAttribute("marker-end", "url(#mOpenSat)");
   if (data.kind === "verify") line.setAttribute("marker-end", "url(#mOpen)");
   if (data.kind === "derive") line.setAttribute("marker-end", "url(#mOpenDerive)");
+  if (data.kind === "refine" || data.kind === "trace") line.setAttribute("marker-end", "url(#mOpen)");
   if (data.kind === "stakeholder") line.setAttribute("marker-end", "url(#mOpenStake)");
   if (data.kind === "transition") line.setAttribute("marker-end", "url(#mArrow)");
   if (data.kind === "connector") {
@@ -1207,6 +1297,7 @@ function createEdgeEl(data) {
   // (yes/no after a decide) are also always shown.
   const traceLabel = isTraceView(activeView) && (
     data.kind === "satisfy" || data.kind === "verify" || data.kind === "derive"
+    || data.kind === "refine" || data.kind === "trace"
     || data.kind === "stakeholder" || data.kind === "association");
   if (data.label && (displayOpts().edgeLabels || data.kind === "connector"
       || data.kind === "flow" || data.kind === "itemflow"
@@ -1223,7 +1314,7 @@ function updateAllEdges() { for (const e of edges) updateEdge(e); }
 // ---------------------------------------------------------------- legend
 
 const LEGEND_ORDER = ["specialization", "composition", "typing", "satisfy",
-  "verify", "derive", "stakeholder", "connector", "association", "transition"];
+  "verify", "derive", "refine", "trace", "stakeholder", "connector", "association", "transition"];
 const LEGEND_LABELS = {
   specialization: "kind of",
   composition: "composition (has part)",
@@ -1231,6 +1322,8 @@ const LEGEND_LABELS = {
   satisfy: "satisfies requirement",
   verify: "verifies requirement",
   derive: "derives from",
+  refine: "refines",
+  trace: "traces",
   stakeholder: "stakeholder of",
   connector: "connector",
   association: "association (actor/subject ↔ use case)",
@@ -1239,10 +1332,13 @@ const LEGEND_LABELS = {
 
 function legendRow(kind) {
   const dashed = kind === "typing" || kind === "satisfy" || kind === "verify"
-    || kind === "derive" || kind === "stakeholder";
+    || kind === "derive" || kind === "refine" || kind === "trace"
+    || kind === "stakeholder";
   const color = kind === "satisfy" ? "#a08000"
     : kind === "verify" ? "#1a6aa8"
     : kind === "derive" ? "#8a4b08"
+    : kind === "refine" ? "#5c4a9a"
+    : kind === "trace" ? "#555"
     : kind === "stakeholder" ? "#b85c38"
     : kind === "connector" ? "#2a8f4d"
     : kind === "association" ? "#6a3fa0"
@@ -1255,6 +1351,7 @@ function legendRow(kind) {
   if (kind === "satisfy") marker = 'marker-end="url(#mOpenSat)"';
   if (kind === "verify") marker = 'marker-end="url(#mOpen)"';
   if (kind === "derive") marker = 'marker-end="url(#mOpenDerive)"';
+  if (kind === "refine" || kind === "trace") marker = 'marker-end="url(#mOpen)"';
   if (kind === "stakeholder") marker = 'marker-end="url(#mOpenStake)"';
   if (kind === "connector") marker = 'marker-start="url(#mBall)" marker-end="url(#mBall)"';
   if (kind === "transition") marker = 'marker-end="url(#mArrow)"';
@@ -1380,11 +1477,18 @@ function restoreViewTransform() {
   const saved = activeView && activeView.view;
   if (saved) { view = { ...saved }; applyView(); }
   else fitView();
+  if (typeof applyStashedCamera === "function") applyStashedCamera();
 }
 
 // persist the outgoing View's state before switching away from it, so
 // unsaved edits survive navigation instead of being discarded
 async function saveIfDirty() {
+  if ((typeof viewportDirty !== "undefined" && viewportDirty) || dirty) {
+    if (typeof flushPendingSave === "function") {
+      await flushPendingSave();
+      return;
+    }
+  }
   if (dirty) await save();
 }
 
@@ -2410,7 +2514,7 @@ function rebuild() {
 // association, either direction) and everything else is dimmed. A selected
 // connection gets "sel" itself and its two endpoint elements get "hl".
 // Not persisted.
-const TRACE_KINDS = new Set(["satisfy", "verify", "derive", "stakeholder", "association"]);
+const TRACE_KINDS = new Set(["satisfy", "verify", "derive", "refine", "trace", "stakeholder", "association"]);
 
 function traceClosure(startId) {
   const nodeIds = new Set([startId]);
@@ -2848,7 +2952,7 @@ function releasePointer(evt, cancelled) {
   finishDrag();
   if (dragged) finishHistory();
   if (panned && typeof rememberCamera === "function") rememberCamera();
-  if ((dragged || panned) && typeof flushPendingSave === "function")
+  if (dragged && typeof flushPendingSave === "function")
     flushPendingSave();
 }
 document.addEventListener("pointerdown", evt => {
@@ -3352,6 +3456,10 @@ async function save(opts) {
   save.again = false;
   save.keepalive = !!opts.keepalive;
   const epoch = save._epoch || 0;
+  if (typeof viewportTimer !== "undefined" && viewportTimer) {
+    clearTimeout(viewportTimer);
+    viewportTimer = null;
+  }
   if (typeof saveTimer !== "undefined" && saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
@@ -3367,6 +3475,7 @@ async function save(opts) {
         activeView.version = VIEW_VERSION;
         activeView.options = displayOpts();
       }
+      const vpGen = typeof viewportGen === "undefined" ? 0 : viewportGen;
 
       layout.version = LAYOUT_VERSION;
       layout.docs = layout.docs || {};
@@ -3399,8 +3508,10 @@ async function save(opts) {
       }
       // An edit that arrived during the request bumped the epoch. Leave
       // it dirty so the follow-up write still runs.
-      if (ok && (save._epoch || 0) === epoch) setDirty(false);
-      else if (!ok) setSaveStatus("error");
+      if (ok && (save._epoch || 0) === epoch) {
+        setDirty(false);
+        if (typeof noteViewportSaved === "function") noteViewportSaved(vpGen);
+      } else if (!ok) setSaveStatus("error");
     } catch (err) {
       setSaveStatus("error");
     } finally {
@@ -3641,9 +3752,9 @@ async function fetchModel() {
   if (res.status === 403) {
     try {
       const body = await res.json();
-      if (body && body.locked) return { locked: true };
+      if (body && body.locked) return { locked: true, name: body.name || "" };
     } catch (e) { /* not the lock response */ }
-    return { error: "Cool Spine is locked", locked: true };
+    return { error: "This project is locked", locked: true };
   }
   return await res.json();
 }
@@ -3651,7 +3762,7 @@ async function fetchModel() {
 async function loadModel() {
   const m = await fetchModel();
   if (m && m.locked) {
-    showLockScreen();
+    showLockScreen(m.name);
     return;
   }
   const errEl = document.getElementById("error");
@@ -3691,8 +3802,18 @@ async function refreshAfterAssistantEdit() {
     else fitView();
     return;
   }
+  try {
+    views = await (await fetch("/api/views")).json();
+  } catch (err) { /* keep the list from the last load */ }
   const added = model.nodes.filter(n => !before.has(n.id) && !n.usageOwner);
   if (!added.length) return;
+  // System requirements apply writes its own table view. Open that,
+  // rather than dropping the new usages onto whichever view was current.
+  if (added.some(n => n.id.indexOf("SystemRequirements::") === 0)
+      && (views || []).some(v => v.id === "system-requirements")) {
+    await switchToView("system-requirements");
+    return;
+  }
   const inContext = added.some(n => /Context::/i.test(n.id));
   const contextView = (views || []).find(v => v.id === "context");
   if (inContext && contextView && activeViewId !== "context"
@@ -3988,7 +4109,8 @@ async function renameProject(name) {
 }
 
 function openRenameDialog() {
-  if (!currentProject || currentProject.readOnly) return;
+  if (!currentProject || currentProject.readOnly || currentProject.locked) return;
+  if (currentProject.kind === "repository") return;
   askProjectName("Rename project", currentProject.name, renameProject);
 }
 
@@ -4003,13 +4125,14 @@ async function loadProjectChrome() {
     if (typeof assistantSetProject === "function")
       assistantSetProject(currentProjectId || "model");
     const canRename = !!(data.canCreate && currentProject
-      && !currentProject.readOnly && currentProject.id);
+      && !currentProject.readOnly && !currentProject.locked
+      && currentProject.id && currentProject.kind !== "repository");
     if (label) {
       const name = currentProject && currentProject.name ? currentProject.name : "";
       const suffix = currentProject && currentProject.readOnly ? " (read-only)" : "";
       label.textContent = name + suffix;
       label.disabled = !canRename;
-      label.title = canRename ? ("Rename " + name) : (name ? name + " (read-only)" : "");
+      label.title = canRename ? ("Rename " + name) : (name ? name + suffix : "");
     }
     const menu = document.getElementById("projectMenu");
     if (!menu) return;
@@ -4095,10 +4218,12 @@ document.getElementById("exampleMenu").addEventListener("click", evt => {
   openProject(btn.dataset.example);
 });
 
-function showLockScreen() {
+function showLockScreen(name) {
   document.body.classList.add("locked");
   const screen = document.getElementById("lockScreen");
   if (screen) screen.hidden = false;
+  const title = document.getElementById("unlockTitle");
+  if (title) title.textContent = name || "Locked project";
   const input = document.getElementById("unlockPassword");
   if (input) input.focus();
 }
@@ -4131,7 +4256,7 @@ async function init() {
   if (!projectOk) showLinkNotice("That project is not available.");
   else hideLinkNotice();
   if (listed && listed.current && listed.current.locked) {
-    showLockScreen();
+    showLockScreen(listed.current.name);
     syncDeepLink(false);
     return;
   }
@@ -4149,7 +4274,7 @@ async function init() {
 
   const m = await fetchModel();
   if (m && m.locked) {
-    showLockScreen();
+    showLockScreen(m.name || (listed && listed.current && listed.current.name));
     syncDeepLink(false);
     return;
   }

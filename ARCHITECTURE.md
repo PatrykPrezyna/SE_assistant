@@ -261,8 +261,10 @@ speaks OpenAI chat completions, including tool calls.
 `ASSISTANT_AUTH=api-key` covers subscriptions that do not use a bearer
 token. Step 5 reads `.txt`, `.md`, and `.csv` files already in the model
 folder; PDFs are listed and not parsed. The model may call
-`stakeholder_check` and `stakeholder_apply`. `apply` writes the register
-the team confirmed, then the SysML.
+`stakeholder_check`, `stakeholder_apply`, `system_requirements_check`,
+and `system_requirements_apply`. `apply` writes the register the team
+confirmed, then the SysML. System requirements is the second activity
+(spec 0013).
 
 ## Next steps (in order)
 
@@ -284,9 +286,12 @@ the team confirmed, then the SysML.
    with process state in the model folder. The first activity is
    stakeholder analysis (`methodology/product-development.yaml`,
    `methodology/stakeholder_analysis.py`): a register of stakeholders,
-   at least one user need each, categorized as customer, internal, or
-   regulatory, written out as standard SysML v2. Later activities
-   (requirements linter, tradespace runner) follow the same shape.
+   at least one user need each, with optional category tags, written out
+   as standard SysML v2. System requirements is the next activity
+   (`methodology/system_requirements.py`): one or more shall-statements
+   per stakeholder need, with a derive link back to that need. Later
+   activities (tradespace runner, risk, verification) follow the same
+   shape.
    The chatbot is the panel in the explorer; the plan and the provider
    settings are under "Assistant and viewer".
 6. **Stage 2 — structured edits:** small write-side MCP server

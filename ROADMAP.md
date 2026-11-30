@@ -51,8 +51,8 @@ decision.
 
 - **Priority:** P1
 - **Traces:** AB1, AB2. R1, R3. REQ-STK-001, REQ-STK-003.
-- **Requirements:** REQ-ASSIST-007. Stakeholder analysis is REQ-ASSIST-005.
-- **Rationale:** One guided activity exists (description, steps, exit rules, a worked register). Incremental adoption needs more independent activities, starting with needs, requirements, and architecture for DP1–DP3. This replaces the earlier "further methodology steps" item.
+- **Requirements:** REQ-ASSIST-007. Stakeholder analysis is REQ-ASSIST-005. System requirements is REQ-SYSREQ-001 through REQ-SYSREQ-005 (spec 0013).
+- **Rationale:** Two guided activities exist. System requirements (spec 0013) reads the needs from stakeholder analysis and writes observable shall-statements. Still open: tradespace, risk, verification, and architecture for DP1–DP3. This replaces the earlier "further methodology steps" item.
 
 ### FEAT-006 — Views a non-SysML reader can trust
 
@@ -72,8 +72,8 @@ decision.
 
 - **Priority:** P2
 - **Traces:** DP5. Activities X07, X08. REQ-STK-015.
-- **Requirements:** REQ-PARSE-004 and REQ-VIEW-004 exist. REQ-PARSE-015 (book trace forms) is the missing spelling. No impact or baseline requirement yet.
-- **Rationale:** Satisfy, verify, derive, and the traceability view exist. Still missing: what a change affects, and a baseline. Book forms `#refinement dependency`, `#derivation connection`, and `#trace dependency` are part of this gap (BUG-008). `#derivation dependency` is already parsed.
+- **Requirements:** REQ-PARSE-004, REQ-PARSE-015, and REQ-VIEW-004 exist. No impact or baseline requirement yet.
+- **Rationale:** Satisfy, verify, derive, refine, trace, and the traceability view exist. The book spellings are read (REQ-PARSE-015). Still missing: what a change affects, and a baseline.
 
 ### FEAT-009 — Progress across disciplines
 
@@ -182,7 +182,7 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 - **Priority:** P2
 - **Traces:** DP1. R3. REQ-STK-003.
 - **Requirements:** REQ-VAL-004.
-- **Rationale:** This repo writes its own requirements in EARS form. The same check belongs on requirement statements in a model.
+- **Rationale:** This repo writes its own requirements in EARS form. The same check belongs on requirement statements in a model. Spec 0012 adds light wording notes on stakeholder needs (vague words, a possible split, a design prescription). Those notes are not an EARS check, they do not require "shall" or units, and they do not apply to system requirements. This item is still open.
 
 ### FEAT-024 — Ask the coding agent to validate views
 
@@ -299,9 +299,9 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 - **Unresolved-reference warning.** REQ-VAL-002. Skipped known constructs are still silent (FEAT-006, BUG-010).
 - **Sidecar views and documentation links.** REQ-VIEW-002, REQ-VIEW-008.
 - **Hosted browser.** REQ-HOST-001. The extension idea is FEAT-035.
-- **First guided activity.** Stakeholder analysis, REQ-ASSIST-005. Further activities are FEAT-005.
+- **First guided activity.** Stakeholder analysis, REQ-ASSIST-005. System requirements (spec 0013) is the second. Further activities are FEAT-005.
 - **Two packaged examples.** REQ-PROJ-004, REQ-PROJ-005. The thesis end-to-end example is FEAT-011.
-- **Chat transcript and prompt save.** Spec 0015. The conversation survives a reload (REQ-ASSIST-008). Diagram edits are written without a separate Save click, and a hosted shutdown pushes a commit that was still waiting (REQ-VIEW-014, REQ-HOST-007).
+- **Chat transcript and prompt save.** Spec 0015. The conversation survives a reload (REQ-ASSIST-012, REQ-ASSIST-013). Diagram edits are written without a separate Save click. Pan, zoom, and fit are kept in the browser and committed at most once per 30 seconds, with the next edit, or on leave (REQ-VIEW-014). A hosted shutdown pushes a commit that was still waiting (REQ-HOST-009).
 
 ## Former ids
 

@@ -4,8 +4,9 @@ Defects and limits that are still true on `main`. Each one names the
 requirement it affects. Workarounds are what a user can do today.
 Fixed notes are listed at the end so they are not re-filed.
 
-Nothing here is a password. `COOL_SPINE_PASSWORD` is an environment
-variable; the value is never written into the repo.
+Nothing here is a password. `COOL_SPINE_PASSWORD`, `PERITASAI_PASSWORD`,
+and `PROJECT_PASSWORD_<ID>` are environment variables; the values are
+never written into the repo.
 
 ## Parser gaps
 
@@ -65,14 +66,6 @@ variable; the value is never written into the repo.
 - **Requirements:** REQ-PARSE-010, REQ-PARSE-014
 - **Source:** specs/0007; `app.py` `_read_state_machine`. No test asserts that the start edge is absent. The infusion test lists the four accept-transitions and does not mention a start edge.
 
-### BUG-008 — Book trace forms are not supported
-
-- **Severity:** medium
-- **Description:** `#refinement dependency`, `#derivation connection`, and `#trace dependency` are not parsed. `#derivation dependency … from … to …` is parsed and becomes a derive edge (REQ-PARSE-004). These book forms are not in the packaged infusion file; spec 0007 names them as unsupported.
-- **Workaround:** Write `#derivation dependency` for a derive link, and `satisfy` / `verify` / `stakeholder` for the links the explorer already draws.
-- **Requirements:** REQ-PARSE-015, REQ-PARSE-004
-- **Source:** specs/0007. Tests: none.
-
 ### BUG-009 — Part-based perform beyond swimlanes is not supported
 
 - **Severity:** medium
@@ -115,14 +108,14 @@ Filed from use, then fixed in spec 0015. They are not open bugs.
 
 - **Status:** fixed
 - **Description:** The embedded assistant kept its transcript only in the page. A reload or a new browser session showed the opening message again, and switching project did not keep a separate conversation. The transcript is now in `localStorage`, keyed by project and, in hosted mode, by the signed-in login. The API key is not stored.
-- **Requirements:** REQ-ASSIST-008, REQ-ASSIST-009
+- **Requirements:** REQ-ASSIST-012, REQ-ASSIST-013
 - **Source:** specs/0015
 
 ### BUG-014 — Closing the page could drop diagram edits, and a restart could drop a push
 
 - **Status:** fixed
-- **Description:** Moving an element, changing membership, display options, hidden connections, a documentation link, Edit, or the tree panel set a dirty flag and waited for Save. A reload dropped those edits. Pan and zoom on a writable project were not saved either. In hosted mode the git push waited about a second; a Render restart (SIGTERM) dropped a commit that had not been pushed, because the container disk goes away with the process. Those edits now save on their own, a pending write is flushed when the page is hidden or closed, and shutdown pushes a commit that is still waiting.
-- **Requirements:** REQ-VIEW-014, REQ-HOST-007
+- **Description:** Moving an element, changing membership, display options, hidden connections, a documentation link, Edit, or the tree panel set a dirty flag and waited for Save. A reload dropped those edits. Pan and zoom on a writable project were not saved either. In hosted mode the git push waited about a second; a Render restart (SIGTERM) dropped a commit that had not been pushed, because the container disk goes away with the process. Those edits now save on their own, a pending write is flushed when the page is hidden or closed, and shutdown pushes a commit that is still waiting. Pan, zoom, and fit are kept in the browser and written with the next diagram edit, on leave, or at most once per 30 seconds, so looking around does not commit on every move.
+- **Requirements:** REQ-VIEW-014, REQ-HOST-009
 - **Source:** specs/0015
 
 ## Checked, and not current
@@ -134,3 +127,4 @@ These TODO.md notes are already addressed. They are not open bugs.
 - `ibd def` and `use case useDiagram` are not parsed (`UseCaseParserTests.test_use_diagram_dialect_is_no_longer_parsed`).
 - The activity diagram and direct editing shipped in specs 0002 and 0006.
 - Hosted mode exists (REQ-HOST-001). A VS Code or Cursor extension does not; that remains FEAT-035.
+- Book trace forms are parsed. `#derivation connection` with `end #original` and `end #derive` is a derive edge. `#refinement dependency` and `#trace dependency` are refine and trace edges (REQ-PARSE-015, spec 0013). BUG-008 is fixed. `#derivation dependency` was already REQ-PARSE-004.

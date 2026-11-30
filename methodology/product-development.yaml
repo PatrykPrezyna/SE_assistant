@@ -8,6 +8,8 @@
 # Worked example:
 #   python methodology/stakeholder_analysis.py check methodology/example
 #   python methodology/stakeholder_analysis.py apply methodology/example
+#   python methodology/system_requirements.py check methodology/example
+#   python methodology/system_requirements.py apply methodology/example
 
 id: product-development
 name: Product development
@@ -15,15 +17,17 @@ activities:
   - id: stakeholder-analysis
     name: Stakeholder analysis
     order: 1
-    summary: Name the people and organizations who have a stake in the product, give each one a category, and write at least one user need for each.
+    summary: Name who has a stake in the product, ask which roles are missing, and write at least one user need for each. Category tags are optional.
     method:
       steps:
         - id: list
           text: Write a list of stakeholders.
+        - id: who-is-missing
+          text: Ask who uses the product, who is affected by it, who pays for it, who regulates it, who maintains it, and who develops it. Add anyone the list does not cover.
         - id: needs
-          text: Write at least one user need for each stakeholder.
+          text: Write at least one user need for each stakeholder. A need says why they care. It does not have to say shall, give units, or use EARS.
         - id: categorize
-          text: Categorize each stakeholder as customer, internal, or regulatory.
+          text: Optionally tag each stakeholder as customer, internal, regulatory, or other.
       categories:
         - id: customer
           label: Customer
@@ -42,11 +46,45 @@ activities:
           text: The list contains at least one stakeholder.
         - id: each-has-need
           text: Every stakeholder has at least one user need.
-        - id: each-categorized
-          text: Every stakeholder is categorized as customer, internal, or regulatory.
     tool: methodology/stakeholder_analysis.py
     register: process/stakeholders.yaml
     outputs:
       stakeholders: stakeholders.sysml
       needs: user_needs.sysml
       state: process/state.yaml
+  - id: system-requirements
+    name: System requirements
+    order: 2
+    summary: A need says why. A system requirement says an observable property of the system. The design, later, says how.
+    method:
+      steps:
+        - id: pick
+          text: Pick a stakeholder need from user_needs.sysml.
+        - id: write
+          text: Write one or more system requirements for that need. The subject is the system. Use 'The <system> shall ...' and an EARS pattern. Keep each requirement singular and verifiable, and do not prescribe a design.
+        - id: trace
+          text: Record the derive trace from the requirement back to the need.
+      patterns:
+        - id: ubiquitous
+          text: "The <system> shall <response>."
+        - id: event
+          text: "When <trigger>, the <system> shall <response>."
+        - id: state
+          text: "While <state>, the <system> shall <response>."
+        - id: unwanted
+          text: "If <unwanted>, then the <system> shall <response>."
+        - id: optional
+          text: "Where <feature>, the <system> shall <response>."
+      exit:
+        - id: needs-present
+          text: Stakeholder needs from the previous activity are available.
+        - id: each-need-addressed
+          text: Every stakeholder need has at least one system requirement or an explicit deferred reason.
+    tool: methodology/system_requirements.py
+    register: process/system_requirements.yaml
+    inputs:
+      needs: user_needs.sysml
+    outputs:
+      requirements: system_requirements.sysml
+      view: views/system-requirements.json
+      state: process/system_requirements_state.yaml

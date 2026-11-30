@@ -16,6 +16,11 @@ package UserNeeds {
         stakeholder surgeon : Surgeon;
     }
 
+    requirement <'NEED-5'> SafeTissueTemperature : UserNeed {
+        doc /* The patient needs the treated tissue to stay at a safe temperature for the whole procedure. Stakeholder: Patient (Customer). */
+        stakeholder patient : Patient;
+    }
+
     requirement <'NEED-3'> TraceableNeeds : UserNeed {
         doc /* The systems engineer needs every later requirement to trace to a stakeholder need. Stakeholder: SystemsEngineer (Internal stakeholder). */
         stakeholder systemsEngineer : SystemsEngineer;

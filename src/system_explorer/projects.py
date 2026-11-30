@@ -2,9 +2,10 @@
 
 Hosted mode has no durable disk (see docs/adr/0007-git-backed-projects.md).
 Each project is a directory under ``<workspace>/projects/<id>/`` and is
-committed with the git sync the server already uses. Files that already
-live in the workspace root — the spine-cooling model, in the deployment —
-are never written, deleted, or staged by this module.
+committed with the git sync the server already uses. The workspace-root
+model (Cool Spine, in the deployment) is editable too: a save while it
+is open may write files in that root, and may not write under
+``projects/``. A save while a project is open may not write the root.
 
 The insulin-pump example and the Masterclass infusion-pump example ship
 in this package. Neither is copied into the workspace until someone edits it.
@@ -28,6 +29,12 @@ INFUSION_NAME = "Infusion pump (SysML v2 Masterclass)"
 EXAMPLE_COPY_NAME = "Insulin Pump Example"
 INFUSION_COPY_NAME = "Infusion pump (SysML v2 Masterclass)"
 DEFAULT_PROJECT_NAME = "New project"
+# Menu name of the .sysml files that already sit in the workspace root.
+COOL_SPINE_NAME = "Cool Spine"
+# Created on hosted startup when projects/peritasai/ is missing.
+PERITASAI_ID = "peritasai"
+PERITASAI_NAME = "PeritasAI"
+PERITASAI_PACKAGE = "PeritasAI"
 NAME_MAX = 80
 
 
@@ -56,28 +63,38 @@ def normalize_project_name(name):
 # Folder names we will create. `example`, `infusion`, and `repository` are
 # cookie values, not directories, so a project can never shadow them.
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}$")
+_PACKAGE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]*$")
 _RESERVED = frozenset({EXAMPLE_ID, INFUSION_ID, REPOSITORY_ID})
 
-_SKELETON = {
-    "NewProject.sysml": """\
-package NewProject {
-    doc /*
-    A new project. Say what the system is, in a sentence or two.
-    */
-}
-""",
-    "NewProjectContext.sysml": """\
-package NewProjectContext {
-    private import NewProject::*;
 
-    doc /*
-    People and organizations around the system. Add each one as a part def
-    in this file, the same way the insulin pump example defines Patient
-    and Caregiver.
-    */
-}
-""",
-}
+def _model_sources(package):
+    """An empty package file and an empty context file.
+
+    ``package`` is a SysML package name (``NewProject``, ``PeritasAI``),
+    not the display name and not the folder id.
+    """
+    model = (
+        f"package {package} {{\n"
+        "    doc /*\n"
+        "    A new project. Say what the system is, in a sentence or two.\n"
+        "    */\n"
+        "}\n"
+    )
+    context = (
+        f"package {package}Context {{\n"
+        f"    private import {package}::*;\n"
+        "\n"
+        "    doc /*\n"
+        "    People and organizations around the system. Add each one as a part def\n"
+        "    in this file, the same way the insulin pump example defines Patient\n"
+        "    and Caregiver.\n"
+        "    */\n"
+        "}\n"
+    )
+    return {
+        f"{package}.sysml": model,
+        f"{package}Context.sysml": context,
+    }
 
 
 def example_dir() -> Path:
@@ -170,11 +187,25 @@ class ProjectLibrary:
         # Hosted mode leaves this empty and creates one on login instead.
         self.default_id = None
 
+    def _inside(self, path: Path, folder: Path):
+        """Resolved ``path`` when it stays inside ``folder``."""
+        resolved = Path(path).resolve()
+        try:
+            rel = resolved.relative_to(Path(folder).resolve())
+        except ValueError:
+            raise PermissionError(
+                f"refusing to write outside the model folder: {path}"
+            ) from None
+        if any(part in ("", ".", "..") for part in rel.parts):
+            raise PermissionError(
+                f"refusing to write outside the model folder: {path}"
+            )
+        return resolved
+
     def assert_project_file(self, path: Path):
         """Refuse any write that is not inside ``projects/<id>/``.
 
-        This is the guard that keeps the spine-cooling files at the
-        workspace root untouched.
+        A project save must not rewrite Cool Spine at the workspace root.
         """
         resolved = Path(path).resolve()
         try:
@@ -188,6 +219,21 @@ class ProjectLibrary:
                 f"refusing to write outside a project folder: {path}"
             )
         return resolved
+
+    def assert_repository_file(self, path: Path):
+        """A Cool Spine write: inside the workspace root, not under projects/.
+
+        ``..`` and a symlink that leaves the root are refused. Files under
+        ``projects/`` belong to a saved project and are not part of this save.
+        """
+        resolved = self._inside(path, self.root)
+        try:
+            resolved.relative_to(self.projects_dir.resolve())
+        except ValueError:
+            return resolved
+        raise PermissionError(
+            f"refusing to write a project file from Cool Spine: {path}"
+        )
 
     def create_empty(self, owner=None, name=None):
         """Write a package plus an empty context file. Does not commit.
@@ -211,12 +257,44 @@ class ProjectLibrary:
             "kind": "empty",
         }
         files = []
-        for filename, text in _SKELETON.items():
+        for filename, text in _model_sources("NewProject").items():
             path = dest / filename
             path.write_text(text, encoding="utf-8")
             files.append(self.assert_project_file(path))
         files.append(self._store_meta(dest, meta))
         return {**meta, "dir": dest, "files": files, "readOnly": False}
+
+    def ensure_project(self, project_id, name, package):
+        """Create ``projects/<id>/`` when that project is missing.
+
+        Does not commit. Returns the info dict when a folder was created,
+        or None when the project is already there. ``package`` is the
+        SysML package name. An existing folder is not rewritten.
+        """
+        if project_id in _RESERVED or not _ID_RE.match(project_id or ""):
+            raise ValueError(f"refusing project id {project_id}")
+        if not _PACKAGE_RE.match(package or ""):
+            raise ValueError(f"refusing package name {package}")
+        display = normalize_project_name(name)
+        if self._is_project(project_id):
+            return None
+        dest = self.projects_dir / project_id
+        dest.mkdir(parents=True, exist_ok=True)
+        meta = {
+            "id": project_id,
+            "name": display,
+            "created": _now(),
+            "owner": "",
+            "kind": "empty",
+        }
+        files = []
+        for filename, text in _model_sources(package).items():
+            path = dest / filename
+            path.write_text(text, encoding="utf-8")
+            files.append(self.assert_project_file(path))
+        files.append(self._store_meta(dest, meta))
+        described = self._describe(dest)
+        return {**described, "dir": dest, "files": files, "readOnly": False}
 
     def copy_example(self, owner=None, example_id=None):
         """Copy a packaged example into a new writable project.
@@ -268,7 +346,7 @@ class ProjectLibrary:
         return {**described, "dir": folder, "files": [path], "readOnly": False}
 
     def list_projects(self):
-        """Newest saved project first, then the read-only repository model."""
+        """Newest saved project first, then Cool Spine when the root has a model."""
         items = []
         if self.projects_dir.is_dir():
             for child in self.projects_dir.iterdir():
@@ -288,8 +366,8 @@ class ProjectLibrary:
             return None
         return {
             "id": REPOSITORY_ID,
-            "name": "Repository model",
-            "readOnly": True,
+            "name": COOL_SPINE_NAME,
+            "readOnly": False,
             "kind": "repository",
             "created": "",
             "owner": "",
@@ -303,7 +381,7 @@ class ProjectLibrary:
             entry = self.repository_entry()
             if entry is None:
                 return None
-            return {"folder": self.root, "readOnly": True, "project": entry}
+            return {"folder": self.root, "readOnly": False, "project": entry}
         if project_id and self._is_project(project_id):
             folder = self.projects_dir / project_id
             return {

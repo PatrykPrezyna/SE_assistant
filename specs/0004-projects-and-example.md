@@ -12,6 +12,10 @@ or 0004.
 **Author:** System
 **Date:** 2026-11-28
 
+Spec 0011 allows saves of the workspace-root model (Cool Spine). The
+packaged examples stay read-only until copied. A project save still
+cannot write that root.
+
 There is no `AGENTS.md` in this repo. This spec follows the same shape as
 `specs/0001-embedded-assistant.md`: write the spec before the code, record
 the persistence choice in `docs/adr/`, and add tests in the same change.

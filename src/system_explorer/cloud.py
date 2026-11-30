@@ -34,7 +34,14 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
 from .app import explorer_return_path, make_handler
-from .projects import ProjectLibrary, project_cookie_header
+from .projects import (
+    PERITASAI_ID,
+    PERITASAI_NAME,
+    PERITASAI_PACKAGE,
+    REPOSITORY_ID,
+    ProjectLibrary,
+    project_cookie_header,
+)
 from .version import __version__
 
 # Assistant imports are done on-demand to avoid circular dependencies
@@ -273,18 +280,34 @@ class GitHubAuth:
                           "id": user.get("id"),
                           "exp": int(time.time()) + SESSION_SECONDS})
 
-    def session_with_cool_spine(self, user) -> str:
-        """Same session, plus the flag that Cool Spine was unlocked.
+    def session_with_unlock(self, user, project_id) -> str:
+        """Same session, plus the flag that ``project_id`` was unlocked.
 
-        The expiry stays the one already signed. The password is not stored.
+        Flags already on the session stay. An older ``coolSpine`` flag is
+        kept as an unlock of the workspace-root model. The expiry stays
+        the one already signed. The password is not stored.
         """
+        unlocked = {}
+        current = user.get("unlocked")
+        if isinstance(current, dict):
+            for key, value in current.items():
+                if isinstance(key, str) and value is True:
+                    unlocked[key] = True
+        if user.get("coolSpine") is True:
+            unlocked[REPOSITORY_ID] = True
+        if isinstance(project_id, str) and project_id:
+            unlocked[project_id] = True
         return self.sign({
             "login": user.get("login"),
             "name": user.get("name"),
             "id": user.get("id"),
             "exp": user.get("exp"),
-            "coolSpine": True,
+            "unlocked": unlocked,
         })
+
+    def session_with_cool_spine(self, user) -> str:
+        """Unlock Cool Spine. Prefer ``session_with_unlock`` for other projects."""
+        return self.session_with_unlock(user, REPOSITORY_ID)
 
     def next_cookie(self, path):
         """Remember a sanitized return path across the GitHub redirect."""
@@ -300,12 +323,12 @@ class GitHubAuth:
     def clear_next_cookie(self):
         return self._cookie(NEXT_COOKIE, "", 0)
 
-    def unlock_cookie(self, user):
+    def unlock_cookie(self, user, project_id):
         remaining = int((user.get("exp") or 0) - time.time())
         if remaining < 1:
             remaining = 1
         return self._cookie(
-            SESSION_COOKIE, self.session_with_cool_spine(user), remaining
+            SESSION_COOKIE, self.session_with_unlock(user, project_id), remaining
         )
 
     def session_user(self, cookie_header):
@@ -494,6 +517,21 @@ def serve_until_stopped(server, sync):
         sync.flush()
 
 
+def ensure_hosted_projects(library, sync):
+    """Create built-in hosted projects the clone does not have yet.
+
+    Today that is PeritasAI (``projects/peritasai/``): an empty package and
+    an empty context file, committed with the same ``commit_and_push`` path
+    as any other project save. An existing folder is left alone. No password
+    is written. Returns the created project, or None when it was already there.
+    """
+    info = library.ensure_project(PERITASAI_ID, PERITASAI_NAME, PERITASAI_PACKAGE)
+    if info is None:
+        return None
+    sync.commit_and_push(info["files"], f"Create project '{info['name']}'")
+    return info
+
+
 def cloud_main():
     """`system-explorer-cloud`: clone the repo, then serve one model folder."""
     repo = _env("GITHUB_REPO", required=True)            # owner/name
@@ -517,10 +555,16 @@ def cloud_main():
     if not folder.is_dir():
         sys.exit(f"MODEL_PATH is not a directory: {model_path}")
     # The folder is a workspace. Projects live under projects/ and are
-    # committed with GitSync. .sysml files already in the folder (the
-    # spine-cooling model, in the deployment) are not the landing project
-    # and are never rewritten. See docs/adr/0007-git-backed-projects.md.
+    # committed with GitSync. Cool Spine (the .sysml files already in the
+    # folder) can be saved too; those commits use the same path. See
+    # docs/adr/0007-git-backed-projects.md and spec 0011.
     library = ProjectLibrary(folder)
+    created = ensure_hosted_projects(library, sync)
+    if created:
+        print(
+            f"Created project '{created['name']}' ({created['id']})",
+            flush=True,
+        )
 
     if _env("ALLOW_ANONYMOUS") == "1":
         auth = None

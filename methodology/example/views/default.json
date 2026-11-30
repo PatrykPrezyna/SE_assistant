@@ -7,6 +7,7 @@
     "Stakeholders::InternalStakeholder",
     "Stakeholders::RegulatoryStakeholder",
     "Stakeholders::Surgeon",
+    "Stakeholders::Patient",
     "Stakeholders::SystemsEngineer",
     "Stakeholders::NotifiedBody",
     "Stakeholders::InfusionPump",
@@ -14,6 +15,7 @@
     "UserNeeds::UserNeed",
     "UserNeeds::SetTargetTemperature",
     "UserNeeds::StableTemperature",
+    "UserNeeds::SafeTissueTemperature",
     "UserNeeds::TraceableNeeds",
     "UserNeeds::ShownConformity"
   ],
