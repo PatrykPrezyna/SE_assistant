@@ -737,26 +737,59 @@ already has `.sysml` files still opens that folder as the one model.
   root (the spine-cooling model, in the Render deployment) are listed as
   **Repository model (read-only)**. The server never writes, deletes, or
   `git add`s a path outside `projects/<id>/`.
-- **Example.** The **Example** button opens the insulin pump shipped in
-  the package (`system_explorer/examples/insulin-pump/`). The package copy
-  is never modified. In a workspace the first save or other write copies
-  it to a new project named **Insulin Pump Example** and continues there. The
-  response includes `switchedProject` with the new id, and the page
-  reloads with an empty undo history so example steps are not replayed
-  in the copy. Without a workspace the example is read-only.
+- **Example.** The **Example** button opens a menu. **Insulin pump** is
+  the model in `system_explorer/examples/insulin-pump/`. **Infusion pump
+  (SysML v2 Masterclass)** is the model in
+  `system_explorer/examples/infusion-pump/`. The package copy is never
+  modified. In a workspace the first save or other write copies the open
+  example to a new project (the insulin pump is named **Insulin Pump
+  Example**; the Masterclass model keeps its example name) and continues
+  there. The response includes `switchedProject` with the new id, and the
+  page reloads with an empty undo history so example steps are not
+  replayed in the copy. Without a workspace the example is read-only.
 - **One toolbar.** After the flexible space: the project name (a button;
-  click it to rename), **Projects**, **Example**, **Undo**, **Redo**, and
-  the save-status word, then Chat and Edit. **Save** stays with the edit
-  controls.
+  click it to rename), **Projects**, **Example** (a menu of the two
+  packaged models), **Undo**, **Redo**, and the save-status word, then
+  Chat and Edit. **Save** stays with the edit controls.
 - **Routes.** `GET /api/projects` returns `{current, projects, canCreate}`.
   `POST /api/projects` creates an empty project. The body may be
   `{"name": "..."}`; omit `name` for "New project". A blank, whitespace-only,
   or over-long name is a 400 and creates nothing. `POST /api/projects/rename`
   with `{"name"}` renames the open project (403 when that project is
   read-only). `POST /api/projects/open` with `{"id"}` switches.
-  `POST /api/projects/example` opens the example.
-  The id `example` is the package, and `repository` is the read-only root
-  model. Neither is a directory name under `projects/`.
+  `POST /api/projects/example` opens an example. The body may be
+  `{"id": "infusion"}`; omit `id` for the insulin pump (`example`).
+  The ids `example` and `infusion` are the packages, and `repository` is
+  the read-only root model. None of them is a directory name under
+  `projects/`.
+- **Cool Spine password.** In hosted mode, `COOL_SPINE_PASSWORD` locks
+  the workspace-root model (the spine-cooling files, listed as **Cool
+  Spine** with a lock icon). Opening it shows a password prompt. The
+  model, its views, its layout, documentation, and the browse listing
+  are not returned until the password matches, and writes stay refused.
+  The check hashes both sides and compares the digests. A success is
+  stored as `coolSpine: true` on the signed session cookie; the password
+  is not stored. Unset or blank leaves the model readable and listed as
+  **Repository model**, which is the previous behavior. Local
+  `system-explorer` does not ask for the password. Anonymous hosted mode
+  has no session cookie, so it cannot unlock the project while the
+  variable is set. `POST /api/projects/unlock` with `{"password": "..."}`
+  is the only call that checks it.
+
+The Masterclass infusion pump is one package, `InfusionPumpExample`:
+the pump, the patient, and the clinician; the use case
+`InfuseMedicationUC` (subject and two actors); and the state machine
+`infusionBehavior` (Infusing, LowPowerHandling, Completed) with
+accept-transitions. An untyped `use case Name { }` is read as a use
+case. Nested `state` blocks become state nodes, `entry action` lines
+show as attributes, and `transition … accept … then …` is a transition
+edge labeled with the event. The initial
+`transition Actions::Action::start then Infusing` is not drawn. These
+are not drawn, and do not warn: `assert` / `assume` / `require`
+constraint bodies, `public import` of `ScalarValues` and `SI`, and the
+trailing `view 'Infusion Pump UC View'`. The curated views are Context,
+Infuse medication, and Infusion behavior. The example passes
+`system-explorer --check`.
 
 The insulin pump is a small medical device: stakeholders are `part def`s
 in the context file (Patient, Caregiver, Endocrinologist, Regulator for
@@ -787,7 +820,9 @@ truth — the container holds only a disposable clone:
   repo, and it must be a directory). It does not have to contain `.sysml`
   files. Signing in creates a project under `projects/` and opens that,
   not the files already at the workspace root. Those stay in git and can
-  be opened read-only from the Projects menu. See **Projects**.
+  be opened read-only from the Projects menu. When `COOL_SPINE_PASSWORD`
+  is set, that model stays locked until the password is entered. See
+  **Projects**.
 - **Reads pull** — every signed-in GET first runs `git pull --rebase`, at
   most once per `PULL_INTERVAL` seconds (default 30), so `.sysml` edits and
   Views pushed from teammates' IDEs show up on refresh. A failed pull is
@@ -832,6 +867,7 @@ Environment variables:
 | `WORK_DIR` | no | where the clone lives, default `/tmp/system-explorer/repo` |
 | `GIT_REMOTE` | no | clone URL override (non-GitHub host, or a local path for testing) |
 | `ALLOW_ANONYMOUS` | no | `1` turns sign-in off (*not needed then). Local testing only |
+| `COOL_SPINE_PASSWORD` | no | locks the workspace-root model (Cool Spine) until this password is entered. Unset or blank leaves it readable |
 
 ## Stakeholder analysis (`methodology/stakeholder_analysis.py`)
 

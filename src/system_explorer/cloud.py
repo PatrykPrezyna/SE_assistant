@@ -227,6 +227,27 @@ class GitHubAuth:
                           "id": user.get("id"),
                           "exp": int(time.time()) + SESSION_SECONDS})
 
+    def session_with_cool_spine(self, user) -> str:
+        """Same session, plus the flag that Cool Spine was unlocked.
+
+        The expiry stays the one already signed. The password is not stored.
+        """
+        return self.sign({
+            "login": user.get("login"),
+            "name": user.get("name"),
+            "id": user.get("id"),
+            "exp": user.get("exp"),
+            "coolSpine": True,
+        })
+
+    def unlock_cookie(self, user):
+        remaining = int((user.get("exp") or 0) - time.time())
+        if remaining < 1:
+            remaining = 1
+        return self._cookie(
+            SESSION_COOKIE, self.session_with_cool_spine(user), remaining
+        )
+
     def session_user(self, cookie_header):
         cookie = _read_cookie(cookie_header, SESSION_COOKIE)
         return self.verify(cookie) if cookie else None

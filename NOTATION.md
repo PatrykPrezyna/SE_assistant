@@ -90,8 +90,9 @@ tree.
 a «satisfy» label.
 
 **Explorer.** Those labels are hidden. A legend (N6) explains the arrow
-styles. Connector labels (which connection, which ports) and flow guards
-(yes/no after a decide) stay on the line.
+styles. Connector labels (which connection, which ports), flow guards
+(yes/no after a decide), and state-transition labels (the accepted
+event) stay on the line.
 
 **Published Viewer.** Same. Connector labels and flow guards stay; other
 edge labels are hidden.
@@ -99,9 +100,10 @@ edge labels are hidden.
 **Model.** Unchanged. Edge kinds in the model JSON stay
 `specialization`, `typing`, `satisfy`, and the rest.
 
-**Override.** Display option `edgeLabels` (default off). Connector and flow
-labels are fixed on. The published Viewer has no Display menu, so other
-labels stay off.
+**Override.** Display option `edgeLabels` (default off). Connector, flow,
+and state-transition labels are fixed on in the Explorer. The published
+Viewer has no Display menu. Connector labels and flow guards stay there;
+other labels, including state-transition events, stay off.
 
 ## N6 — Legend wording and satisfy color
 

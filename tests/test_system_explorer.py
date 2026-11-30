@@ -1747,6 +1747,10 @@ class ServerTests(unittest.TestCase):
         page = self.srv.get("/")
         self.assertIn('id="projectsBtn"', page)
         self.assertIn('id="exampleBtn"', page)
+        self.assertIn('id="exampleMenu"', page)
+        self.assertIn('id="exampleInfusion"', page)
+        self.assertIn("Infusion pump (SysML v2 Masterclass)", page)
+        self.assertIn('id="unlockForm"', page)
         self.assertIn(">Example<", page)
         self.assertIn(">Projects<", page)
         # One toolbar: view, Save, then Projects, Example, Undo, Redo, status.
@@ -3476,6 +3480,25 @@ class CloudSessionTests(unittest.TestCase):
         local = cloud_mod.GitHubAuth("c", "s", "k", "http://localhost:8080",
                                      "team/model")
         self.assertNotIn("Secure", local._cookie("a", "b", 1))
+
+    def test_cool_spine_unlock_is_part_of_the_signed_session(self):
+        user = {"login": "alice", "name": "Alice", "id": 7,
+                "exp": int(time.time()) + 3600}
+        cookie = self.auth.session_with_cool_spine(user)
+        got = self.auth.verify(cookie)
+        self.assertEqual(got["login"], "alice")
+        self.assertIs(got["coolSpine"], True)
+        self.assertNotIn("password", json.dumps(got))
+        body, mac = cookie.rsplit(".", 1)
+        import base64
+        payload = json.loads(base64.urlsafe_b64decode(body.encode()))
+        payload["login"] = "mallory"
+        forged = base64.urlsafe_b64encode(
+            json.dumps(payload, separators=(",", ":")).encode()
+        ).decode().rstrip("=")
+        # The signer does not strip padding; either form must fail the MAC.
+        self.assertIsNone(self.auth.verify(forged + "." + mac))
+        self.assertIsNone(self.auth.verify(body + "." + "ab" * 32))
 
     def test_allowed_users_list_overrides_collaborator_check(self):
         auth = cloud_mod.GitHubAuth("c", "s", "k", "https://x", "team/model",
@@ -5891,6 +5914,62 @@ class ProjectLibraryTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("no warnings", proc.stdout)
 
+    def test_infusion_example_is_the_masterclass_file_and_checks_clean(self):
+        folder = projects_mod.infusion_dir()
+        text = (folder / "InfusionPumpExample.sysml").read_text(encoding="utf-8")
+        self.assertIn("BruceDouglass/SysML-v2-MasterClass", text)
+        self.assertIn("Apache License 2.0", text)
+        self.assertIn("Bruce Powel Douglass", text)
+        for snippet in (
+            "package InfusionPumpExample {",
+            "use case InfuseMedicationUC {",
+            "assert constraint inv_stablePower {",
+            "require constraint post_infusionComplete {",
+            "state infusionBehavior {",
+            "transition Infusing accept evLowPower then LowPowerHandling;",
+            "transition Actions::Action::start then Infusing;",
+            "view 'Infusion Pump UC View' : DS_Views::SymbolicViews::gv;",
+        ):
+            self.assertIn(snippet, text)
+        notice = (folder / "NOTICE").read_text(encoding="utf-8")
+        self.assertIn("Apache License 2.0", notice)
+        self.assertIn("ch5/InfusionPumpExample.sysml", notice)
+        model, _paths = app_mod.load_folder(folder)
+        self.assertEqual(model["warnings"], [])
+        by_name = {n["name"]: n for n in model["nodes"]}
+        self.assertEqual(by_name["InfuseMedicationUC"]["kind"], "use case")
+        self.assertIn("in orderedDose : Real", by_name["InfuseMedicationUC"]["attributes"])
+        self.assertEqual(
+            by_name["LowPowerHandling"]["attributes"],
+            ["entry switchToBackupPower", "entry alertClinician"],
+        )
+        transitions = {
+            (e["from"].split("::")[-1], e["to"].split("::")[-1], e["label"])
+            for e in model["edges"] if e["kind"] == "transition"
+        }
+        self.assertIn(("Infusing", "LowPowerHandling", "evLowPower"), transitions)
+        self.assertIn(("Infusing", "Completed", "evInfusionComplete"), transitions)
+        self.assertIn(("LowPowerHandling", "Infusing", "evPowerRestored"), transitions)
+        self.assertIn(("Infusing", "Infusing", "evStartInfusion"), transitions)
+        actors = {
+            (e["to"].split("::")[-1], e["label"])
+            for e in model["edges"] if e["kind"] == "association"
+        }
+        self.assertIn(("InfusionPump", "pump"), actors)
+        self.assertIn(("Patient", "patient"), actors)
+        self.assertIn(("Clinician", "clinician"), actors)
+        # Different lengths must both come back false. The compare hashes
+        # first, so this is not an early length check on the raw password.
+        self.assertTrue(app_mod.passwords_match("dummy-cool-spine", "dummy-cool-spine"))
+        self.assertFalse(app_mod.passwords_match("dummy", "dummy-cool-spine"))
+        self.assertFalse(app_mod.passwords_match("dummy-cool-spine-extra", "dummy-cool-spine"))
+        self.assertFalse(app_mod.passwords_match(None, "dummy-cool-spine"))
+        proc = subprocess.run(
+            [sys.executable, "-m", "system_explorer", str(folder), "--check"],
+            cwd=SRC, capture_output=True, text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
     def test_example_files_are_package_data_in_the_wheel(self):
         # Same install path as the Docker image (`pip install .`). A previous
         # bug shipped the package without its data files.
@@ -5899,6 +5978,8 @@ class ProjectLibraryTests(unittest.TestCase):
         pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn("examples/insulin-pump/*.sysml", pyproject)
         self.assertIn("examples/insulin-pump/views/*.json", pyproject)
+        self.assertIn("examples/infusion-pump/*.sysml", pyproject)
+        self.assertIn("examples/infusion-pump/NOTICE", pyproject)
         with tempfile.TemporaryDirectory() as tmp:
             subprocess.check_call(
                 [sys.executable, "-m", "pip", "wheel", "--no-deps", "-w", tmp, str(root)],
@@ -5913,6 +5994,11 @@ class ProjectLibraryTests(unittest.TestCase):
             "system_explorer/examples/insulin-pump/views/context.json",
             "system_explorer/examples/insulin-pump/views/occlusion.json",
             "system_explorer/examples/insulin-pump/layout.json",
+            "system_explorer/examples/infusion-pump/InfusionPumpExample.sysml",
+            "system_explorer/examples/infusion-pump/views/use-case.json",
+            "system_explorer/examples/infusion-pump/views/behavior.json",
+            "system_explorer/examples/infusion-pump/NOTICE",
+            "system_explorer/examples/infusion-pump/LICENSE",
         ):
             self.assertIn(rel, names)
 
@@ -6166,6 +6252,74 @@ class ProjectServerTests(unittest.TestCase):
         self.assertEqual(self.sentinel.read_bytes(), self.before)
         self.assertFalse((self.root / "layout.json").exists())
 
+    def test_infusion_example_opens_and_a_write_copies_it(self):
+        source = projects_mod.infusion_dir() / "InfusionPumpExample.sysml"
+        before = source.read_bytes()
+        status, headers, body = self.request(
+            "POST", "/api/projects/example", {"id": "infusion"}
+        )
+        self.assertEqual(status, 200, body)
+        opened = json.loads(body)
+        self.assertEqual(opened["id"], "infusion")
+        self.assertEqual(opened["name"], projects_mod.INFUSION_NAME)
+        cookie = _cookie_pair(headers["Set-Cookie"])
+        status, _, body = self.request("GET", "/api/model", cookie=cookie)
+        self.assertEqual(status, 200)
+        model = json.loads(body)
+        self.assertEqual(model["warnings"], [])
+        names = {n["name"] for n in model["nodes"]}
+        self.assertIn("InfuseMedicationUC", names)
+        self.assertIn("Infusing", names)
+        status, _, views = self.request("GET", "/api/views", cookie=cookie)
+        view_ids = {v["id"] for v in json.loads(views)}
+        self.assertIn("use-case", view_ids)
+        self.assertIn("behavior", view_ids)
+        status, _, listed = self.request("GET", "/api/projects", cookie=cookie)
+        examples = {item["id"]: item["name"] for item in json.loads(listed)["examples"]}
+        self.assertEqual(examples["example"], "Insulin pump")
+        self.assertEqual(examples["infusion"], projects_mod.INFUSION_NAME)
+        status, headers, written = self.request(
+            "PUT", "/api/views/use-case",
+            {"version": 1, "name": "Infuse medication", "elements": [], "nodes": {}},
+            cookie,
+        )
+        self.assertEqual(status, 200, written)
+        saved = json.loads(written)
+        self.assertNotEqual(saved["switchedProject"], "infusion")
+        status, _, listed = self.request(
+            "GET", "/api/projects",
+            cookie=_cookie_pair(headers["Set-Cookie"]),
+        )
+        self.assertEqual(
+            json.loads(listed)["current"]["name"], projects_mod.INFUSION_COPY_NAME
+        )
+        self.assertEqual(source.read_bytes(), before)
+        self.assertEqual(self.sentinel.read_bytes(), self.before)
+
+    def test_local_workspace_ignores_cool_spine_password(self):
+        os.environ["COOL_SPINE_PASSWORD"] = "dummy-cool-spine"
+        try:
+            status, headers, body = self.request(
+                "POST", "/api/projects/open", {"id": "repository"}
+            )
+            self.assertEqual(status, 200, body)
+            opened = json.loads(body)
+            self.assertEqual(opened["name"], "Repository model")
+            self.assertFalse(opened.get("locked"))
+            cookie = _cookie_pair(headers["Set-Cookie"])
+            status, _, body = self.request("GET", "/api/model", cookie=cookie)
+            self.assertEqual(status, 200)
+            self.assertIn("sentinel-spine-cooling", body)
+            status, _, listed = self.request("GET", "/api/projects", cookie=cookie)
+            repo = [
+                item for item in json.loads(listed)["projects"]
+                if item["id"] == "repository"
+            ][0]
+            self.assertEqual(repo["name"], "Repository model")
+            self.assertFalse(repo.get("protected"))
+        finally:
+            os.environ.pop("COOL_SPINE_PASSWORD", None)
+
 
 class ProjectCloudTests(unittest.TestCase):
     """Hosted mode: login creates a project and does not rewrite the root."""
@@ -6363,6 +6517,85 @@ class ProjectCloudTests(unittest.TestCase):
             [line for line in committed.splitlines() if line.strip()],
             [f"projects/{created['id']}/project.json"],
         )
+
+    def test_cool_spine_stays_locked_until_the_session_is_unlocked(self):
+        os.environ["COOL_SPINE_PASSWORD"] = "dummy-cool-spine"
+        try:
+            cookie = self.login()
+            session = [
+                part for part in cookie.split("; ")
+                if part.startswith(cloud_mod.SESSION_COOKIE + "=")
+            ][0]
+            status, headers, body = self.request(
+                "POST", "/api/projects/open", {"id": "repository"}, cookie
+            )
+            self.assertEqual(status, 200, body)
+            opened_meta = json.loads(body)
+            self.assertEqual(opened_meta["name"], "Cool Spine")
+            self.assertTrue(opened_meta["locked"])
+            project = _cookie_pair([
+                c for c in headers.get_all("Set-Cookie")
+                if c.startswith(projects_mod.PROJECT_COOKIE + "=")
+            ][0])
+            locked = session + "; " + project
+            status, _, page = self.request("GET", "/", cookie=locked)
+            self.assertEqual(status, 200)
+            self.assertIn('id="unlockForm"', page)
+            self.assertNotIn("sentinel-spine-cooling", page)
+            status, _, listed = self.request("GET", "/api/projects", cookie=locked)
+            payload = json.loads(listed)
+            self.assertTrue(payload["current"]["locked"])
+            self.assertEqual(payload["current"]["name"], "Cool Spine")
+            repo = [
+                item for item in payload["projects"] if item["id"] == "repository"
+            ][0]
+            self.assertTrue(repo["protected"])
+            self.assertTrue(repo["locked"])
+            for path in ("/api/model", "/api/views", "/api/layout", "/api/browse"):
+                status, _, body = self.request("GET", path, cookie=locked)
+                self.assertEqual(status, 403, path)
+                self.assertNotIn("sentinel-spine-cooling", body)
+                self.assertNotIn("DoNotTouch", body)
+                self.assertTrue(json.loads(body)["locked"])
+            status, _, _ = self.request(
+                "POST", "/api/layout", {"docs": {"x": True}}, locked
+            )
+            self.assertEqual(status, 403)
+            self.assertFalse((self.work / "layout.json").exists())
+            self.assertEqual(self.sentinel.read_bytes(), self.before)
+
+            status, bad_headers, body = self.request(
+                "POST", "/api/projects/unlock",
+                {"password": "not-the-password"}, locked,
+            )
+            self.assertEqual(status, 403, body)
+            self.assertNotIn("not-the-password", body)
+            self.assertFalse(bad_headers.get_all("Set-Cookie"))
+            status, _, body = self.request("GET", "/api/model", cookie=locked)
+            self.assertEqual(status, 403)
+            self.assertNotIn("DoNotTouch", body)
+
+            status, good_headers, body = self.request(
+                "POST", "/api/projects/unlock",
+                {"password": "dummy-cool-spine"}, locked,
+            )
+            self.assertEqual(status, 200, body)
+            new_session = _cookie_pair([
+                c for c in good_headers.get_all("Set-Cookie")
+                if c.startswith(cloud_mod.SESSION_COOKIE + "=")
+            ][0])
+            unlocked = new_session + "; " + project
+            status, _, body = self.request("GET", "/api/model", cookie=unlocked)
+            self.assertEqual(status, 200)
+            self.assertIn("DoNotTouch", body)
+            self.assertIn("sentinel-spine-cooling", body)
+            # The session from before the unlock still cannot read it.
+            status, _, body = self.request("GET", "/api/model", cookie=locked)
+            self.assertEqual(status, 403)
+            self.assertNotIn("DoNotTouch", body)
+            self.assertEqual(self.sentinel.read_bytes(), self.before)
+        finally:
+            os.environ.pop("COOL_SPINE_PASSWORD", None)
 
 
 class ProjectCliTests(unittest.TestCase):

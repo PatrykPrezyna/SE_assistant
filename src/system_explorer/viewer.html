@@ -44,6 +44,30 @@
   #projectMenu button.item small { display: block; color: #667; font-size: 12px;
     font-weight: 400; }
   #projectMenu button.item.current { font-weight: 650; }
+  #projectMenu .lock { margin-right: 6px; }
+  #exampleMenu { min-width: 320px; right: 0; left: auto; }
+  #lockScreen { position: fixed; top: var(--bar); left: 0; right: 0; bottom: 0;
+    z-index: 8; display: flex; align-items: center; justify-content: center;
+    background: #f3f5f8; }
+  #lockScreen[hidden] { display: none; }
+  #unlockForm { width: min(360px, calc(100vw - 32px)); background: #fff;
+    border: 1px solid #e2e5ea; border-radius: 12px; padding: 28px 24px 22px;
+    box-shadow: 0 8px 28px rgba(0,0,0,.08); }
+  #unlockForm h2 { margin: 0 0 8px; font-size: 22px; }
+  #unlockForm p { margin: 0 0 16px; color: #444; line-height: 1.4; }
+  #unlockForm label { display: block; font-size: 13px; font-weight: 650;
+    margin-bottom: 6px; }
+  #unlockForm input { width: 100%; box-sizing: border-box; font: inherit;
+    font-size: 16px; min-height: 40px; padding: 6px 10px; border-radius: 8px;
+    border: 1px solid #d5d8de; }
+  #unlockForm button { margin-top: 14px; font: inherit; font-size: 15px;
+    min-height: 40px; padding: 6px 16px; border-radius: 8px;
+    border: 1px solid #1a6bbf; background: #1a6bbf; color: #fff; cursor: pointer; }
+  #unlockError { color: #a12622; min-height: 1.2em; margin: 12px 0 0; }
+  #unlockError:empty { display: none; }
+  .lock-mark { font-size: 28px; margin: 0 0 8px; }
+  body.locked #zoombar, body.locked #emptyHint, body.locked #tree {
+    display: none !important; }
   /* Reading is the default. Edit (expert mode) reveals the authoring
      controls — see setExpertMode(). */
   body:not(.expert) .expert-only,
@@ -127,6 +151,9 @@
   .node.usage rect.body { fill: #fff; }
   .node.actor rect.body { fill: #f3f0ff; stroke: #5b4b8a; }
   .node.usecase rect.body { fill: #f3fff6; stroke: #2e7d4f; }
+  .node.state rect.body { fill: #fff7ee; stroke: #b86e00; }
+  .edge.transition line.wire, .edge.transition path.wire { stroke: #b86e00; }
+  .edge.transition text { fill: #8a4b08; font-size: 11px; }
   .node line.sep { stroke: #d5d8de; stroke-width: 1; }
   .node text { fill: #222; font-size: 12px; }
   .node text.stereo { fill: #666; font-size: 11px; }
@@ -365,13 +392,30 @@
     <button type="button" id="projectsBtn" title="Open a recent project">Projects</button>
     <div id="projectMenu" class="menu-panel" role="menu"></div>
   </div>
-  <button type="button" id="exampleBtn" title="Open the insulin pump example">Example</button>
+  <div class="menu-wrap" id="exampleWrap">
+    <button type="button" id="exampleBtn" title="Open an example project">Example</button>
+    <div id="exampleMenu" class="menu-panel" role="menu">
+      <button type="button" class="item" id="exampleInsulin" data-example="example">Insulin pump</button>
+      <button type="button" class="item" id="exampleInfusion" data-example="infusion">Infusion pump (SysML v2 Masterclass)</button>
+    </div>
+  </div>
   <button id="undoBtn" type="button" title="Undo (Ctrl+Z)" disabled>Undo</button>
   <button id="redoBtn" type="button" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
   <span id="status" class="saved" role="status">Saved</span>
   <button id="assistantToggle" title="Open the SE assistant chat">Chat</button>
   <button id="expertBtn" aria-pressed="false" title="Edit — move elements and change views">Edit</button>
   <button id="warnBtn" style="display:none" title="Model validation warnings — click to show/hide"></button>
+</div>
+<div id="lockScreen" hidden>
+  <form id="unlockForm">
+    <p class="lock-mark" aria-hidden="true">&#128274;</p>
+    <h2>Cool Spine</h2>
+    <p>Enter the password to open this project.</p>
+    <label for="unlockPassword">Password</label>
+    <input id="unlockPassword" name="password" type="password" autocomplete="current-password">
+    <button type="submit">Unlock</button>
+    <p id="unlockError" role="alert"></p>
+  </form>
 </div>
 <div id="quickAdd" class="hidden" aria-label="Add to the model">
   <form id="qaStakeholder" class="qa-row">
@@ -833,12 +877,15 @@ function createNodeEl(n) {
     for (const item of comp) w = Math.max(w, textWidth(item.text, fontFor(item)) + 2 * PAD);
   w = Math.ceil(w);
   if (d.kind === "action") w = Math.max(w, 156);
+  if (d.kind === "use case" || d.kind === "use case def") w = Math.max(w, 196);
+  if (d.kind === "state") w = Math.max(w, 176);
 
   const g = document.createElementNS(svg.namespaceURI, "g");
   g.classList.add("node");
   if (d.kind.startsWith("requirement")) g.classList.add("req");
   if (d.kind === "actor def" || d.kind === "actor") g.classList.add("actor");
   if (d.kind === "use case def" || d.kind === "use case") g.classList.add("usecase");
+  if (d.kind === "state") g.classList.add("state");
   if (d.kind === "action") g.classList.add("action");
   if (d.kind === "control") g.classList.add("control");
   if (d.kind === "decision") g.classList.add("decision");
@@ -851,7 +898,8 @@ function createNodeEl(n) {
   // kinds still get `.usage` unless they have their own class above.
   const activityShape = ["action", "control", "decision", "start", "end",
     "fork", "join", "merge"].includes(d.kind);
-  if (!d.kind.endsWith("def") && d.kind !== "part" && !activityShape)
+  if (!d.kind.endsWith("def") && d.kind !== "part" && d.kind !== "state"
+      && !activityShape)
     g.classList.add("usage");
   g.dataset.id = d.id;
 
@@ -877,7 +925,7 @@ function createNodeEl(n) {
 
   const rect = document.createElementNS(svg.namespaceURI, "rect");
   rect.setAttribute("class", "body");
-  rect.setAttribute("rx", d.kind === "action" ? "16" : "6");
+  rect.setAttribute("rx", d.kind === "action" ? "16" : (d.kind === "state" ? "18" : "6"));
   g.appendChild(rect);
 
   let y = PAD + 12;
@@ -981,6 +1029,28 @@ function activityRoute(a, b) {
 function updateEdge(e) {
   const a = nodes[e.data.from], b = nodes[e.data.to];
   if (!a || !b) return;
+  if (a === b) {
+    const x = a.x, y = a.y + a.h / 2;
+    const d = `M ${x} ${y - 8} C ${x - 56} ${y - 36}, ${x - 56} ${y + 36}, ${x} ${y + 10}`;
+    if (!e.loop) {
+      e.loop = document.createElementNS(svg.namespaceURI, "path");
+      e.loop.setAttribute("class", "wire");
+      e.loop.setAttribute("marker-end", "url(#mArrow)");
+      e.el.appendChild(e.loop);
+      e.line.setAttribute("display", "none");
+    }
+    e.loop.setAttribute("d", d);
+    if (e.hit.tagName === "line") {
+      e.hit.setAttribute("x1", x); e.hit.setAttribute("y1", y);
+      e.hit.setAttribute("x2", x + 36); e.hit.setAttribute("y2", y + 8);
+    }
+    if (e.label) {
+      e.label.setAttribute("x", x - 62);
+      e.label.setAttribute("y", y - 4);
+      e.label.setAttribute("text-anchor", "end");
+    }
+    return;
+  }
   if (e.path) {
     const route = activityRoute(a, b);
     e.path.setAttribute("d", route.d);
@@ -994,6 +1064,43 @@ function updateEdge(e) {
   }
   let ax = a.x + a.w / 2, ay = a.y + a.h / 2;
   let bx = b.x + b.w / 2, by = b.y + b.h / 2;
+  // A straight offset collapses on a long edge: the ray from the box
+  // center only shifts the anchor by a few pixels. Bow the two
+  // directions of a state transition so each event has its own arc.
+  if (e.data.kind === "transition" && e.off) {
+    const p1 = rectAnchor(a, bx, by);
+    const p2 = rectAnchor(b, ax, ay);
+    // Normal is taken from a left-to-right direction, so a reversed
+    // transition bows the opposite way from its pair instead of
+    // tracing the same arc.
+    let sx = p2.x - p1.x, sy = p2.y - p1.y;
+    if (sx < 0 || (sx === 0 && sy < 0)) { sx = -sx; sy = -sy; }
+    const slen = Math.hypot(sx, sy) || 1;
+    const nx = -sy / slen, ny = sx / slen;
+    const peakX = (p1.x + p2.x) / 2 + nx * e.off;
+    const peakY = (p1.y + p2.y) / 2 + ny * e.off;
+    const d = `M ${p1.x} ${p1.y} Q ${peakX + nx * e.off} ${peakY + ny * e.off} ${p2.x} ${p2.y}`;
+    if (!e.bow) {
+      e.bow = document.createElementNS(svg.namespaceURI, "path");
+      e.bow.setAttribute("class", "wire");
+      e.bow.setAttribute("marker-end", "url(#mArrow)");
+      e.el.appendChild(e.bow);
+      e.line.setAttribute("display", "none");
+    }
+    e.bow.setAttribute("d", d);
+    if (e.hit.tagName === "line") {
+      e.hit.setAttribute("x1", p1.x); e.hit.setAttribute("y1", p1.y);
+      e.hit.setAttribute("x2", p2.x); e.hit.setAttribute("y2", p2.y);
+    }
+    if (e.label) {
+      const side = Math.sign(e.off);
+      e.label.setAttribute("text-anchor", "middle");
+      e.label.setAttribute("dominant-baseline", "middle");
+      e.label.setAttribute("x", peakX + nx * side * 13);
+      e.label.setAttribute("y", peakY + ny * side * 13);
+    }
+    return;
+  }
   if (e.off) {
     const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
     const px = -dy / len * e.off, py = dx / len * e.off;
@@ -1042,6 +1149,7 @@ function createEdgeEl(data) {
   if (data.kind === "verify") line.setAttribute("marker-end", "url(#mOpen)");
   if (data.kind === "derive") line.setAttribute("marker-end", "url(#mOpenDerive)");
   if (data.kind === "stakeholder") line.setAttribute("marker-end", "url(#mOpenStake)");
+  if (data.kind === "transition") line.setAttribute("marker-end", "url(#mArrow)");
   if (data.kind === "connector") {
     line.setAttribute("marker-start", "url(#mBall)");
     line.setAttribute("marker-end", "url(#mBall)");
@@ -1058,7 +1166,8 @@ function createEdgeEl(data) {
     data.kind === "satisfy" || data.kind === "verify" || data.kind === "derive"
     || data.kind === "stakeholder" || data.kind === "association");
   if (data.label && (displayOpts().edgeLabels || data.kind === "connector"
-      || data.kind === "flow" || data.kind === "itemflow" || traceLabel)) {
+      || data.kind === "flow" || data.kind === "itemflow"
+      || data.kind === "transition" || traceLabel)) {
     label = document.createElementNS(svg.namespaceURI, "text");
     label.textContent = data.label;
     g.appendChild(label);
@@ -1071,7 +1180,7 @@ function updateAllEdges() { for (const e of edges) updateEdge(e); }
 // ---------------------------------------------------------------- legend
 
 const LEGEND_ORDER = ["specialization", "composition", "typing", "satisfy",
-  "verify", "derive", "stakeholder", "connector", "association"];
+  "verify", "derive", "stakeholder", "connector", "association", "transition"];
 const LEGEND_LABELS = {
   specialization: "kind of",
   composition: "composition (has part)",
@@ -1082,6 +1191,7 @@ const LEGEND_LABELS = {
   stakeholder: "stakeholder of",
   connector: "connector",
   association: "association (actor/subject ↔ use case)",
+  transition: "state transition",
 };
 
 function legendRow(kind) {
@@ -1093,6 +1203,7 @@ function legendRow(kind) {
     : kind === "stakeholder" ? "#b85c38"
     : kind === "connector" ? "#2a8f4d"
     : kind === "association" ? "#6a3fa0"
+    : kind === "transition" ? "#b86e00"
     : "#555";
   let marker = "";
   if (kind === "specialization") marker = 'marker-end="url(#mTriangle)"';
@@ -1103,6 +1214,7 @@ function legendRow(kind) {
   if (kind === "derive") marker = 'marker-end="url(#mOpenDerive)"';
   if (kind === "stakeholder") marker = 'marker-end="url(#mOpenStake)"';
   if (kind === "connector") marker = 'marker-start="url(#mBall)" marker-end="url(#mBall)"';
+  if (kind === "transition") marker = 'marker-end="url(#mArrow)"';
   return '<div class="lrow"><svg width="66" height="14">' +
     `<line x1="2" y1="7" x2="48" y2="7" stroke="${color}" stroke-width="1.2" ` +
     (dashed ? 'stroke-dasharray="5 4" ' : "") + marker + "/></svg>" +
@@ -1987,7 +2099,10 @@ function buildBddNodesEdges() {
     const e = createEdgeEl(d);
     const key = [d.from, d.to].sort().join("|");
     const i = (pairSeen[key] = (pairSeen[key] || 0) + 1);
-    if (pairCount[key] > 1) e.off = (i - 1 - (pairCount[key] - 1) / 2) * 16;
+    if (pairCount[key] > 1) {
+      const gap = d.kind === "transition" ? 56 : 16;
+      e.off = (i - 1 - (pairCount[key] - 1) / 2) * gap;
+    }
     edges.push(e);
     edgeLayer.appendChild(e.el);
   }
@@ -3426,8 +3541,24 @@ document.getElementById("warnBtn").addEventListener("click", () => {
   box.style.display = box.style.display === "block" ? "none" : "block";
 });
 
+async function fetchModel() {
+  const res = await fetch("/api/model");
+  if (res.status === 403) {
+    try {
+      const body = await res.json();
+      if (body && body.locked) return { locked: true };
+    } catch (e) { /* not the lock response */ }
+    return { error: "Cool Spine is locked", locked: true };
+  }
+  return await res.json();
+}
+
 async function loadModel() {
-  const m = await (await fetch("/api/model")).json();
+  const m = await fetchModel();
+  if (m && m.locked) {
+    showLockScreen();
+    return;
+  }
   const errEl = document.getElementById("error");
   if (m.error) {
     errEl.textContent = "Parse error: " + m.error;
@@ -3660,6 +3791,14 @@ async function loadProjectChrome() {
       btn.type = "button";
       btn.className = "item"
         + (data.current && project.id === data.current.id ? " current" : "");
+      if (project.protected) {
+        const icon = document.createElement("span");
+        icon.className = "lock";
+        icon.textContent = "\u{1F512}";
+        icon.title = "Password protected";
+        icon.setAttribute("aria-label", "Locked");
+        btn.appendChild(icon);
+      }
       btn.appendChild(document.createTextNode(project.name
         + (project.readOnly ? " (read-only)" : "")));
       const stamp = projectStamp(project);
@@ -3671,7 +3810,10 @@ async function loadProjectChrome() {
       btn.addEventListener("click", () => openProject(project.id));
       menu.appendChild(btn);
     }
-  } catch (e) { /* the diagram still loads without the project menu */ }
+    return data;
+  } catch (e) {
+    return null; // the diagram still loads without the project menu
+  }
 }
 
 document.getElementById("projectLabel").addEventListener("click", openRenameDialog);
@@ -3682,22 +3824,69 @@ document.getElementById("projectsBtn").addEventListener("click", evt => {
   closeMenus();
   if (!wasOpen) menu.classList.add("open");
 });
-document.getElementById("exampleBtn").addEventListener("click", () => {
-  openProject("example");
+document.getElementById("exampleBtn").addEventListener("click", evt => {
+  evt.stopPropagation();
+  const menu = document.getElementById("exampleMenu");
+  const wasOpen = menu.classList.contains("open");
+  closeMenus();
+  if (!wasOpen) menu.classList.add("open");
+});
+document.getElementById("exampleMenu").addEventListener("click", evt => {
+  const btn = evt.target.closest("[data-example]");
+  if (!btn) return;
+  openProject(btn.dataset.example);
+});
+
+function showLockScreen() {
+  document.body.classList.add("locked");
+  const screen = document.getElementById("lockScreen");
+  if (screen) screen.hidden = false;
+  const input = document.getElementById("unlockPassword");
+  if (input) input.focus();
+}
+
+document.getElementById("unlockForm").addEventListener("submit", async evt => {
+  evt.preventDefault();
+  const input = document.getElementById("unlockPassword");
+  const error = document.getElementById("unlockError");
+  error.textContent = "";
+  const res = await fetch("/api/projects/unlock", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password: input.value }),
+  });
+  if (res.ok) {
+    location.reload();
+    return;
+  }
+  error.textContent = "That password is not right.";
+  input.focus();
+  input.select();
 });
 
 async function init() {
-  loadProjectChrome();
+  const listed = await loadProjectChrome();
+  if (listed && listed.current && listed.current.locked) {
+    showLockScreen();
+    return;
+  }
   try {
-    const saved = await (await fetch("/api/layout")).json();
-    if (saved && typeof saved === "object") layout = saved;
+    const layoutRes = await fetch("/api/layout");
+    if (layoutRes.ok) {
+      const saved = await layoutRes.json();
+      if (saved && typeof saved === "object" && !saved.locked) layout = saved;
+    }
   } catch (e) { /* no layout yet */ }
   if (!layout.docs) layout.docs = {};  // nodeId -> documentation path/URL
   if (!layout.version) layout.version = LAYOUT_VERSION;
   setExpertMode("expertMode" in layout ? layout.expertMode : false);
   setTreeOpen("treeOpen" in layout ? layout.treeOpen : true);
 
-  const m = await (await fetch("/api/model")).json();
+  const m = await fetchModel();
+  if (m && m.locked) {
+    showLockScreen();
+    return;
+  }
   const errEl = document.getElementById("error");
   if (m.error) {
     errEl.textContent = "Parse error: " + m.error;
@@ -3759,6 +3948,8 @@ function closeMenus() {
   document.getElementById("moreMenu").classList.remove("open");
   const projects = document.getElementById("projectMenu");
   if (projects) projects.classList.remove("open");
+  const examples = document.getElementById("exampleMenu");
+  if (examples) examples.classList.remove("open");
 }
 function toggleMenu(id, evt) {
   evt.stopPropagation();

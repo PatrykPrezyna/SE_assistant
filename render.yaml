@@ -36,6 +36,11 @@ services:
         generateValue: true
       - key: ALLOWED_USERS
         sync: false
+      # Locks the workspace-root model (Cool Spine) in the hosted app.
+      # Leave it unset to keep that model readable. Set it in the Render
+      # dashboard; do not commit the password.
+      - key: COOL_SPINE_PASSWORD
+        sync: false
       # SE Assistant (AI chat) configuration
       - key: ASSISTANT_BASE_URL
         sync: false

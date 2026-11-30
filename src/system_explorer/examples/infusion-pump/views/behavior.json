@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "Infusion behavior",
+  "description": "Infusing, low power, and completion.",
+  "elements": [
+    "InfusionPumpExample::InfuseMedicationUC::Infusing",
+    "InfusionPumpExample::InfuseMedicationUC::LowPowerHandling",
+    "InfusionPumpExample::InfuseMedicationUC::Completed"
+  ],
+  "nodes": {
+    "InfusionPumpExample::InfuseMedicationUC::Infusing": {"x": 360, "y": 72},
+    "InfusionPumpExample::InfuseMedicationUC::LowPowerHandling": {"x": 820, "y": 72},
+    "InfusionPumpExample::InfuseMedicationUC::Completed": {"x": 360, "y": 320}
+  },
+  "hiddenEdges": [],
+  "view": {"x": 24, "y": 24, "k": 1},
+  "options": {"edgeLabels": true}
+}
