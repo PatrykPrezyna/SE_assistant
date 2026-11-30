@@ -4025,6 +4025,17 @@ def _load_stakeholder_tool():
     return module
 
 
+def _report_section(report, heading):
+    lines = report.splitlines()
+    start = lines.index(heading)
+    picked = [lines[start]]
+    for line in lines[start + 1:]:
+        if not line.startswith("  "):
+            break
+        picked.append(line)
+    return "\n".join(picked)
+
+
 class StakeholderAnalysisTests(unittest.TestCase):
     """The stakeholder-analysis activity: register in, SysML and process state out."""
 
@@ -4035,21 +4046,28 @@ class StakeholderAnalysisTests(unittest.TestCase):
         cls.example = cls.root / "methodology" / "example"
         cls.methodology = cls.root / "methodology" / "product-development.yaml"
 
-    def test_methodology_file_declares_the_three_rules(self):
+    def test_methodology_file_declares_steps_and_exit_rules(self):
         methodology_id, activity = self.tool.load_methodology(self.methodology)
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["order"], 1)
         self.assertEqual(
             [step["id"] for step in activity["method"]["steps"]],
-            ["list", "needs", "categorize"],
+            ["list", "who-is-missing", "needs", "categorize"],
         )
+        who = activity["method"]["steps"][1]["text"]
+        for phrase in (
+            "uses", "affected", "pays", "regulates", "maintains", "develops",
+        ):
+            self.assertIn(phrase, who)
+        self.assertIn("Optionally", activity["method"]["steps"][3]["text"])
+        self.assertIn("other", activity["method"]["steps"][3]["text"])
         self.assertEqual(
             [item["id"] for item in activity["method"]["categories"]],
             ["customer", "internal", "regulatory"],
         )
         self.assertEqual(
             [rule["id"] for rule in activity["method"]["exit"]],
-            ["has-stakeholder", "each-has-need", "each-categorized"],
+            ["has-stakeholder", "each-has-need"],
         )
 
     def test_yaml_keeps_quoted_colons_and_drops_comments(self):
@@ -4076,19 +4094,36 @@ class StakeholderAnalysisTests(unittest.TestCase):
             for e in edges_of(model, "specialization")
         }
         self.assertIn(("Surgeon", "Customer"), specs)
+        self.assertIn(("Patient", "Customer"), specs)
         self.assertIn(("SystemsEngineer", "InternalStakeholder"), specs)
         self.assertIn(("NotifiedBody", "RegulatoryStakeholder"), specs)
         self.assertIn(("Customer", "Stakeholder"), specs)
+        self.assertEqual(
+            node(model, "Surgeon")["attributes"],
+            ["interacts : Boolean = true"],
+        )
+        self.assertEqual(
+            node(model, "Patient")["attributes"],
+            ["interacts : Boolean = true"],
+        )
+        self.assertEqual(
+            node(model, "NotifiedBody")["attributes"],
+            ["interacts : Boolean = false"],
+        )
         need = node(model, "SetTargetTemperature")
         self.assertEqual(need["kind"], "requirement")
         self.assertEqual(need["shortName"], "NEED-1")
         self.assertIn("Stakeholder: Surgeon (Customer).", need["doc"])
+        patient_need = node(model, "SafeTissueTemperature")
+        self.assertEqual(patient_need["shortName"], "NEED-5")
+        self.assertIn("Stakeholder: Patient (Customer).", patient_need["doc"])
         comps = [
             (e["from"].split("::")[-1], e["to"].split("::")[-1], e["label"])
             for e in edges_of(model, "composition")
             if e["label"]
         ]
         self.assertIn(("OperationalContext", "Surgeon", "surgeon"), comps)
+        self.assertIn(("OperationalContext", "Patient", "patient"), comps)
         self.assertIn(("OperationalContext", "InfusionPump", "infusionPump"), comps)
 
     def test_check_example_is_done_and_does_not_write(self):
@@ -4104,10 +4139,27 @@ class StakeholderAnalysisTests(unittest.TestCase):
         buf = io.StringIO()
         with redirect_stdout(buf):
             code = self.tool.main(["check", str(self.example)])
+        report = buf.getvalue()
         self.assertEqual(code, 0)
-        self.assertIn("Status: done", buf.getvalue())
-        self.assertIn("apply would write", buf.getvalue())
-        self.assertNotIn("Wrote ", buf.getvalue())
+        self.assertIn("Status: done", report)
+        self.assertIn("apply would write", report)
+        self.assertNotIn("Wrote ", report)
+        self.assertIn("Patient — customer — interacts — 1 need", report)
+        self.assertIn(
+            "Who might be missing (does not block done):\n"
+            "  - who pays for the product\n"
+            "  - who maintains the product\n",
+            report,
+        )
+        self.assertNotIn("  - who uses the product", report)
+        self.assertNotIn("  - who is affected by the product", report)
+        self.assertNotIn("  - who regulates the product", report)
+        self.assertNotIn("  - who develops the product", report)
+        self.assertIn("Need wording (does not block done):\n  - none\n", report)
+        state = (self.example / "process" / "state.yaml").read_text(encoding="utf-8")
+        self.assertNotIn("does not block done", state)
+        self.assertNotIn("each-categorized", state)
+        self.assertIn("interacts: true", state)
         after = {
             name: (self.example / name).read_bytes()
             for name in before
@@ -4176,8 +4228,10 @@ stakeholders:
             folder = Path(tmp)
             self._write_register(folder, register)
             result = self.tool.execute("apply", folder, self.methodology)
-            self.assertEqual(result.code, 2)
-            self.assertIn("Surgeon has no category.", result.report)
+            self.assertEqual(result.code, 0)
+            self.assertIn("Status: done", result.report)
+            self.assertNotIn("has no category", result.report)
+            self.assertNotIn("Status: open", result.report)
             model = self._parsed(folder)
             specs = {
                 (e["from"].split("::")[-1], e["to"].split("::")[-1])
@@ -4185,6 +4239,11 @@ stakeholders:
             }
             self.assertIn(("Surgeon", "Stakeholder"), specs)
             self.assertIn("Category: not set.", node(model, "Surgeon")["doc"])
+            state = self.tool.load_yaml_file(folder / "process" / "state.yaml")
+            self.assertEqual(state["status"], "done")
+            self.assertEqual(state["stakeholders"][0]["category"], "unset")
+            unmet = [rule["id"] for rule in state["exit"] if not rule["met"]]
+            self.assertEqual(unmet, [])
 
     def test_bad_category_does_not_change_the_model(self):
         register = """
@@ -4244,12 +4303,318 @@ stakeholders:
             applied = self.tool.execute("apply", folder, self.methodology)
             self.assertEqual(applied.code, 2)
             self.assertIn("Wrote process/stakeholders.yaml, process/state.yaml.", applied.report)
+            self.assertNotIn("Who might be missing", checked.report)
+            self.assertNotIn("Need wording", checked.report)
+            self.assertNotIn("Who might be missing", applied.report)
             self.assertFalse((folder / "stakeholders.sysml").exists())
             template = self.tool.load_yaml_file(folder / "process" / "stakeholders.yaml")
             self.assertEqual(template["system"], "SystemOfInterest")
             self.assertEqual(template["stakeholders"], [])
             state = self.tool.load_yaml_file(folder / "process" / "state.yaml")
             self.assertEqual(state["status"], "open")
+
+    def test_uncovered_roles_do_not_change_the_exit(self):
+        # "on a patient" does not cover the affected role. The surgeon's
+        # own "Uses" does cover who uses the product.
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    category: customer
+    description: Uses the device on a patient during the procedure.
+    needs:
+      - id: NEED-1
+        name: SetTargetTemperature
+        text: The surgeon needs to set the target temperature during the procedure.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            result = self.tool.execute("check", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertIn("Status: done", result.report)
+            self.assertFalse((folder / "stakeholders.sysml").exists())
+            for role in (
+                "who is affected by the product",
+                "who pays for the product",
+                "who regulates the product",
+                "who maintains the product",
+                "who develops the product",
+            ):
+                self.assertIn(f"  - {role}", result.report)
+            self.assertNotIn("  - who uses the product", result.report)
+
+    def test_covered_roles_print_none(self):
+        need = (
+            "The person needs the procedure to finish without injury "
+            "to the person treated."
+        )
+        register = f"""
+system: InfusionPump
+stakeholders:
+  - name: Operator
+    category: customer
+    description: Stands at the device during the procedure.
+    needs:
+      - id: NEED-1
+        name: ClearField
+        text: {need}
+  - name: Patient
+    category: other
+    description: The person treated during the procedure.
+    needs:
+      - id: NEED-2
+        name: SafeTissueTemperature
+        text: {need}
+  - name: Buyer
+    category: other
+    description: Pays for the product before the hospital receives it.
+    needs:
+      - id: NEED-3
+        name: FinishedDevice
+        text: {need}
+  - name: Reviewer
+    category: regulatory
+    description: Reads the technical file.
+    needs:
+      - id: NEED-4
+        name: ShownConformity
+        text: {need}
+  - name: Maintainer
+    category: other
+    description: Maintains the product every year.
+    needs:
+      - id: NEED-5
+        name: KeptAvailable
+        text: {need}
+  - name: Engineer
+    category: internal
+    description: Keeps the model consistent with later work.
+    needs:
+      - id: NEED-6
+        name: TraceableNeeds
+        text: {need}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            result = self.tool.execute("check", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertIn(
+                "Who might be missing (does not block done):\n  - none\n",
+                result.report,
+            )
+            self.assertIn(
+                "Need wording (does not block done):\n  - none\n",
+                result.report,
+            )
+
+    def test_interacts_is_a_boolean_attribute(self):
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    category: customer
+    interacts: true
+    description: Uses the device during the procedure.
+    needs:
+      - id: NEED-1
+        name: SetTargetTemperature
+        text: The surgeon needs to set the target temperature during the procedure.
+  - name: NotifiedBody
+    category: regulatory
+    interacts: false
+    description: Reviews the technical file before sale.
+    needs:
+      - id: NEED-2
+        name: ShownConformity
+        text: The notified body needs evidence that each requirement was checked.
+  - name: Sponsor
+    category: other
+    description: Pays for the work.
+    needs:
+      - id: NEED-3
+        name: FinishedDevice
+        text: The sponsor needs the device to be ready before the hospital buys it.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
+            self.assertIn("attribute interacts : Boolean = true;", text)
+            self.assertIn("attribute interacts : Boolean = false;", text)
+            self.assertIn("part def Sponsor :> Stakeholder {", text)
+            self.assertIn("part def Surgeon :> Customer {", text)
+            self.assertIn("Category: Other.", text)
+            model = self._parsed(folder)
+            self.assertEqual(model["warnings"], [])
+            self.assertEqual(
+                node(model, "Surgeon")["attributes"],
+                ["interacts : Boolean = true"],
+            )
+            self.assertEqual(
+                node(model, "NotifiedBody")["attributes"],
+                ["interacts : Boolean = false"],
+            )
+            self.assertEqual(node(model, "Sponsor")["attributes"], [])
+            specs = {
+                (e["from"].split("::")[-1], e["to"].split("::")[-1])
+                for e in edges_of(model, "specialization")
+            }
+            self.assertIn(("Sponsor", "Stakeholder"), specs)
+            self.assertIn(("NotifiedBody", "RegulatoryStakeholder"), specs)
+
+    def test_bad_interacts_does_not_change_the_model(self):
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    category: customer
+    interacts: yes
+    description: Uses the device.
+    needs:
+      - id: NEED-1
+        name: SetTargetTemperature
+        text: The surgeon needs to set the target temperature during the procedure.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 1)
+            self.assertIn("true or false", result.report)
+            self.assertIn("Model files were not changed.", result.report)
+            self.assertFalse((folder / "stakeholders.sysml").exists())
+            self.assertFalse((folder / "process" / "state.yaml").exists())
+
+    def test_other_and_unset_are_done(self):
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Sponsor
+    category: other
+    description: Pays for the work.
+    needs:
+      - id: NEED-1
+        name: FinishedDevice
+        text: The sponsor needs the device to be ready before the hospital buys it.
+  - name: Surgeon
+    description: Uses the device during the procedure.
+    needs:
+      - id: NEED-2
+        name: SetTargetTemperature
+        text: The surgeon needs to set the target temperature during the procedure.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertIn("Status: done", result.report)
+            self.assertNotIn("each-categorized", result.report)
+            model = self._parsed(folder)
+            specs = {
+                (e["from"].split("::")[-1], e["to"].split("::")[-1])
+                for e in edges_of(model, "specialization")
+            }
+            self.assertIn(("Sponsor", "Stakeholder"), specs)
+            self.assertIn(("Surgeon", "Stakeholder"), specs)
+            self.assertIn("Category: Other.", node(model, "Sponsor")["doc"])
+            self.assertIn("Category: not set.", node(model, "Surgeon")["doc"])
+            state = self.tool.load_yaml_file(folder / "process" / "state.yaml")
+            categories = {
+                item["name"]: item["category"] for item in state["stakeholders"]
+            }
+            self.assertEqual(categories, {"Sponsor": "other", "Surgeon": "unset"})
+            self.assertEqual(state["status"], "done")
+
+    def test_wording_hints_do_not_change_the_exit(self):
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    category: customer
+    needs:
+      - id: NEED-1
+        name: ShortNeed
+        text: Faster.
+      - id: NEED-2
+        name: VagueNeed
+        text: The surgeon needs a user-friendly and flexible pump.
+      - id: NEED-3
+        name: DesignNeed
+        text: The surgeon needs a bluetooth sensor to read the temperature.
+      - id: NEED-4
+        name: EmptyNeed
+        text: ""
+      - id: NEED-5
+        name: PlainNeed
+        text: The surgeon needs a standard view of the surgical field.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            checked = self.tool.execute("check", folder, self.methodology)
+            self.assertEqual(checked.code, 0)
+            self.assertFalse((folder / "stakeholders.sysml").exists())
+            section = _report_section(
+                checked.report, "Need wording (does not block done):"
+            )
+            self.assertIn("NEED-1 (ShortNeed): text is very short (fewer than 4 words).", section)
+            self.assertIn(
+                "NEED-2 (VagueNeed): vague wording ('user-friendly', 'flexible').",
+                section,
+            )
+            self.assertIn(
+                "NEED-2 (VagueNeed): 'and' may hide two needs. Consider splitting it.",
+                section,
+            )
+            self.assertIn(
+                "NEED-3 (DesignNeed): mentions a component or technology "
+                "('sensor', 'bluetooth').",
+                section,
+            )
+            self.assertIn("NEED-4 (EmptyNeed): text is empty.", section)
+            self.assertNotIn("NEED-5", section)
+            self.assertNotIn("shall", section.lower())
+            self.assertNotIn("ears", section.lower())
+            self.assertNotIn("unit", section.lower())
+            applied = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(applied.code, 0)
+            model = self._parsed(folder)
+            self.assertEqual(model["warnings"], [])
+            self.assertEqual(
+                node(model, "EmptyNeed")["doc"],
+                "Stakeholder: Surgeon (Customer).",
+            )
+
+    def test_notes_stay_when_the_activity_is_open(self):
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    category: customer
+    description: Uses the device during the procedure.
+    needs:
+      - id: NEED-1
+        name: VagueNeed
+        text: The surgeon needs a fast and easy control during the procedure.
+  - name: SystemsEngineer
+    category: internal
+    description: Develops the product.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            result = self.tool.execute("check", folder, self.methodology)
+            self.assertEqual(result.code, 2)
+            self.assertIn("Status: open", result.report)
+            self.assertIn("SystemsEngineer has no user need.", result.report)
+            self.assertIn("vague wording ('fast', 'easy')", result.report)
+            self.assertIn("'and' may hide two needs", result.report)
+            self.assertIn("does not block done", result.report)
 
     def _write_register(self, folder, text):
         path = folder / "process" / "stakeholders.yaml"
@@ -4474,6 +4839,31 @@ class AssistantTests(unittest.TestCase):
                 run_tool("delete_model", {}, settings),
             )
 
+    def test_apply_accepts_other_and_interacts(self):
+        from assistant.tools import run_tool
+        register = {
+            "system": "InfusionPump",
+            "stakeholders": [{
+                "name": "Sponsor",
+                "category": "Other",
+                "interacts": False,
+                "description": "Pays for the work.",
+                "needs": [{
+                    "id": "NEED-1",
+                    "name": "FinishedDevice",
+                    "text": "The sponsor needs the device to be ready for purchase.",
+                }],
+            }],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            report = run_tool("stakeholder_apply", register, self.settings(folder))
+            self.assertIn("Status: done", report)
+            text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
+            self.assertIn("part def Sponsor :> Stakeholder {", text)
+            self.assertIn("attribute interacts : Boolean = false;", text)
+            self.assertIn("Category: Other.", text)
+
     def test_turn_calls_check_then_answers(self):
         from assistant.agent import run_turn
 
@@ -4532,6 +4922,11 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("The surgeon needs a quiet pump.", content)
         self.assertIn("brief.pdf (PDF, not read)", content)
         self.assertIn("only after the team has confirmed", content)
+        self.assertIn("A category is an optional tag", content)
+        self.assertIn("do not mean the activity is still open", content)
+        self.assertNotIn(
+            "Categories are only customer, internal, or regulatory.", content
+        )
         self.assertNotIn("sk-test-secret", content)
 
     def test_session_and_chat_hide_the_key(self):

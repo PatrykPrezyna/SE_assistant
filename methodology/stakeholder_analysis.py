@@ -11,6 +11,10 @@ model plus process/state.yaml.
 
 Exit codes: 0 when every exit rule is met, 2 when the activity is still
 open, 1 when the register or the methodology file is malformed.
+
+`check` and `apply` also print two notes that do not change the exit
+code: roles from the "who is missing" step that look uncovered, and
+light wording hints on user needs. See specs/0012.
 """
 
 import argparse
@@ -29,7 +33,56 @@ NEED_DEF = "UserNeed"
 IDENT = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 NEED_ID = re.compile(r"^[A-Za-z][A-Za-z0-9-]*$")
 KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
-EXIT_IDS = ("has-stakeholder", "each-has-need", "each-categorized")
+EXIT_IDS = ("has-stakeholder", "each-has-need")
+MIN_NEED_WORDS = 4
+OTHER_CATEGORY = "other"
+
+# Who-is-missing heuristic (spec 0012). Name words match the stakeholder
+# name only, so "on a patient" in someone else's description does not
+# count. Text words match that stakeholder's description and category.
+COVERAGE_ROLES = (
+    (
+        "who uses the product",
+        ("user", "users", "operator", "operators", "clinician", "clinicians"),
+        ("use", "uses", "using", "operate", "operates", "operating", "operator", "user"),
+    ),
+    (
+        "who is affected by the product",
+        ("patient", "patients", "bystander", "bystanders"),
+        ("affected", "affects"),
+    ),
+    (
+        "who pays for the product",
+        ("payer", "payers", "buyer", "buyers", "purchaser", "purchasers"),
+        ("pay", "pays", "paying", "payer", "purchase", "purchases", "buyer", "fund", "funds", "funding"),
+    ),
+    (
+        "who regulates the product",
+        ("regulator", "regulators", "notified", "authority", "authorities"),
+        ("regulate", "regulates", "regulating", "regulation", "regulatory", "regulator", "notified"),
+    ),
+    (
+        "who maintains the product",
+        ("maintainer", "maintainers", "technician", "technicians"),
+        ("maintain", "maintains", "maintaining", "maintenance", "repair", "repairs"),
+    ),
+    (
+        "who develops the product",
+        ("developer", "developers", "engineer", "engineers", "designer", "designers"),
+        ("develop", "develops", "developing", "development", "developer", "engineer"),
+    ),
+)
+VAGUE_PHRASES = ("user-friendly", "user friendly", "easy to use")
+VAGUE_WORDS = (
+    "fast", "easy", "adequate", "flexible", "intuitive", "robust",
+    "seamless", "efficient", "simple", "convenient",
+)
+DESIGN_WORDS = (
+    "sensor", "motor", "valve", "microcontroller", "processor",
+    "software", "firmware", "algorithm", "bluetooth", "wifi", "wi-fi",
+    "battery", "screen", "display", "button", "database", "pcb",
+    "actuator", "server",
+)
 
 GENERATED_NOTE = (
     "Generated from process/stakeholders.yaml by stakeholder_analysis.py. "
@@ -550,9 +603,12 @@ def _register_template(activity):
         "# Edit this file, then run:\n"
         "#   python methodology/stakeholder_analysis.py apply <model-folder>\n"
         "#\n"
-        f"# category is one of: {categories}\n"
+        f"# category is optional: {categories}, or other.\n"
+        "# interacts is optional: true when this stakeholder interacts with the\n"
+        "# system (an actor; not necessarily human), false when they only have a stake.\n"
         "# name, and each need's name, are UpperCamelCase (Surgeon, SetTargetTemperature).\n"
         "# Each stakeholder needs at least one user need before this activity is done.\n"
+        "# A need says why. It does not need the word shall, units, or EARS.\n"
         "\n"
         f"system: {SYSTEM_DEFAULT}\n"
         "stakeholders: []\n"
@@ -620,13 +676,28 @@ def _read_register(activity, register):
         category = None
         if category_id in (None, ""):
             category_id = None
-        elif not isinstance(category_id, str) or category_id not in categories:
+        elif not isinstance(category_id, str):
             errors.append(
-                f"{name}.category {category_id!r} is not one of {listed}"
+                f"{name}.category {category_id!r} is not one of {listed}, or other"
+            )
+            category_id = None
+        elif category_id == OTHER_CATEGORY:
+            category = None
+        elif category_id not in categories:
+            errors.append(
+                f"{name}.category {category_id!r} is not one of {listed}, or other"
             )
             category_id = None
         else:
             category = categories[category_id]
+        interacts = raw.get("interacts", None)
+        if interacts in (None, ""):
+            interacts = None
+        elif not isinstance(interacts, bool):
+            errors.append(
+                f"{name}.interacts must be true or false, got {interacts!r}"
+            )
+            interacts = None
         needs, need_errors = _read_needs(
             name, raw.get("needs", []), seen_need_ids, seen_need_names
         )
@@ -636,6 +707,7 @@ def _read_register(activity, register):
             "description": description.strip(),
             "category_id": category_id,
             "category": category,
+            "interacts": interacts,
             "needs": needs,
         })
     for person in people:
@@ -670,8 +742,8 @@ def _read_needs(owner, raw_needs, seen_ids, seen_names):
         if not isinstance(name, str) or not IDENT.fullmatch(name):
             errors.append(f"{where}.name must be UpperCamelCase, got {name!r}")
             continue
-        if not isinstance(text, str) or not text.strip():
-            errors.append(f"{where}.text must be a non-empty string")
+        if not isinstance(text, str):
+            errors.append(f"{where}.text must be a string, got {text!r}")
             continue
         try:
             _reject_doc(text, f"{where}.text")
@@ -692,7 +764,6 @@ def _read_needs(owner, raw_needs, seen_ids, seen_names):
 
 def _exit_rules(activity, people):
     by_id = {rule["id"]: rule["text"] for rule in activity["method"]["exit"]}
-    uncategorized = [person["name"] for person in people if person["category_id"] is None]
     without_needs = [person["name"] for person in people if not person["needs"]]
     checks = {
         "has-stakeholder": (
@@ -702,11 +773,6 @@ def _exit_rules(activity, people):
         "each-has-need": (
             bool(people) and not without_needs,
             [f"{name} has no user need." for name in without_needs]
-            or ([] if people else ["There are no stakeholders to check."]),
-        ),
-        "each-categorized": (
-            bool(people) and not uncategorized,
-            [f"{name} has no category." for name in uncategorized]
             or ([] if people else ["There are no stakeholders to check."]),
         ),
     }
@@ -722,6 +788,112 @@ def _exit_rules(activity, people):
 
 def _role(name):
     return name[0].lower() + name[1:]
+
+
+def _category_label(person):
+    if person["category"] is not None:
+        return person["category"]["label"]
+    if person["category_id"] == OTHER_CATEGORY:
+        return "Other"
+    return "not set"
+
+
+def _name_words(name):
+    split = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)
+    split = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", split)
+    return split.lower()
+
+
+def _has_word(text, word):
+    return re.search(
+        r"(?<![a-z0-9])" + re.escape(word.lower()) + r"(?![a-z0-9])",
+        text.lower(),
+    ) is not None
+
+
+def _covers_role(person, name_words, text_words):
+    if any(_has_word(_name_words(person["name"]), word) for word in name_words):
+        return True
+    parts = [person.get("description") or ""]
+    if person.get("category_id"):
+        parts.append(person["category_id"])
+    category = person.get("category")
+    if category and category.get("label"):
+        parts.append(category["label"])
+    blob = " ".join(parts)
+    return any(_has_word(blob, word) for word in text_words)
+
+
+def _uncovered_roles(people):
+    missing = []
+    for label, name_words, text_words in COVERAGE_ROLES:
+        if not any(_covers_role(person, name_words, text_words) for person in people):
+            missing.append(label)
+    return missing
+
+
+def _matching_terms(text, phrases, words):
+    masked = text.lower()
+    found = []
+    for phrase in phrases:
+        pattern = re.compile(
+            r"(?<![a-z0-9])" + re.escape(phrase) + r"(?![a-z0-9])"
+        )
+        if pattern.search(masked):
+            found.append(phrase)
+            masked = pattern.sub(lambda match: " " * len(match.group(0)), masked)
+    for word in words:
+        if _has_word(masked, word):
+            found.append(word)
+    return found
+
+
+def _wording_hints(people):
+    hints = []
+    for person in people:
+        for need in person["needs"]:
+            text = need["text"]
+            where = f"{need['id']} ({need['name']})"
+            words = text.split()
+            if not words:
+                hints.append(f"{where}: text is empty.")
+                continue
+            if len(words) < MIN_NEED_WORDS:
+                hints.append(
+                    f"{where}: text is very short (fewer than {MIN_NEED_WORDS} words)."
+                )
+            vague = _matching_terms(text, VAGUE_PHRASES, VAGUE_WORDS)
+            if vague:
+                shown = ", ".join(f"'{term}'" for term in vague)
+                hints.append(
+                    f"{where}: vague wording ({shown}). "
+                    "Say what this stakeholder needs and why."
+                )
+            if re.search(r"\sand\s", text, re.IGNORECASE):
+                hints.append(
+                    f"{where}: 'and' may hide two needs. Consider splitting it."
+                )
+            if re.search(r"\sor\s", text, re.IGNORECASE):
+                hints.append(
+                    f"{where}: 'or' may hide two needs. Consider splitting it."
+                )
+            design = _matching_terms(text, (), DESIGN_WORDS)
+            if design:
+                shown = ", ".join(f"'{term}'" for term in design)
+                hints.append(
+                    f"{where}: mentions a component or technology ({shown}). "
+                    "A need says why; a system requirement says what."
+                )
+    return hints
+
+
+def _note_lines(title, items):
+    lines = [title]
+    if items:
+        lines.extend(f"  - {item}" for item in items)
+    else:
+        lines.append("  - none")
+    return lines
 
 
 def _stakeholders_sysml(activity, people, system):
@@ -742,15 +914,17 @@ def _stakeholders_sysml(activity, people, system):
     for person in people:
         if person["category"] is None:
             super_name = BASE_DEF
-            category_label = "not set"
         else:
             super_name = person["category"]["sysml"]
-            category_label = person["category"]["label"]
         doc = person["description"]
-        category_sentence = f"Category: {category_label}."
+        category_sentence = f"Category: {_category_label(person)}."
         body = f"{doc} {category_sentence}".strip() if doc else category_sentence
         lines.append(f"    part def {person['name']} :> {super_name} {{")
         lines.append(f"        doc /* {body} */")
+        if person["interacts"] is True:
+            lines.append("        attribute interacts : Boolean = true;")
+        elif person["interacts"] is False:
+            lines.append("        attribute interacts : Boolean = false;")
         lines.append("    }")
         lines.append("")
     lines.append(f"    part def {system} {{")
@@ -780,13 +954,11 @@ def _needs_sysml(people):
         "",
     ]
     for person in people:
-        if person["category"] is None:
-            label = "not set"
-        else:
-            label = person["category"]["label"]
+        label = _category_label(person)
         role = _role(person["name"])
         for need in person["needs"]:
-            body = f"{need['text']} Stakeholder: {person['name']} ({label})."
+            stake = f"Stakeholder: {person['name']} ({label})."
+            body = f"{need['text']} {stake}".strip() if need["text"] else stake
             lines.append(
                 f"    requirement <'{need['id']}'> {need['name']} : {NEED_DEF} {{"
             )
@@ -816,14 +988,17 @@ def _state(methodology_id, activity, status, system, people, rules, wrote_model)
             activity["outputs"]["needs"],
         ]
     if people:
-        state["stakeholders"] = [
-            {
+        entries = []
+        for person in people:
+            entry = {
                 "name": person["name"],
                 "category": person["category_id"] if person["category_id"] else "unset",
-                "needs": [need["id"] for need in person["needs"]],
             }
-            for person in people
-        ]
+            if person["interacts"] is not None:
+                entry["interacts"] = person["interacts"]
+            entry["needs"] = [need["id"] for need in person["needs"]]
+            entries.append(entry)
+        state["stakeholders"] = entries
     state["exit"] = rules
     return state
 
@@ -849,10 +1024,25 @@ def _report(activity, status, people, rules, files, command, missing=False):
     if people:
         lines.append(f"Stakeholders: {len(people)}")
         for person in people:
-            category = person["category_id"] or "unset"
+            bits = [person["name"], person["category_id"] or "unset"]
+            if person["interacts"] is True:
+                bits.append("interacts")
+            elif person["interacts"] is False:
+                bits.append("does not interact")
             count = len(person["needs"])
             noun = "need" if count == 1 else "needs"
-            lines.append(f"  {person['name']} — {category} — {count} {noun}")
+            bits.append(f"{count} {noun}")
+            lines.append("  " + " — ".join(bits))
+        lines.append("")
+        lines.extend(_note_lines(
+            "Who might be missing (does not block done):",
+            _uncovered_roles(people),
+        ))
+        lines.append("")
+        lines.extend(_note_lines(
+            "Need wording (does not block done):",
+            _wording_hints(people),
+        ))
         lines.append("")
     elif missing:
         lines.append("Register: missing.")

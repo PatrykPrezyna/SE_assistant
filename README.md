@@ -328,24 +328,27 @@ when it edits models meant to be viewed here.
 
 The first process step lives outside the viewer. The activity is declared in
 [`methodology/product-development.yaml`](methodology/product-development.yaml):
-write a list of stakeholders, write at least one user need for each, and
-categorize each stakeholder as customer, internal, or regulatory. A model
-folder holds the register at `process/stakeholders.yaml`. The script checks
-that register and writes standard SysML v2.
+write a list of stakeholders, ask who uses, is affected by, pays for,
+regulates, maintains, and develops the product, and write at least one
+user need for each. A category tag (`customer`, `internal`, `regulatory`,
+or `other`) is optional. A model folder holds the register at
+`process/stakeholders.yaml`. The script checks that register and writes
+standard SysML v2.
 
 ```
 python methodology/stakeholder_analysis.py check methodology/example
 python methodology/stakeholder_analysis.py apply methodology/example
 ```
 
-`check` prints the method and which exit rules are still open, and does not
-write files. `apply` writes `stakeholders.sysml`, `user_needs.sysml`, and
-`process/state.yaml` when the register is well formed. Exit code 0 means the
-activity is done, 2 means it is still open, and 1 means the register is
-malformed. `methodology/example` is a finished register for a small infusion
-pump. Open that folder with `system-explorer` to see the stakeholders, the
-three categories, and the needs. Details are in
-[FEATURES.md](FEATURES.md) under *Stakeholder analysis*.
+`check` prints the method, which exit rules are still open, and two notes
+that do not change the result: roles that look uncovered, and light wording
+hints on needs. It does not write files. `apply` writes `stakeholders.sysml`,
+`user_needs.sysml`, and `process/state.yaml` when the register is well formed.
+Exit code 0 means the activity is done, 2 means it is still open, and 1 means
+the register is malformed. `methodology/example` is a finished register for a
+small infusion pump, including the patient the surgeon treats. Open that
+folder with `system-explorer` to see the stakeholders, the category tags, and
+the needs. Details are in [FEATURES.md](FEATURES.md) under *Stakeholder analysis*.
 
 ## SE assistant (AI chat)
 

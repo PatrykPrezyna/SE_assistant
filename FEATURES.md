@@ -903,41 +903,78 @@ python methodology/stakeholder_analysis.py apply <model-folder>
 `--methodology` overrides the activities file. The default is
 `product-development.yaml` beside the script.
 
-**Method.** Three steps, printed by both commands:
+**Method.** Four steps, printed by both commands:
 
 1. Write a list of stakeholders.
-2. Write at least one user need for each stakeholder.
-3. Categorize each stakeholder as customer, internal, or regulatory.
+2. Ask who uses the product, who is affected by it, who pays for it, who
+   regulates it, who maintains it, and who develops it. Add anyone the
+   list does not cover.
+3. Write at least one user need for each stakeholder. A need says why
+   they care. It does not have to say shall, give units, or use EARS.
+4. Optionally tag each stakeholder as customer, internal, regulatory, or
+   other.
 
 **Register.** `<model-folder>/process/stakeholders.yaml`. `system` is an
 UpperCamelCase name (default `SystemOfInterest` when the key is omitted).
 Each stakeholder has an UpperCamelCase `name`, an optional `description`,
-a `category` of `customer`, `internal`, or `regulatory`, and a `needs`
-list. Each need has an `id` such as `NEED-1`, an UpperCamelCase `name`,
-and a `text`. Names must not collide with each other or with the generated
-definitions `Stakeholder`, `Customer`, `InternalStakeholder`,
-`RegulatoryStakeholder`, `OperationalContext`, and `UserNeed`.
+an optional `category` of `customer`, `internal`, `regulatory`, or
+`other`, an optional `interacts` boolean, and a `needs` list. Each need
+has an `id` such as `NEED-1`, an UpperCamelCase `name`, and a `text`.
+Names must not collide with each other or with the generated definitions
+`Stakeholder`, `Customer`, `InternalStakeholder`, `RegulatoryStakeholder`,
+`OperationalContext`, and `UserNeed`.
 
-**Exit rules.** `has-stakeholder` (at least one stakeholder),
-`each-has-need` (every stakeholder has at least one need),
-`each-categorized` (every stakeholder has one of the three categories).
-A missing category or a missing need leaves the activity open and still
-writes the model. An unknown category, a duplicate id or name, a bad
-identifier, or a YAML syntax error is a malformed register: nothing is
-written.
+`interacts: true` means this stakeholder interacts with the system (an
+actor; not necessarily a person). `interacts: false` means they have a
+stake and do not interact. Omit the key when that has not been decided.
+The book distinction is: stakeholders care about the system; actors
+interact with it.
+
+**Exit rules.** `has-stakeholder` (at least one stakeholder) and
+`each-has-need` (every stakeholder has at least one need). A missing
+need leaves the activity open and still writes the model. A missing
+category, or the tag `other`, does not. An unknown category, a duplicate
+id or name, a bad identifier, `interacts` set to something other than
+`true` or `false`, or a YAML syntax error is a malformed register:
+nothing is written. Empty need text is a wording note, not a malformed
+register, and that need still counts toward `each-has-need`.
 
 **Exit codes.** 0 when every exit rule is met, 2 when the activity is
 open, 1 when the folder, the methodology file, or the register is
-malformed.
+malformed. The two notes below never change the code.
 
-**check** prints the method, the roster, and the exit rules. It does not
-create or modify files. **apply** writes:
+**Notes that do not block done.** When the register lists at least one
+stakeholder, both commands print them. They are not stored in
+`process/state.yaml`. A register with nobody in it does not print them.
+
+- **Who might be missing.** The six roles from step 2. A role looks
+  covered when a stakeholder's name, description, or category matches a
+  small word list (spec 0012). Name-only words such as `patient` match
+  the stakeholder's name, so "on a patient" in the surgeon's description
+  does not count as a patient. Need text is not scanned. `customer` and
+  `internal` match none of the six roles. `regulatory` matches "who
+  regulates". Uncovered roles are listed. The activity can still be done.
+- **Need wording.** Empty text; fewer than four words; vague wording
+  (`user-friendly`, `fast`, `easy`, `adequate`, `flexible`, and a few
+  like them); ` and ` or ` or `, which may hide two needs; a named
+  component or technology (`sensor`, `bluetooth`, `software`, and a few
+  like them). The design note says a need says why and a system
+  requirement says what. The script does not ask for shall, units, or
+  EARS. That check on system requirements is still open (FEAT-023).
+
+**check** prints the method, the roster, the two notes, and the exit
+rules. It does not create or modify files. **apply** writes:
 
 - `stakeholders.sysml` — abstract category definitions, one `part def` per
-  stakeholder specializing its category (or `Stakeholder` when the
-  category is still unset), the system of interest, and an
-  `OperationalContext` that composes them. Written only when the register
-  lists at least one stakeholder.
+  stakeholder specializing its category when that category is `customer`,
+  `internal`, or `regulatory` (or `Stakeholder` when the category is
+  `other` or still unset), the system of interest, and an
+  `OperationalContext` that composes them. When `interacts` is true or
+  false, the part def also has `attribute interacts : Boolean = true;`
+  or `false`. The explorer already shows that attribute compartment
+  (the same shape as `attribute yes : Boolean;` on a decision). Omitting
+  `interacts` writes no attribute. Written only when the register lists
+  at least one stakeholder.
 - `user_needs.sysml` — a `UserNeed` requirement definition and one
   requirement usage per need, with the need text and stakeholder in
   `doc` and a `stakeholder` feature typed by that stakeholder's part def.

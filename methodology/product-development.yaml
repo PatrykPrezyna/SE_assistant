@@ -15,15 +15,17 @@ activities:
   - id: stakeholder-analysis
     name: Stakeholder analysis
     order: 1
-    summary: Name the people and organizations who have a stake in the product, give each one a category, and write at least one user need for each.
+    summary: Name who has a stake in the product, ask which roles are missing, and write at least one user need for each. Category tags are optional.
     method:
       steps:
         - id: list
           text: Write a list of stakeholders.
+        - id: who-is-missing
+          text: Ask who uses the product, who is affected by it, who pays for it, who regulates it, who maintains it, and who develops it. Add anyone the list does not cover.
         - id: needs
-          text: Write at least one user need for each stakeholder.
+          text: Write at least one user need for each stakeholder. A need says why they care. It does not have to say shall, give units, or use EARS.
         - id: categorize
-          text: Categorize each stakeholder as customer, internal, or regulatory.
+          text: Optionally tag each stakeholder as customer, internal, regulatory, or other.
       categories:
         - id: customer
           label: Customer
@@ -42,8 +44,6 @@ activities:
           text: The list contains at least one stakeholder.
         - id: each-has-need
           text: Every stakeholder has at least one user need.
-        - id: each-categorized
-          text: Every stakeholder is categorized as customer, internal, or regulatory.
     tool: methodology/stakeholder_analysis.py
     register: process/stakeholders.yaml
     outputs:
