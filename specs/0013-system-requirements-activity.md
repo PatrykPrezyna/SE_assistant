@@ -4,9 +4,10 @@
 **Author:** System
 **Date:** 2026-11-30
 
-Depends on stakeholder analysis (the first activity in
-`methodology/product-development.yaml`) and on the derive edge in
-REQ-PARSE-004. This is the first step of FEAT-005 / REQ-ASSIST-007.
+Depends on stakeholder analysis and on the derive edge in
+REQ-PARSE-004. Spec 0014 places the context diagram first, so this
+activity is now third in `methodology/product-development.yaml`.
+This is a step of FEAT-005 / REQ-ASSIST-007.
 It carries out REQ-STK-005 for user needs: the needs file is the input
 to a later activity.
 

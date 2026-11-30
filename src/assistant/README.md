@@ -1,6 +1,6 @@
 # SE assistant
 
-Local chat for a small engineering team. It asks what the project is, walks through stakeholder analysis and then system requirements, and writes a standard SysML v2 model. [System Explorer](../../README.md) only draws that model.
+Local chat for a small engineering team. A new project starts with the context diagram, then stakeholder analysis, then system requirements. The assistant writes a standard SysML v2 model. [System Explorer](../../README.md) only draws that model.
 
 ![Repository architecture](architecture.png)
 
@@ -32,9 +32,9 @@ python -m system_explorer local-model --port 8202 --no-open
 
 ## A session
 
-A new folder starts with: what the project is, and whether the team already has documents or is at the beginning. The assistant then collects stakeholders and at least one user need each. A category (`customer`, `internal`, `regulatory`, or `other`) is optional. After the team confirms the list, it writes `process/stakeholders.yaml`, `stakeholders.sysml`, and `user_needs.sysml`. Refresh the explorer to see them.
+A new folder starts with the context diagram: the system name, one line of purpose, and the people, external systems, and places that interact with it. After the team confirms the list, the assistant writes `process/context.yaml`, `context.sysml`, and `views/context.json`. It then collects stakeholders and at least one user need each. A person already on the boundary is reused. A category (`customer`, `internal`, `regulatory`, or `other`) is optional. After the team confirms that list, it writes `process/stakeholders.yaml`, `stakeholders.sysml`, and `user_needs.sysml`. Refresh the explorer to see them.
 
-Text files (`.txt`, `.md`, `.csv`) dropped in the model folder are read. PDFs are listed and not parsed. An open `process/state.yaml` continues stakeholder analysis. When that activity is finished, the opening offers System requirements: pick a need and write what the system shall do. An open `process/system_requirements_state.yaml` continues that activity and names the unmet rule.
+Text files (`.txt`, `.md`, `.csv`) dropped in the model folder are read. PDFs are listed and not parsed. An open `process/context_state.yaml` continues the context diagram. An open `process/state.yaml` continues stakeholder analysis. When that activity is finished, the opening offers System requirements: pick a need and write what the system shall do. An open `process/system_requirements_state.yaml` continues that activity and names the unmet rule.
 
 One turn from the terminal, without the page:
 
@@ -49,7 +49,7 @@ python -m assistant say "We are at the beginning. The product is a portable infu
 | `server.py` | Local page on port 8201 |
 | `agent.py` | Greeting, prompt, and tool loop |
 | `provider.py` | Chat request to the configured model |
-| `tools.py` | `stakeholder_check`, `stakeholder_apply`, `system_requirements_check`, `system_requirements_apply` |
+| `tools.py` | `context_check`, `context_apply`, `stakeholder_check`, `stakeholder_apply`, `system_requirements_check`, `system_requirements_apply` |
 | `chat.html` | The page the team uses |
 | `architecture.png` | The picture above |
 | `architecture.svg` | The same drawing, for editing |

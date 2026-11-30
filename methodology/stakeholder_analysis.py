@@ -558,13 +558,14 @@ def _analyse(model_folder, methodology_id, activity, command):
     wrote_model = False
     if people:
         outputs = activity["outputs"]
+        reused = _names_defined_in_context(model_folder, system, people)
         files.append(
             (_relative_path(outputs["stakeholders"], "outputs.stakeholders"),
-             _stakeholders_sysml(activity, people, system))
+             _stakeholders_sysml(activity, people, system, reused))
         )
         files.append(
             (_relative_path(outputs["needs"], "outputs.needs"),
-             _needs_sysml(people))
+             _needs_sysml(people, any(person["name"] in reused for person in people)))
         )
         wrote_model = True
     state = _state(methodology_id, activity, status, system, people, rules, wrote_model)
@@ -896,15 +897,47 @@ def _note_lines(title, items):
     return lines
 
 
-def _stakeholders_sysml(activity, people, system):
-    lines = [
-        f"// {GENERATED_NOTE}",
-        "package Stakeholders {",
-        f"    abstract part def {BASE_DEF} {{",
-        "        doc /* A role with a stake in the system of interest. */",
-        "    }",
-        "",
-    ]
+def _names_defined_in_context(model_folder, system, people):
+    """Names this activity must not define again.
+
+    The context diagram owns the boundary. When context.sysml already has
+    a part def for the system or a stakeholder, OperationalContext references
+    it and this file does not write a second definition.
+    """
+    path = Path(model_folder) / "context.sysml"
+    if not path.is_file():
+        return set()
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return set()
+    defined = set(re.findall(r"(?m)^[ \t]*part def ([A-Z][A-Za-z0-9]*)\b", text))
+    reused = set()
+    if system and system in defined:
+        reused.add(system)
+    for person in people:
+        if person["name"] in defined:
+            reused.add(person["name"])
+    return reused
+
+
+def _stakeholders_sysml(activity, people, system, reused=None):
+    reused = reused or set()
+    lines = [f"// {GENERATED_NOTE}"]
+    if reused:
+        lines.append(
+            "// Names already defined in context.sysml are the boundary elements. "
+            "This file does not define them again. "
+            "OperationalContext lists who has a stake. SystemContext lists what crosses the boundary."
+        )
+    lines.append("package Stakeholders {")
+    if reused:
+        lines.append("    private import Context::*;")
+        lines.append("")
+    lines.append(f"    abstract part def {BASE_DEF} {{")
+    lines.append("        doc /* A role with a stake in the system of interest. */")
+    lines.append("    }")
+    lines.append("")
     for category in activity["method"]["categories"]:
         doc = category.get("doc") or category["label"]
         lines.append(f"    abstract part def {category['sysml']} :> {BASE_DEF} {{")
@@ -912,6 +945,8 @@ def _stakeholders_sysml(activity, people, system):
         lines.append("    }")
         lines.append("")
     for person in people:
+        if person["name"] in reused:
+            continue
         if person["category"] is None:
             super_name = BASE_DEF
         else:
@@ -927,12 +962,20 @@ def _stakeholders_sysml(activity, people, system):
             lines.append("        attribute interacts : Boolean = false;")
         lines.append("    }")
         lines.append("")
-    lines.append(f"    part def {system} {{")
-    lines.append("        doc /* System of interest named in the stakeholder register. Later activities add its structure. */")
-    lines.append("    }")
-    lines.append("")
+    if system not in reused:
+        lines.append(f"    part def {system} {{")
+        lines.append("        doc /* System of interest named in the stakeholder register. Later activities add its structure. */")
+        lines.append("    }")
+        lines.append("")
+    if reused:
+        context_doc = (
+            "The system of interest and the stakeholders around it. "
+            "Names shared with the context diagram are defined in context.sysml."
+        )
+    else:
+        context_doc = "The system of interest and the stakeholders around it."
     lines.append(f"    part def {CONTEXT_DEF} {{")
-    lines.append("        doc /* The system of interest and the stakeholders around it. */")
+    lines.append(f"        doc /* {context_doc} */")
     lines.append(f"        part {_role(system)} : {system};")
     for person in people:
         lines.append(f"        part {_role(person['name'])} : {person['name']};")
@@ -942,17 +985,19 @@ def _stakeholders_sysml(activity, people, system):
     return "\n".join(lines)
 
 
-def _needs_sysml(people):
+def _needs_sysml(people, import_context=False):
     lines = [
         f"// {GENERATED_NOTE}",
         "package UserNeeds {",
         "    private import Stakeholders::*;",
-        "",
-        f"    requirement def {NEED_DEF} {{",
-        "        doc /* A need stated by one stakeholder, before it is turned into a system requirement. */",
-        "    }",
-        "",
     ]
+    if import_context:
+        lines.append("    private import Context::*;")
+    lines.append("")
+    lines.append(f"    requirement def {NEED_DEF} {{")
+    lines.append("        doc /* A need stated by one stakeholder, before it is turned into a system requirement. */")
+    lines.append("    }")
+    lines.append("")
     for person in people:
         label = _category_label(person)
         role = _role(person["name"])

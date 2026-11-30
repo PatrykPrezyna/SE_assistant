@@ -8,6 +8,7 @@ from .config import repo_root
 
 _STAKEHOLDER = None
 _REQUIREMENTS = None
+_CONTEXT = None
 MAX_OUTPUT = 8000
 
 
@@ -20,6 +21,17 @@ def stakeholder_module():
         spec.loader.exec_module(module)
         _STAKEHOLDER = module
     return _STAKEHOLDER
+
+
+def context_module():
+    global _CONTEXT
+    if _CONTEXT is None:
+        path = repo_root() / "methodology" / "context_diagram.py"
+        spec = importlib.util.spec_from_file_location("context_diagram", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _CONTEXT = module
+    return _CONTEXT
 
 
 def requirements_module():
@@ -38,6 +50,18 @@ def run_tool(name, arguments, settings):
     arguments = arguments or {}
     if not isinstance(arguments, dict):
         return "Rejected: tool arguments must be an object."
+    if name == "context_check":
+        return _report(context_module().execute(
+            "check", settings.model_folder, settings.methodology
+        ))
+    if name == "context_apply":
+        if arguments:
+            refusal = _write_context_register(arguments, settings)
+            if refusal:
+                return refusal
+        return _report(context_module().execute(
+            "apply", settings.model_folder, settings.methodology
+        ))
     if name == "stakeholder_check":
         return _report(stakeholder_module().execute(
             "check", settings.model_folder, settings.methodology
@@ -67,6 +91,93 @@ def run_tool(name, arguments, settings):
     if name == "edit_activity":
         return _edit_activity(arguments, settings)
     return f"Rejected unknown tool '{name}'."
+
+
+def _write_context_register(arguments, settings):
+    """Validate and write process/context.yaml. Return an error string, or ''."""
+    module = context_module()
+    register = {
+        "system": arguments.get("system") or "SystemOfInterest",
+        "purpose": arguments.get("purpose") or "",
+        "entities": _clean_entities(arguments.get("entities")),
+    }
+    try:
+        errors = module.validate_register(register, settings.methodology)
+    except module._sa().MethodologyError as exc:
+        return f"Register was not written.\n{exc}"
+    if errors:
+        return "Register was not written.\n" + "\n".join(f"- {error}" for error in errors)
+    text = (
+        "# Written by the SE assistant after the team confirmed the list.\n"
+        + module.dump_yaml(register)
+    )
+    path = Path(settings.model_folder) / "process" / "context.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+    return ""
+
+
+def _clean_entities(raw):
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        return raw
+    entities = []
+    for item in raw:
+        if not isinstance(item, dict):
+            entities.append(item)
+            continue
+        entity = {
+            "name": item.get("name"),
+            "kind": _clean_kind(item.get("kind")),
+            "interaction": item.get("interaction") or "",
+        }
+        direction = _clean_direction(item.get("direction"))
+        if direction:
+            entity["direction"] = direction
+        entities.append(entity)
+    return entities
+
+
+def _clean_kind(kind):
+    if kind is None or kind == "":
+        return None
+    if not isinstance(kind, str):
+        return kind
+    key = " ".join(kind.strip().lower().replace("_", " ").replace("-", " ").split())
+    aliases = {
+        "person": "person",
+        "people": "person",
+        "role": "person",
+        "human": "person",
+        "system": "system",
+        "external system": "system",
+        "device": "system",
+        "software": "system",
+        "utility": "system",
+        "environment": "environment",
+        "place": "environment",
+        "location": "environment",
+    }
+    return aliases.get(key, kind.strip().lower())
+
+
+def _clean_direction(direction):
+    if direction is None or direction == "":
+        return None
+    if not isinstance(direction, str):
+        return direction
+    key = direction.strip().lower()
+    aliases = {
+        "in": "in",
+        "input": "in",
+        "out": "out",
+        "output": "out",
+        "both": "both",
+        "bidirectional": "both",
+    }
+    return aliases.get(key, key)
 
 
 def _write_register(arguments, settings):

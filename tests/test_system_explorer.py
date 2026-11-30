@@ -348,6 +348,25 @@ class ConnectionParserTests(unittest.TestCase):
         self.assertEqual(def_edge["fromUsage"], "P::Box::pump")
         self.assertEqual(def_edge["toUsage"], "P::Box::valve")
 
+    def test_connection_doc_is_the_connector_label(self):
+        model = parse_sysml("""
+        package P {
+            part def Pump;
+            part def Valve;
+            part def Box {
+                part pump : Pump;
+                part valve : Valve;
+                connection flowRate connect pump to valve {
+                    doc /* supplies flow (in). */
+                }
+            }
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        self.assertEqual(model["connections"][0]["doc"], "supplies flow (in).")
+        labels = {edge["label"] for edge in edges_of(model, "connector")}
+        self.assertEqual(labels, {"supplies flow (in)."})
+
 
 class UsageNodeTests(unittest.TestCase):
     """Every part usage is an element of its own (`Owner::role`), so two
@@ -4097,7 +4116,7 @@ class StakeholderAnalysisTests(unittest.TestCase):
     def test_methodology_file_declares_steps_and_exit_rules(self):
         methodology_id, activity = self.tool.load_methodology(self.methodology)
         self.assertEqual(methodology_id, "product-development")
-        self.assertEqual(activity["order"], 1)
+        self.assertEqual(activity["order"], 2)
         self.assertEqual(
             [step["id"] for step in activity["method"]["steps"]],
             ["list", "who-is-missing", "needs", "categorize"],
@@ -4692,7 +4711,7 @@ class SystemRequirementsTests(unittest.TestCase):
         methodology_id, activity = self.tool.load_methodology(self.methodology)
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "system-requirements")
-        self.assertEqual(activity["order"], 2)
+        self.assertEqual(activity["order"], 3)
         self.assertEqual(
             [step["id"] for step in activity["method"]["steps"]],
             ["pick", "write", "trace"],
@@ -4986,6 +5005,310 @@ class SystemRequirementsTests(unittest.TestCase):
         (folder / "process" / "system_requirements.yaml").write_text(text, encoding="utf-8")
 
 
+class ContextDiagramTests(unittest.TestCase):
+    """Context diagram: people, systems, and places around the system of interest."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(__file__).resolve().parents[1]
+        path = cls.root / "methodology" / "context_diagram.py"
+        spec = importlib.util.spec_from_file_location("context_diagram", path)
+        cls.tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.tool)
+        cls.example = cls.root / "methodology" / "example"
+        cls.methodology = cls.root / "methodology" / "product-development.yaml"
+
+    def test_methodology_is_the_first_activity(self):
+        methodology_id, activity = self.tool.load_methodology(self.methodology)
+        self.assertEqual(methodology_id, "product-development")
+        self.assertEqual(activity["id"], "context-diagram")
+        self.assertEqual(activity["order"], 1)
+        self.assertEqual(
+            [step["id"] for step in activity["method"]["steps"]],
+            ["name-system", "list-outside", "interaction"],
+        )
+        self.assertEqual(
+            [kind["id"] for kind in activity["method"]["kinds"]],
+            ["person", "system", "environment"],
+        )
+        self.assertEqual(
+            [prompt["id"] for prompt in activity["method"]["prompts"]],
+            ["power-data-material", "place", "maintain-dispose"],
+        )
+        self.assertEqual(
+            [rule["id"] for rule in activity["method"]["exit"]],
+            ["has-system", "has-entity", "each-has-kind", "each-has-interaction"],
+        )
+        _, stakeholder = _load_stakeholder_tool().load_methodology(self.methodology)
+        self.assertGreater(stakeholder["order"], activity["order"])
+
+    def test_check_example_is_done_and_does_not_write(self):
+        watched = [
+            self.example / "process" / "context.yaml",
+            self.example / "process" / "context_state.yaml",
+            self.example / "process" / "stakeholders.yaml",
+            self.example / "process" / "state.yaml",
+            self.example / "context.sysml",
+            self.example / "stakeholders.sysml",
+            self.example / "views" / "context.json",
+            self.example / "views" / "default.json",
+        ]
+        before = {path: path.read_bytes() for path in watched}
+        result = self.tool.execute("check", self.example, self.methodology)
+        self.assertEqual(result.code, 0)
+        self.assertIn("Status: done", result.report)
+        self.assertIn("Prompts (not required to finish):", result.report)
+        self.assertIn("Who or what supplies power, data, or material?", result.report)
+        self.assertIn("reuses Stakeholders", result.report)
+        self.assertEqual({path: path.read_bytes() for path in watched}, before)
+
+    def test_apply_reproduces_the_example(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "process").mkdir()
+            shutil.copy(self.example / "stakeholders.sysml", folder / "stakeholders.sysml")
+            shutil.copy(
+                self.example / "process" / "context.yaml",
+                folder / "process" / "context.yaml",
+            )
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertIn("Status: done", result.report)
+            self.assertIn(
+                "Wrote context.sysml, views/context.json, process/context_state.yaml.",
+                result.report,
+            )
+            for name in (
+                "context.sysml",
+                "views/context.json",
+                "process/context_state.yaml",
+            ):
+                got = (folder / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+                expected = (self.example / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+                self.assertEqual(got, expected, name)
+
+    def test_example_parses_with_labelled_connections(self):
+        names = ["stakeholders.sysml", "user_needs.sysml", "context.sysml"]
+        model = parse_models(
+            [(self.example / name).read_text(encoding="utf-8") for name in names],
+            names,
+        )
+        self.assertEqual(model["warnings"], [])
+        ids = {node["id"] for node in model["nodes"]}
+        self.assertIn("Stakeholders::InfusionPump", ids)
+        self.assertIn("Context::Nurse", ids)
+        self.assertNotIn("Context::Surgeon", ids)
+        self.assertNotIn("Context::InfusionPump", ids)
+        by_name = {item["name"]: item for item in model["connections"]}
+        self.assertEqual(by_name["setsTemperature"]["from"], "surgeon")
+        self.assertEqual(by_name["setsTemperature"]["to"], "system")
+        self.assertEqual(by_name["setsTemperature"]["doc"], "sets temperature (in).")
+        self.assertEqual(by_name["receivesTheInfusion"]["from"], "system")
+        self.assertEqual(by_name["receivesTheInfusion"]["to"], "patient")
+        labels = {edge["label"] for edge in edges_of(model, "connector")}
+        self.assertIn("sets temperature (in).", labels)
+        self.assertIn("supplies power (in).", labels)
+        self.assertIn("ambient heat (in).", labels)
+
+    def test_system_sits_at_the_centroid(self):
+        view = json.loads((self.example / "views" / "context.json").read_text(encoding="utf-8"))
+        system = view["nodes"]["Stakeholders::InfusionPump"]
+        others = [
+            point for element_id, point in view["nodes"].items()
+            if element_id != "Stakeholders::InfusionPump"
+        ]
+        self.assertGreaterEqual(len(others), 2)
+        mean_x = sum(point["x"] for point in others) / len(others)
+        mean_y = sum(point["y"] for point in others) / len(others)
+        self.assertAlmostEqual(mean_x, system["x"], delta=1.5)
+        self.assertAlmostEqual(mean_y, system["y"], delta=1.5)
+        self.assertEqual(view["elements"][0], "Stakeholders::InfusionPump")
+        self.assertNotIn("Context::SystemContext", view["elements"])
+
+    def test_missing_kind_and_interaction_stay_open_and_still_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._register(folder, {
+                "system": "InfusionPump",
+                "purpose": "Delivers fluid.",
+                "entities": [
+                    {"name": "Nurse", "interaction": "starts the pump"},
+                    {"name": "PowerSupply", "kind": "system"},
+                ],
+            })
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 2)
+            self.assertIn("Nurse has no kind.", result.report)
+            self.assertIn("PowerSupply has no interaction line.", result.report)
+            self.assertIn("Status: open", result.report)
+            text = (folder / "context.sysml").read_text(encoding="utf-8")
+            self.assertIn("part def InfusionPump", text)
+            self.assertIn("part def Nurse :> ExternalEntity", text)
+            self.assertIn("part def PowerSupply :> ExternalSystem", text)
+            self.assertIn("connection startsThePump connect nurse to system", text)
+            self.assertNotIn("connect powerSupply", text)
+            self.assertTrue((folder / "views" / "context.json").is_file())
+
+    def test_bad_kind_and_direction_write_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._register(folder, {
+                "system": "InfusionPump",
+                "purpose": "Delivers fluid.",
+                "entities": [{
+                    "name": "Nurse",
+                    "kind": "robot",
+                    "interaction": "starts the pump",
+                    "direction": "sideways",
+                }],
+            })
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 1)
+            self.assertIn("Model files were not changed.", result.report)
+            self.assertIn("not one of person, system, environment", result.report)
+            self.assertFalse((folder / "context.sysml").exists())
+            self.assertFalse((folder / "views" / "context.json").exists())
+
+    def test_prompts_do_not_change_the_exit_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._register(folder, {
+                "system": "InfusionPump",
+                "purpose": "Delivers fluid.",
+                "entities": [{
+                    "name": "PowerSupply",
+                    "kind": "system",
+                    "interaction": "supplies power",
+                    "direction": "in",
+                }],
+            })
+            result = self.tool.execute("check", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertIn("Who maintains or disposes of it?", result.report)
+            self.assertIn("Where is it used, stored, or transported?", result.report)
+            self.assertFalse((folder / "context.sysml").exists())
+
+    def test_apply_leaves_other_views_and_keeps_positions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "views").mkdir(parents=True)
+            other = folder / "views" / "other.json"
+            other.write_text('{"version": 1, "name": "Other", "elements": []}\n', encoding="utf-8")
+            default = folder / "views" / "default.json"
+            default.write_text('{"version": 1, "name": "Default", "elements": ["keep"]}\n', encoding="utf-8")
+            kept = folder / "views" / "context.json"
+            kept.write_text(json.dumps({
+                "version": 1,
+                "name": "Old name",
+                "description": "Old description",
+                "elements": [],
+                "nodes": {"Context::PowerSupply": {"x": 5, "y": 9}},
+                "hiddenEdges": [["Context::PowerSupply", "Context::InfusionPump"]],
+                "view": {"x": 3, "y": 4, "k": 2},
+                "options": {"edgeLabels": False},
+            }), encoding="utf-8")
+            before_other = other.read_bytes()
+            before_default = default.read_bytes()
+            self._register(folder, {
+                "system": "InfusionPump",
+                "purpose": "Delivers fluid.",
+                "entities": [{
+                    "name": "PowerSupply",
+                    "kind": "system",
+                    "interaction": "supplies power",
+                    "direction": "in",
+                }],
+            })
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertEqual(other.read_bytes(), before_other)
+            self.assertEqual(default.read_bytes(), before_default)
+            view = json.loads(kept.read_text(encoding="utf-8"))
+            self.assertEqual(view["name"], "Old name")
+            self.assertEqual(view["description"], "Old description")
+            self.assertEqual(view["nodes"]["Context::PowerSupply"], {"x": 5, "y": 9})
+            self.assertIn("Context::InfusionPump", view["nodes"])
+            self.assertEqual(
+                view["hiddenEdges"],
+                [["Context::PowerSupply", "Context::InfusionPump"]],
+            )
+            self.assertEqual(view["view"], {"x": 3, "y": 4, "k": 2})
+            self.assertEqual(view["options"], {"edgeLabels": False})
+
+    def test_stakeholder_apply_reuses_names_from_the_context_diagram(self):
+        stakeholder = _load_stakeholder_tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "process").mkdir()
+            (folder / "context.sysml").write_text(
+                "package Context {\n"
+                "    part def InfusionPump {\n"
+                "        doc /* Delivers fluid. */\n"
+                "    }\n"
+                "    part def Surgeon :> Person {\n"
+                "        doc /* sets temperature (in). */\n"
+                "    }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (folder / "process" / "stakeholders.yaml").write_text(
+                "system: InfusionPump\n"
+                "stakeholders:\n"
+                "  - name: Surgeon\n"
+                "    category: customer\n"
+                "    description: Uses the device during the procedure.\n"
+                "    needs:\n"
+                "      - id: NEED-1\n"
+                "        name: SetTargetTemperature\n"
+                "        text: The surgeon needs to set the target temperature.\n"
+                "  - name: NotifiedBody\n"
+                "    category: regulatory\n"
+                "    description: Reviews the technical file.\n"
+                "    needs:\n"
+                "      - id: NEED-2\n"
+                "        name: ShownConformity\n"
+                "        text: The notified body needs evidence of conformity.\n",
+                encoding="utf-8",
+            )
+            result = stakeholder.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
+            self.assertIn("private import Context::*;", text)
+            self.assertNotIn("part def Surgeon", text)
+            self.assertNotIn("part def InfusionPump", text)
+            self.assertIn("part def NotifiedBody :> Regulatory", text)
+            self.assertIn("part surgeon : Surgeon;", text)
+            self.assertIn("part infusionPump : InfusionPump;", text)
+            needs = (folder / "user_needs.sysml").read_text(encoding="utf-8")
+            self.assertIn("private import Context::*;", needs)
+
+    def test_context_view_renders_the_boundary(self):
+        if not EDGE:
+            self.skipTest("Microsoft Edge not found; skipping rendering tests")
+        stakeholders = (self.example / "stakeholders.sysml").read_text(encoding="utf-8")
+        context = (self.example / "context.sysml").read_text(encoding="utf-8")
+        view = json.loads((self.example / "views" / "context.json").read_text(encoding="utf-8"))
+        srv = ServerFixture(
+            text=stakeholders,
+            extra=context,
+            views={"context": view},
+        )
+        try:
+            dom = dump_dom(srv.url + "/?view=context")
+        finally:
+            srv.close()
+        self.assertIn(">InfusionPump</text>", dom)
+        self.assertIn(">Surgeon</text>", dom)
+        self.assertIn(">OperatingRoom</text>", dom)
+        self.assertIn('class="edge connector"', dom)
+        self.assertIn("sets temperature", dom)
+
+    def _register(self, folder, payload):
+        path = folder / "process" / "context.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(self.tool.dump_yaml(payload), encoding="utf-8")
+
+
 class AssistantTests(unittest.TestCase):
     """Local chat: provider client, stakeholder tools, and the session page."""
 
@@ -5174,6 +5497,97 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("system_requirements_check", prompt)
         self.assertIn("The <system> shall", prompt)
         self.assertIn("only after the team has confirmed", prompt)
+
+    def test_greeting_starts_the_context_diagram(self):
+        from assistant.agent import GREETING, opening_text
+        self.assertIn("context diagram", GREETING)
+        self.assertIn("one line", GREETING)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(opening_text(Path(tmp)), GREETING)
+
+    def test_open_context_diagram_continues(self):
+        from assistant.agent import GREETING, opening_text
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "process").mkdir()
+            (folder / "process" / "context_state.yaml").write_text(
+                "activity: context-diagram\n"
+                "status: open\n"
+                "exit:\n"
+                "  - id: has-entity\n"
+                "    met: false\n"
+                "    text: At least one external entity is listed.\n"
+                "    detail:\n"
+                "      - The register has no external entities.\n",
+                encoding="utf-8",
+            )
+            text = opening_text(folder)
+        self.assertNotIn(GREETING, text)
+        self.assertIn("still open", text)
+        self.assertIn("The register has no external entities.", text)
+
+    def test_finished_context_diagram_points_at_stakeholder_analysis(self):
+        from assistant.agent import GREETING, opening_text
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "process").mkdir()
+            (folder / "process" / "context_state.yaml").write_text(
+                "activity: context-diagram\nstatus: done\n", encoding="utf-8"
+            )
+            text = opening_text(folder)
+        self.assertIn("stakeholder analysis", text)
+        self.assertIn("boundary", text)
+        self.assertNotIn(GREETING, text)
+        self.assertNotIn("System requirements", text)
+
+    def test_prompt_names_the_context_diagram(self):
+        from assistant.agent import TOOLS, system_message
+        names = [tool["function"]["name"] for tool in TOOLS]
+        self.assertLess(names.index("context_check"), names.index("stakeholder_check"))
+        self.assertIn("context_apply", names)
+        example = Path(__file__).resolve().parents[1] / "methodology" / "example"
+        prompt = system_message(self.settings(example))["content"]
+        self.assertIn("context_check", prompt)
+        self.assertIn("A new or empty project starts with the context diagram", prompt)
+        self.assertIn("who maintains or disposes of it?", prompt)
+
+    def test_context_apply_tool(self):
+        from assistant.tools import run_tool
+        register = {
+            "system": "InfusionPump",
+            "purpose": "Delivers fluid during a procedure.",
+            "entities": [{
+                "name": "PowerSupply",
+                "kind": "external system",
+                "interaction": "supplies power",
+                "direction": "input",
+            }],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            report = run_tool("context_apply", register, self.settings(folder))
+            self.assertIn("Status: done", report)
+            text = (folder / "context.sysml").read_text(encoding="utf-8")
+            self.assertIn("part def PowerSupply :> ExternalSystem", text)
+            self.assertIn("connection suppliesPower connect powerSupply to system", text)
+            saved = (folder / "process" / "context.yaml").read_text(encoding="utf-8")
+            self.assertIn("kind: system", saved)
+            self.assertIn("direction: in", saved)
+            refused = run_tool(
+                "context_apply",
+                {
+                    "system": "InfusionPump",
+                    "purpose": "Delivers fluid.",
+                    "entities": [{
+                        "name": "Nurse",
+                        "kind": "robot",
+                        "interaction": "starts the pump",
+                    }],
+                },
+                self.settings(folder),
+            )
+            self.assertIn("Register was not written.", refused)
+            self.assertIn("kind: system", (folder / "process" / "context.yaml").read_text(encoding="utf-8"))
 
     def test_system_requirements_apply_tool(self):
         from assistant.tools import run_tool
@@ -6195,6 +6609,7 @@ class EmbeddedAssistantTests(unittest.TestCase):
             )
             (folder / "views").mkdir()
             (folder / "views" / "system-requirements.json").write_text("{}\n", encoding="utf-8")
+            (folder / "views" / "context.json").write_text("{}\n", encoding="utf-8")
             (folder / "views" / "other.json").write_text("{}\n", encoding="utf-8")
             settings = explorer_settings(
                 folder, "", 8080,
@@ -6246,6 +6661,7 @@ class EmbeddedAssistantTests(unittest.TestCase):
                 self.assertIn("pump.sysml", committed["paths"])
                 self.assertIn("system_requirements.yaml", committed["paths"])
                 self.assertIn("system-requirements.json", committed["paths"])
+                self.assertIn("context.json", committed["paths"])
                 self.assertNotIn("other.json", committed["paths"])
             finally:
                 server.shutdown()

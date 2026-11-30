@@ -867,8 +867,13 @@ def _interpret_def(block, model, pkg_path, warn):
         conn = _match_connection(header)
         if conn:
             cname, cfrom, cto = conn
+            doc = _collect_doc(child["children"], model) or ""
+            for sub in child["children"] or []:
+                if not RE_DOC.match(sub["header"]):
+                    _warn_if_unknown(sub["header"], warn)
             model.connections.append(
-                {"owner_id": node["id"], "name": cname, "from": cfrom, "to": cto}
+                {"owner_id": node["id"], "name": cname, "from": cfrom, "to": cto,
+                 "doc": doc}
             )
             continue
         asu = RE_REFERENCE_USAGE.match(header)
@@ -1170,7 +1175,8 @@ def parse_models(texts, names=None):
             )
 
     connections = [
-        {"owner": c["owner_id"], "name": c["name"], "from": c["from"], "to": c["to"]}
+        {"owner": c["owner_id"], "name": c["name"], "from": c["from"], "to": c["to"],
+         "doc": c.get("doc") or ""}
         for c in model.connections
     ]
 
@@ -1198,7 +1204,11 @@ def parse_models(texts, names=None):
         to_id = role_types.get(to_role)
         if not (from_id and to_id):
             continue
-        label = " · ".join(filter(None, [c["name"], from_rest, to_rest]))
+        doc = (c.get("doc") or "").strip()
+        if doc:
+            label = doc
+        else:
+            label = " · ".join(filter(None, [c["name"], from_rest, to_rest]))
         # the same wire, once between the types and once between the two
         # usage nodes — each only renders when both of its endpoints are in
         # the View, and the viewer drops the type-level one when the
@@ -2103,11 +2113,10 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     process = self.model_folder / "process"
                     if process.is_dir():
                         sysml_files.extend(sorted(process.glob("*.yaml")))
-                    requirements_view = (
-                        self.model_folder / "views" / "system-requirements.json"
-                    )
-                    if requirements_view.is_file():
-                        sysml_files.append(requirements_view)
+                    for view_name in ("system-requirements.json", "context.json"):
+                        view_path = self.model_folder / "views" / view_name
+                        if view_path.is_file():
+                            sysml_files.append(view_path)
                     if sysml_files:
                         self._saved(sysml_files, "Assistant: update model")
                 status = 200 if not payload.get("error") else 400

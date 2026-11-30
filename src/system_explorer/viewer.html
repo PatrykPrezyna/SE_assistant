@@ -3659,6 +3659,9 @@ async function refreshAfterAssistantEdit() {
 function placeNewNode(id) {
   const n = nodes[id];
   if (!n) return;
+  // A view the activity tool just wrote already has a position. Keep it.
+  const saved = posMap()[id];
+  if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) return;
   let minX = Infinity, minY = Infinity, maxY = -Infinity, any = false;
   for (const other in nodes) {
     if (other === id) continue;

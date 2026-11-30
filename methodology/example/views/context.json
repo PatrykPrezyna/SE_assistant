@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "name": "Context",
+  "description": "The system of interest in the middle, and the people, systems, and places that interact with it.",
+  "elements": [
+    "Stakeholders::InfusionPump",
+    "Stakeholders::Surgeon",
+    "Stakeholders::Patient",
+    "Context::Nurse",
+    "Context::PowerSupply",
+    "Context::HospitalNetwork",
+    "Context::OperatingRoom",
+    "Context::ServiceTechnician"
+  ],
+  "nodes": {
+    "Stakeholders::InfusionPump": {
+      "x": 540,
+      "y": 372
+    },
+    "Stakeholders::Surgeon": {
+      "x": 540,
+      "y": 32
+    },
+    "Stakeholders::Patient": {
+      "x": 806,
+      "y": 160
+    },
+    "Context::Nurse": {
+      "x": 871,
+      "y": 448
+    },
+    "Context::PowerSupply": {
+      "x": 688,
+      "y": 678
+    },
+    "Context::HospitalNetwork": {
+      "x": 392,
+      "y": 678
+    },
+    "Context::OperatingRoom": {
+      "x": 209,
+      "y": 448
+    },
+    "Context::ServiceTechnician": {
+      "x": 274,
+      "y": 160
+    }
+  },
+  "hiddenEdges": [],
+  "view": {
+    "x": 24,
+    "y": 24,
+    "k": 1
+  },
+  "options": {
+    "edgeLabels": true,
+    "docsOnNode": false
+  }
+}

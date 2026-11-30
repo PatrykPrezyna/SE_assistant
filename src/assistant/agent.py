@@ -7,14 +7,73 @@ from .provider import complete
 from .tools import activity_brief, folder_context, run_tool, stakeholder_module
 
 GREETING = (
-    "Hi, I am your SE assistant. What kind of project are you working on? "
-    "Do you already have artefacts or documents you want to share, or are we "
-    "at the very beginning of the product development process?"
+    "Hi, I am your SE assistant. A new project starts with the context diagram. "
+    "What is the system called, and what is it for, in one line?"
 )
 
 MAX_TOOL_ROUNDS = 4
 
 TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "context_check",
+            "description": (
+                "Read the context register and report which exit rules are "
+                "still open. Also prints prompts about power, place, and "
+                "maintenance. Those prompts do not mean the activity is open. "
+                "Does not write files."
+            ),
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "context_apply",
+            "description": (
+                "Write the confirmed context register and generate the SysML "
+                "context diagram plus the Context view. Call this only after "
+                "the team has confirmed the list. Omit the arguments to "
+                "regenerate from the register already saved in the model folder."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "system": {
+                        "type": "string",
+                        "description": "UpperCamelCase name of the system of interest.",
+                    },
+                    "purpose": {
+                        "type": "string",
+                        "description": "One line on what the system is for.",
+                    },
+                    "entities": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string"},
+                                "kind": {
+                                    "type": "string",
+                                    "enum": ["person", "system", "environment"],
+                                },
+                                "interaction": {
+                                    "type": "string",
+                                    "description": "One short line on what crosses the boundary.",
+                                },
+                                "direction": {
+                                    "type": "string",
+                                    "enum": ["in", "out", "both"],
+                                },
+                            },
+                            "required": ["name", "kind", "interaction"],
+                        },
+                    },
+                },
+            },
+        },
+    },
     {
         "type": "function",
         "function": {
@@ -263,6 +322,8 @@ TOOLS = [
 ]
 
 _NOTES = {
+    "context_check": "Checked the context register.",
+    "context_apply": "Updated the model from the context register.",
     "stakeholder_check": "Checked the stakeholder register.",
     "stakeholder_apply": "Updated the model from the stakeholder register.",
     "system_requirements_check": "Checked the system requirements register.",
@@ -304,12 +365,16 @@ def _continue(state):
 def opening_text(model_folder):
     """The first message. An open or finished activity replaces the greeting.
 
-    System requirements is the start-here step once stakeholder analysis
-    is finished and this activity has not started.
+    A folder with no activity state starts at the context diagram.
+    System requirements is the next step once stakeholder analysis
+    is finished and that activity has not started.
     """
     folder = Path(model_folder)
+    context = _load_state(folder / "process" / "context_state.yaml")
     stakeholder = _load_state(folder / "process" / "state.yaml")
     requirements = _load_state(folder / "process" / "system_requirements_state.yaml")
+    if context and context.get("status") == "open":
+        return _continue(context)
     if requirements and requirements.get("status") == "open":
         return _continue(requirements)
     if requirements and requirements.get("status") == "done":
@@ -319,6 +384,13 @@ def opening_text(model_folder):
         )
     if stakeholder and stakeholder.get("status") == "open":
         return _continue(stakeholder)
+    if context and context.get("status") == "done" and not stakeholder:
+        return (
+            "The context diagram is finished for this folder. "
+            "Next is stakeholder analysis: who has a stake, and at least one need each. "
+            "A person already on the boundary can be reused. "
+            "Tell me if you want to change the context first."
+        )
     if stakeholder and stakeholder.get("status") == "done":
         return (
             "Stakeholder analysis is finished for this folder. "
@@ -336,6 +408,11 @@ def system_message(settings):
         state = state_path.read_text(encoding="utf-8")[:4000]
     else:
         state = "(no process state yet)"
+    context_state_path = Path(settings.model_folder) / "process" / "context_state.yaml"
+    if context_state_path.is_file():
+        context_state = context_state_path.read_text(encoding="utf-8")[:4000]
+    else:
+        context_state = "(context diagram has not started)"
     req_state_path = Path(settings.model_folder) / "process" / "system_requirements_state.yaml"
     if req_state_path.is_file():
         req_state = req_state_path.read_text(encoding="utf-8")[:4000]
@@ -353,6 +430,9 @@ Methodology file:
 Process state:
 {state}
 
+Context diagram state:
+{context_state}
+
 System requirements state:
 {req_state}
 
@@ -363,6 +443,22 @@ Activities already in the model:
 {activities}
 
 Rules:
+- A new or empty project starts with the context diagram, before stakeholder needs.
+- Name the system of interest (UpperCamelCase) and one line of purpose.
+- List people (roles), external systems (devices, software, utilities), and
+  places or environments. Kind is person, system, or environment.
+- For each, one short line on what flows or happens across the boundary.
+  Direction is optional: in, out, or both.
+- Do not invent entities, interactions, or directions the team did not state.
+- These questions are prompts, not exit rules. Ask them once if the list does
+  not already answer them. They do not block apply:
+  who or what supplies power, data, or material?
+  where is it used, stored, or transported?
+  who maintains or disposes of it?
+- Use context_check to see which exit rules are still open.
+- Call context_apply only after the team has confirmed the list.
+- A person already named on the context diagram is defined once. Stakeholder
+  analysis reuses that part def. Do not define it again.
 - Do not invent stakeholders, needs, categories, or interacts values the team did not state.
 - A category is an optional tag: customer, internal, regulatory, or other. Unset is fine.
 - interacts is optional. true means this stakeholder interacts with the system (an actor; not necessarily a person). false means they have a stake and do not interact.
