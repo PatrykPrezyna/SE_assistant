@@ -6,8 +6,8 @@ committed with the git sync the server already uses. Files that already
 live in the workspace root — the spine-cooling model, in the deployment —
 are never written, deleted, or staged by this module.
 
-The insulin-pump example ships in this package. It is not copied into the
-workspace until someone edits it.
+The insulin-pump example and the Masterclass infusion-pump example ship
+in this package. Neither is copied into the workspace until someone edits it.
 """
 
 import json
@@ -18,12 +18,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 EXAMPLE_ID = "example"
+INFUSION_ID = "infusion"
 REPOSITORY_ID = "repository"
 PROJECT_COOKIE = "sx_project"
 EXAMPLE_NAME = "Insulin pump"
-# Display name of the project created by copying the example on first edit.
+INFUSION_NAME = "Infusion pump (SysML v2 Masterclass)"
+# Display name of the project created by copying an example on first edit.
 # The SysML packages stay as shipped; see specs/0005-project-naming.md.
 EXAMPLE_COPY_NAME = "Insulin Pump Example"
+INFUSION_COPY_NAME = "Infusion pump (SysML v2 Masterclass)"
 DEFAULT_PROJECT_NAME = "New project"
 NAME_MAX = 80
 
@@ -50,10 +53,10 @@ def normalize_project_name(name):
         )
     return cleaned
 
-# Folder names we will create. `example` and `repository` are cookie values,
-# not directories, so a project can never shadow them.
+# Folder names we will create. `example`, `infusion`, and `repository` are
+# cookie values, not directories, so a project can never shadow them.
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}$")
-_RESERVED = frozenset({EXAMPLE_ID, REPOSITORY_ID})
+_RESERVED = frozenset({EXAMPLE_ID, INFUSION_ID, REPOSITORY_ID})
 
 _SKELETON = {
     "NewProject.sysml": """\
@@ -80,6 +83,53 @@ package NewProjectContext {
 def example_dir() -> Path:
     """The bundled insulin-pump model. Present after pip install."""
     return Path(__file__).resolve().parent / "examples" / "insulin-pump"
+
+
+def infusion_dir() -> Path:
+    """The bundled Masterclass infusion-pump model. Present after pip install."""
+    return Path(__file__).resolve().parent / "examples" / "infusion-pump"
+
+
+def bundled_examples():
+    """The examples the Example menu offers, insulin pump first."""
+    return (
+        {
+            "id": EXAMPLE_ID,
+            "name": EXAMPLE_NAME,
+            "copyName": EXAMPLE_COPY_NAME,
+            "dir": example_dir(),
+        },
+        {
+            "id": INFUSION_ID,
+            "name": INFUSION_NAME,
+            "copyName": INFUSION_COPY_NAME,
+            "dir": infusion_dir(),
+        },
+    )
+
+
+def example_by_id(example_id):
+    for item in bundled_examples():
+        if item["id"] == example_id:
+            return item
+    return None
+
+
+def example_binding(example_id):
+    """A read-only binding for a packaged example, or None."""
+    spec = example_by_id(example_id)
+    if spec is None:
+        return None
+    return {
+        "folder": spec["dir"],
+        "readOnly": True,
+        "project": {
+            "id": spec["id"],
+            "name": spec["name"],
+            "readOnly": True,
+            "kind": "example",
+        },
+    }
 
 
 def read_project_cookie(header):
@@ -168,17 +218,24 @@ class ProjectLibrary:
         files.append(self._store_meta(dest, meta))
         return {**meta, "dir": dest, "files": files, "readOnly": False}
 
-    def copy_example(self, owner=None):
-        """Copy the packaged example into a new writable project."""
-        source = example_dir()
+    def copy_example(self, owner=None, example_id=None):
+        """Copy a packaged example into a new writable project.
+
+        ``example_id`` defaults to the insulin pump, which is what the
+        Example action opened before the Masterclass model was added.
+        """
+        spec = example_by_id(example_id or EXAMPLE_ID)
+        if spec is None:
+            raise FileNotFoundError(f"unknown example {example_id}")
+        source = spec["dir"]
         if not _sysml_files(source):
-            raise FileNotFoundError(f"insulin pump example is missing at {source}")
+            raise FileNotFoundError(f"{spec['name']} example is missing at {source}")
         project_id = self._new_id()
         dest = self.projects_dir / project_id
         shutil.copytree(source, dest)
         meta = {
             "id": project_id,
-            "name": EXAMPLE_COPY_NAME,
+            "name": spec["copyName"],
             "created": _now(),
             "owner": owner or "",
             "kind": "copy",
@@ -240,18 +297,8 @@ class ProjectLibrary:
 
     def resolve(self, project_id):
         """Return a binding dict, or None when ``project_id`` is unknown."""
-        if project_id == EXAMPLE_ID:
-            folder = example_dir()
-            return {
-                "folder": folder,
-                "readOnly": True,
-                "project": {
-                    "id": EXAMPLE_ID,
-                    "name": EXAMPLE_NAME,
-                    "readOnly": True,
-                    "kind": "example",
-                },
-            }
+        if project_id in (EXAMPLE_ID, INFUSION_ID):
+            return example_binding(project_id)
         if project_id == REPOSITORY_ID:
             entry = self.repository_entry()
             if entry is None:

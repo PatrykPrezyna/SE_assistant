@@ -52,12 +52,19 @@ a pre-commit or CI gate. `--print` dumps the parsed model as JSON.
 
 ## Example model (for testing)
 
-The installed package includes a small insulin-pump model (stakeholders,
-needs, requirements, three use cases, and one activity). In the explorer,
-**Example** in the toolbar opens it. The files live at
-`system_explorer/examples/insulin-pump/` inside the package, so a
-`pip install` of this tool carries them. The button does not modify that
-copy. In a workspace, the first edit saves a copy under `projects/`.
+The installed package includes two example models. **Example** in the
+toolbar offers both. The files live inside the package, so a
+`pip install` of this tool carries them. Opening an example does not
+modify that copy. In a workspace, the first edit saves a copy under
+`projects/`.
+
+- **Insulin pump** — stakeholders, needs, requirements, three use cases,
+  and one activity. `system_explorer/examples/insulin-pump/`.
+- **Infusion pump (SysML v2 Masterclass)** — the infusion-pump use case
+  from Bruce Powel Douglass's companion repository (Apache License 2.0),
+  `ch5/InfusionPumpExample.sysml`. The model text is the published
+  example, with an attribution comment at the top. See
+  `system_explorer/examples/infusion-pump/NOTICE`.
 
 `system-explorer <folder>` still opens `<folder>` when it already contains
 `.sysml` files. `system-explorer <folder> --workspace`, and a folder with
@@ -221,6 +228,14 @@ Cloud Run) with the same environment variables.
    - `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`: from step 3
    - `ALLOWED_USERS`: leave empty to let in every collaborator on the model
      repo, or list GitHub logins (`alice,bob`)
+   - `COOL_SPINE_PASSWORD`: optional. When set, the workspace-root model
+     (Cool Spine, the spine-cooling files) asks for this password before
+     it can be opened, viewed, or edited, including over the API. A
+     successful unlock is remembered in the signed session cookie. Leave
+     it unset to keep that model readable, which is how the service
+     behaves today. Do not commit the password. Anonymous mode
+     (`ALLOW_ANONYMOUS=1`) has no session cookie, so it cannot unlock
+     Cool Spine while the variable is set.
 
    `SESSION_SECRET` is generated for you. `GITHUB_REPO` (default
    `PatrykPrezyna/cool-spine-model`), `MODEL_PATH` (default `.`, the repo

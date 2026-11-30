@@ -21,6 +21,8 @@ Without installing, from a checkout of this repo:
 
 import argparse
 import copy
+import hashlib
+import hmac
 import json
 import mimetypes
 import os
@@ -35,10 +37,12 @@ from urllib.parse import parse_qs, urlsplit
 
 from .projects import (
     EXAMPLE_ID,
-    EXAMPLE_NAME,
+    REPOSITORY_ID,
     ProjectLibrary,
     ProjectNameError,
-    example_dir,
+    bundled_examples,
+    example_binding,
+    example_by_id,
     project_cookie_header,
     read_project_cookie,
 )
@@ -238,6 +242,49 @@ RE_THEN = re.compile(rf"^then\s+{_NAME}$")
 #   else <target>;
 RE_IF_THEN = re.compile(rf"^if\s+(.+?)\s+then\s+{_NAME}$")
 RE_ELSE = re.compile(rf"^else\s+{_NAME}$")
+# Package-level `use case Name { ... }` (no `def`), as in the Masterclass
+# infusion pump. A typed usage (`use case role : Type`) is left unread.
+RE_USE_CASE_USAGE = re.compile(r"^use\s+case\s+(?!def\b)(\w+)$")
+# `in orderedDose : Real;` on a use case. Not an attribute redefinition.
+RE_DIRECTED_ATTR = re.compile(
+    r"^(in|out|inout)\s+(?:attribute\s+)?(\w+)\s*:\s*([\w][\w:]*)$"
+)
+RE_STATE = re.compile(r"^state\s+(\w+)$")
+RE_ENTRY_ACTION = re.compile(r"^entry\s+action\s+(\w+)$")
+# `transition Infusing accept evLowPower then LowPowerHandling;`
+# `transition Actions::Action::start then Infusing;`
+RE_TRANSITION = re.compile(
+    r"^transition\s+(?:([\w:]+)\s+)?(?:accept\s+(\w+)\s+)?then\s+([\w:]+)$"
+)
+
+# Hosted lock for the spine-cooling model at the workspace root.
+# Blank or unset means the repository model stays readable.
+COOL_SPINE_ENV = "COOL_SPINE_PASSWORD"
+COOL_SPINE_NAME = "Cool Spine"
+
+
+def cool_spine_password():
+    """Password that locks Cool Spine in hosted mode, or '' when the lock is off.
+
+    ``COOL_SPINE_PASSWORD`` unset or blank keeps today's behavior: the
+    repository model can be opened. The value is never logged.
+    """
+    return (os.environ.get(COOL_SPINE_ENV) or "").strip()
+
+
+def passwords_match(got, expected):
+    """True when ``got`` is ``expected``.
+
+    Both sides are hashed first, so the compare is always 32 bytes and
+    does not depend on the length of either password.
+    """
+    if not isinstance(got, str):
+        got = ""
+    if not isinstance(expected, str):
+        expected = ""
+    actual = hashlib.sha256(got.encode("utf-8")).digest()
+    wanted = hashlib.sha256(expected.encode("utf-8")).digest()
+    return hmac.compare_digest(actual, wanted)
 
 
 def _name_at(groups, index):
@@ -599,6 +646,68 @@ def _interpret_activity(name, children, model, warn):
     return behavior
 
 
+def _read_state_machine(block, model, owner, warn):
+    """Nested states and accept-transitions inside one ``state`` block.
+
+    States become nodes. ``entry action`` lines are shown as attributes.
+    An accept-transition is an edge labeled with the event. The initial
+    ``transition Actions::Action::start then …`` has no source state, so
+    it is not drawn. Returns False when ``block`` is not a state.
+    """
+    machine = RE_STATE.match(block["header"])
+    if not machine or block.get("children") is None:
+        return False
+    states = {}
+    pending = []
+    for child in block["children"] or []:
+        nested = RE_STATE.match(child["header"])
+        if nested and child.get("children") is not None:
+            name = nested.group(1)
+            attrs = []
+            for inner in child["children"] or []:
+                entry = RE_ENTRY_ACTION.match(inner["header"])
+                if entry:
+                    attrs.append("entry " + entry.group(1))
+                    continue
+                _warn_if_unknown(inner["header"], warn)
+            node_id = f"{owner['id']}::{name}"
+            model.add_node(
+                {
+                    "id": node_id,
+                    "name": name,
+                    "kind": "state",
+                    "shortName": None,
+                    "abstract": False,
+                    "package": owner["package"],
+                    "packagePath": owner["packagePath"],
+                    "attributes": attrs,
+                    "parts": [],
+                    "doc": _collect_doc(child["children"], model),
+                },
+                warn,
+            )
+            states[name] = node_id
+            continue
+        transition = RE_TRANSITION.match(child["header"])
+        if transition:
+            pending.append(transition.groups())
+            continue
+        _warn_if_unknown(child["header"], warn)
+    for source, event, target in pending:
+        src_id = states.get(source) if source and "::" not in source else None
+        target_name = target.split("::")[-1]
+        if target_name not in states or not src_id:
+            # Initial transition, or a target this machine does not own.
+            continue
+        model.edges.append({
+            "kind": "transition",
+            "from": src_id,
+            "to_name": target_name,
+            "label": event or "",
+        })
+    return True
+
+
 def _interpret_def(block, model, pkg_path, warn):
     m = RE_PART_DEF.match(block["header"])
     abstract, keyword, short, name, supers = m.groups()
@@ -653,6 +762,13 @@ def _interpret_def(block, model, pkg_path, warn):
         am = RE_ATTR.match(header)
         if am:
             node["attributes"].append(_attr_line(am))
+            continue
+        directed = RE_DIRECTED_ATTR.match(header)
+        if directed:
+            direction, pname, ptype = directed.groups()
+            node["attributes"].append(f"{direction} {pname} : {ptype}")
+            continue
+        if _read_state_machine(child, model, node, warn):
             continue
         pa = RE_PERFORM_ACTION.match(header)
         if pa:
@@ -860,6 +976,17 @@ def _walk(children, model, pkg_path, deferred_supers, warn):
             continue
         if RE_PART_DEF.match(header):
             node, supers = _interpret_def(block, model, pkg_path, warn)
+            for s in supers:
+                deferred_supers.append((node["id"], s))
+            continue
+        usage = RE_USE_CASE_USAGE.match(header)
+        if usage:
+            node, supers = _interpret_def(
+                {"header": f"use case def {usage.group(1)}",
+                 "children": block["children"]},
+                model, pkg_path, warn,
+            )
+            node["kind"] = "use case"
             for s in supers:
                 deferred_supers.append((node["id"], s))
             continue
@@ -1128,12 +1255,49 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 project_id, secure=self._cookie_secure(), max_age=max_age
             )]
 
+        def _cool_spine_unlocked(self):
+            user = getattr(self, "user", None)
+            return isinstance(user, dict) and user.get("coolSpine") is True
+
+        def _cool_spine_active(self):
+            """Hosted mode with COOL_SPINE_PASSWORD set. Local mode never locks."""
+            return cloud is not None and bool(cool_spine_password())
+
+        def _protect_repository(self, project):
+            """Name the root model Cool Spine and mark the lock, when it is on."""
+            if not isinstance(project, dict) or project.get("id") != REPOSITORY_ID:
+                return project
+            if not self._cool_spine_active():
+                return project
+            project = dict(project)
+            project["name"] = COOL_SPINE_NAME
+            project["protected"] = True
+            project["locked"] = not self._cool_spine_unlocked()
+            return project
+
+        def _repository_locked(self):
+            project = getattr(self, "project", None) or {}
+            return (
+                self._cool_spine_active()
+                and project.get("id") == REPOSITORY_ID
+                and not self._cool_spine_unlocked()
+            )
+
+        def _send_locked(self):
+            # JSON, not the HTML error page, so the viewer can show the prompt
+            # and the body never includes the model.
+            self._send(json.dumps({
+                "locked": True,
+                "name": COOL_SPINE_NAME,
+                "error": "Cool Spine is locked",
+            }), status=403)
+
         def _apply_binding(self, binding, pin=False):
             self.model_folder = binding["folder"]
             self.layout_path = binding["folder"] / "layout.json"
             self.views_dir = binding["folder"] / "views"
             self.read_only = binding["readOnly"]
-            self.project = binding["project"]
+            self.project = self._protect_repository(binding["project"])
             if pin:
                 self._remember(binding["project"]["id"])
 
@@ -1149,17 +1313,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             self._switched_project = False
             wanted = read_project_cookie(self.headers.get("Cookie"))
             if library is None:
-                if wanted == EXAMPLE_ID:
-                    self._apply_binding({
-                        "folder": example_dir(),
-                        "readOnly": True,
-                        "project": {
-                            "id": EXAMPLE_ID,
-                            "name": EXAMPLE_NAME,
-                            "readOnly": True,
-                            "kind": "example",
-                        },
-                    })
+                binding = example_binding(wanted)
+                if binding is not None:
+                    self._apply_binding(binding)
                     return
                 self.model_folder = folder
                 self.layout_path = layout_path
@@ -1215,8 +1371,12 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 return True
             kind = (self.project or {}).get("kind")
             if kind == "example" and library is not None:
-                info = library.copy_example(owner=self._owner_login())
-                self._saved(info["files"], "Copy insulin pump example")
+                spec = example_by_id((self.project or {}).get("id"))
+                info = library.copy_example(
+                    owner=self._owner_login(),
+                    example_id=None if spec is None else spec["id"],
+                )
+                self._saved(info["files"], f"Copy {info['name']}")
                 self._apply_binding(library.resolve(info["id"]), pin=True)
                 # The page was showing the packaged example. The write
                 # continues in the copy, and the client must drop the
@@ -1243,13 +1403,20 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             payload["switchedProject"] = (self.project or {}).get("id")
             return payload
 
+        def _examples_payload(self):
+            return [
+                {"id": item["id"], "name": item["name"]}
+                for item in bundled_examples()
+            ]
+
         def _projects_payload(self):
             if self.project is None:
                 current = {
                     "id": None, "name": "", "readOnly": True, "kind": None,
                 }
             else:
-                current = self.project
+                current = self._protect_repository(self.project)
+            examples = self._examples_payload()
             if library is None:
                 return {
                     "current": current,
@@ -1259,11 +1426,16 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                         "readOnly": False,
                         "kind": "model",
                     }],
+                    "examples": examples,
                     "canCreate": False,
                 }
             return {
                 "current": current,
-                "projects": library.list_projects(),
+                "projects": [
+                    self._protect_repository(item)
+                    for item in library.list_projects()
+                ],
+                "examples": examples,
                 "canCreate": True,
             }
 
@@ -1334,21 +1506,30 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     "readOnly": False,
                 }))
                 return
+            if path == "/api/projects/unlock":
+                self._unlock_cool_spine(body)
+                return
             if path not in ("/api/projects/example", "/api/projects/open"):
                 self.send_error(404)
                 return
-            project_id = (
-                EXAMPLE_ID if path.endswith("/example") else (body.get("id") or "")
-            )
+            if path.endswith("/example"):
+                requested = body.get("id") or EXAMPLE_ID
+                if not isinstance(requested, str) or example_by_id(requested) is None:
+                    self.send_error(404, "example not found")
+                    return
+                project_id = requested
+            else:
+                project_id = body.get("id") or ""
             if not isinstance(project_id, str) or not project_id:
                 self.send_error(400, "missing project id")
                 return
             if library is None:
-                if project_id == EXAMPLE_ID:
-                    self._remember(EXAMPLE_ID)
+                spec = example_by_id(project_id)
+                if spec is not None:
+                    self._remember(spec["id"])
                     self._send(json.dumps({
-                        "id": EXAMPLE_ID,
-                        "name": EXAMPLE_NAME,
+                        "id": spec["id"],
+                        "name": spec["name"],
                         "readOnly": True,
                     }))
                     return
@@ -1366,12 +1547,38 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             if binding is None:
                 self.send_error(404, "project not found")
                 return
+            shown = self._protect_repository(binding["project"])
             self._remember(project_id)
             self._send(json.dumps({
                 "id": project_id,
-                "name": binding["project"]["name"],
-                "readOnly": binding["readOnly"],
+                "name": shown["name"],
+                "readOnly": shown["readOnly"],
+                "locked": bool(shown.get("locked")),
+                "protected": bool(shown.get("protected")),
             }))
+
+        def _unlock_cool_spine(self, body):
+            """Check the password and remember a success on the session cookie.
+
+            The compare hashes both sides first. A miss does not set a cookie
+            and does not echo the password.
+            """
+            if cloud is None or cloud.auth is None or not isinstance(self.user, dict):
+                self.send_error(401, "sign in required")
+                return
+            expected = cool_spine_password()
+            if not expected:
+                self.send_error(400, "Cool Spine is not password protected")
+                return
+            got = body.get("password")
+            if not passwords_match(got, expected):
+                self._send(
+                    json.dumps({"ok": False, "error": "incorrect password"}),
+                    status=403,
+                )
+                return
+            self._set_cookies = [cloud.auth.unlock_cookie(self.user)]
+            self._send(json.dumps({"ok": True, "name": COOL_SPINE_NAME}))
 
         def _assistant_for_request(self):
             if not assistant_settings or self.model_folder is None:
@@ -1472,11 +1679,27 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             except (ImportError, ModuleNotFoundError):
                 return False
         
+        def _content_locked(self, path):
+            """True when this path would show or change the locked model.
+
+            The page, its scripts, and the project list stay available so
+            the unlock prompt and the Projects menu still work.
+            """
+            if not self._repository_locked():
+                return False
+            if path in ("/", "/assistant_panel.css", "/assistant_panel.js",
+                        "/api/projects"):
+                return False
+            return True
+
         def do_GET(self):
             if self._gate():
                 return
             self._bind_model()
             path = self.path.split("?")[0]
+            if self._content_locked(path):
+                self._send_locked()
+                return
             if path == "/":
                 self._send(VIEWER.read_text(encoding="utf-8"), "text/html")
             elif path == "/assistant_panel.css":
@@ -1588,7 +1811,11 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             if self._gate():
                 return
             self._bind_model()
-            if self.path.split("?")[0] == "/api/doc":
+            path = self.path.split("?")[0]
+            if self._content_locked(path):
+                self._send_locked()
+                return
+            if path == "/api/doc":
                 p = self._doc_path()
                 if p:
                     self._send_file(p, head=True)
@@ -1611,6 +1838,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             path = self.path.split("?")[0]
             if path == "/api/projects" or path.startswith("/api/projects/"):
                 self._projects_post(path)
+                return
+            if self._repository_locked():
+                self._send_locked()
                 return
             writing = path in (
                 "/api/layout", "/api/views", "/api/model/edit", "/api/activity",
@@ -1753,6 +1983,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 return
             self._bind_model()
             path = self.path.split("?")[0]
+            if self._repository_locked():
+                self._send_locked()
+                return
             if not path.startswith("/api/views/"):
                 self.send_error(404)
                 return
@@ -1774,6 +2007,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 return
             self._bind_model()
             path = self.path.split("?")[0]
+            if self._repository_locked():
+                self._send_locked()
+                return
             if not path.startswith("/api/views/"):
                 self.send_error(404)
                 return

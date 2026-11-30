@@ -30,5 +30,10 @@ system_explorer = [
     "examples/insulin-pump/*.sysml",
     "examples/insulin-pump/*.json",
     "examples/insulin-pump/views/*.json",
+    "examples/infusion-pump/*.sysml",
+    "examples/infusion-pump/*.json",
+    "examples/infusion-pump/views/*.json",
+    "examples/infusion-pump/NOTICE",
+    "examples/infusion-pump/LICENSE",
 ]
 assistant = ["chat.html"]

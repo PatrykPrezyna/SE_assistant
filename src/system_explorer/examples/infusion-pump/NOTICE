@@ -1,0 +1,14 @@
+Infusion pump example
+
+This folder is the infusion-pump use case from Bruce Powel Douglass,
+SysML v2 Masterclass, companion repository (Apache License 2.0).
+
+Source: https://github.com/BruceDouglass/SysML-v2-MasterClass
+File: ch5/InfusionPumpExample.sysml
+Author: Bruce Powel Douglass
+License: Apache License 2.0
+https://www.apache.org/licenses/LICENSE-2.0
+
+The model statements in InfusionPumpExample.sysml are the published
+example. A short attribution comment was added at the top of that file.
+See LICENSE in this folder.
