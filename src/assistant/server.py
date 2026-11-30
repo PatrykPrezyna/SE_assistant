@@ -62,8 +62,6 @@ def safe_explorer_url(url):
 def sanitize_messages(raw):
     if not isinstance(raw, list):
         raise ValueError("messages must be a list")
-    if len(raw) > MAX_MESSAGES:
-        raise ValueError("too many messages")
     clean = []
     for item in raw:
         if not isinstance(item, dict):
@@ -76,7 +74,11 @@ def sanitize_messages(raw):
             raise ValueError("message content must be a string")
         if len(content) > MAX_CHARS:
             raise ValueError("a message is too long")
+        # role and content only: a client must not be able to store or
+        # echo the API key by adding a field to a message.
         clean.append({"role": role, "content": content})
+    if len(clean) > MAX_MESSAGES:
+        clean = clean[-MAX_MESSAGES:]
     if not clean or clean[-1]["role"] != "user":
         raise ValueError("the last message must be from the user")
     return clean

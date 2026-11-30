@@ -301,6 +301,7 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 - **Hosted browser.** REQ-HOST-001. The extension idea is FEAT-035.
 - **Guided activities.** The context diagram (spec 0014, REQ-CTX) is first. Stakeholder analysis, REQ-ASSIST-005, is second. System requirements (spec 0013) is third. Further activities are FEAT-005.
 - **Two packaged examples.** REQ-PROJ-004, REQ-PROJ-005. The thesis end-to-end example is FEAT-011.
+- **Chat transcript and prompt save.** Spec 0015. The conversation survives a reload (REQ-ASSIST-012, REQ-ASSIST-013). Diagram edits are written without a separate Save click. Pan, zoom, and fit are kept in the browser and committed at most once per 30 seconds, with the next edit, or on leave (REQ-VIEW-014). A hosted shutdown pushes a commit that was still waiting (REQ-HOST-009).
 
 ## Former ids
 

@@ -286,10 +286,29 @@ diagnostics use the validators listed under CLI above.
   one-hop highlight.
 - **Save** (or Ctrl+S) persists the active View (membership, positions,
   pan/zoom, display options) and the global state (docs, tree panel, active
-  View) in one action; unsaved changes are flagged and warned on close.
+  View). The same write runs on its own about 400 ms after an edit, and
+  as soon as an element drag ends: moving an element, changing membership,
+  display options, hidden connections, a documentation link, Edit, or the
+  tree panel.   Pan, zoom, pinch, and Fit on a project that is not read-only
+  are stored in the browser at once (`localStorage` key
+  `sx-camera:<project id>:<view id>`) and written to the view with the
+  next diagram edit, when the page is hidden or left, or at most once
+  per 30 seconds if the user only moves the camera. A camera stored as
+  `x`, `y`, and `k` (the form the Context view file uses) is read as
+  pan and zoom, so looking around that view uses the same camera as
+  every other view and a later write does not store a blank transform. A burst is one write:
+  the timer is not reset on every wheel tick, and the first write in a
+  quiet period waits 1.5 seconds. A camera-only change does not warn on
+  close. Panning the packaged example does not write, because a write
+  copies the example into a project. Renaming a view, quick-add, activity
+  edits (including an inline rename), and assistant model writes already
+  save inside their own request. Hiding the tab or leaving the page flushes
+  a write that is still waiting, including a camera change (`fetch` with
+  `keepalive`). Closing a page that still has a diagram edit warns.
+  Switching project or view saves first.
   The toolbar status stays visible: **Saving…** while a write is in
-  flight, **Saved** when it landed, **Error** when it did not, and
-  **Unsaved** when the diagram has edits Save has not written yet.
+  flight, **All changes saved** when it landed, **Error** when it did not,
+  and **Unsaved** until a diagram write starts.
 - **Undo** and **Redo** sit on the toolbar (also Ctrl+Z and Ctrl+Shift+Z,
   or Command on a Mac). One step is one edit: a move, a membership change,
   a display option, a documentation link, hiding a connection, one
@@ -887,7 +906,13 @@ truth — the container holds only a disposable clone:
   git signing key, and fsmonitor is left off, so a developer gitconfig
   cannot block a save. A save that changes nothing makes no commit.
   Pushes run in the background, so a burst of saves goes out as one push about
-  1 s later. A push rejected because someone else pushed first is retried
+  1 s after the last save. A pan, zoom, or fit is not one of those saves on
+  its own: the camera stays in the browser and is committed with the next
+  diagram edit, on leave, or at most once per 30 seconds (REQ-VIEW-014).
+  When the process stops (Render sends SIGTERM on
+  restart), a push that is still waiting runs immediately, and a push that
+  has already started is waited on, so the commit is not left only on the
+  container disk (REQ-HOST-009). A push rejected because someone else pushed first is retried
   once after a rebase. Concurrent edits to the *same* View are not merged:
   the last save wins.
 - **Sign-in** — every page and API request needs a session; signed out, `/`
@@ -1193,12 +1218,25 @@ toggled or closed. When the assistant is not configured (missing
 message and the explorer continues to work normally.
 
 **Routes.** `GET /api/session` returns the opening message, configuration
-status, and model folder. `POST /api/chat` takes `{"messages": [{"role",
-"content"}]}` of user and assistant turns and returns the updated
-transcript plus short notes for tools that ran. The transcript is kept in
-the browser. Both routes require authentication: GitHub session in hosted
-mode, HTTP Basic Auth in local mode (when `SE_AUTH_USER` and
-`SE_AUTH_PASSWORD` are set).
+status, the model folder, and (in hosted mode) the signed-in login.
+`POST /api/chat` takes `{"messages": [{"role", "content"}]}` of user and
+assistant turns and returns the updated transcript plus short notes for
+tools that ran. The panel sends at most the last 40 of those turns. A
+tool note is included in the assistant turn it follows. Both routes
+require authentication: GitHub session in hosted mode, HTTP Basic Auth in
+local mode (when `SE_AUTH_USER` and `SE_AUTH_PASSWORD` are set).
+
+**Transcript.** The conversation is stored in the browser's
+`localStorage`, not in the model folder. The key is
+`sx-chat:<login>:<project id>` (the login is empty for local
+`system-explorer`). A reload or a new browser session shows that
+project's user messages, assistant messages, and tool notes. Switching
+project loads the other transcript. **New conversation** clears the key
+and shows the opening message. At most 80 messages are stored. Only
+`role` and `content` are written, so the API key is not in the transcript.
+A file under `process/` was not used: Render's disk is ephemeral unless
+the file is committed, and committing one person's chat would publish it
+to everyone with access to the model repo.
 
 **Provider.** `POST {ASSISTANT_BASE_URL}{ASSISTANT_CHAT_PATH}` with an
 OpenAI-compatible `/chat/completions` JSON body. `ASSISTANT_AUTH=bearer`
