@@ -8,6 +8,11 @@ Depends on spec 0004 (projects and the insulin-pump example) and on
 `docs/adr/0007-git-backed-projects.md`. Specs 0005 and 0006 are project
 naming and activity editing. This spec does not change those.
 
+Spec 0011 makes Cool Spine editable and lets another hosted project
+use this same lock. The compare, the session flag, and "local mode does
+not ask" stay as described here. The menu name is **Cool Spine** even
+when the password is unset.
+
 ## Summary
 
 Two additions.
