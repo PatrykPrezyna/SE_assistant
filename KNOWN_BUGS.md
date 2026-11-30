@@ -116,4 +116,4 @@ These TODO.md notes are already addressed. They are not open bugs.
 - A legend is drawn (REQ-VIEW-006).
 - `ibd def` and `use case useDiagram` are not parsed (`UseCaseParserTests.test_use_diagram_dialect_is_no_longer_parsed`).
 - The activity diagram and direct editing shipped in specs 0002 and 0006.
-- Hosted mode exists (REQ-HOST-001). A VS Code or Cursor extension does not; that remains FEAT-011.
+- Hosted mode exists (REQ-HOST-001). A VS Code or Cursor extension does not; that remains FEAT-035.

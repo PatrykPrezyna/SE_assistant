@@ -21,6 +21,7 @@ the tool parses, renders, validates and serves is in [FEATURES.md](FEATURES.md).
 
 ## Project docs
 
+- [VISION.md](VISION.md) — who the tool is for, and the thesis problems it is meant to address
 - [FEATURES.md](FEATURES.md) — what the tool parses, draws, and serves
 - [REQUIREMENTS.md](REQUIREMENTS.md) — EARS requirements, status, and the tests that check them
 - [KNOWN_BUGS.md](KNOWN_BUGS.md) — open defects and parser gaps

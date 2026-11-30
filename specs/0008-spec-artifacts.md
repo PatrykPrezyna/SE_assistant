@@ -31,10 +31,17 @@ backlog with ids. Later pull requests need one place to update.
 - [x] `CLAUDE.md` states the spec-driven workflow, and `AGENTS.md`
       points at it.
 - [x] No password value is written down.
+- [x] `VISION.md` states the product intent from the thesis, and
+      `REQUIREMENTS.md` opens with stakeholder needs REQ-STK-001–015.
+      System requirements name the stakeholder need they satisfy when
+      the link is clear.
+- [x] `ROADMAP.md` keeps the author's three examples first (what changed,
+      email or wiki notes, CAD via MCP) and still carries the earlier
+      backlog.
+- [x] `ARCHITECTURE.md` no longer says the explorer never edits the
+      model, or that the assistant is a separate application.
 
 ## Non-goals
 
 - No parser, viewer, or server change.
 - No new product behavior beyond the catalog.
-- `ARCHITECTURE.md` stays the design direction. Only its pointer to
-  the old TODO file moves.
