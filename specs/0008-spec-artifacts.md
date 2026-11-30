@@ -29,7 +29,8 @@ backlog with ids. Later pull requests need one place to update.
 - [x] `FEATURES.md` matches specs 0005–0007 where a sentence had gone
       stale, without a rewrite.
 - [x] `CLAUDE.md` states the spec-driven workflow, and `AGENTS.md`
-      points at it.
+      points at it. Spec 0009 moves those rules into `AGENTS.md`;
+      `CLAUDE.md` is only a pointer.
 - [x] No password value is written down.
 - [x] `VISION.md` states the product intent from the thesis, and
       `REQUIREMENTS.md` opens with stakeholder needs REQ-STK-001–015.
