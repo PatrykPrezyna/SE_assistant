@@ -33,7 +33,7 @@ import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from .projects import (
     EXAMPLE_ID,
@@ -1163,6 +1163,37 @@ def load_folder(folder: Path):
 
 
 RE_VIEW_ID = re.compile(r"^[a-z0-9-]+$")
+# Project folder ids, plus example / infusion / repository / model.
+RE_PROJECT_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}$")
+# Only these two query keys are safe to keep across a sign-in redirect.
+_RETURN_VIEW_ID = re.compile(r"^[a-z0-9-]{1,120}$")
+
+
+def explorer_return_path(raw):
+    """A same-origin explorer URL, or ``/``.
+
+    Keeps ``project`` and ``view`` when each is a token. Drops every other
+    path, host, and parameter so a sign-in return cannot leave this site.
+    See specs/0010-deep-links.md.
+    """
+    parts = urlsplit(raw or "")
+    if parts.scheme or parts.netloc or parts.path not in ("", "/"):
+        return "/"
+    qs = parse_qs(parts.query, keep_blank_values=False)
+    project = qs.get("project", [""])[0]
+    view = qs.get("view", [""])[0]
+    if not isinstance(project, str) or not isinstance(view, str):
+        return "/"
+    keep = []
+    project = project.strip()
+    view = view.strip()
+    if project and RE_PROJECT_ID.match(project):
+        keep.append(("project", project))
+    if view and _RETURN_VIEW_ID.match(view):
+        keep.append(("view", view))
+    if not keep:
+        return "/"
+    return "/?" + urlencode(keep)
 
 
 def _slugify(name, existing):
@@ -1222,6 +1253,13 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     if self.command == "GET" and path == "/":
                         self.send_response(302)
                         self.send_header("Location", "/auth/login")
+                        # Remember only a sanitized project/view link. The
+                        # callback reads it and clears it.
+                        nxt = explorer_return_path(self.path)
+                        if nxt != "/":
+                            self.send_header(
+                                "Set-Cookie", cloud.auth.next_cookie(nxt)
+                            )
                         self.end_headers()
                     else:
                         self.send_error(401, "sign in required")
@@ -1307,26 +1345,78 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 return user.get("login")
             return None
 
+        def _query_project(self):
+            raw = parse_qs(urlsplit(self.path).query).get("project", [""])[0]
+            if not isinstance(raw, str):
+                return ""
+            return raw.strip()
+
+        def _binding_locked(self, binding):
+            """Cool Spine from a deep link, before the session has unlocked it.
+
+            Local mode never locks. A locked binding is not selected from
+            the query; the cookie or the default project stays.
+            """
+            project = (binding or {}).get("project") or {}
+            return (
+                self._cool_spine_active()
+                and project.get("id") == REPOSITORY_ID
+                and not self._cool_spine_unlocked()
+            )
+
+        def _bind_folder_model(self):
+            self.model_folder = folder
+            self.layout_path = layout_path
+            self.views_dir = folder / "views"
+            self.read_only = False
+            self.project = {
+                "id": "model",
+                "name": folder.name,
+                "readOnly": False,
+                "kind": "model",
+            }
+
+        def _try_query_project(self, requested, wanted):
+            """Bind ``?project=`` when that id is one this request may read.
+
+            Returns False when the id should be ignored. The caller then
+            keeps the cookie or the default project.
+            """
+            if not requested or not RE_PROJECT_ID.match(requested):
+                return False
+            if library is None:
+                if requested == "model":
+                    # Opening the folder clears an example cookie, same as
+                    # POST /api/projects/open with id "model".
+                    if wanted and wanted != "model":
+                        self._remember("model", max_age=0)
+                    self._bind_folder_model()
+                    return True
+                binding = example_binding(requested)
+                if binding is None:
+                    return False
+                self._apply_binding(binding, pin=(wanted != requested))
+                return True
+            binding = library.resolve(requested)
+            if binding is None or self._binding_locked(binding):
+                return False
+            self._apply_binding(binding, pin=(wanted != requested))
+            return True
+
         def _bind_model(self):
-            """Choose the folder this request reads. See spec 0004."""
+            """Choose the folder this request reads. See specs 0004 and 0010."""
             self._set_cookies = []
             self._switched_project = False
             wanted = read_project_cookie(self.headers.get("Cookie"))
+            requested = self._query_project()
+            if requested and self._try_query_project(requested, wanted):
+                return
             if library is None:
                 binding = example_binding(wanted)
                 if binding is not None:
                     self._apply_binding(binding)
                     return
-                self.model_folder = folder
-                self.layout_path = layout_path
-                self.views_dir = folder / "views"
-                self.read_only = False
-                self.project = {
-                    "id": "model",
-                    "name": folder.name,
-                    "readOnly": False,
-                    "kind": "model",
-                }
+                self._bind_folder_model()
                 return
 
             binding = library.resolve(wanted) if wanted else None

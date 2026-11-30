@@ -30,9 +30,9 @@ import urllib.request
 from http.cookies import SimpleCookie
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-from .app import make_handler
+from .app import explorer_return_path, make_handler
 from .projects import ProjectLibrary, project_cookie_header
 from .version import __version__
 
@@ -40,6 +40,8 @@ from .version import __version__
 
 SESSION_COOKIE = "sx_session"
 STATE_COOKIE = "sx_oauth_state"
+# Where to land after sign-in. Only a sanitized explorer link is stored.
+NEXT_COOKIE = "sx_next"
 SESSION_SECONDS = 7 * 24 * 3600
 BOT_NAME = "System Explorer"
 BOT_EMAIL = "system-explorer@users.noreply.github.com"
@@ -88,6 +90,11 @@ class GitSync:
                 f"x-access-token:{self.token}".encode()).decode()
             cmd += ["-c", f"http.extraHeader=Authorization: Basic {basic}"]
         cmd += ["-c", f"user.name={BOT_NAME}", "-c", f"user.email={BOT_EMAIL}"]
+        # The process may inherit a developer gitconfig that signs every
+        # commit or turns on fsmonitor. Neither belongs to a hosted save:
+        # signing can block on a key helper, and fsmonitor's temp files
+        # disappear with the short-lived test repos.
+        cmd += ["-c", "commit.gpgsign=false", "-c", "core.fsmonitor=false"]
         cmd += list(args)
         res = subprocess.run(cmd, cwd=self.repo_dir if self.repo_dir.exists()
                              else None, capture_output=True, text=True)
@@ -240,6 +247,20 @@ class GitHubAuth:
             "coolSpine": True,
         })
 
+    def next_cookie(self, path):
+        """Remember a sanitized return path across the GitHub redirect."""
+        return self._cookie(NEXT_COOKIE, quote(path, safe=""), 600)
+
+    def login_destination(self, cookie_header):
+        """The explorer URL to open after sign-in. Never an off-site URL."""
+        raw = _read_cookie(cookie_header, NEXT_COOKIE)
+        if not raw:
+            return "/"
+        return explorer_return_path(unquote(raw))
+
+    def clear_next_cookie(self):
+        return self._cookie(NEXT_COOKIE, "", 0)
+
     def unlock_cookie(self, user):
         remaining = int((user.get("exp") or 0) - time.time())
         if remaining < 1:
@@ -351,10 +372,11 @@ class GitHubAuth:
                       "<a href=\"/auth/login\">Try again</a></p>")
                 return
         h.send_response(302)
-        h.send_header("Location", "/")
+        h.send_header("Location", self.login_destination(h.headers.get("Cookie")))
         h.send_header("Set-Cookie", self._cookie(
             SESSION_COOKIE, self.make_session(user), SESSION_SECONDS))
         h.send_header("Set-Cookie", self._cookie(STATE_COOKIE, "", 0))
+        h.send_header("Set-Cookie", self.clear_next_cookie())
         for cookie in extra_cookies:
             h.send_header("Set-Cookie", cookie)
         h.end_headers()

@@ -399,7 +399,10 @@ page otherwise matches the published Viewer.
 
 The page opens on the diagram. The **view** dropdown at the left of the
 header lists every View and switches to the one you pick. It stays
-available while reading. **Save** drops a leftover `home` flag from older
+available while reading. **Copy link**, next to that dropdown, copies
+`/?project=<id>&view=<view-id>` for what is open. Changing the project or
+the view updates that query without reloading; Back and Forward follow
+it. **Save** drops a leftover `home` flag from older
 layout files; that overlay is gone. A View's optional `description` in
 `views/<id>.json` is still kept through **Save** (there is no card that
 shows it).
@@ -412,7 +415,9 @@ diagram's element list (which is just "everything the parser found"), a
 View's membership is entirely up to you: nothing is in it until you add it,
 typically from the element tree.
 
-- The **view** dropdown switches between Views. Alongside it: **+**
+- The **view** dropdown switches between Views. **Copy link** beside it
+  copies the address of the open project and view. Alongside the
+  dropdown: **+**
   (prompts for a name, creates it empty, and switches to it). **Rename** /
   **Delete** live under **More ▾** (confirmation on delete; if it was the
   last View, a fresh empty one is created so there's always something to
@@ -743,8 +748,12 @@ already has `.sysml` files still opens that folder as the one model.
   be renamed.
 - **Open recent.** The **Projects** toolbar menu lists saved projects,
   newest first, by display name. Choosing one sets the `sx_project`
-  cookie, clears the undo history, and reloads. Creating a project does
-  the same. Undo steps belong to the project that was open.
+  cookie, clears the undo history, and reads that project in place (the
+  address becomes `/?project=<id>&view=<view-id>`). Creating a project
+  does the same. Undo steps belong to the project that was open. A link
+  with `?project=<id>` selects that project when the id is one this
+  request may read; an unknown id stays on the current project and the
+  page shows a short notice. See [specs/0010-deep-links.md](specs/0010-deep-links.md).
 - **Repository model.** `.sysml` files that already sit in the workspace
   root (the spine-cooling model, in the Render deployment) are listed as
   **Repository model (read-only)**. The server never writes, deletes, or
@@ -757,8 +766,9 @@ already has `.sysml` files still opens that folder as the one model.
   example to a new project (the insulin pump is named **Insulin Pump
   Example**; the Masterclass model keeps its example name) and continues
   there. The response includes `switchedProject` with the new id, and the
-  page reloads with an empty undo history so example steps are not
-  replayed in the copy. Without a workspace the example is read-only.
+  page reads the copy in place with an empty undo history so example
+  steps are not replayed in the copy. The address is updated to the
+  copy's id. Without a workspace the example is read-only.
 - **One toolbar.** After the flexible space: the project name (a button;
   click it to rename), **Projects**, **Example** (a menu of the two
   packaged models), **Undo**, **Redo**, and the save-status word, then
@@ -786,7 +796,9 @@ already has `.sysml` files still opens that folder as the one model.
   `system-explorer` does not ask for the password. Anonymous hosted mode
   has no session cookie, so it cannot unlock the project while the
   variable is set. `POST /api/projects/unlock` with `{"password": "..."}`
-  is the only call that checks it.
+  is the only call that checks it. A link `?project=repository` does not
+  bind Cool Spine and does not return its files unless that session is
+  already unlocked (REQ-PROJ-007).
 
 The Masterclass infusion pump is one package, `InfusionPumpExample`:
 the pump, the patient, and the clinician; the use case
@@ -850,13 +862,17 @@ truth — the container holds only a disposable clone:
   View and saving `layout.json` each make one commit, authored as the
   signed-in GitHub user (via their `<id>+<login>@users.noreply.github.com`
   address, so GitHub links it to their account), with messages like
-  `Update view 'Context'`. A save that changes nothing makes no commit.
+  `Update view 'Context'`. Those commits are not signed with the machine's
+  git signing key, and fsmonitor is left off, so a developer gitconfig
+  cannot block a save. A save that changes nothing makes no commit.
   Pushes run in the background, so a burst of saves goes out as one push about
   1 s later. A push rejected because someone else pushed first is retried
   once after a rebase. Concurrent edits to the *same* View are not merged:
   the last save wins.
 - **Sign-in** — every page and API request needs a session; signed out, `/`
-  redirects to `/auth/login` (GitHub OAuth) and the API returns 401. Only
+  redirects to `/auth/login` (GitHub OAuth) and the API returns 401. A
+  link `/?project=<id>&view=<id>` is opened again after sign-in; any other
+  path or parameter is dropped. Only
   collaborators on `GITHUB_REPO` get in, unless `ALLOWED_USERS` (a comma-separated
   list of GitHub logins, case-insensitive) is set, in which case only those
   users can sign in. The session is a stateless HMAC-signed cookie (`HttpOnly`,

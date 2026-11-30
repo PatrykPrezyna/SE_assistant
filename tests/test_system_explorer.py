@@ -2201,8 +2201,9 @@ EDGE = find_edge()
 
 def dump_dom(url):
     # server URLs are bare origins and need the trailing slash; a file:// URL
-    # of a harness page (see run_js) is already complete
-    if not url.endswith(("/", ".html")):
+    # of a harness page (see run_js) is already complete. A query string is
+    # already a complete request and must not gain a slash.
+    if "?" not in url and not url.endswith(("/", ".html")):
         url += "/"
     out = subprocess.run(
         [EDGE, "--headless", "--disable-gpu", "--virtual-time-budget=3000",
@@ -3416,6 +3417,7 @@ from system_explorer import cloud as cloud_mod  # noqa: E402
 def _git(cwd, *args):
     return subprocess.run(
         ["git", "-c", "user.name=Seed", "-c", "user.email=seed@example.com",
+         "-c", "commit.gpgsign=false", "-c", "core.fsmonitor=false",
          *args],
         cwd=cwd, capture_output=True, text=True, check=True,
     ).stdout
@@ -3726,6 +3728,41 @@ class CloudServerTests(unittest.TestCase):
                                              cookie=self.alice)
         self.assertEqual(status, 302)
         self.assertIn("Max-Age=0", headers["Set-Cookie"])
+
+    def test_sign_in_returns_to_the_deep_link(self):
+        status, headers, _ = self.fx.request(
+            "GET", "/?view=default&project=model&next=https://evil.example")
+        self.assertEqual(status, 302)
+        self.assertEqual(headers["Location"], "/auth/login")
+        nxt = [c for c in headers.get_all("Set-Cookie")
+               if c.startswith(cloud_mod.NEXT_COOKIE + "=")]
+        self.assertEqual(len(nxt), 1)
+        raw = urllib.parse.unquote(_cookie_pair(nxt[0]).split("=", 1)[1])
+        self.assertEqual(raw, "/?project=model&view=default")
+        self.assertNotIn("evil", raw)
+        status, headers, _ = self.fx.request(
+            "GET", "/auth/callback?code=bob&state=abc",
+            cookie="%s=abc; %s" % (cloud_mod.STATE_COOKIE, _cookie_pair(nxt[0])))
+        self.assertEqual(status, 302)
+        self.assertEqual(headers["Location"], "/?project=model&view=default")
+        cleared = [c for c in headers.get_all("Set-Cookie")
+                   if c.startswith(cloud_mod.NEXT_COOKIE + "=")]
+        self.assertTrue(any("Max-Age=0" in c for c in cleared))
+
+    def test_sign_in_drops_an_off_site_return(self):
+        status, headers, _ = self.fx.request(
+            "GET", "/?project=https://evil.example/phish")
+        self.assertEqual(status, 302)
+        self.assertEqual(headers["Location"], "/auth/login")
+        cookies = headers.get_all("Set-Cookie") or []
+        self.assertFalse(any(
+            c.startswith(cloud_mod.NEXT_COOKIE + "=") for c in cookies))
+        status, headers, _ = self.fx.request(
+            "GET", "/auth/callback?code=bob&state=abc",
+            cookie="%s=abc; %s=https%%3A%%2F%%2Fevil.example%%2Fphish" % (
+                cloud_mod.STATE_COOKIE, cloud_mod.NEXT_COOKIE))
+        self.assertEqual(status, 302)
+        self.assertEqual(headers["Location"], "/")
 
 
 @unittest.skipUnless(shutil.which("git"), "git not found; skipping cloud tests")
@@ -5716,6 +5753,68 @@ class TraceAndInterviewDomTests(unittest.TestCase):
             self.assertIn("Saving", (SRC / "system_explorer" / "viewer.html").read_text(encoding="utf-8"))
         finally:
             srv.close()
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class DeepLinkDomTests(unittest.TestCase):
+    """Opening ?project=&view= selects that view; a bad id shows a notice."""
+
+    TEXT = "package Tiny {\n    part def Box;\n}\n"
+
+    def _views(self):
+        empty = {"elements": [], "nodes": {}, "hiddenEdges": [],
+                 "view": None, "options": {}}
+        return {
+            "alpha": dict(empty, name="Alpha"),
+            "beta": dict(empty, name="Beta"),
+        }
+
+    def _serve(self):
+        srv = ServerFixture(text=self.TEXT, views=self._views())
+        srv.layout_path.write_text(
+            json.dumps({"activeView": "alpha", "version": 1}),
+            encoding="utf-8")
+        return srv
+
+    def _notice(self, dom):
+        match = re.search(r'id="linkNotice"[^>]*>([^<]*)<', dom)
+        self.assertIsNotNone(match, dom[dom.find("linkNotice"):dom.find("linkNotice") + 200])
+        return match.group(1)
+
+    def _title(self, dom):
+        match = re.search(r'id="viewTitle"[^>]*>([^<]*)<', dom)
+        self.assertIsNotNone(match)
+        return match.group(1)
+
+    def test_view_query_opens_that_view(self):
+        srv = self._serve()
+        try:
+            dom = dump_dom(srv.url + "/?project=model&view=beta")
+            self.assertEqual(self._title(dom), "Beta")
+            self.assertIn('id="copyLinkBtn"', dom)
+            self.assertIn(">Copy link<", dom)
+            self.assertEqual(self._notice(dom), "")
+            self.assertIn('id="linkNotice" class="hidden"', dom)
+        finally:
+            srv.close()
+
+    def test_unknown_view_shows_a_notice_and_the_usual_view(self):
+        srv = self._serve()
+        try:
+            dom = dump_dom(srv.url + "/?view=missing")
+            self.assertEqual(self._title(dom), "Alpha")
+            self.assertEqual(self._notice(dom), "That view is not in this project.")
+        finally:
+            srv.close()
+
+    def test_unknown_project_shows_a_notice(self):
+        srv = self._serve()
+        try:
+            dom = dump_dom(srv.url + "/?project=no-such-project&view=beta")
+            self.assertEqual(self._title(dom), "Alpha")
+            self.assertEqual(self._notice(dom), "That project is not available.")
+        finally:
+            srv.close()
+
+
 # ----------------------------------------------------------------------
 # Projects (spec 0004) and the bundled insulin pump
 # ----------------------------------------------------------------------
@@ -6193,6 +6292,53 @@ class ProjectServerTests(unittest.TestCase):
         self.assertEqual(self.sentinel.read_bytes(), self.before)
         self.assertTrue(folder.is_dir())
 
+    def test_query_project_selects_that_project_and_unknown_does_not(self):
+        info = self.library.create_empty(name="Linked")
+        folder = self.root / "projects" / info["id"]
+        (folder / "Marker.sysml").write_text(
+            "package Marker {\n    part def FromLink;\n}\n",
+            encoding="utf-8",
+        )
+        status, headers, page = self.request(
+            "GET", "/?project=%s&view=context" % info["id"])
+        self.assertEqual(status, 200)
+        self.assertIn('id="copyLinkBtn"', page)
+        self.assertNotIn("FromLink", page)
+        self.assertNotIn("sentinel-spine-cooling", page)
+        cookie = _cookie_pair(headers["Set-Cookie"])
+        self.assertIn(info["id"], cookie)
+        status, _, body = self.request("GET", "/api/model", cookie=cookie)
+        self.assertEqual(status, 200)
+        self.assertIn("FromLink", body)
+        self.assertNotIn("DoNotTouch", body)
+
+        status, headers, _ = self.request(
+            "GET", "/?project=missing-project&view=context", cookie=cookie)
+        self.assertEqual(status, 200)
+        for item in headers.get_all("Set-Cookie") or []:
+            self.assertNotIn("missing-project", item)
+        status, _, body = self.request("GET", "/api/model", cookie=cookie)
+        self.assertEqual(status, 200)
+        self.assertIn("FromLink", body)
+        self.assertNotIn("DoNotTouch", body)
+
+        status, _, body = self.request(
+            "GET", "/api/model?project=../%s" % info["id"], cookie=cookie)
+        self.assertEqual(status, 200)
+        self.assertIn("FromLink", body)
+        self.assertNotIn("DoNotTouch", body)
+
+        status, headers, _ = self.request(
+            "GET", "/?project=repository", cookie=cookie)
+        self.assertEqual(status, 200)
+        repo = _cookie_pair(headers["Set-Cookie"])
+        self.assertIn("repository", repo)
+        status, _, body = self.request("GET", "/api/model", cookie=repo)
+        self.assertEqual(status, 200)
+        self.assertIn("DoNotTouch", body)
+        self.assertIn("sentinel-spine-cooling", body)
+        self.assertEqual(self.sentinel.read_bytes(), self.before)
+
     def test_read_only_projects_cannot_be_renamed(self):
         status, headers, _ = self.request("POST", "/api/projects/example", {})
         self.assertEqual(status, 200)
@@ -6597,6 +6743,67 @@ class ProjectCloudTests(unittest.TestCase):
         finally:
             os.environ.pop("COOL_SPINE_PASSWORD", None)
 
+    def test_deep_link_does_not_open_locked_cool_spine(self):
+        os.environ["COOL_SPINE_PASSWORD"] = "dummy-cool-spine"
+        try:
+            cookie = self.login()
+            status, headers, page = self.request(
+                "GET", "/?project=repository&view=context", cookie=cookie)
+            self.assertEqual(status, 200)
+            self.assertNotIn("sentinel-spine-cooling", page)
+            self.assertNotIn("DoNotTouch", page)
+            for item in headers.get_all("Set-Cookie") or []:
+                if item.startswith(projects_mod.PROJECT_COOKIE + "="):
+                    self.assertNotIn("repository", item.split(";", 1)[0])
+            status, _, body = self.request(
+                "GET", "/api/model?project=repository", cookie=cookie)
+            self.assertEqual(status, 200)
+            self.assertNotIn("sentinel-spine-cooling", body)
+            self.assertNotIn("DoNotTouch", body)
+            self.assertIn("NewProject", body)
+            self.assertEqual(self.sentinel.read_bytes(), self.before)
+        finally:
+            os.environ.pop("COOL_SPINE_PASSWORD", None)
+
+    def test_deep_link_opens_cool_spine_after_unlock(self):
+        os.environ["COOL_SPINE_PASSWORD"] = "dummy-cool-spine"
+        try:
+            cookie = self.login()
+            status, _, blocked = self.request(
+                "GET", "/api/model?project=repository", cookie=cookie)
+            self.assertNotIn("DoNotTouch", blocked)
+            status, good_headers, body = self.request(
+                "POST", "/api/projects/unlock",
+                {"password": "dummy-cool-spine"}, cookie)
+            self.assertEqual(status, 200, body)
+            new_session = _cookie_pair([
+                c for c in good_headers.get_all("Set-Cookie")
+                if c.startswith(cloud_mod.SESSION_COOKIE + "=")
+            ][0])
+            status, headers, page = self.request(
+                "GET", "/?project=repository", cookie=new_session)
+            self.assertEqual(status, 200)
+            self.assertNotIn("sentinel-spine-cooling", page)
+            pinned = [
+                c for c in (headers.get_all("Set-Cookie") or [])
+                if c.startswith(projects_mod.PROJECT_COOKIE + "=")
+            ]
+            self.assertTrue(pinned, headers.get_all("Set-Cookie"))
+            self.assertIn("repository", pinned[0])
+            status, _, body = self.request(
+                "GET", "/api/model",
+                cookie=new_session + "; " + _cookie_pair(pinned[0]))
+            self.assertEqual(status, 200)
+            self.assertIn("DoNotTouch", body)
+            self.assertIn("sentinel-spine-cooling", body)
+            status, _, still = self.request(
+                "GET", "/api/model?project=repository", cookie=cookie)
+            self.assertNotIn("DoNotTouch", still)
+            self.assertNotIn("sentinel-spine-cooling", still)
+            self.assertEqual(self.sentinel.read_bytes(), self.before)
+        finally:
+            os.environ.pop("COOL_SPINE_PASSWORD", None)
+
 
 class ProjectCliTests(unittest.TestCase):
     def _serve(self, folder, *extra):
@@ -6669,6 +6876,47 @@ class ProjectCliTests(unittest.TestCase):
                 self.assertEqual(model["warnings"], [])
             finally:
                 self._stop(proc)
+
+
+class DeepLinkReturnTests(unittest.TestCase):
+    def test_keeps_project_and_view_only(self):
+        from system_explorer.app import explorer_return_path
+        self.assertEqual(
+            explorer_return_path("/?view=beta&project=model&e=nope"),
+            "/?project=model&view=beta",
+        )
+        self.assertEqual(
+            explorer_return_path("/?view=context"),
+            "/?view=context",
+        )
+
+    def test_rejects_off_site_and_other_paths(self):
+        from system_explorer.app import explorer_return_path
+        self.assertEqual(explorer_return_path("https://evil.example/"), "/")
+        self.assertEqual(explorer_return_path("//evil.example"), "/")
+        self.assertEqual(explorer_return_path("/api/model?project=repository"), "/")
+        self.assertEqual(explorer_return_path("/?project=../x"), "/")
+        self.assertEqual(explorer_return_path("/?project="), "/")
+        self.assertEqual(explorer_return_path("/"), "/")
+        self.assertEqual(explorer_return_path(None), "/")
+
+
+class DeepLinkSourceTests(unittest.TestCase):
+    def test_page_ships_copy_link_and_history_updates(self):
+        src = (SRC / "system_explorer" / "viewer.html").read_text(encoding="utf-8")
+        self.assertIn('id="copyLinkBtn"', src)
+        self.assertIn(">Copy link<", src)
+        self.assertNotIn('id="copyLinkBtn" class="expert-only"', src)
+        self.assertNotIn('id="copyLinkBtn" class="edit-only"', src)
+        self.assertIn('id="linkNotice"', src)
+        self.assertIn("function copyDeepLink()", src)
+        self.assertIn("window.history.pushState", src)
+        self.assertIn("window.history.replaceState", src)
+        self.assertIn("That project is not available.", src)
+        self.assertIn("That view is not in this project.", src)
+        body = src.split("function leaveProject()", 1)[1].split("\nfunction ", 1)[0]
+        self.assertNotIn("location.reload", body)
+        self.assertIn("return init()", body)
 
 
 if __name__ == "__main__":

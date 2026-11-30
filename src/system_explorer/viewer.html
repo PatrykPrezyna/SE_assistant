@@ -96,6 +96,10 @@
     height: 0; width: auto; background: none; }
   #error { position: fixed; top: var(--bar); left: 0; right: 0; z-index: 10;
     background: #fdd; color: #900; padding: 6px 12px; display: none; }
+  #linkNotice { position: fixed; top: var(--bar); left: 0; right: 0; z-index: 11;
+    background: #eaf3fc; color: #14375c; border-bottom: 1px solid #b9d4ee;
+    padding: 6px 12px; font-size: 13px; }
+  #linkNotice.hidden { display: none; }
   #warnBtn { color: #a05a00; }
   #warnings { position: fixed; top: var(--bar); left: 0; right: 0; z-index: 9;
     background: #fff8e1; color: #7a5c00; border-bottom: 1px solid #e0c060;
@@ -356,6 +360,7 @@
 <body>
 <div id="toolbar">
   <label>view <select id="viewDropdown"></select></label>
+  <button type="button" id="copyLinkBtn" title="Copy a link to this project and view">Copy link</button>
   <h1 id="viewTitle">Explorer</h1>
   <button id="treeBtn" class="expert-only" title="Show/hide the element tree">Tree</button>
   <button id="newViewBtn" class="expert-only" title="Create a new view">+</button>
@@ -406,6 +411,7 @@
   <button id="expertBtn" aria-pressed="false" title="Edit — move elements and change views">Edit</button>
   <button id="warnBtn" style="display:none" title="Model validation warnings — click to show/hide"></button>
 </div>
+<div id="linkNotice" class="hidden" role="status"></div>
 <div id="lockScreen" hidden>
   <form id="unlockForm">
     <p class="lock-mark" aria-hidden="true">&#128274;</p>
@@ -1930,6 +1936,9 @@ function firstLaneLabel() {
 }
 
 function wireActivityEditing() {
+  // init() runs again when the open project changes. Listeners stay.
+  if (wireActivityEditing.done) return;
+  wireActivityEditing.done = true;
   document.getElementById("addLaneBtn").addEventListener("click", () => {
     formModal("Add stakeholder", [
       { id: "name", label: "Name (this becomes the lane)" },
@@ -3364,22 +3373,32 @@ function fillViewSel() {
   sel.value = activeViewId || "";
 }
 
-async function switchToView(id, quiet) {
+async function switchToView(id, quiet, opts) {
+  opts = opts || {};
   if (!quiet) await saveIfDirty();
+  const res = await fetch(`/api/views/${id}`);
+  if (!res.ok) {
+    showLinkNotice("That view is not in this project.");
+    fillViewSel();
+    return;
+  }
   activeViewId = id;
-  activeView = await (await fetch(`/api/views/${id}`)).json();
+  activeView = await res.json();
   applyDisplayOpts(activeView.options);
   applyViewKind(activeView);
   rebuild();
   restoreViewTransform();
   updateTitle();
   fillViewSel();
+  hideLinkNotice();
+  if (!opts.keepUrl) syncDeepLink(!quiet);
   if (historyReady && !applyingHistory) settled = captureClient();
 }
 
 document.getElementById("viewDropdown")?.addEventListener("change", evt => {
   switchToView(evt.target.value);
 });
+document.getElementById("copyLinkBtn").addEventListener("click", copyDeepLink);
 
 async function createView() {
   const name = prompt("New view name:", "");
@@ -3666,8 +3685,19 @@ async function bootstrapViews() {
   views.sort((a, b) => a.name.localeCompare(b.name));
 
   const firstBdd = views.find(v => (v.kind || "bdd") !== "activity") || views[0];
-  const wantId = layout.activeView && views.some(v => v.id === layout.activeView)
+  const known = id => views.some(v => v.id === id);
+  const usualId = layout.activeView && known(layout.activeView)
     ? layout.activeView : firstBdd.id;
+  const link = linkQuery();
+  let wantId = usualId;
+  // A refused project must not apply that URL's view onto the fallback.
+  if (!ignoreLinkView && link.view) {
+    if (known(link.view)) wantId = link.view;
+    else {
+      wantId = usualId;
+      showLinkNotice("That view is not in this project.");
+    }
+  }
   activeViewId = wantId;
   activeView = await (await fetch(`/api/views/${wantId}`)).json();
   applyDisplayOpts(activeView.options);
@@ -3681,39 +3711,188 @@ function projectStamp(project) {
 
 let currentProjectId = null;
 let currentProject = null;
+// Set when ?project= was refused, so that URL's view is not applied.
+let ignoreLinkView = false;
+
+// Shareable project + view. Query string, same idea as the published
+// viewer. `history` is the undo stack; the browser history is window.history.
+function linkQuery() {
+  const q = new URLSearchParams(location.search);
+  return {
+    project: (q.get("project") || "").trim(),
+    view: (q.get("view") || "").trim(),
+  };
+}
+
+function deepLinkPath(projectId, viewId) {
+  const q = new URLSearchParams();
+  if (projectId) q.set("project", projectId);
+  if (viewId) q.set("view", viewId);
+  const qs = q.toString();
+  return location.pathname + (qs ? "?" + qs : "");
+}
+
+function syncDeepLink(push) {
+  const next = deepLinkPath(currentProjectId, activeViewId);
+  const now = location.pathname + location.search;
+  if (next === now) return;
+  window.history[push ? "pushState" : "replaceState"](null, "", next);
+}
+
+function showLinkNotice(text) {
+  const el = document.getElementById("linkNotice");
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove("hidden");
+}
+
+function hideLinkNotice() {
+  const el = document.getElementById("linkNotice");
+  if (!el) return;
+  el.textContent = "";
+  el.classList.add("hidden");
+}
+
+function confirmLeaveDirty() {
+  if (!dirty) return true;
+  return confirm("Discard unsaved changes and switch projects?");
+}
+
+async function copyDeepLink() {
+  syncDeepLink(false);
+  const url = location.origin + location.pathname + location.search;
+  let copied = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+    }
+  } catch (err) {
+    copied = false;
+  }
+  if (!copied) {
+    const ta = document.createElement("textarea");
+    ta.value = url;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.select();
+    try { copied = document.execCommand("copy"); }
+    catch (err) { copied = false; }
+    ta.remove();
+  }
+  if (copied) flash("Link copied");
+  else showLinkNotice(url);
+}
+
+function clearExplorerSurface() {
+  document.body.classList.remove("locked", "sheet", "trace-view");
+  const screen = document.getElementById("lockScreen");
+  if (screen) screen.hidden = true;
+  nodeLayer.replaceChildren();
+  const edgeLayer = document.getElementById("edgeLayer");
+  if (edgeLayer) edgeLayer.replaceChildren();
+  model = null;
+  activeView = null;
+  activeViewId = null;
+  views = [];
+  selection = null;
+  hiddenEdges = new Set();
+  mode = "bdd";
+  activityOwner = null;
+  dirty = false;
+  setDirty(false);
+}
 
 function leaveProject() {
   // A different project must not replay this tab's undo steps. Those
   // steps name files and positions in the project that was open.
+  // The address bar is updated by the caller; this re-reads in place.
   resetHistory();
-  location.reload();
+  clearExplorerSurface();
+  return init();
 }
 
 function switchedAway(data) {
   if (!data || !data.switchedProject) return false;
   if (data.switchedProject === currentProjectId) return false;
+  window.history.replaceState(
+    null, "", deepLinkPath(data.switchedProject, ""));
   leaveProject();
   return true;
 }
 
-async function openProject(id) {
+async function postOpen(id) {
   const res = await fetch("/api/projects/open", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ id: id }),
   });
-  if (!res.ok) return;
-  leaveProject();
+  if (!res.ok) return null;
+  try { return await res.json(); }
+  catch (err) { return { id: id }; }
+}
+
+async function openProject(id) {
+  if (!id || id === currentProjectId) return;
+  closeMenus();
+  if (!confirmLeaveDirty()) return;
+  const opened = await postOpen(id);
+  if (!opened) {
+    showLinkNotice("That project is not available.");
+    return;
+  }
+  hideLinkNotice();
+  window.history.pushState(null, "", deepLinkPath(opened.id || id, ""));
+  await leaveProject();
 }
 
 async function createProject(name) {
+  if (!confirmLeaveDirty()) return;
   const res = await fetch("/api/projects", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: name }),
   });
-  if (res.ok) leaveProject();
-  else setSaveStatus("error");
+  if (!res.ok) { setSaveStatus("error"); return; }
+  let data = {};
+  try { data = await res.json(); } catch (err) { data = {}; }
+  hideLinkNotice();
+  window.history.pushState(null, "", deepLinkPath(data.id || "", ""));
+  await leaveProject();
+}
+
+let followingLink = false;
+async function followDeepLink() {
+  if (followingLink) return;
+  followingLink = true;
+  try {
+    const link = linkQuery();
+    if (link.project && link.project !== currentProjectId) {
+      if (dirty) await save();
+      const opened = await postOpen(link.project);
+      if (!opened) {
+        showLinkNotice("That project is not available.");
+        syncDeepLink(false);
+        return;
+      }
+      window.history.replaceState(
+        null, "", deepLinkPath(opened.id || link.project, link.view || ""));
+      await leaveProject();
+      return;
+    }
+    if (link.view && link.view !== activeViewId) {
+      if ((views || []).some(v => v.id === link.view))
+        await switchToView(link.view, true, { keepUrl: true });
+      else {
+        showLinkNotice("That view is not in this project.");
+        syncDeepLink(false);
+      }
+    }
+  } finally {
+    followingLink = false;
+  }
 }
 
 async function renameProject(name) {
@@ -3866,8 +4045,15 @@ document.getElementById("unlockForm").addEventListener("submit", async evt => {
 
 async function init() {
   const listed = await loadProjectChrome();
+  const link = linkQuery();
+  const projectOk = !link.project || !currentProjectId
+    || link.project === currentProjectId;
+  ignoreLinkView = !projectOk;
+  if (!projectOk) showLinkNotice("That project is not available.");
+  else hideLinkNotice();
   if (listed && listed.current && listed.current.locked) {
     showLockScreen();
+    syncDeepLink(false);
     return;
   }
   try {
@@ -3885,6 +4071,7 @@ async function init() {
   const m = await fetchModel();
   if (m && m.locked) {
     showLockScreen();
+    syncDeepLink(false);
     return;
   }
   const errEl = document.getElementById("error");
@@ -3905,6 +4092,7 @@ async function init() {
   restoreViewTransform();
   wireActivityEditing();
   resetHistory();
+  syncDeepLink(false);
 }
 
 document.getElementById("expertBtn").addEventListener("click", () => {
@@ -4006,6 +4194,9 @@ window.addEventListener("keydown", evt => {
 });
 window.addEventListener("beforeunload", evt => {
   if (dirty) evt.preventDefault();
+});
+window.addEventListener("popstate", () => {
+  followDeepLink();
 });
 
 // ---------------------------------------------------------------- undo / quick-add
