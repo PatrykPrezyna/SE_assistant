@@ -29,7 +29,7 @@ the tool parses, renders, validates and serves is in [FEATURES.md](FEATURES.md).
 - [specs/](specs/) — feature specs
 - [NOTATION.md](NOTATION.md) — graphical notation
 - [ARCHITECTURE.md](ARCHITECTURE.md) — design direction
-- [CLAUDE.md](CLAUDE.md) — rules for agents working in this repo
+- [AGENTS.md](AGENTS.md) — rules for agents working in this repo
 
 ## Install
 
