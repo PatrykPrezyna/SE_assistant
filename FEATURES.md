@@ -558,11 +558,29 @@ typically from the element tree.
   asks. A successful edit reloads the model, shows the activity, and
   uses the same toolbar status as any other save (**Saving…**, then
   **Saved**, or **Error**). **Undo** restores the `.sysml` text from
-  before that edit. The interview quick-add bar stays off this view, so
+  before that edit, including a direct edit (rename, lane move, reorder,
+  or insert). The interview quick-add bar stays off this view, so
   its Stakeholder / Use case / Connect rows are not a second copy of
   **Add stakeholder**, **New activity**, and **Connect**.
-- Dragging a node only moves it vertically until the next edit, which
-  lays the diagram out again. Switch away with the view dropdown or
+- With **Edit** on, the diagram itself can be edited without the bar
+  (spec 0006). **Click an action** and type: Enter commits the rename,
+  Esc cancels. The name is checked the same way as **Rename** (empty is
+  ignored, a name already on the diagram is refused) and every reference
+  in the text is updated. **Drag an action sideways** into another lane:
+  a ghost follows the pointer and the lane highlights; on drop, that
+  stakeholder's `perform` moves and the successions stay. **Drag it up
+  or down**: an insertion line shows the arrow it will join, and the
+  `first`/`then` chain is rewritten so the step is spliced out and
+  inserted there. A step or an arrow inside a decision or a fork is
+  refused ("That move would break the branch structure.") so the model
+  is not corrupted. **Click a succession arrow** (a wide hit area, blue
+  while hovered) and choose **Insert activity** (type a name; the step
+  lands in the source step's lane) or **Insert decision** (a `decide`
+  with Yes / No and a `merge` back to the original target, the same
+  shape as the Decision tool). Each of these is one undo step and is
+  committed in hosted mode through the same save as the activity bar.
+- A control node can still be nudged vertically until the next edit,
+  which lays the diagram out again. Switch away with the view dropdown or
   Home, same as any other View; a saved session reopens it through
   `activeView` in `layout.json`.
 - There is no `activity` keyword and no `perform … by`. The older
