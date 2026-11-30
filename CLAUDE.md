@@ -21,6 +21,19 @@ are in `tests/test_system_explorer.py`. Dev install: `pip install -e .`, then
    (plain unittest; parser tests, HTTP tests via `ServerFixture`,
    headless-Edge DOM tests for viewer behavior — these auto-skip without Edge).
 
+**Rule: spec-driven workflow.** Every pull request must:
+
+1. Start from or update a spec in `specs/` (write the spec before the
+   code when the change adds behavior).
+2. Add or update requirement ids in `REQUIREMENTS.md`. Each requirement
+   names the test that verifies it, or `none` when nothing asserts it yet.
+3. Update `FEATURES.md`, `KNOWN_BUGS.md`, and `ROADMAP.md` when the change
+   affects behavior, a defect, or the backlog.
+
+The feature rule above still applies: a new feature gets a test in the
+same change. The pull-request template under `.github/` repeats this
+checklist.
+
 Run the suite before reporting a feature done:
 
 ```

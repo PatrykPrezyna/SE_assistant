@@ -19,6 +19,17 @@ teams. Master's thesis: https://www.overleaf.com/project/6920a69cf448138c4e3fd08
 The design direction is in [ARCHITECTURE.md](ARCHITECTURE.md), and everything
 the tool parses, renders, validates and serves is in [FEATURES.md](FEATURES.md).
 
+## Project docs
+
+- [FEATURES.md](FEATURES.md) — what the tool parses, draws, and serves
+- [REQUIREMENTS.md](REQUIREMENTS.md) — EARS requirements, status, and the tests that check them
+- [KNOWN_BUGS.md](KNOWN_BUGS.md) — open defects and parser gaps
+- [ROADMAP.md](ROADMAP.md) — backlog
+- [specs/](specs/) — feature specs
+- [NOTATION.md](NOTATION.md) — graphical notation
+- [ARCHITECTURE.md](ARCHITECTURE.md) — design direction
+- [CLAUDE.md](CLAUDE.md) — rules for agents working in this repo
+
 ## Install
 
 ```

@@ -4,7 +4,10 @@ Complete, always-up-to-date reference of what the explorer parses, renders,
 validates, and serves. Written to be loaded as context by an LLM coding
 agent working on this tool or on a model viewed with it (humans welcome
 too). Setup, troubleshooting, and developer workflow live in
-[README.md](README.md).
+[README.md](README.md). Stable requirement ids are in
+[REQUIREMENTS.md](REQUIREMENTS.md). Open defects are in
+[KNOWN_BUGS.md](KNOWN_BUGS.md). The backlog is
+[ROADMAP.md](ROADMAP.md).
 
 ## CLI
 
@@ -48,7 +51,7 @@ validation parsers*):
   `sysml-v2-lsp` community parser; needs Node.js and the VS Code/Cursor
   extension.
 
-## Parsing (`src/system_explorer/app.py`)
+## Parsing (`src/system_explorer/app.py`, REQ-PARSE)
 
 Pragmatic regex/brace-based parser (not a full KerML grammar). Supported:
 
@@ -212,6 +215,14 @@ rejects these constructs the explorer accepts:
 When writing models meant to pass the official parser, use only standard
 syntax; the explorer accepts both spellings of `satisfy`.
 
+Not parsed (see [KNOWN_BUGS.md](KNOWN_BUGS.md)): `#refinement dependency`,
+`#derivation connection`, and `#trace dependency`. A
+`#derivation dependency` is parsed. A Masterclass part-based `perform`
+other than the swimlane forms above is not. Constraint bodies, a
+`ScalarValues` or `SI` import, a `DS_Views` view declaration, and an
+initial `transition … start then …` with no source state are skipped
+without a warning (REQ-PARSE-014).
+
 No longer supported (removed in 0.1.0, as part of moving the dialect to
 standard SysML v2): `use case useDiagram Name for Subject { ... }` blocks
 and their use case diagram drilldown, and earlier `ibd def X of Owner`.
@@ -220,7 +231,7 @@ any other unrendered construct. Model use cases as a `use case def` with
 nested `actor` / `subject` usages instead; they render as association edges
 in any View.
 
-## Validation (`src/system_explorer/app.py`)
+## Validation (`src/system_explorer/app.py`, REQ-VAL)
 
 The parser double-checks what it read and reports problems as warnings —
 so a diagram can't quietly look more complete or more correct than the
@@ -231,8 +242,9 @@ model is. Checked:
 - **unrecognized statements** — a skipped statement whose first word is not
   a known SysML v2/KerML keyword is reported (catches keyword typos like
   `atribute`, and SysML v1 leftovers like `block`). Statements starting
-  with a *known* keyword the tool doesn't render (`constraint`, `state`,
-  `subject`, …) are legitimate model content and stay silent.
+  with a *known* keyword the tool doesn't render (`constraint`, `state def`,
+  `subject`, …) are legitimate model content and stay silent. A `state`
+  block that contains nested states is parsed (REQ-PARSE-010).
 - **ambiguous names** — references are resolved by simple name (or
   requirement short name), so the same name defined in more than one
   package is flagged; resolution keeps the first definition. A fully
@@ -252,7 +264,7 @@ validation and exits nonzero on warnings, for use as a pre-commit/CI gate.
 These checks are intentionally lightweight; for reference-grade
 diagnostics use the validators listed under CLI above.
 
-## Viewer (`viewer.html`)
+## Viewer (`viewer.html`, REQ-VIEW)
 
 - drag elements to arrange them; drag to pan; mouse wheel zooms. On a
   touch screen a one-finger drag pans and a two-finger pinch zooms, including
@@ -520,7 +532,7 @@ typically from the element tree.
 - There is no separate use case diagram mode: a View containing the use
   cases and their participants *is* the use case diagram.
 
-## Activity diagrams (`viewer.html`)
+## Activity diagrams (`viewer.html`, REQ-ACT)
 
 - Opening a use case (double-click, the 🎬 marker, or **Open activity**
   on the node menu) shows its process. A `perform action` block still
@@ -642,7 +654,7 @@ not shown in the viewer UI; `GET /api/model` reports it as
   "context" or "use case", and hidden on activity views and everywhere
   else. New elements are added to the open view.
 
-## Published Viewer (`publish.py`, `publish_viewer.html`)
+## Published Viewer (`publish.py`, `publish_viewer.html`, REQ-PUB)
 
 `system-explorer <folder> --publish <outdir>` writes a static site that
 shows the prepared block Views and nothing else. It is the phone page: view
@@ -698,7 +710,7 @@ or browser-zoom.
 With `--check`, warnings are printed and the site is not written when there
 are any.
 
-## Projects
+## Projects (REQ-PROJ)
 
 A workspace holds many models. Hosted mode is always a workspace.
 Locally, `system-explorer <folder> --workspace` is one, and so is a folder
@@ -762,7 +774,7 @@ already has `.sysml` files still opens that folder as the one model.
   The ids `example` and `infusion` are the packages, and `repository` is
   the read-only root model. None of them is a directory name under
   `projects/`.
-- **Cool Spine password.** In hosted mode, `COOL_SPINE_PASSWORD` locks
+- **Cool Spine password** (REQ-HOST-004). In hosted mode, `COOL_SPINE_PASSWORD` locks
   the workspace-root model (the spine-cooling files, listed as **Cool
   Spine** with a lock icon). Opening it shows a password prompt. The
   model, its views, its layout, documentation, and the browse listing
@@ -784,12 +796,19 @@ accept-transitions. An untyped `use case Name { }` is read as a use
 case. Nested `state` blocks become state nodes, `entry action` lines
 show as attributes, and `transition … accept … then …` is a transition
 edge labeled with the event. The initial
-`transition Actions::Action::start then Infusing` is not drawn. These
-are not drawn, and do not warn: `assert` / `assume` / `require`
+`transition Actions::Action::start then Infusing` is not drawn
+(REQ-PARSE-014). A self-transition
+(`Infusing accept evStartInfusion then Infusing`) is drawn as a loop
+(REQ-PARSE-010). Also left out of the diagram, with no warning:
+`assert` / `assume` / `require`
 constraint bodies, `public import` of `ScalarValues` and `SI`, and the
-trailing `view 'Infusion Pump UC View'`. The curated views are Context,
+trailing `view 'Infusion Pump UC View'`. Book forms that are not in this
+file and are not parsed: `#refinement dependency`,
+`#derivation connection`, `#trace dependency`, and a part-based `perform`
+other than the swimlane spelling (REQ-PARSE-015, REQ-PARSE-016).
+The curated views are Context,
 Infuse medication, and Infusion behavior. The example passes
-`system-explorer --check`.
+`system-explorer --check` (REQ-PROJ-005).
 
 The insulin pump is a small medical device: stakeholders are `part def`s
 in the context file (Patient, Caregiver, Endocrinologist, Regulator for
@@ -802,11 +821,11 @@ steps, each actor says `perform 'Step';`, `first` / `then` gives the order,
 and one `decide` with `if` / `else` joins again at a `merge`. The
 **Occlusion alarm** view is an activity view of that use case, so the
 swimlane view draws the pump, the patient, and the caregiver. The
-example does not use the `perform action { … }` dialect. The explorer does
-not draw a separate derive edge, so a requirement that comes from a need
-satisfies that need.
+example does not use the `perform action { … }` dialect. A requirement
+that comes from a need satisfies that need. A derive edge is drawn for
+a `#derivation dependency` (REQ-PARSE-004).
 
-## Hosted mode (`src/system_explorer/cloud.py`)
+## Hosted mode (`src/system_explorer/cloud.py`, REQ-HOST)
 
 `system-explorer-cloud` serves a workspace from a GitHub repo to a whole
 team from a container (`Dockerfile` and `render.yaml`, a ready-made Render
@@ -869,7 +888,7 @@ Environment variables:
 | `ALLOW_ANONYMOUS` | no | `1` turns sign-in off (*not needed then). Local testing only |
 | `COOL_SPINE_PASSWORD` | no | locks the workspace-root model (Cool Spine) until this password is entered. Unset or blank leaves it readable |
 
-## Stakeholder analysis (`methodology/stakeholder_analysis.py`)
+## Stakeholder analysis (`methodology/stakeholder_analysis.py`, REQ-ASSIST-005)
 
 The first guided activity. It is a repository script, not part of the
 installed viewer: the viewer only reads the SysML it writes. The activity
@@ -922,8 +941,8 @@ create or modify files. **apply** writes:
 - `user_needs.sysml` — a `UserNeed` requirement definition and one
   requirement usage per need, with the need text and stakeholder in
   `doc` and a `stakeholder` feature typed by that stakeholder's part def.
-  The explorer draws the requirements and their docs; it does not draw a
-  separate edge for the `stakeholder` feature.
+  The explorer draws the requirements, their docs, and a stakeholder
+  edge for each `stakeholder role : Type;` feature (REQ-PARSE-004).
 - `process/state.yaml` — methodology id, activity id, `open` or `done`,
   and the exit-rule results.
 
@@ -940,7 +959,7 @@ not know is an error, rather than a rule that looks enforced and is not.
 would refuse, without writing a file. The assistant uses it before it
 saves a register the team has confirmed.
 
-## SE assistant (`src/assistant/`)
+## SE assistant (`src/assistant/`, REQ-ASSIST)
 
 An AI-powered modeling assistant integrated into the System Explorer viewer
 as a collapsible chat panel. The assistant guides teams through the

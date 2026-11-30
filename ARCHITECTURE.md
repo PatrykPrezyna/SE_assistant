@@ -2,7 +2,7 @@
 
 AI-powered Systems Engineering assistant for small/medium organizations.
 This file captures the agreed direction (2026-07-25) so it survives between
-sessions. See `TODO.md` for tool-level tasks.
+sessions. See `ROADMAP.md` for the backlog (`TODO.md` points there).
 
 ## Principles
 
@@ -267,7 +267,7 @@ the team confirmed, then the SysML.
 
 1. **Migrate the model dialect to pure standard SysML v2** (drop `ibd def`
    / `use case useDiagram` forms; use `connect` + `view def`/`view`).
-   Cheapest now, expensive later. (Already top of `TODO.md`.)
+   Cheapest now, expensive later. (See `ROADMAP.md`, FEAT-013.)
    *Status 2026-11:* the explorer no longer parses either form and the
    CoolSpine example no longer uses them; still to do is getting the
    official parser green on the example.
