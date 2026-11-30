@@ -368,9 +368,31 @@ small infusion pump, including the patient the surgeon treats. Open that
 folder with `system-explorer` to see the stakeholders, the category tags, and
 the needs. Details are in [FEATURES.md](FEATURES.md) under *Stakeholder analysis*.
 
+## Guided activity: system requirements
+
+The next step reads the needs that stakeholder analysis wrote and says
+what the system shall do. A need says why. A system requirement says an
+observable property. The design, later, says how.
+
+```
+python methodology/system_requirements.py check methodology/example
+python methodology/system_requirements.py apply methodology/example
+python -m system_explorer methodology/example
+```
+
+`check` prints the method, the coverage of each need, and quality hints,
+and does not write files. `apply` writes `system_requirements.sysml`,
+`views/system-requirements.json`, and
+`process/system_requirements_state.yaml`. Exit codes match the first
+activity: 0 done, 2 open, 1 malformed. Open the example folder and choose
+the **System requirements** view to see each need beside the requirement
+derived from it. Drag a box to place it; the next apply keeps that
+position. Details are in [FEATURES.md](FEATURES.md) under *System
+requirements*.
+
 ## SE assistant (AI chat)
 
-The SE assistant is integrated into the System Explorer viewer as a chat panel. It guides teams through the product-development methodology, captures stakeholder needs, and generates SysML models.
+The SE assistant is integrated into the System Explorer viewer as a chat panel. It guides teams through stakeholder analysis and system requirements, and generates SysML models.
 
 **How it works:**
 - Click the "Chat" button in the toolbar to open the assistant panel

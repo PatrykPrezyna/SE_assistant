@@ -8,6 +8,8 @@
 # Worked example:
 #   python methodology/stakeholder_analysis.py check methodology/example
 #   python methodology/stakeholder_analysis.py apply methodology/example
+#   python methodology/system_requirements.py check methodology/example
+#   python methodology/system_requirements.py apply methodology/example
 
 id: product-development
 name: Product development
@@ -50,3 +52,39 @@ activities:
       stakeholders: stakeholders.sysml
       needs: user_needs.sysml
       state: process/state.yaml
+  - id: system-requirements
+    name: System requirements
+    order: 2
+    summary: A need says why. A system requirement says an observable property of the system. The design, later, says how.
+    method:
+      steps:
+        - id: pick
+          text: Pick a stakeholder need from user_needs.sysml.
+        - id: write
+          text: Write one or more system requirements for that need. The subject is the system. Use 'The <system> shall ...' and an EARS pattern. Keep each requirement singular and verifiable, and do not prescribe a design.
+        - id: trace
+          text: Record the derive trace from the requirement back to the need.
+      patterns:
+        - id: ubiquitous
+          text: "The <system> shall <response>."
+        - id: event
+          text: "When <trigger>, the <system> shall <response>."
+        - id: state
+          text: "While <state>, the <system> shall <response>."
+        - id: unwanted
+          text: "If <unwanted>, then the <system> shall <response>."
+        - id: optional
+          text: "Where <feature>, the <system> shall <response>."
+      exit:
+        - id: needs-present
+          text: Stakeholder needs from the previous activity are available.
+        - id: each-need-addressed
+          text: Every stakeholder need has at least one system requirement or an explicit deferred reason.
+    tool: methodology/system_requirements.py
+    register: process/system_requirements.yaml
+    inputs:
+      needs: user_needs.sysml
+    outputs:
+      requirements: system_requirements.sysml
+      view: views/system-requirements.json
+      state: process/system_requirements_state.yaml

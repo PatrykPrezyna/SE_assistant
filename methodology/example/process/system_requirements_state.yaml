@@ -1,0 +1,54 @@
+# Written by system_requirements.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: system-requirements
+status: done
+register: process/system_requirements.yaml
+system: InfusionPump
+outputs:
+  - system_requirements.sysml
+  - views/system-requirements.json
+needs:
+  - id: NEED-1
+    name: SetTargetTemperature
+    requirements:
+      - REQ-1
+  - id: NEED-2
+    name: StableTemperature
+    requirements:
+      - REQ-2
+  - id: NEED-5
+    name: SafeTissueTemperature
+    requirements:
+      - REQ-5
+  - id: NEED-3
+    name: TraceableNeeds
+    requirements:
+      - REQ-3
+  - id: NEED-4
+    name: ShownConformity
+    requirements:
+      - REQ-4
+requirements:
+  - id: REQ-1
+    name: SetTemperatureInTheField
+    need: NEED-1
+  - id: REQ-2
+    name: HoldSetTemperature
+    need: NEED-2
+  - id: REQ-5
+    name: KeepTissueTemperatureSafe
+    need: NEED-5
+  - id: REQ-3
+    name: ShowDerivedNeed
+    need: NEED-3
+  - id: REQ-4
+    name: KeepConformityEvidence
+    need: NEED-4
+hints: []
+exit:
+  - id: needs-present
+    met: true
+    text: Stakeholder needs from the previous activity are available.
+  - id: each-need-addressed
+    met: true
+    text: Every stakeholder need has at least one system requirement or an explicit deferred reason.

@@ -92,6 +92,67 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "system_requirements_check",
+            "description": (
+                "Read the system-requirements register and report which exit "
+                "rules are still open, plus quality hints. Does not write files. "
+                "Hints do not block a later apply."
+            ),
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "system_requirements_apply",
+            "description": (
+                "Write the confirmed system-requirements register and generate "
+                "system_requirements.sysml. Call this only after the team has "
+                "confirmed the list. Omit the arguments to regenerate from the "
+                "register already saved in the model folder."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "system": {
+                        "type": "string",
+                        "description": "UpperCamelCase name of the system of interest. It is the subject of each requirement.",
+                    },
+                    "requirements": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {"type": "string", "description": "Short id such as REQ-1."},
+                                "name": {"type": "string", "description": "UpperCamelCase name."},
+                                "need": {"type": "string", "description": "Need id from user_needs.sysml, such as NEED-1."},
+                                "text": {
+                                    "type": "string",
+                                    "description": "The <system> shall ... One EARS sentence. Singular, verifiable, no design.",
+                                },
+                            },
+                            "required": ["id", "name", "need", "text"],
+                        },
+                    },
+                    "deferred": {
+                        "type": "array",
+                        "description": "Needs that are explicitly not system requirements yet.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "need": {"type": "string"},
+                                "reason": {"type": "string"},
+                            },
+                            "required": ["need", "reason"],
+                        },
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "add_model_element",
             "description": (
                 "Add a new model element to the SysML model following existing conventions. "
@@ -204,39 +265,66 @@ TOOLS = [
 _NOTES = {
     "stakeholder_check": "Checked the stakeholder register.",
     "stakeholder_apply": "Updated the model from the stakeholder register.",
+    "system_requirements_check": "Checked the system requirements register.",
+    "system_requirements_apply": "Updated the model from the system requirements register.",
     "add_model_element": "Added a new element to the model.",
     "edit_activity": "Updated the activity in the SysML model.",
 }
 
 
-def opening_text(model_folder):
-    """The first message. An open or finished activity replaces the greeting."""
-    path = Path(model_folder) / "process" / "state.yaml"
+def _load_state(path):
     if not path.is_file():
-        return GREETING
+        return None
     module = stakeholder_module()
     try:
         state = module.load_yaml_file(path)
     except module.YamlError:
-        return GREETING
+        return None
     if not isinstance(state, dict):
-        return GREETING
-    status = state.get("status")
+        return None
+    return state
+
+
+def _continue(state):
     activity = (state.get("activity") or "the current activity").replace("-", " ")
-    if status == "open":
-        lines = [f"{activity} is still open."]
-        for rule in state.get("exit") or []:
-            if isinstance(rule, dict) and not rule.get("met"):
-                if rule.get("text"):
-                    lines.append(rule["text"])
-                for detail in rule.get("detail") or []:
-                    lines.append(str(detail))
-        lines.append("We can continue from here.")
-        return "\n".join(lines)
-    if status == "done":
+    lines = [f"{activity} is still open."]
+    for rule in state.get("exit") or []:
+        if isinstance(rule, dict) and not rule.get("met"):
+            if rule.get("text"):
+                lines.append(rule["text"])
+            for detail in rule.get("detail") or []:
+                lines.append(str(detail))
+    for hint in state.get("hints") or []:
+        if isinstance(hint, str):
+            lines.append(hint)
+    lines.append("We can continue from here.")
+    return "\n".join(lines)
+
+
+def opening_text(model_folder):
+    """The first message. An open or finished activity replaces the greeting.
+
+    System requirements is the start-here step once stakeholder analysis
+    is finished and this activity has not started.
+    """
+    folder = Path(model_folder)
+    stakeholder = _load_state(folder / "process" / "state.yaml")
+    requirements = _load_state(folder / "process" / "system_requirements_state.yaml")
+    if requirements and requirements.get("status") == "open":
+        return _continue(requirements)
+    if requirements and requirements.get("status") == "done":
         return (
-            f"{activity} is finished for this folder. "
-            "Tell me if you want to review the stakeholders or change them."
+            "System requirements is finished for this folder. "
+            "Tell me if you want to review a requirement or change one."
+        )
+    if stakeholder and stakeholder.get("status") == "open":
+        return _continue(stakeholder)
+    if stakeholder and stakeholder.get("status") == "done":
+        return (
+            "Stakeholder analysis is finished for this folder. "
+            "The next activity is System requirements: pick a stakeholder need "
+            "and write what the system shall do. "
+            "Which need should we start with?"
         )
     return GREETING
 
@@ -248,6 +336,11 @@ def system_message(settings):
         state = state_path.read_text(encoding="utf-8")[:4000]
     else:
         state = "(no process state yet)"
+    req_state_path = Path(settings.model_folder) / "process" / "system_requirements_state.yaml"
+    if req_state_path.is_file():
+        req_state = req_state_path.read_text(encoding="utf-8")[:4000]
+    else:
+        req_state = "(system requirements have not started)"
     documents = folder_context(Path(settings.model_folder))
     activities = activity_brief(Path(settings.model_folder))
     content = f"""You are the SE assistant for a small engineering team.
@@ -259,6 +352,9 @@ Methodology file:
 
 Process state:
 {state}
+
+System requirements state:
+{req_state}
 
 Files in the model folder (quote a text file when you use it; PDFs are names only):
 {documents}
@@ -289,6 +385,24 @@ Rules:
   when they are building that register rather than editing a model that
   already has .sysml files.
 - Use stakeholder_check to see which exit rules are still open.
+- A stakeholder need says why. A system requirement says what observable
+  property the system has. Do not prescribe a design.
+- System requirements come after stakeholder analysis. The needs are the
+  ones already in user_needs.sysml. Do not invent a need.
+- Each requirement has an id like REQ-1, an UpperCamelCase name, the need
+  id it derives from, and one sentence. The subject is the system.
+- Write 'The <system> shall ...'. EARS patterns are a guide:
+  When <trigger>, the <system> shall ...;
+  While <state>, the <system> shall ...;
+  If <unwanted>, then the <system> shall ...;
+  Where <feature>, the <system> shall ....
+  Keep each requirement singular and verifiable.
+- A need that is not a system requirement yet needs an explicit deferred
+  reason. Do not leave it untraced, and do not invent the reason.
+- Call system_requirements_apply only after the team has confirmed the list.
+- Use system_requirements_check to see open exit rules and hints. A hint
+  does not block apply.
+- Do not call stakeholder_apply while writing system requirements.
 - After a successful apply or add_model_element, tell the team the diagram
   updates on its own. The explorer is at {settings.explorer_url}
 - A process step, lane, decision, fork, or item flow is an activity edit.

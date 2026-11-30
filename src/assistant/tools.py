@@ -1,4 +1,4 @@
-"""The only commands the model may run: stakeholder check and apply, plus model element creation."""
+"""The commands the model may run: activity check and apply, plus model edits."""
 
 import importlib.util
 from pathlib import Path
@@ -7,6 +7,7 @@ import re
 from .config import repo_root
 
 _STAKEHOLDER = None
+_REQUIREMENTS = None
 MAX_OUTPUT = 8000
 
 
@@ -19,6 +20,17 @@ def stakeholder_module():
         spec.loader.exec_module(module)
         _STAKEHOLDER = module
     return _STAKEHOLDER
+
+
+def requirements_module():
+    global _REQUIREMENTS
+    if _REQUIREMENTS is None:
+        path = repo_root() / "methodology" / "system_requirements.py"
+        spec = importlib.util.spec_from_file_location("system_requirements", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _REQUIREMENTS = module
+    return _REQUIREMENTS
 
 
 def run_tool(name, arguments, settings):
@@ -36,6 +48,18 @@ def run_tool(name, arguments, settings):
             if refusal:
                 return refusal
         return _report(stakeholder_module().execute(
+            "apply", settings.model_folder, settings.methodology
+        ))
+    if name == "system_requirements_check":
+        return _report(requirements_module().execute(
+            "check", settings.model_folder, settings.methodology
+        ))
+    if name == "system_requirements_apply":
+        if arguments:
+            refusal = _write_requirements_register(arguments, settings)
+            if refusal:
+                return refusal
+        return _report(requirements_module().execute(
             "apply", settings.model_folder, settings.methodology
         ))
     if name == "add_model_element":
@@ -67,6 +91,73 @@ def _write_register(arguments, settings):
     with path.open("w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
     return ""
+
+
+def _write_requirements_register(arguments, settings):
+    """Validate and write the system-requirements register. Error string, or ''."""
+    module = requirements_module()
+    system = arguments.get("system")
+    if not isinstance(system, str) or not system.strip():
+        system = None
+    register = {
+        "requirements": _clean_requirements(arguments.get("requirements")),
+        "deferred": _clean_deferred(arguments.get("deferred")),
+    }
+    if system:
+        register["system"] = system.strip()
+    try:
+        errors = module.validate_register(
+            register, settings.model_folder, settings.methodology
+        )
+    except Exception as exc:
+        if type(exc).__name__ not in ("MethodologyError", "YamlError"):
+            raise
+        return f"Register was not written.\n{exc}"
+    if errors:
+        return "Register was not written.\n" + "\n".join(f"- {error}" for error in errors)
+    if "system" not in register:
+        register["system"] = module._system_fallback(Path(settings.model_folder))
+    text = (
+        "# Written by the SE assistant after the team confirmed the list.\n"
+        + module.dump_yaml(register)
+    )
+    path = Path(settings.model_folder) / module.register_path(settings.methodology)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+    return ""
+
+
+def _clean_requirements(raw):
+    if not isinstance(raw, list):
+        return raw
+    rows = []
+    for item in raw:
+        if not isinstance(item, dict):
+            rows.append(item)
+            continue
+        row = {
+            "id": item.get("id"),
+            "name": item.get("name"),
+            "need": item.get("need"),
+            "text": item.get("text"),
+        }
+        rows.append(row)
+    return rows
+
+
+def _clean_deferred(raw):
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        return raw
+    rows = []
+    for item in raw:
+        if not isinstance(item, dict):
+            rows.append(item)
+            continue
+        rows.append({"need": item.get("need"), "reason": item.get("reason")})
+    return rows
 
 
 def _clean_stakeholders(raw):

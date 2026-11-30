@@ -67,14 +67,6 @@ never written into the repo.
 - **Requirements:** REQ-PARSE-010, REQ-PARSE-014
 - **Source:** specs/0007; `app.py` `_read_state_machine`. No test asserts that the start edge is absent. The infusion test lists the four accept-transitions and does not mention a start edge.
 
-### BUG-008 — Book trace forms are not supported
-
-- **Severity:** medium
-- **Description:** `#refinement dependency`, `#derivation connection`, and `#trace dependency` are not parsed. `#derivation dependency … from … to …` is parsed and becomes a derive edge (REQ-PARSE-004). These book forms are not in the packaged infusion file; spec 0007 names them as unsupported.
-- **Workaround:** Write `#derivation dependency` for a derive link, and `satisfy` / `verify` / `stakeholder` for the links the explorer already draws.
-- **Requirements:** REQ-PARSE-015, REQ-PARSE-004
-- **Source:** specs/0007. Tests: none.
-
 ### BUG-009 — Part-based perform beyond swimlanes is not supported
 
 - **Severity:** medium
@@ -118,3 +110,4 @@ These TODO.md notes are already addressed. They are not open bugs.
 - `ibd def` and `use case useDiagram` are not parsed (`UseCaseParserTests.test_use_diagram_dialect_is_no_longer_parsed`).
 - The activity diagram and direct editing shipped in specs 0002 and 0006.
 - Hosted mode exists (REQ-HOST-001). A VS Code or Cursor extension does not; that remains FEAT-035.
+- Book trace forms are parsed. `#derivation connection` with `end #original` and `end #derive` is a derive edge. `#refinement dependency` and `#trace dependency` are refine and trace edges (REQ-PARSE-015, spec 0013). BUG-008 is fixed. `#derivation dependency` was already REQ-PARSE-004.

@@ -235,6 +235,10 @@
   .edge.association text { fill: #6a3fa0; }
   .edge.derive line.wire { stroke-dasharray: 2 3; stroke: #8a4b08; }
   .edge.derive text { fill: #8a4b08; }
+  .edge.refine line.wire { stroke-dasharray: 2 3; stroke: #5c4a9a; }
+  .edge.refine text { fill: #5c4a9a; }
+  .edge.trace line.wire { stroke-dasharray: 1 3; stroke: #555; }
+  .edge.trace text { fill: #555; }
   .edge.stakeholder line.wire { stroke: #b85c38; stroke-dasharray: 8 3 2 3; }
   .edge.stakeholder text { fill: #b85c38; }
   .edge text { font-size: 11px; fill: #444; paint-order: stroke;
@@ -1154,6 +1158,7 @@ function createEdgeEl(data) {
   if (data.kind === "satisfy") line.setAttribute("marker-end", "url(#mOpenSat)");
   if (data.kind === "verify") line.setAttribute("marker-end", "url(#mOpen)");
   if (data.kind === "derive") line.setAttribute("marker-end", "url(#mOpenDerive)");
+  if (data.kind === "refine" || data.kind === "trace") line.setAttribute("marker-end", "url(#mOpen)");
   if (data.kind === "stakeholder") line.setAttribute("marker-end", "url(#mOpenStake)");
   if (data.kind === "transition") line.setAttribute("marker-end", "url(#mArrow)");
   if (data.kind === "connector") {
@@ -1170,6 +1175,7 @@ function createEdgeEl(data) {
   // (yes/no after a decide) are also always shown.
   const traceLabel = isTraceView(activeView) && (
     data.kind === "satisfy" || data.kind === "verify" || data.kind === "derive"
+    || data.kind === "refine" || data.kind === "trace"
     || data.kind === "stakeholder" || data.kind === "association");
   if (data.label && (displayOpts().edgeLabels || data.kind === "connector"
       || data.kind === "flow" || data.kind === "itemflow"
@@ -1186,7 +1192,7 @@ function updateAllEdges() { for (const e of edges) updateEdge(e); }
 // ---------------------------------------------------------------- legend
 
 const LEGEND_ORDER = ["specialization", "composition", "typing", "satisfy",
-  "verify", "derive", "stakeholder", "connector", "association", "transition"];
+  "verify", "derive", "refine", "trace", "stakeholder", "connector", "association", "transition"];
 const LEGEND_LABELS = {
   specialization: "kind of",
   composition: "composition (has part)",
@@ -1194,6 +1200,8 @@ const LEGEND_LABELS = {
   satisfy: "satisfies requirement",
   verify: "verifies requirement",
   derive: "derives from",
+  refine: "refines",
+  trace: "traces",
   stakeholder: "stakeholder of",
   connector: "connector",
   association: "association (actor/subject ↔ use case)",
@@ -1202,10 +1210,13 @@ const LEGEND_LABELS = {
 
 function legendRow(kind) {
   const dashed = kind === "typing" || kind === "satisfy" || kind === "verify"
-    || kind === "derive" || kind === "stakeholder";
+    || kind === "derive" || kind === "refine" || kind === "trace"
+    || kind === "stakeholder";
   const color = kind === "satisfy" ? "#a08000"
     : kind === "verify" ? "#1a6aa8"
     : kind === "derive" ? "#8a4b08"
+    : kind === "refine" ? "#5c4a9a"
+    : kind === "trace" ? "#555"
     : kind === "stakeholder" ? "#b85c38"
     : kind === "connector" ? "#2a8f4d"
     : kind === "association" ? "#6a3fa0"
@@ -1218,6 +1229,7 @@ function legendRow(kind) {
   if (kind === "satisfy") marker = 'marker-end="url(#mOpenSat)"';
   if (kind === "verify") marker = 'marker-end="url(#mOpen)"';
   if (kind === "derive") marker = 'marker-end="url(#mOpenDerive)"';
+  if (kind === "refine" || kind === "trace") marker = 'marker-end="url(#mOpen)"';
   if (kind === "stakeholder") marker = 'marker-end="url(#mOpenStake)"';
   if (kind === "connector") marker = 'marker-start="url(#mBall)" marker-end="url(#mBall)"';
   if (kind === "transition") marker = 'marker-end="url(#mArrow)"';
@@ -2372,7 +2384,7 @@ function rebuild() {
 // association, either direction) and everything else is dimmed. A selected
 // connection gets "sel" itself and its two endpoint elements get "hl".
 // Not persisted.
-const TRACE_KINDS = new Set(["satisfy", "verify", "derive", "stakeholder", "association"]);
+const TRACE_KINDS = new Set(["satisfy", "verify", "derive", "refine", "trace", "stakeholder", "association"]);
 
 function traceClosure(startId) {
   const nodeIds = new Set([startId]);
@@ -3615,8 +3627,18 @@ async function refreshAfterAssistantEdit() {
     else fitView();
     return;
   }
+  try {
+    views = await (await fetch("/api/views")).json();
+  } catch (err) { /* keep the list from the last load */ }
   const added = model.nodes.filter(n => !before.has(n.id) && !n.usageOwner);
   if (!added.length) return;
+  // System requirements apply writes its own table view. Open that,
+  // rather than dropping the new usages onto whichever view was current.
+  if (added.some(n => n.id.indexOf("SystemRequirements::") === 0)
+      && (views || []).some(v => v.id === "system-requirements")) {
+    await switchToView("system-requirements");
+    return;
+  }
   const inContext = added.some(n => /Context::/i.test(n.id));
   const contextView = (views || []).find(v => v.id === "context");
   if (inContext && contextView && activeViewId !== "context"
