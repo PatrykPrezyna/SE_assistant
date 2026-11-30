@@ -85,7 +85,10 @@ hosted mode every save of the view is a git commit. Writing on the same
 
 The camera is stored in `localStorage` immediately, under
 `sx-camera:<project id>:<view id>` as `{tx, ty, s}`. A reload applies
-that value and does not commit it. It is written to the view file, and
+that value and does not commit it. The Context view file stores the
+same camera as `{x, y, k}`. Opening that view reads it as pan and zoom.
+A pan then starts from those numbers, so the later write is a real
+camera and not an empty transform. It is written to the view file, and
 therefore committed in hosted mode, only in one of these cases:
 
 - the next real diagram edit (that save already includes the camera)

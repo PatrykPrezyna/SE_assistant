@@ -51,15 +51,15 @@ decision.
 
 - **Priority:** P1
 - **Traces:** AB1, AB2. R1, R3. REQ-STK-001, REQ-STK-003.
-- **Requirements:** REQ-ASSIST-007. Stakeholder analysis is REQ-ASSIST-005. System requirements is REQ-SYSREQ-001 through REQ-SYSREQ-005 (spec 0013).
-- **Rationale:** Two guided activities exist. System requirements (spec 0013) reads the needs from stakeholder analysis and writes observable shall-statements. Still open: tradespace, risk, verification, and architecture for DP1–DP3. This replaces the earlier "further methodology steps" item.
+- **Requirements:** REQ-ASSIST-007. Stakeholder analysis is REQ-ASSIST-005. System requirements is REQ-SYSREQ-001 through REQ-SYSREQ-005 (spec 0013). The context diagram is REQ-CTX-001 through REQ-CTX-006 (spec 0014).
+- **Rationale:** Three guided activities exist. The context diagram (spec 0014) is first and names the boundary. Stakeholder analysis records who has a stake. System requirements (spec 0013) reads the needs and writes observable shall-statements. Still open: tradespace, risk, verification, and architecture for DP1–DP3. This replaces the earlier "further methodology steps" item.
 
 ### FEAT-006 — Views a non-SysML reader can trust
 
 - **Priority:** P1
 - **Traces:** AB8. R7. REQ-STK-007.
 - **Requirements:** REQ-VIEW-009, REQ-VAL-006. Warnings that already show are REQ-VAL-002.
-- **Rationale:** Generate the three default views (`context`, `decomposition`, `interconnections`) and overwrite only those ids. The CoolSpine hand-made views are the reference: context shows the context block, its members, and their connections; decomposition shows the system and up to three levels, docs on, connectors hidden; interconnections shows connections among the system's first-level parts and omits the system block. Also show how many known constructs a file skipped, so the picture cannot look more complete than the text. This merges the earlier generated-views item and the skipped-construct count.
+- **Rationale:** Generate the three default views (`context`, `decomposition`, `interconnections`) and overwrite only those ids. The CoolSpine hand-made views are the reference: context shows the context block, its members, and their connections; decomposition shows the system and up to three levels, docs on, connectors hidden; interconnections shows connections among the system's first-level parts and omits the system block. Also show how many known constructs a file skipped, so the picture cannot look more complete than the text. This merges the earlier generated-views item and the skipped-construct count. The context-diagram activity now owns `views/context.json` for a model that runs that activity (spec 0014). A general generator must leave that file in place when the activity wrote it, and must still be able to create a context view for a model that has no context register. This item is not done.
 
 ### FEAT-007 — Record decisions and rationale
 
@@ -299,7 +299,7 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 - **Unresolved-reference warning.** REQ-VAL-002. Skipped known constructs are still silent (FEAT-006, BUG-010).
 - **Sidecar views and documentation links.** REQ-VIEW-002, REQ-VIEW-008.
 - **Hosted browser.** REQ-HOST-001. The extension idea is FEAT-035.
-- **First guided activity.** Stakeholder analysis, REQ-ASSIST-005. System requirements (spec 0013) is the second. Further activities are FEAT-005.
+- **Guided activities.** The context diagram (spec 0014, REQ-CTX) is first. Stakeholder analysis, REQ-ASSIST-005, is second. System requirements (spec 0013) is third. Further activities are FEAT-005.
 - **Two packaged examples.** REQ-PROJ-004, REQ-PROJ-005. The thesis end-to-end example is FEAT-011.
 - **Chat transcript and prompt save.** Spec 0015. The conversation survives a reload (REQ-ASSIST-012, REQ-ASSIST-013). Diagram edits are written without a separate Save click. Pan, zoom, and fit are kept in the browser and committed at most once per 30 seconds, with the next edit, or on leave (REQ-VIEW-014). A hosted shutdown pushes a commit that was still waiting (REQ-HOST-009).
 

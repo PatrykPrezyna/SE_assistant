@@ -1,0 +1,40 @@
+# Input for the context-diagram activity. Edit this file, then run
+#   python methodology/context_diagram.py apply methodology/example
+# The tool rewrites context.sysml, views/context.json, and process/context_state.yaml.
+#
+# kind is one of: person, system, environment
+# direction is optional: in, out, or both
+# A part def that stakeholder analysis already wrote (Surgeon, Patient,
+# InfusionPump) is reused. This register does not define it again.
+
+system: InfusionPump
+purpose: Delivers temperature-controlled fluid to a patient during a procedure.
+entities:
+  - name: Surgeon
+    kind: person
+    interaction: sets temperature
+    direction: in
+  - name: Patient
+    kind: person
+    interaction: receives the infusion
+    direction: out
+  - name: Nurse
+    kind: person
+    interaction: starts and stops the pump
+    direction: both
+  - name: PowerSupply
+    kind: system
+    interaction: supplies power
+    direction: in
+  - name: HospitalNetwork
+    kind: system
+    interaction: exchanges the procedure record with the EHR
+    direction: both
+  - name: OperatingRoom
+    kind: environment
+    interaction: ambient heat
+    direction: in
+  - name: ServiceTechnician
+    kind: person
+    interaction: maintains the pump
+    direction: both

@@ -1472,10 +1472,25 @@ function zoomBy(factor) {
   zoomAtClient(r.left + r.width / 2, (r.top + bottom) / 2, factor);
 }
 
+// The viewer stores pan and zoom as tx, ty, and s. The context-diagram
+// activity writes the same camera as x, y, and k. Either form is a camera.
+// A missing or non-numeric camera is fitted, so a pan cannot start from NaN
+// and then get written back.
+function cameraFields(saved) {
+  if (!saved || typeof saved !== "object") return null;
+  const tx = typeof saved.tx === "number" ? saved.tx : saved.x;
+  const ty = typeof saved.ty === "number" ? saved.ty : saved.y;
+  const s = typeof saved.s === "number" ? saved.s : saved.k;
+  if (typeof tx !== "number" || typeof ty !== "number" || typeof s !== "number")
+    return null;
+  if (!isFinite(tx) || !isFinite(ty) || !isFinite(s) || s <= 0) return null;
+  return { tx: tx, ty: ty, s: s };
+}
+
 // restore the active View's own pan/zoom, falling back to fitting the content
 function restoreViewTransform() {
-  const saved = activeView && activeView.view;
-  if (saved) { view = { ...saved }; applyView(); }
+  const cam = cameraFields(activeView && activeView.view);
+  if (cam) { view = cam; applyView(); }
   else fitView();
   if (typeof applyStashedCamera === "function") applyStashedCamera();
 }
@@ -3834,6 +3849,9 @@ async function refreshAfterAssistantEdit() {
 function placeNewNode(id) {
   const n = nodes[id];
   if (!n) return;
+  // A view the activity tool just wrote already has a position. Keep it.
+  const saved = posMap()[id];
+  if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) return;
   let minX = Infinity, minY = Infinity, maxY = -Infinity, any = false;
   for (const other in nodes) {
     if (other === id) continue;

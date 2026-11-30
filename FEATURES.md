@@ -122,8 +122,10 @@ Relationships extracted as edges:
   the block definition diagram whenever both ends are View members. Two
   roles of the same type in one use case give one edge, not two.
 - **connector** (a `connect`/`connection` statement inside a `part def`
-  body) — green line, ball at both ends, labeled with the connection name
-  and the two port names (`name · fromPort · toPort`). The statement wires
+  body) — green line, ball at both ends. When the connection has a `doc`,
+  that text is the label (the context diagram uses it for the interaction
+  line). Otherwise the label is the connection name and the two port names
+  (`name · fromPort · toPort`). The statement wires
   two *usages* together (e.g. `pump.out to valve.in`), but that's really a
   relationship between the part defs those usages are typed by, so it's
   resolved to those defs and surfaced as an edge between them — it renders
@@ -287,11 +289,14 @@ diagnostics use the validators listed under CLI above.
   View). The same write runs on its own about 400 ms after an edit, and
   as soon as an element drag ends: moving an element, changing membership,
   display options, hidden connections, a documentation link, Edit, or the
-  tree panel. Pan, zoom, pinch, and Fit on a project that is not read-only
+  tree panel.   Pan, zoom, pinch, and Fit on a project that is not read-only
   are stored in the browser at once (`localStorage` key
   `sx-camera:<project id>:<view id>`) and written to the view with the
   next diagram edit, when the page is hidden or left, or at most once
-  per 30 seconds if the user only moves the camera. A burst is one write:
+  per 30 seconds if the user only moves the camera. A camera stored as
+  `x`, `y`, and `k` (the form the Context view file uses) is read as
+  pan and zoom, so looking around that view uses the same camera as
+  every other view and a later write does not store a blank transform. A burst is one write:
   the timer is not reset on every wheel tick, and the first write in a
   quiet period waits 1.5 seconds. A camera-only change does not warn on
   close. Panning the packaged example does not write, because a write
@@ -949,7 +954,7 @@ Environment variables:
 
 ## Stakeholder analysis (`methodology/stakeholder_analysis.py`, REQ-ASSIST-005)
 
-The first guided activity. It is a repository script, not part of the
+The second guided activity, after the context diagram. It is a repository script, not part of the
 installed viewer: the viewer only reads the SysML it writes. The activity
 declaration is [`methodology/product-development.yaml`](methodology/product-development.yaml).
 The worked model is [`methodology/example`](methodology/example).
@@ -1046,6 +1051,14 @@ When the register file is missing, `apply` creates a commented template
 at `process/stakeholders.yaml` and an open `process/state.yaml`, and does
 not write SysML. `check` only reports that the register is missing.
 
+A name that `context.sysml` already defines (the system, or a person on
+the boundary) is not defined again. `stakeholders.sysml` imports
+`Context` and `OperationalContext` composes that existing part def.
+`OperationalContext` is who has a stake, including roles that do not
+cross the boundary. `SystemContext` is the boundary. When `context.sysml`
+does not define those names, this activity writes them, and the output
+is the same as before the context diagram existed.
+
 Both commands read the category ids, labels, docs, step text, and output
 paths from the activity declaration, so a later activities file can rename
 those without changing the script. Adding an exit rule the script does
@@ -1057,7 +1070,7 @@ saves a register the team has confirmed.
 
 ## System requirements (`methodology/system_requirements.py`, REQ-SYSREQ)
 
-The second guided activity, after stakeholder analysis. A need says why.
+The third guided activity, after stakeholder analysis. A need says why.
 A system requirement says an observable property of the system. The
 design, later, says how. The declaration is the `system-requirements`
 activity in [`methodology/product-development.yaml`](methodology/product-development.yaml).
@@ -1121,6 +1134,76 @@ When the register is missing, `apply` creates a commented template that
 lists the need ids already in `user_needs.sysml`, and an open state file.
 `check` only reports that the register is missing.
 
+## Context diagram (`methodology/context_diagram.py`, REQ-CTX)
+
+The first guided activity. It names the system of interest and lists the
+people, external systems, and places that interact with it. One line says
+what crosses the boundary. It does not collect user needs. The declaration
+is the `context-diagram` activity in
+[`methodology/product-development.yaml`](methodology/product-development.yaml).
+The worked model is in [`methodology/example`](methodology/example).
+
+```
+python methodology/context_diagram.py check <model-folder>
+python methodology/context_diagram.py apply <model-folder>
+```
+
+**Method.** Name the system and write one line of purpose. List everything
+outside it that interacts with it, and tag each as `person`, `system`, or
+`environment`. For each, write one short line on what flows or happens
+across the boundary. Direction (`in`, `out`, or `both`) is optional.
+
+**Register.** `<model-folder>/process/context.yaml`. `system` is an
+UpperCamelCase name. `purpose` is one line. Each entity has a `name`, a
+`kind`, an `interaction`, and an optional `direction`.
+
+**Exit rules.** The system is named and has a purpose, at least one
+external entity is listed, every entity has a kind, and every entity has
+an interaction line. A missing purpose, kind, or interaction leaves the
+activity open and still writes the model (`ExternalEntity` when the kind
+is unset, and no connection when the interaction is unset). An unknown
+kind, a bad direction, a bad name, or a YAML error is a malformed
+register: no SysML is written.
+
+**Prompts.** "Who or what supplies power, data, or material?", "Where is
+it used, stored, or transported?", and "Who maintains or disposes of it?"
+are printed on every check and apply. They do not change the exit code.
+
+**Exit codes.** 0 when every exit rule is met, 2 when the activity is
+open, 1 when the folder, the methodology file, or the register is
+malformed.
+
+**check** prints the method, the entities, the exit rules, and the
+prompts. It does not write files. **apply** writes:
+
+- `context.sysml` — abstract `ExternalEntity`, `Person`, `ExternalSystem`,
+  and `Environment`; a part def for each entity that is not already
+  defined in another file, specializing its kind; the system part def
+  when it is not already defined; and `part def SystemContext` with
+  `part system : <System>`, one part per entity, and one `connection` per
+  interaction. The interaction line is the connection's `doc`. Direction
+  `out` connects the system to the entity. `in`, `both`, and an omitted
+  direction connect the entity to the system. A part def that already
+  exists (in the example, `InfusionPump`, `Surgeon`, and `Patient` in
+  `stakeholders.sysml`) is imported and is not defined again. The kind of
+  a reused name stays in the register. `SystemContext` is the boundary.
+  `OperationalContext`, written by stakeholder analysis, lists who has a
+  stake, including roles that do not cross this boundary.
+- `views/context.json` — the **Context** view. The system is in the
+  middle and the entities sit on a circle around it. Membership is the
+  system part def and the entity part defs, so the connector between
+  those defs is what the diagram draws, and the interaction `doc` is the
+  line label. An existing file keeps its name, description, pan, options,
+  hidden edges, and any saved position. Other view files are left as
+  they are. The example has no `layout.json`, so this view is the one
+  that opens.
+- `process/context_state.yaml` — open or done, the entities, and the
+  exit-rule results. This file is separate from `process/state.yaml`.
+
+When the register is missing, `apply` creates a commented template and an
+open state file, and does not write SysML. `check` only reports that the
+register is missing.
+
 ## SE assistant (`src/assistant/`, REQ-ASSIST)
 
 An AI-powered modeling assistant integrated into the System Explorer viewer
@@ -1163,15 +1246,21 @@ The key is never written to the page, transcript, or model files. Set
 `ASSISTANT_BASE_URL`, `ASSISTANT_API_KEY`, and `ASSISTANT_MODEL` to enable
 the assistant; leave them unset to run the explorer without AI features.
 
-**First message.** A model folder with no `process/state.yaml` starts with
-the fixed greeting (what the project is, and whether documents already
-exist). An open activity continues that activity and names the unmet exit
-rules. When stakeholder analysis is finished and system requirements has
-not started, the opening names System requirements and asks which need to
-start with. A finished system-requirements activity says so and waits for
-a review or a change. The suggestion chips follow that opening.
+**First message.** A model folder with no activity state starts with the
+fixed greeting: a new project starts with the context diagram, and the
+assistant asks what the system is called and what it is for, in one line.
+An open activity continues that activity and names the unmet exit rules.
+An open `process/context_state.yaml` continues the context diagram even
+when `process/state.yaml` is absent. When the context diagram is finished
+and stakeholder analysis has not started, the opening names stakeholder
+analysis and says a person already on the boundary can be reused. When
+stakeholder analysis is finished and system requirements has not started,
+the opening names System requirements and asks which need to start with.
+A finished system-requirements activity says so and waits for a review or
+a change. The suggestion chips follow that opening.
 
-**Tools.** The assistant may call `stakeholder_check`, `stakeholder_apply`,
+**Tools.** The assistant may call `context_check`, `context_apply`,
+`stakeholder_check`, `stakeholder_apply`,
 `system_requirements_check`, `system_requirements_apply`, and
 `add_model_element`. `check` does not write. `apply` with a register
 argument validates it, writes the register, then generates the SysML
@@ -1196,12 +1285,15 @@ instead of dropping the HTTP connection.
 
 **Model writes.** When the assistant generates or updates `.sysml` files,
 they go into the explorer's model folder. In hosted mode, those files,
-the `process/*.yaml` registers and state, and
-`views/system-requirements.json` are committed and pushed to the git repo
+the `process/*.yaml` registers and state,
+`views/system-requirements.json`, and `views/context.json` when that file
+exists, are committed and pushed to the git repo
 (authored as the signed-in GitHub user), just like manual View saves. The
 viewer reloads the model and adds the new definitions to the diagram (a
 new context element is shown on the context view; new system requirements
-open the System requirements view) without a page reload. Drag a box to
+open the System requirements view) without a page reload. A node that
+already has a saved position stays there, so the circle the context tool
+wrote is not moved on that reload. Drag a box to
 keep its position; the next apply leaves that position in place. The
 requirement text is edited in the register, then applied again.
 
