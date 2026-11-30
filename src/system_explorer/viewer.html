@@ -406,7 +406,7 @@
   </div>
   <button id="undoBtn" type="button" title="Undo (Ctrl+Z)" disabled>Undo</button>
   <button id="redoBtn" type="button" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
-  <span id="status" class="saved" role="status">Saved</span>
+  <span id="status" class="saved" role="status">All changes saved</span>
   <button id="assistantToggle" title="Open the SE assistant chat">Chat</button>
   <button id="expertBtn" aria-pressed="false" title="Edit — move elements and change views">Edit</button>
   <button id="warnBtn" style="display:none" title="Model validation warnings — click to show/hide"></button>
@@ -514,6 +514,7 @@
       <h3>Assistant</h3>
       <p>Asks, then edits the model</p>
     </div>
+    <button id="assistantNewChat" type="button">New conversation</button>
     <button id="assistantClose" type="button" aria-label="Close chat">×</button>
   </div>
   <div id="assistantMessages" aria-live="polite"></div>
@@ -719,7 +720,7 @@ function setSaveStatus(state) {
     statusEl.textContent = "Unsaved";
     statusEl.className = "dirty";
   } else {
-    statusEl.textContent = "Saved";
+    statusEl.textContent = "All changes saved";
     statusEl.className = "saved";
   }
 }
@@ -733,13 +734,49 @@ function setDirty(d) {
       statusEl.textContent = "Unsaved";
       statusEl.className = "dirty";
     } else if (statusEl.className !== "error") {
-      statusEl.textContent = "Saved";
+      statusEl.textContent = "All changes saved";
       statusEl.className = "saved";
     }
   }
   // nothing to go back to while the canvas matches what's on disk
   const rb = document.getElementById("revertBtn");
   if (rb) rb.disabled = !d;
+  // A dirty flag used to wait for Save. Schedule the write here so every
+  // caller (drag, membership, options, docs, undo) persists. The extracted
+  // revert test runs this function alone, so both calls are guarded.
+  if (d) {
+    if (typeof save === "function") save._epoch = (save._epoch || 0) + 1;
+    if (typeof scheduleAutosave === "function") scheduleAutosave();
+  }
+}
+
+let saveTimer = null;
+
+function scheduleAutosave() {
+  if (typeof save !== "function") return;
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    save();
+  }, 400);
+}
+
+function flushPendingSave(keepalive) {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  if (!dirty) return Promise.resolve();
+  return save({ keepalive: !!keepalive });
+}
+
+// Pan and zoom are part of the view, so they are saved too. The packaged
+// example is copied into a project on the first write; looking around
+// must not do that.
+function rememberCamera() {
+  if (typeof currentProject !== "undefined" && currentProject && currentProject.readOnly)
+    return;
+  setDirty(true);
 }
 
 function flash(msg) {
@@ -1322,6 +1359,7 @@ function zoomAtClient(clientX, clientY, factor) {
   view.ty = my - (my - view.ty) * factor;
   view.s *= factor;
   applyView();
+  if (typeof rememberCamera === "function") rememberCamera();
 }
 
 // + / − zoom around the center of the diagram that is still visible.
@@ -2806,8 +2844,12 @@ function releasePointer(evt, cancelled) {
     return;
   }
   const dragged = drag && drag.kind === "node" && drag.moved && !drag.direct;
+  const panned = drag && drag.kind === "pan" && drag.moved;
   finishDrag();
   if (dragged) finishHistory();
+  if (panned && typeof rememberCamera === "function") rememberCamera();
+  if ((dragged || panned) && typeof flushPendingSave === "function")
+    flushPendingSave();
 }
 document.addEventListener("pointerdown", evt => {
   const pop = document.getElementById("edgePopover");
@@ -3297,49 +3339,83 @@ svg.addEventListener("wheel", evt => {
 
 // ---------------------------------------------------------------- persistence
 
-async function save() {
-  setSaveStatus("saving");
-  try {
-    for (const id in nodes) posMap()[id] = { x: nodes[id].x, y: nodes[id].y };
-    if (activeView) {
-      activeView.hiddenEdges = [...hiddenEdges];
-      activeView.view = { ...view };
-      activeView.version = VIEW_VERSION;
-      activeView.options = displayOpts();
-    }
-
-    layout.version = LAYOUT_VERSION;
-    layout.docs = layout.docs || {};
-    layout.treeOpen = treeOpen;
-    layout.expertMode = expertMode;
-    layout.activeView = activeViewId;
-    for (const key of STALE_LAYOUT_KEYS) delete layout[key];
-    delete layout.home;  // No longer used
-
-    // One write at a time. The first save of the read-only example copies
-    // it into a project and sets the cookie; a parallel second write would
-    // copy it again.
-    const posts = [
-      ["/api/layout", layout],
-    ];
-    if (activeViewId) posts.push([`/api/views/${activeViewId}`, activeView]);
-    let ok = true;
-    for (const [url, body] of posts) {
-      const res = await fetch(url, {
-        method: url === "/api/layout" ? "POST" : "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      let data = {};
-      try { data = await res.json(); } catch (err) { data = {}; }
-      if (!res.ok) { ok = false; break; }
-      if (switchedAway(data)) return;
-    }
-    if (ok) setDirty(false);
-    else setSaveStatus("error");
-  } catch (err) {
-    setSaveStatus("error");
+async function save(opts) {
+  opts = opts || {};
+  // One save at a time. A second call (page hide during a write, or an
+  // edit that landed while the first request was out) runs after it.
+  if (save.running) {
+    save.again = true;
+    if (opts.keepalive) save.keepalive = true;
+    return save.tail;
   }
+  save.running = true;
+  save.again = false;
+  save.keepalive = !!opts.keepalive;
+  const epoch = save._epoch || 0;
+  if (typeof saveTimer !== "undefined" && saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  save.tail = (async () => {
+    setSaveStatus("saving");
+    let switched = false;
+    try {
+      for (const id in nodes) posMap()[id] = { x: nodes[id].x, y: nodes[id].y };
+      if (activeView) {
+        activeView.hiddenEdges = [...hiddenEdges];
+        activeView.view = { ...view };
+        activeView.version = VIEW_VERSION;
+        activeView.options = displayOpts();
+      }
+
+      layout.version = LAYOUT_VERSION;
+      layout.docs = layout.docs || {};
+      layout.treeOpen = treeOpen;
+      layout.expertMode = expertMode;
+      layout.activeView = activeViewId;
+      for (const key of STALE_LAYOUT_KEYS) delete layout[key];
+      delete layout.home;  // No longer used
+
+      // One write at a time. The first save of the read-only example copies
+      // it into a project and sets the cookie; a parallel second write would
+      // copy it again. keepalive lets the browser finish the write on
+      // pagehide; sendBeacon cannot PUT the view.
+      const posts = [
+        ["/api/layout", layout],
+      ];
+      if (activeViewId) posts.push([`/api/views/${activeViewId}`, activeView]);
+      let ok = true;
+      for (const [url, body] of posts) {
+        const res = await fetch(url, {
+          method: url === "/api/layout" ? "POST" : "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          keepalive: !!save.keepalive,
+        });
+        let data = {};
+        try { data = await res.json(); } catch (err) { data = {}; }
+        if (!res.ok) { ok = false; break; }
+        if (switchedAway(data)) { switched = true; return; }
+      }
+      // An edit that arrived during the request bumped the epoch. Leave
+      // it dirty so the follow-up write still runs.
+      if (ok && (save._epoch || 0) === epoch) setDirty(false);
+      else if (!ok) setSaveStatus("error");
+    } catch (err) {
+      setSaveStatus("error");
+    } finally {
+      save.running = false;
+      // `dirty` is a script binding. The layout-save harness runs this
+      // function alone, so an undeclared name must not throw.
+      const stillDirty = typeof dirty !== "undefined" && dirty;
+      const again = save.again && stillDirty && !switched;
+      const keep = save.keepalive;
+      save.again = false;
+      save.keepalive = false;
+      if (again) await save({ keepalive: keep });
+    }
+  })();
+  return save.tail;
 }
 
 // "Go back to the last saved version": drop every unsaved edit and re-read
@@ -3753,9 +3829,10 @@ function hideLinkNotice() {
   el.classList.add("hidden");
 }
 
-function confirmLeaveDirty() {
-  if (!dirty) return true;
-  return confirm("Discard unsaved changes and switch projects?");
+async function saveBeforeLeave() {
+  if (typeof flushPendingSave === "function") await flushPendingSave();
+  else if (dirty) await save();
+  return !dirty;
 }
 
 async function copyDeepLink() {
@@ -3837,7 +3914,7 @@ async function postOpen(id) {
 async function openProject(id) {
   if (!id || id === currentProjectId) return;
   closeMenus();
-  if (!confirmLeaveDirty()) return;
+  if (!await saveBeforeLeave()) return;
   const opened = await postOpen(id);
   if (!opened) {
     showLinkNotice("That project is not available.");
@@ -3849,7 +3926,7 @@ async function openProject(id) {
 }
 
 async function createProject(name) {
-  if (!confirmLeaveDirty()) return;
+  if (!await saveBeforeLeave()) return;
   const res = await fetch("/api/projects", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -3870,7 +3947,7 @@ async function followDeepLink() {
   try {
     const link = linkQuery();
     if (link.project && link.project !== currentProjectId) {
-      if (dirty) await save();
+      if (!await saveBeforeLeave()) return;
       const opened = await postOpen(link.project);
       if (!opened) {
         showLinkNotice("That project is not available.");
@@ -3923,6 +4000,8 @@ async function loadProjectChrome() {
     const data = await res.json();
     currentProject = data.current || null;
     if (data.current) currentProjectId = data.current.id || null;
+    if (typeof assistantSetProject === "function")
+      assistantSetProject(currentProjectId || "model");
     const canRename = !!(data.canCreate && currentProject
       && !currentProject.readOnly && currentProject.id);
     if (label) {
@@ -4106,12 +4185,16 @@ document.getElementById("treeBtn").addEventListener("click", () => {
 });
 document.getElementById("saveBtn").addEventListener("click", save);
 document.getElementById("revertBtn").addEventListener("click", revert);
-document.getElementById("fitBtn").addEventListener("click", fitView);
+document.getElementById("fitBtn").addEventListener("click", () => {
+  fitView();
+  if (typeof rememberCamera === "function") rememberCamera();
+});
 document.getElementById("zoomIn").addEventListener("click", () => zoomBy(1.25));
 document.getElementById("zoomOut").addEventListener("click", () => zoomBy(1 / 1.25));
 document.getElementById("closeSheet").addEventListener("click", hideSheet);
-document.getElementById("reloadBtn").addEventListener("click", () => {
+document.getElementById("reloadBtn").addEventListener("click", async () => {
   closeMenus();
+  if (typeof flushPendingSave === "function") await flushPendingSave();
   loadModel();
 });
 document.getElementById("newViewBtn").addEventListener("click", createView);
@@ -4193,7 +4276,17 @@ window.addEventListener("keydown", evt => {
   }
 });
 window.addEventListener("beforeunload", evt => {
-  if (dirty) evt.preventDefault();
+  if (dirty) {
+    evt.preventDefault();
+    evt.returnValue = "";
+  }
+});
+function flushOnLeave() {
+  if (typeof flushPendingSave === "function") flushPendingSave(true);
+}
+window.addEventListener("pagehide", flushOnLeave);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") flushOnLeave();
 });
 window.addEventListener("popstate", () => {
   followDeepLink();

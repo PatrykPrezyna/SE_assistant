@@ -66,6 +66,24 @@ body.assistant-open #zoombar {
   min-width: 0;
 }
 
+#assistantNewChat {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #d5d8de;
+  background: #fff;
+  color: #3c4450;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+#assistantNewChat:hover {
+  background: #f3f5f8;
+  color: #1c1c1c;
+}
+
 #assistantClose {
   width: 32px;
   height: 32px;

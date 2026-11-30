@@ -2,8 +2,7 @@
 
 Defects and limits that are still true on `main`. Each one names the
 requirement it affects. Workarounds are what a user can do today.
-Fixed notes from [TODO.md](TODO.md) are listed at the end so they are
-not re-filed.
+Fixed notes are listed at the end so they are not re-filed.
 
 Nothing here is a password. `COOL_SPINE_PASSWORD` is an environment
 variable; the value is never written into the repo.
@@ -107,6 +106,24 @@ variable; the value is never written into the repo.
 - **Workaround:** Run the suite locally before merging. Use `system-explorer <folder> --check` as a fast gate, and the official or JamieD check for grammar.
 - **Requirements:** REQ-VAL-005, REQ-VAL-007
 - **Source:** TODO.md; ARCHITECTURE.md, Next steps
+
+## Fixed
+
+Filed from use, then fixed in spec 0015. They are not open bugs.
+
+### BUG-013 — Reloading the page cleared the assistant conversation
+
+- **Status:** fixed
+- **Description:** The embedded assistant kept its transcript only in the page. A reload or a new browser session showed the opening message again, and switching project did not keep a separate conversation. The transcript is now in `localStorage`, keyed by project and, in hosted mode, by the signed-in login. The API key is not stored.
+- **Requirements:** REQ-ASSIST-008, REQ-ASSIST-009
+- **Source:** specs/0015
+
+### BUG-014 — Closing the page could drop diagram edits, and a restart could drop a push
+
+- **Status:** fixed
+- **Description:** Moving an element, changing membership, display options, hidden connections, a documentation link, Edit, or the tree panel set a dirty flag and waited for Save. A reload dropped those edits. Pan and zoom on a writable project were not saved either. In hosted mode the git push waited about a second; a Render restart (SIGTERM) dropped a commit that had not been pushed, because the container disk goes away with the process. Those edits now save on their own, a pending write is flushed when the page is hidden or closed, and shutdown pushes a commit that is still waiting.
+- **Requirements:** REQ-VIEW-014, REQ-HOST-007
+- **Source:** specs/0015
 
 ## Checked, and not current
 

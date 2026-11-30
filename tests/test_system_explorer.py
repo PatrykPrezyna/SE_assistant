@@ -3317,7 +3317,7 @@ class LayoutSaveTests(unittest.TestCase):
             "  if (url === '/api/layout') posted = JSON.parse(opts.body);",
             "  return { ok: true };",
             "};",
-            viewer_js("async function save()",
+            viewer_js("async function save(opts)",
                       '// "Go back to the last saved version"'),
             # save() settles after the harness writes its synchronous result
             "save().then(() => {",
@@ -4994,7 +4994,78 @@ class EmbeddedAssistantTests(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
-    
+
+    def test_session_names_the_signed_in_user(self):
+        """The page learns the login. The API key stays off the session."""
+        from assistant.config import Settings as AssistantSettings
+        from system_explorer.cloud import SESSION_COOKIE, CloudContext, GitHubAuth
+
+        secret = "sk-test-secret"
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "test.sysml").write_text(
+                "package Test { part def Motor; }\n", encoding="utf-8")
+            settings = AssistantSettings(
+                base_url="http://test.com",
+                api_key=secret,
+                model="test-model",
+                model_folder=str(folder),
+                explorer_url="http://localhost:8199",
+                methodology=str(folder / "method.yaml"),
+                host="127.0.0.1",
+                port=8201,
+                chat_path="/chat/completions",
+                auth="bearer",
+                auth_user="",
+                auth_password="",
+            )
+            handler = make_handler(
+                folder, folder / "layout.json", assistant_settings=settings)
+            server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{server.server_address[1]}"
+                session = json.load(urllib.request.urlopen(base + "/api/session"))
+                self.assertEqual(session["user"], "")
+                self.assertNotIn(secret, json.dumps(session))
+            finally:
+                server.shutdown()
+                server.server_close()
+
+            auth = GitHubAuth(
+                "cid", "csec", "session-secret", "https://explorer.example",
+                "team/model", allowed_users=["ada"],
+            )
+
+            class Sync:
+                def pull(self):
+                    return None
+
+                def commit_and_push(self, paths, message, user=None):
+                    return None
+
+            cloud = CloudContext(Sync(), auth, folder)
+            handler = make_handler(
+                folder, folder / "layout.json", cloud, assistant_settings=settings)
+            server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{server.server_address[1]}"
+                cookie = SESSION_COOKIE + "=" + auth.make_session(
+                    {"login": "ada", "name": "Ada", "id": 7})
+                request = urllib.request.Request(
+                    base + "/api/session", headers={"Cookie": cookie})
+                session = json.load(urllib.request.urlopen(request, timeout=10))
+                self.assertEqual(session["user"], "ada")
+                body = json.dumps(session)
+                self.assertNotIn(secret, body)
+                self.assertNotIn("api_key", body)
+            finally:
+                server.shutdown()
+                server.server_close()
+
     def test_assistant_disabled_when_not_configured(self):
         """Explorer works when assistant is not configured."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -5749,7 +5820,7 @@ class TraceAndInterviewDomTests(unittest.TestCase):
             dom = dump_dom(srv.url)
             self.assertIn('id="undoBtn"', dom)
             self.assertIn('id="redoBtn"', dom)
-            self.assertIn(">Saved<", dom)
+            self.assertIn(">All changes saved<", dom)
             self.assertIn("Saving", (SRC / "system_explorer" / "viewer.html").read_text(encoding="utf-8"))
         finally:
             srv.close()
@@ -6917,6 +6988,229 @@ class DeepLinkSourceTests(unittest.TestCase):
         body = src.split("function leaveProject()", 1)[1].split("\nfunction ", 1)[0]
         self.assertNotIn("location.reload", body)
         self.assertIn("return init()", body)
+
+
+class ChatPersistenceTests(unittest.TestCase):
+    def test_sanitize_keeps_the_last_40_and_drops_extra_fields(self):
+        from assistant.server import MAX_MESSAGES, sanitize_messages
+
+        raw = []
+        for i in range(MAX_MESSAGES + 10):
+            role = "assistant" if i % 2 else "user"
+            raw.append({
+                "role": role,
+                "content": f"m{i}",
+                "api_key": "sk-secret",
+            })
+        # The request always ends with the new user turn.
+        raw.append({"role": "user", "content": "last", "api_key": "sk-secret"})
+        clean = sanitize_messages(raw)
+        self.assertEqual(len(clean), MAX_MESSAGES)
+        self.assertEqual(clean[-1], {"role": "user", "content": "last"})
+        self.assertEqual(set(clean[0]), {"role", "content"})
+        self.assertNotIn("sk-secret", json.dumps(clean))
+        self.assertEqual(clean[0]["content"], f"m{len(raw) - MAX_MESSAGES}")
+
+
+class PersistenceSourceTests(unittest.TestCase):
+    def test_chat_is_stored_in_local_storage(self):
+        js = (SRC / "system_explorer" / "assistant_panel.js").read_text(
+            encoding="utf-8")
+        html = (SRC / "system_explorer" / "viewer.html").read_text(encoding="utf-8")
+        self.assertIn('id="assistantNewChat"', html)
+        self.assertIn(">New conversation<", html)
+        self.assertIn('localStorage.setItem', js)
+        self.assertIn('"sx-chat:"', js)
+        self.assertIn("assistantSetProject", js)
+        self.assertIn("function newConversation()", js)
+        self.assertNotIn("ASSISTANT_API_KEY", js)
+        self.assertNotIn("api_key", js)
+
+    def test_viewer_flushes_a_pending_save_on_leave(self):
+        src = (SRC / "system_explorer" / "viewer.html").read_text(encoding="utf-8")
+        self.assertIn(">All changes saved<", src)
+        self.assertIn("function flushPendingSave", src)
+        self.assertIn("function scheduleAutosave", src)
+        self.assertIn('addEventListener("pagehide"', src)
+        self.assertIn('addEventListener("visibilitychange"', src)
+        self.assertIn("keepalive", src)
+        self.assertIn('addEventListener("beforeunload"', src)
+        self.assertIn("evt.returnValue", src)
+        self.assertIn("function saveBeforeLeave()", src)
+
+
+@unittest.skipUnless(shutil.which("git"), "git not found; skipping git flush tests")
+class GitSyncFlushTests(unittest.TestCase):
+    def _pair(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        bare = root / "remote.git"
+        work = root / "work"
+        _git(root, "init", "-q", "--bare", "-b", "main", str(bare))
+        _git(root, "init", "-q", "-b", "main", str(work))
+        (work / "a.txt").write_text("a\n", encoding="utf-8")
+        _git(work, "add", "a.txt")
+        _git(work, "commit", "-q", "-m", "seed")
+        _git(work, "remote", "add", "origin", str(bare))
+        _git(work, "push", "-q", "origin", "HEAD:main")
+        sync = cloud_mod.GitSync(str(bare), work, "main", async_push=True)
+        sync.push_delay = 30
+        return bare, work, sync
+
+    def test_flush_pushes_a_commit_still_waiting_on_the_timer(self):
+        bare, work, sync = self._pair()
+        (work / "note.txt").write_text("hello\n", encoding="utf-8")
+        sync.commit_and_push(
+            [work / "note.txt"], "Add note",
+            {"login": "ada", "name": "Ada", "id": 7},
+        )
+        self.assertNotIn("Add note", _git(bare, "log", "--format=%s", "main"))
+        self.assertIn("Add note", _git(work, "log", "--format=%s", "main"))
+        sync.flush()
+        remote = _git(bare, "log", "--format=%s", "main")
+        self.assertIn("Add note", remote)
+        sync.flush()
+        self.assertEqual(remote, _git(bare, "log", "--format=%s", "main"))
+
+    def test_the_timer_still_pushes(self):
+        bare, work, sync = self._pair()
+        sync.push_delay = 0.05
+        (work / "note.txt").write_text("later\n", encoding="utf-8")
+        sync.commit_and_push([work / "note.txt"], "Later", None)
+        deadline = time.time() + 3
+        remote = ""
+        while time.time() < deadline:
+            remote = _git(bare, "log", "--format=%s", "main")
+            if "Later" in remote:
+                break
+            time.sleep(0.05)
+        self.assertIn("Later", remote)
+        sync.flush()
+
+    def test_serve_until_stopped_flushes(self):
+        from http.server import BaseHTTPRequestHandler
+
+        class Quiet(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+        flushed = []
+
+        class Sync:
+            def flush(self, timeout=30):
+                flushed.append(timeout)
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
+
+        def stop():
+            time.sleep(0.2)
+            server.shutdown()
+
+        threading.Thread(target=stop, daemon=True).start()
+        cloud_mod.serve_until_stopped(server, Sync())
+        server.server_close()
+        self.assertEqual(flushed, [30])
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ChatPersistenceDomTests(unittest.TestCase):
+    def test_transcript_is_per_project_and_can_be_cleared(self):
+        script = (SRC / "system_explorer" / "assistant_panel.js").read_text(
+            encoding="utf-8")
+        stored = json.dumps({
+            "version": 1,
+            "messages": [
+                {"role": "assistant", "content": "Hello from the server"},
+                {"role": "user", "content": "Add a pump"},
+                {"role": "assistant", "content": "What does it do?"},
+                {"role": "note", "content": "Added a new element to the model."},
+            ],
+        })
+        setup = """
+function el(tag, id) {
+  const n = document.createElement(tag);
+  if (id) n.id = id;
+  document.body.appendChild(n);
+  return n;
+}
+el("button", "assistantToggle");
+el("div", "assistantPanel");
+el("div", "assistantMessages");
+el("textarea", "assistantInputText");
+el("button", "assistantSend");
+el("button", "assistantClose");
+el("button", "assistantNewChat");
+window.confirm = () => true;
+window.__sent = null;
+localStorage.setItem("sx-chat:ada:pump", %s);
+window.fetch = (url, opts) => {
+  if (String(url).indexOf("/api/session") >= 0) {
+    return Promise.resolve({
+      ok: true, status: 200,
+      json: async () => ({
+        messages: [{role: "assistant", content: "Hello from the server"}],
+        configured: true, user: "ada", configMessage: "",
+      }),
+      text: async () => "",
+    });
+  }
+  window.__sent = opts && opts.body;
+  return Promise.resolve({
+    ok: true, status: 200,
+    text: async () => JSON.stringify({
+      messages: [
+        {role: "user", content: "Hi", api_key: "sk-secret"},
+        {role: "assistant", content: "Reply", api_key: "sk-secret"},
+      ],
+      notes: ["Added a new element to the model."],
+      error: "",
+    }),
+  });
+};
+%s
+assistantSetProject("pump");
+(async () => {
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  const shown = document.getElementById("assistantMessages").textContent;
+  assistantSetProject("other");
+  const other = document.getElementById("assistantMessages").textContent;
+  assistantSetProject("pump");
+  const back = document.getElementById("assistantMessages").textContent;
+  document.getElementById("assistantInputText").value = "Hi";
+  document.getElementById("assistantSend").click();
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  const storedNow = localStorage.getItem("sx-chat:ada:pump");
+  document.getElementById("assistantNewChat").click();
+  const cleared = document.getElementById("assistantMessages").textContent;
+  const clearedKey = localStorage.getItem("sx-chat:ada:pump");
+  localStorage.removeItem("sx-chat:ada:pump");
+  localStorage.removeItem("sx-chat:ada:other");
+  document.getElementById("out").textContent = JSON.stringify({
+    shown, other, back, cleared, clearedKey, storedNow,
+    sent: window.__sent,
+  });
+})();
+""" % (json.dumps(stored), script)
+        result = run_js(setup, "null")
+        self.assertIn("Add a pump", result["shown"])
+        self.assertIn("Added a new element to the model.", result["shown"])
+        self.assertNotIn("Add a pump", result["other"])
+        self.assertIn("Hello from the server", result["other"])
+        self.assertIn("Add a pump", result["back"])
+        sent = json.loads(result["sent"])
+        texts = [m["content"] for m in sent["messages"]]
+        self.assertLessEqual(len(sent["messages"]), 40)
+        self.assertIn(
+            "What does it do?\n(Added a new element to the model.)", texts)
+        self.assertTrue(all(set(m) == {"role", "content"} for m in sent["messages"]))
+        self.assertNotIn("sk-secret", json.dumps(sent))
+        self.assertNotIn("api_key", result["storedNow"])
+        self.assertNotIn("sk-secret", result["storedNow"])
+        self.assertIn("Reply", result["storedNow"])
+        self.assertIsNone(result["clearedKey"])
+        self.assertNotIn("Add a pump", result["cleared"])
+        self.assertIn("Hello from the server", result["cleared"])
 
 
 if __name__ == "__main__":

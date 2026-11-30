@@ -21,6 +21,7 @@ import hmac
 import json
 import os
 import secrets
+import signal
 import subprocess
 import sys
 import threading
@@ -82,6 +83,11 @@ class GitSync:
         self._last_pull = 0.0
         self._push_pending = False
         self._push_lock = threading.Lock()
+        self._push_timer = None
+        self._push_done = threading.Event()
+        self._push_done.set()
+        # Tests stretch this so a flush can run before the timer.
+        self.push_delay = 1.0
 
     def _git(self, *args, check=True):
         cmd = ["git"]
@@ -149,18 +155,51 @@ class GitSync:
     def _schedule_push(self):
         # a burst of saves (switching Views auto-saves) becomes one push
         with self._push_lock:
-            if self._push_pending:
-                return
             self._push_pending = True
-        threading.Timer(1.0, self._push_background).start()
+            self._push_done.clear()
+            if self._push_timer is not None:
+                self._push_timer.cancel()
+            timer = threading.Timer(self.push_delay, self._push_background)
+            self._push_timer = timer
+            timer.start()
 
     def _push_background(self):
         with self._push_lock:
+            if not self._push_pending:
+                return
             self._push_pending = False
+            self._push_timer = None
         try:
             self.push()
         except RuntimeError as exc:
             print(f"warning: {exc}", file=sys.stderr)
+        finally:
+            self._push_done.set()
+
+    def flush(self, timeout=30):
+        """Push a commit that is still waiting on the timer.
+
+        The commit sits in the container until the push. Render sends
+        SIGTERM and then drops the disk, so shutdown calls this before
+        the process exits. A push that has already started is waited on.
+        """
+        with self._push_lock:
+            timer = self._push_timer
+            pending = self._push_pending
+            if timer is not None:
+                timer.cancel()
+                self._push_timer = None
+            if pending:
+                self._push_pending = False
+        if pending:
+            try:
+                self.push()
+            except RuntimeError as exc:
+                print(f"warning: {exc}", file=sys.stderr)
+            finally:
+                self._push_done.set()
+            return
+        self._push_done.wait(timeout)
 
     def push(self):
         with self._lock:
@@ -433,6 +472,28 @@ def _env(name, default=None, required=False):
     return value
 
 
+def serve_until_stopped(server, sync):
+    """Serve until the process is asked to stop, then flush a waiting push.
+
+    SIGTERM is what Render sends on restart. The handler only asks the
+    server to leave `serve_forever`; `flush` runs after that returns so
+    it is not called from inside the signal handler.
+    """
+    installed = []
+    if threading.current_thread() is threading.main_thread():
+        def _stop(signum, frame):
+            threading.Thread(target=server.shutdown, daemon=True).start()
+
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            installed.append((sig, signal.signal(sig, _stop)))
+    try:
+        server.serve_forever()
+    finally:
+        for sig, handler in installed:
+            signal.signal(sig, handler)
+        sync.flush()
+
+
 def cloud_main():
     """`system-explorer-cloud`: clone the repo, then serve one model folder."""
     repo = _env("GITHUB_REPO", required=True)            # owner/name
@@ -512,9 +573,9 @@ def cloud_main():
     print(f"Serving workspace {repo}:{model_path} on port {port}", flush=True)
     print("Each sign-in starts a new project under projects/.", flush=True)
     try:
-        server.serve_forever()
+        serve_until_stopped(server, sync)
     except KeyboardInterrupt:
-        pass
+        sync.flush()
 
 
 if __name__ == "__main__":

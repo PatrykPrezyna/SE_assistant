@@ -3,15 +3,25 @@
 (function() {
   "use strict";
 
+  const CHAT_TURNS = 40;
+  const CHAT_STORE_LIMIT = 80;
+  const CHAT_CHARS = 8000;
+
   let messages = [];
+  let openingMessages = [];
   let isOpen = false;
   let isConfigured = true;
   let configMessage = "";
   let isLoading = false;
+  let userLogin = "";
+  let projectId = "";
+  let haveProject = false;
+  let haveSession = false;
 
   const $panel = document.getElementById("assistantPanel");
   const $toggle = document.getElementById("assistantToggle");
   const $close = document.getElementById("assistantClose");
+  const $newChat = document.getElementById("assistantNewChat");
   const $messages = document.getElementById("assistantMessages");
   const $input = document.getElementById("assistantInputText");
   const $send = document.getElementById("assistantSend");
@@ -39,10 +49,101 @@
     return text;
   }
 
+  function storageKey() {
+    return "sx-chat:" + (userLogin || "") + ":" + (projectId || "model");
+  }
+
+  // Only role and content. The API key is not on the page, and a message
+  // must not grow extra fields that could carry it.
+  function persistable(list) {
+    const out = [];
+    for (const msg of list || []) {
+      if (!msg || typeof msg.content !== "string") continue;
+      if (msg.role !== "user" && msg.role !== "assistant" && msg.role !== "note")
+        continue;
+      out.push({ role: msg.role, content: msg.content });
+    }
+    return out.slice(-CHAT_STORE_LIMIT);
+  }
+
+  function persistTranscript() {
+    if (!haveProject || !haveSession) return;
+    const stored = persistable(messages);
+    const key = storageKey();
+    try {
+      if (!stored.some(msg => msg.role === "user")) {
+        localStorage.removeItem(key);
+        return;
+      }
+      localStorage.setItem(key, JSON.stringify({ version: 1, messages: stored }));
+    } catch (err) {
+      try {
+        localStorage.setItem(key, JSON.stringify({
+          version: 1,
+          messages: stored.slice(-20),
+        }));
+      } catch (err2) { /* the browser refused the write */ }
+    }
+  }
+
+  function readTranscript() {
+    try {
+      const raw = localStorage.getItem(storageKey());
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.messages)) return null;
+      return persistable(data.messages);
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function showTranscript() {
+    const stored = readTranscript();
+    messages = stored && stored.length ? stored : openingMessages.slice();
+    renderMessages();
+    updateInputState();
+  }
+
+  // The viewer calls this when the open project is known, and again when
+  // the user switches project. Each project has its own transcript.
+  window.assistantSetProject = function(id) {
+    const next = id || "model";
+    if (haveProject && next === projectId) return;
+    if (haveProject && haveSession) persistTranscript();
+    projectId = next;
+    haveProject = true;
+    if (haveSession) showTranscript();
+  };
+
   function transcriptForServer() {
-    return messages
-      .filter(msg => msg.role === "user" || msg.role === "assistant")
-      .map(msg => ({ role: msg.role, content: msg.content }));
+    const out = [];
+    for (const msg of messages) {
+      if (!msg || typeof msg.content !== "string") continue;
+      if (msg.role === "user" || msg.role === "assistant") {
+        out.push({ role: msg.role, content: msg.content });
+      } else if (msg.role === "note" && out.length
+          && out[out.length - 1].role === "assistant") {
+        const extra = "\n(" + msg.content + ")";
+        const prev = out[out.length - 1].content;
+        if ((prev + extra).length <= CHAT_CHARS) {
+          out[out.length - 1] = { role: "assistant", content: prev + extra };
+        }
+      }
+    }
+    return out.slice(-CHAT_TURNS);
+  }
+
+  function newConversation() {
+    if (!haveSession || isLoading) return;
+    if (messages.some(msg => msg.role === "user")
+        && !window.confirm("Start a new conversation? This one will be cleared."))
+      return;
+    messages = openingMessages.slice();
+    try { localStorage.removeItem(storageKey()); } catch (err) { /* ignore */ }
+    renderMessages();
+    updateInputState();
+    if ($input && isConfigured) $input.focus();
   }
 
   function togglePanel() {
@@ -174,6 +275,7 @@
       isLoading = false;
       updateInputState();
       renderMessages();
+      persistTranscript();
       if ($input && isConfigured) $input.focus();
     }
 
@@ -199,14 +301,20 @@
         return;
       }
       const data = await res.json();
-      messages = data.messages || [];
+      userLogin = data.user || "";
+      openingMessages = persistable(data.messages || []);
       isConfigured = data.configured !== false;
       configMessage = data.configMessage || "";
       if (!isConfigured && !configMessage) {
         configMessage = "Set ASSISTANT_BASE_URL and ASSISTANT_MODEL, then restart the explorer.";
       }
-      renderMessages();
-      updateInputState();
+      haveSession = true;
+      if (!haveProject) {
+        const fromUrl = new URLSearchParams(location.search).get("project");
+        assistantSetProject(fromUrl || "model");
+      } else {
+        showTranscript();
+      }
     } catch (err) {
       isConfigured = false;
       configMessage = "Could not reach the assistant.";
@@ -217,6 +325,11 @@
 
   if ($toggle) $toggle.addEventListener("click", togglePanel);
   if ($close) $close.addEventListener("click", togglePanel);
+  if ($newChat) $newChat.addEventListener("click", newConversation);
+  window.addEventListener("pagehide", persistTranscript);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") persistTranscript();
+  });
   if ($send) $send.addEventListener("click", () => sendMessage());
   if ($input) {
     $input.addEventListener("keydown", (e) => {

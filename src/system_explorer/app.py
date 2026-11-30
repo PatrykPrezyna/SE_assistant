@@ -1813,6 +1813,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 try:
                     from assistant.server import session_payload
                     payload = session_payload(self._assistant_for_request())
+                    # Login only, so the page can keep one transcript per
+                    # person. The session cookie and the API key stay out.
+                    payload["user"] = self._owner_login() or ""
                     self._send(json.dumps(payload))
                 except (ImportError, ModuleNotFoundError):
                     self.send_error(503, "Assistant not available")
