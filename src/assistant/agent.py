@@ -21,7 +21,9 @@ TOOLS = [
             "name": "stakeholder_check",
             "description": (
                 "Read the stakeholder register and report which exit rules "
-                "are still open. Does not write files."
+                "are still open. Also reports who might be missing and "
+                "need-wording notes; those notes do not mean the activity "
+                "is open. Does not write files."
             ),
             "parameters": {"type": "object", "properties": {}},
         },
@@ -51,7 +53,20 @@ TOOLS = [
                                 "name": {"type": "string"},
                                 "category": {
                                     "type": "string",
-                                    "enum": ["customer", "internal", "regulatory"],
+                                    "enum": ["customer", "internal", "regulatory", "other"],
+                                    "description": (
+                                        "Optional tag. Omit it when the team "
+                                        "has not chosen one."
+                                    ),
+                                },
+                                "interacts": {
+                                    "type": "boolean",
+                                    "description": (
+                                        "Optional. True when this stakeholder "
+                                        "interacts with the system (an actor; "
+                                        "not necessarily human). False when "
+                                        "they only have a stake."
+                                    ),
                                 },
                                 "description": {"type": "string"},
                                 "needs": {
@@ -67,7 +82,7 @@ TOOLS = [
                                     },
                                 },
                             },
-                            "required": ["name", "category", "needs"],
+                            "required": ["name", "needs"],
                         },
                     },
                 },
@@ -252,10 +267,13 @@ Activities already in the model:
 {activities}
 
 Rules:
-- Do not invent stakeholders, needs, or categories the team did not state.
-- Categories are only customer, internal, or regulatory.
+- Do not invent stakeholders, needs, categories, or interacts values the team did not state.
+- A category is an optional tag: customer, internal, regulatory, or other. Unset is fine.
+- interacts is optional. true means this stakeholder interacts with the system (an actor; not necessarily a person). false means they have a stake and do not interact.
 - System, stakeholder, and need names are UpperCamelCase. Need ids look like NEED-1.
 - Every stakeholder needs at least one user need before the activity is done.
+- A user need says why the stakeholder cares. Do not require the word shall, units, or EARS.
+- Who-might-be-missing notes and need-wording notes do not mean the activity is still open.
 - Do not write SysML yourself.
 - When the folder already has .sysml files and the team asks to add a person or
   another element, use add_model_element. Do not call stakeholder_apply for that,

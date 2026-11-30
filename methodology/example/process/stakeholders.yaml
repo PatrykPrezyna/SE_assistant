@@ -1,11 +1,16 @@
 # Input for the stakeholder-analysis activity. Edit this file, then run
 #   python methodology/stakeholder_analysis.py apply methodology/example
 # The tool rewrites stakeholders.sysml, user_needs.sysml, and process/state.yaml.
+#
+# category is optional: customer, internal, regulatory, or other.
+# interacts is optional: true when this stakeholder interacts with the system
+# (an actor; not necessarily human), false when they only have a stake.
 
 system: InfusionPump
 stakeholders:
   - name: Surgeon
     category: customer
+    interacts: true
     description: Uses the device on a patient during the procedure.
     needs:
       - id: NEED-1
@@ -14,8 +19,17 @@ stakeholders:
       - id: NEED-2
         name: StableTemperature
         text: The surgeon needs the delivered temperature to stay at the set value for the whole procedure.
+  - name: Patient
+    category: customer
+    interacts: true
+    description: The person the surgeon treats. The device acts on the patient during the procedure.
+    needs:
+      - id: NEED-5
+        name: SafeTissueTemperature
+        text: The patient needs the treated tissue to stay at a safe temperature for the whole procedure.
   - name: SystemsEngineer
     category: internal
+    interacts: false
     description: Develops the product and keeps the model consistent with the design.
     needs:
       - id: NEED-3
@@ -23,6 +37,7 @@ stakeholders:
         text: The systems engineer needs every later requirement to trace to a stakeholder need.
   - name: NotifiedBody
     category: regulatory
+    interacts: false
     description: Reviews the technical documentation before the device is placed on the market.
     needs:
       - id: NEED-4

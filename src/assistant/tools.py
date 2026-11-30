@@ -89,6 +89,8 @@ def _clean_stakeholders(raw):
                 category = "regulatory"
             elif category == "customer":
                 category = "customer"
+            elif category == "other":
+                category = "other"
         person = {
             "name": item.get("name"),
             "category": category,
@@ -97,6 +99,8 @@ def _clean_stakeholders(raw):
         description = item.get("description")
         if isinstance(description, str) and description.strip():
             person["description"] = description.strip()
+        if "interacts" in item and item.get("interacts") is not None:
+            person["interacts"] = item.get("interacts")
         people.append(person)
     return people
 

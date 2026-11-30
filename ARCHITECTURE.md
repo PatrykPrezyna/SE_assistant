@@ -284,8 +284,8 @@ the team confirmed, then the SysML.
    with process state in the model folder. The first activity is
    stakeholder analysis (`methodology/product-development.yaml`,
    `methodology/stakeholder_analysis.py`): a register of stakeholders,
-   at least one user need each, categorized as customer, internal, or
-   regulatory, written out as standard SysML v2. Later activities
+   at least one user need each, with optional category tags, written out
+   as standard SysML v2. Later activities
    (requirements linter, tradespace runner) follow the same shape.
    The chatbot is the panel in the explorer; the plan and the provider
    settings are under "Assistant and viewer".
