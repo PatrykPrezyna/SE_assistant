@@ -119,9 +119,9 @@ def chat_payload(body, settings, complete_fn=None):
     except ValueError as exc:
         return {"notes": [], "error": str(exc)}
     try:
-        updated, notes = run_turn(messages, settings, complete_fn)
+        updated, notes, focus = run_turn(messages, settings, complete_fn)
     except ProviderError as exc:
-        return {"messages": messages, "notes": [], "error": str(exc)}
+        return {"messages": messages, "notes": [], "view": "", "error": str(exc)}
     except Exception as exc:
         # A missing methodology file or a bug must come back as JSON.
         # An uncaught exception drops the socket, and the panel shows
@@ -129,9 +129,10 @@ def chat_payload(body, settings, complete_fn=None):
         return {
             "messages": messages,
             "notes": [],
+            "view": "",
             "error": f"The assistant failed: {exc}",
         }
-    return {"messages": updated, "notes": notes, "error": ""}
+    return {"messages": updated, "notes": notes, "view": focus, "error": ""}
 
 
 def make_handler(settings, complete_fn=None):
@@ -247,7 +248,7 @@ def say(text, settings):
         {"role": "user", "content": text},
     ]
     try:
-        updated, notes = run_turn(messages, settings)
+        updated, notes, _focus = run_turn(messages, settings)
     except ProviderError as exc:
         print(str(exc), file=sys.stderr)
         return 1

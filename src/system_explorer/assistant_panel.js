@@ -17,6 +17,7 @@
   let projectId = "";
   let haveProject = false;
   let haveSession = false;
+  let openingTicket = 0;
 
   const $panel = document.getElementById("assistantPanel");
   const $toggle = document.getElementById("assistantToggle");
@@ -38,6 +39,12 @@
     "What crosses the boundary?"
   ];
 
+  const STAKEHOLDER_SUGGESTIONS = [
+    "The gardener needs the seedlings to stay at the set temperature",
+    "Who else has a stake?",
+    "That list is complete"
+  ];
+
   const REQUIREMENT_SUGGESTIONS = [
     "Write a system requirement for a stakeholder need",
     "Which needs are still untraced?",
@@ -49,6 +56,9 @@
     const lower = greeting.toLowerCase();
     if (lower.indexOf("system requirements") !== -1) {
       return REQUIREMENT_SUGGESTIONS;
+    }
+    if (lower.indexOf("stakeholder analysis") !== -1) {
+      return STAKEHOLDER_SUGGESTIONS;
     }
     if (lower.indexOf("a new project starts with the context diagram") !== -1) {
       return CONTEXT_SUGGESTIONS;
@@ -129,6 +139,30 @@
     updateInputState();
   }
 
+  function showOpening() {
+    messages = openingMessages.slice();
+    renderMessages();
+    updateInputState();
+  }
+
+  // The opening message depends on the open project's activity state.
+  // A stored transcript wins. Otherwise ask the server again, so an empty
+  // project starts on the context diagram even when the previous project
+  // was already further along.
+  function refreshOpening(forProject) {
+    const ticket = ++openingTicket;
+    fetch("/api/session").then(async (res) => {
+      if (ticket !== openingTicket || projectId !== forProject) return;
+      if (!res.ok) return;
+      const data = await res.json();
+      if (ticket !== openingTicket || projectId !== forProject) return;
+      if (messages.some(msg => msg && msg.role === "user")) return;
+      openingMessages = persistable(data.messages || []);
+      if (data.user) userLogin = data.user;
+      showOpening();
+    }).catch(() => { /* keep the opening already on screen */ });
+  }
+
   // The viewer calls this when the open project is known, and again when
   // the user switches project. Each project has its own transcript.
   window.assistantSetProject = function(id) {
@@ -137,7 +171,16 @@
     if (haveProject && haveSession) persistTranscript();
     projectId = next;
     haveProject = true;
-    if (haveSession) showTranscript();
+    if (!haveSession) return;
+    const stored = readTranscript();
+    if (stored && stored.length) {
+      messages = stored;
+      renderMessages();
+      updateInputState();
+      return;
+    }
+    showOpening();
+    refreshOpening(next);
   };
 
   function transcriptForServer() {
@@ -167,6 +210,7 @@
     try { localStorage.removeItem(storageKey()); } catch (err) { /* ignore */ }
     renderMessages();
     updateInputState();
+    refreshOpening(projectId);
     if ($input && isConfigured) $input.focus();
   }
 
@@ -265,6 +309,7 @@
     renderMessages();
 
     let changed = false;
+    let focusView = "";
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -289,7 +334,8 @@
         const notes = data.notes || [];
         messages = data.messages || messages;
         notes.forEach(note => messages.push({ role: "note", content: note }));
-        changed = notes.some(note => /model|sysml/i.test(note));
+        focusView = typeof data.view === "string" ? data.view : "";
+        changed = !!focusView || notes.some(note => /model|sysml/i.test(note));
       }
     } catch (err) {
       messages.push({ role: "error", content: "Network error: " + (err.message || "request failed") });
@@ -305,7 +351,7 @@
 
     if (changed && typeof refreshAfterAssistantEdit === "function") {
       try {
-        await refreshAfterAssistantEdit();
+        await refreshAfterAssistantEdit(focusView);
       } catch (err) {
         console.error("Diagram refresh failed:", err);
       }

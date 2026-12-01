@@ -3795,12 +3795,39 @@ async function loadModel() {
   rebuild();
 }
 
+// The activity tool just wrote this view file. Load that file and draw it.
+// Saving first would put the previous diagram back on top of the file,
+// and a change that adds no new definition (a connection, a membership)
+// would never show up if we only appended new nodes.
+async function showActivityView(id) {
+  const res = await fetch("/api/views/" + encodeURIComponent(id));
+  if (!res.ok) return false;
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  if (viewportTimer) { clearTimeout(viewportTimer); viewportTimer = null; }
+  viewportDirty = false;
+  dirty = false;
+  setDirty(false);
+  activeViewId = id;
+  activeView = await res.json();
+  applyDisplayOpts(activeView.options);
+  applyViewKind(activeView);
+  rebuild();
+  restoreViewTransform();
+  updateTitle();
+  fillViewSel();
+  hideLinkNotice();
+  syncDeepLink(true);
+  if (historyReady && !applyingHistory) settled = captureClient();
+  return true;
+}
+
 // The assistant writes a new definition into a .sysml file. loadModel()
-// reparses, but a View only draws ids listed in activeView.elements, so a
-// new part def would stay hidden until someone checked it in the tree.
-// Put the new definitions on the diagram. A person added to the context
-// file is shown on the context view, next to the people already there.
-async function refreshAfterAssistantEdit() {
+// reparses, but a View only draws ids listed in activeView.elements.
+// preferView is the activity view the chat turn just wrote (context,
+// stakeholders, or system-requirements). Open that file. A one-off
+// add_model_element has no preferView: put the new definitions on the
+// diagram that is already open.
+async function refreshAfterAssistantEdit(preferView) {
   const before = new Set((model && model.nodes || []).map(n => n.id));
   const beforeActs = {};
   for (const act of (model && model.activities) || []) {
@@ -3808,11 +3835,11 @@ async function refreshAfterAssistantEdit() {
   }
   await loadModel();
   if (!model) return;
-  const changed = (model.activities || []).find(
+  const changedAct = (model.activities || []).find(
     act => beforeActs[act.owner] !== JSON.stringify(act)
   );
-  if (changed) {
-    const v = await ensureActivityView(changed.owner);
+  if (changedAct) {
+    const v = await ensureActivityView(changedAct.owner);
     if (!activeView || activeView.id !== v.id) await switchToView(v.id);
     else fitView();
     return;
@@ -3820,21 +3847,12 @@ async function refreshAfterAssistantEdit() {
   try {
     views = await (await fetch("/api/views")).json();
   } catch (err) { /* keep the list from the last load */ }
-  const added = model.nodes.filter(n => !before.has(n.id) && !n.usageOwner);
-  if (!added.length) return;
-  // System requirements apply writes its own table view. Open that,
-  // rather than dropping the new usages onto whichever view was current.
-  if (added.some(n => n.id.indexOf("SystemRequirements::") === 0)
-      && (views || []).some(v => v.id === "system-requirements")) {
-    await switchToView("system-requirements");
+  if (preferView && (views || []).some(v => v.id === preferView)) {
+    await showActivityView(preferView);
     return;
   }
-  const inContext = added.some(n => /Context::/i.test(n.id));
-  const contextView = (views || []).find(v => v.id === "context");
-  if (inContext && contextView && activeViewId !== "context"
-      && (contextView.kind || "bdd") !== "activity") {
-    await switchToView("context");
-  }
+  const added = model.nodes.filter(n => !before.has(n.id) && !n.usageOwner);
+  if (!added.length) return;
   if (mode !== "bdd" || !activeView) return;
   addToView(added.map(n => n.id));
   for (const n of added) placeNewNode(n.id);

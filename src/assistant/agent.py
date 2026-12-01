@@ -332,6 +332,38 @@ _NOTES = {
     "edit_activity": "Updated the activity in the SysML model.",
 }
 
+# View id the explorer should open after a tool that wrote that file.
+_VIEW_BY_TOOL = {
+    "context_apply": "context",
+    "stakeholder_apply": "stakeholders",
+    "system_requirements_apply": "system-requirements",
+}
+
+# marker, sentence, process file of the next activity (None when this is the last).
+# The sentence is added to the reply when the model did not already name the marker.
+_HANDOFF = {
+    "context_apply": (
+        "stakeholder analysis",
+        "Context diagram is complete. Next is stakeholder analysis: "
+        "who has a stake in the system, and at least one need each. "
+        "A person already on the boundary can be reused.",
+        "state.yaml",
+    ),
+    "stakeholder_apply": (
+        "system requirements",
+        "Stakeholder analysis is complete. Next is system requirements: "
+        "pick a stakeholder need and write what the system shall do.",
+        "system_requirements_state.yaml",
+    ),
+    "system_requirements_apply": (
+        "three activities",
+        "System requirements is complete. The three activities for this pass "
+        "are done: the context diagram, the stakeholder needs, and the system "
+        "requirements. Tell me if you want to review or change one.",
+        None,
+    ),
+}
+
 
 def _load_state(path):
     if not path.is_file():
@@ -457,6 +489,12 @@ Rules:
   who maintains or disposes of it?
 - Use context_check to see which exit rules are still open.
 - Call context_apply only after the team has confirmed the list.
+- When context_apply reports Status: done, offer stakeholder analysis next.
+  Do not offer it while the context diagram is still open.
+- When stakeholder_apply reports Status: done, offer system requirements next.
+  Do not offer it while stakeholder analysis is still open.
+- When system_requirements_apply reports Status: done, say the three
+  activities are complete and ask if they want to review or change one.
 - A person already named on the context diagram is defined once. Stakeholder
   analysis reuses that part def. Do not define it again.
 - Do not invent stakeholders, needs, categories, or interacts values the team did not state.
@@ -522,11 +560,49 @@ Rules:
     return {"role": "system", "content": content}
 
 
-def run_turn(messages, settings, complete_fn=None):
-    """Append the assistant's reply to `messages`. Returns (messages, notes).
+def _focus_and_handoff(name, output, settings):
+    """View to open, and the next-activity sentence, from one tool result.
 
-    `messages` contains only user and assistant turns. Tool traffic stays
-    inside this call.
+    A refused or still-open apply does not offer the next activity. An
+    apply that wrote its view does name that view, even while the
+    activity is still open, so the diagram can update.
+    """
+    focus = ""
+    view_id = _VIEW_BY_TOOL.get(name)
+    if view_id and f"views/{view_id}.json" in (output or ""):
+        focus = view_id
+    spec = _HANDOFF.get(name)
+    if not spec or "Status: done" not in (output or ""):
+        return focus, None
+    lowered = output.lower()
+    if "was not written" in lowered or "was not applied" in lowered:
+        return focus, None
+    marker, sentence, next_state = spec
+    if next_state:
+        state = _load_state(Path(settings.model_folder) / "process" / next_state)
+        if state and state.get("status") == "done":
+            return focus, None
+    return focus, (marker, sentence)
+
+
+def _with_offer(text, handoff):
+    text = (text or "").strip()
+    if not text:
+        text = "I could not produce a reply. Please try again."
+    if not handoff:
+        return text
+    marker, sentence = handoff
+    if marker.lower() in text.lower():
+        return text
+    return text.rstrip() + "\n\n" + sentence
+
+
+def run_turn(messages, settings, complete_fn=None):
+    """Append the assistant's reply to `messages`.
+
+    Returns `(messages, notes, view_id)`. `view_id` is the activity view
+    to open, or `""`. `messages` contains only user and assistant turns.
+    Tool traffic stays inside this call.
     """
     if complete_fn is None:
         def complete_fn(msgs, tools):
@@ -536,14 +612,14 @@ def run_turn(messages, settings, complete_fn=None):
         {"role": item["role"], "content": item["content"]} for item in messages
     ]
     notes = []
+    focus = ""
+    handoff = None
     for _ in range(MAX_TOOL_ROUNDS):
         result = complete_fn(working, TOOLS)
         calls = result.get("tool_calls") or []
         if not calls:
-            text = (result.get("content") or "").strip()
-            if not text:
-                text = "I could not produce a reply. Please try again."
-            return messages + [{"role": "assistant", "content": text}], notes
+            text = _with_offer(result.get("content") or "", handoff)
+            return messages + [{"role": "assistant", "content": text}], notes, focus
         working.append({
             "role": "assistant",
             "content": result.get("content") or "",
@@ -561,6 +637,11 @@ def run_turn(messages, settings, complete_fn=None):
         })
         for call in calls:
             output = run_tool(call["name"], call["arguments"], settings)
+            view_id, offer = _focus_and_handoff(call["name"], output, settings)
+            if view_id:
+                focus = view_id
+            if offer:
+                handoff = offer
             if output.startswith("Not written"):
                 notes.append("Need a detail before changing the diagram.")
             else:
@@ -572,8 +653,9 @@ def run_turn(messages, settings, complete_fn=None):
             })
     return messages + [{
         "role": "assistant",
-        "content": (
+        "content": _with_offer(
             "I stopped after several tool calls without a final answer. "
-            "Tell me how you want to continue."
+            "Tell me how you want to continue.",
+            handoff,
         ),
-    }], notes
+    }], notes, focus

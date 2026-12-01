@@ -102,6 +102,44 @@ never written into the repo.
 
 ## Fixed
 
+Filed from the empty-project walk (spec 0016), then fixed. They are not
+open bugs.
+
+### BUG-019 — The context diagram hid the top entity under the toolbar
+
+- **Status:** fixed
+- **Description:** A new Context view stored a camera of x 24, y 24, scale 1. The top entity on the circle then sat under the toolbar and the quick-add bar, so the first diagram of a new project hid that box until the user clicked Fit. A new context view now has no camera, and the explorer fits the diagram. A camera already saved in the file is kept.
+- **Requirements:** REQ-CTX-003, REQ-E2E-001
+- **Source:** specs/0016
+
+### BUG-015 — Stakeholder analysis wrote no diagram
+
+- **Status:** fixed
+- **Description:** Context apply wrote `views/context.json` and system-requirements apply wrote `views/system-requirements.json`. Stakeholder analysis wrote `stakeholders.sysml` and `user_needs.sysml` only. The needs never appeared as their own view, and a chat turn that added a stakeholder dropped the new boxes onto whichever diagram was open, including the context view.
+- **Requirements:** REQ-E2E-003
+- **Source:** specs/0016
+
+### BUG-016 — An assistant edit did not refresh the activity view
+
+- **Status:** fixed
+- **Description:** After a chat turn the page reparsed the model and, when it noticed new definitions, switched view and then saved the in-memory diagram. That save could overwrite the view file the tool had just written. A later edit that added no new definition (a new connection, or a new member of a view already on screen) returned without reading the file, so the diagram stayed stale until Reload model. The page now reloads the view named by the chat reply and does not save the previous diagram over that file.
+- **Requirements:** REQ-E2E-004
+- **Source:** specs/0016
+
+### BUG-017 — Finishing an activity did not offer the next one
+
+- **Status:** fixed
+- **Description:** The next activity was named only by the opening message of a new conversation. A reply in the conversation that had just applied a finished register did not have to mention it, so the walk stopped. A finished apply now adds the offer when the reply does not already name it. An apply that leaves the activity open does not.
+- **Requirements:** REQ-E2E-002
+- **Source:** specs/0016
+
+### BUG-018 — A new project's chat reused another project's opening
+
+- **Status:** fixed
+- **Description:** The opening message was fetched once, for whichever project was current when the page loaded. Switching to an empty project that had no stored transcript showed that old opening, so the assistant did not start on the context diagram. A project with no stored transcript now loads its own opening from the server.
+- **Requirements:** REQ-E2E-005, REQ-ASSIST-006, REQ-ASSIST-013
+- **Source:** specs/0016
+
 Filed from use, then fixed in spec 0015. They are not open bugs.
 
 ### BUG-013 — Reloading the page cleared the assistant conversation

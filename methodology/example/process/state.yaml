@@ -7,6 +7,7 @@ system: InfusionPump
 outputs:
   - stakeholders.sysml
   - user_needs.sysml
+  - views/stakeholders.json
 stakeholders:
   - name: Surgeon
     category: customer

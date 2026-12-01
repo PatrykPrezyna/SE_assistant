@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "name": "Stakeholders",
+  "description": "Each stakeholder, and the user needs they stated. A need says why they care. It is not yet a system requirement.",
+  "elements": [
+    "Stakeholders::Surgeon",
+    "UserNeeds::SetTargetTemperature",
+    "UserNeeds::StableTemperature",
+    "Stakeholders::Patient",
+    "UserNeeds::SafeTissueTemperature",
+    "Stakeholders::SystemsEngineer",
+    "UserNeeds::TraceableNeeds",
+    "Stakeholders::NotifiedBody",
+    "UserNeeds::ShownConformity"
+  ],
+  "nodes": {
+    "Stakeholders::Surgeon": {
+      "x": 40,
+      "y": 40
+    },
+    "UserNeeds::SetTargetTemperature": {
+      "x": 480,
+      "y": 40
+    },
+    "UserNeeds::StableTemperature": {
+      "x": 480,
+      "y": 220
+    },
+    "Stakeholders::Patient": {
+      "x": 40,
+      "y": 400
+    },
+    "UserNeeds::SafeTissueTemperature": {
+      "x": 480,
+      "y": 400
+    },
+    "Stakeholders::SystemsEngineer": {
+      "x": 40,
+      "y": 580
+    },
+    "UserNeeds::TraceableNeeds": {
+      "x": 480,
+      "y": 580
+    },
+    "Stakeholders::NotifiedBody": {
+      "x": 40,
+      "y": 760
+    },
+    "UserNeeds::ShownConformity": {
+      "x": 480,
+      "y": 760
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {
+    "edgeLabels": true
+  }
+}
