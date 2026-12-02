@@ -52,7 +52,7 @@ decision.
 - **Priority:** P1
 - **Traces:** AB1, AB2. R1, R3. REQ-STK-001, REQ-STK-003.
 - **Requirements:** REQ-ASSIST-007. Stakeholder analysis is REQ-ASSIST-005. System requirements is REQ-SYSREQ-001 through REQ-SYSREQ-005 (spec 0013). The context diagram is REQ-CTX-001 through REQ-CTX-006 (spec 0014).
-- **Rationale:** Three guided activities exist. The context diagram (spec 0014) is first and names the boundary. Stakeholder analysis records who has a stake. System requirements (spec 0013) reads the needs and writes observable shall-statements. Still open: tradespace, risk, verification, and architecture for DP1–DP3. This replaces the earlier "further methodology steps" item.
+- **Rationale:** Three guided activities exist. The context diagram (spec 0014) is first and names the boundary. Stakeholder analysis records who has a stake. System requirements (spec 0013) reads the needs and writes observable shall-statements. Spec 0016 walks an empty project through those three, with the diagram updating and the next activity offered when the current one is done. The worked conversation is `docs/examples/e2e-walkthrough.md` (a greenhouse box). Still open: tradespace, risk, verification, and architecture for DP1–DP3. This replaces the earlier "further methodology steps" item.
 
 ### FEAT-006 — Views a non-SysML reader can trust
 

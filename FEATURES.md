@@ -1044,8 +1044,15 @@ rules. It does not create or modify files. **apply** writes:
   `doc` and a `stakeholder` feature typed by that stakeholder's part def.
   The explorer draws the requirements, their docs, and a stakeholder
   edge for each `stakeholder role : Type;` feature (REQ-PARSE-004).
+- `views/stakeholders.json` — the **Stakeholders** view. Each stakeholder
+  is on the left and that stakeholder's needs are on the right. A name
+  already defined in `context.sysml` is the `Context` element, not a
+  second definition. An existing file keeps its name, description, pan,
+  options, hidden edges, and any saved position. Other view files are
+  left as they are. Written only when the register lists at least one
+  stakeholder.
 - `process/state.yaml` — methodology id, activity id, `open` or `done`,
-  and the exit-rule results.
+  the outputs (including the view), and the exit-rule results.
 
 When the register file is missing, `apply` creates a commented template
 at `process/stakeholders.yaml` and an open `process/state.yaml`, and does
@@ -1193,10 +1200,11 @@ prompts. It does not write files. **apply** writes:
   middle and the entities sit on a circle around it. Membership is the
   system part def and the entity part defs, so the connector between
   those defs is what the diagram draws, and the interaction `doc` is the
-  line label. An existing file keeps its name, description, pan, options,
-  hidden edges, and any saved position. Other view files are left as
-  they are. The example has no `layout.json`, so this view is the one
-  that opens.
+  line label. A new file has no saved camera, so the explorer fits the
+  circle on screen. A fixed pan put the top entity under the toolbar.
+  An existing file keeps its name, description, pan, options, hidden
+  edges, and any saved position. Other view files are left as they are.
+  The example has no `layout.json`, so this view is the one that opens.
 - `process/context_state.yaml` — open or done, the entities, and the
   exit-rule results. This file is separate from `process/state.yaml`.
 
@@ -1285,17 +1293,32 @@ instead of dropping the HTTP connection.
 
 **Model writes.** When the assistant generates or updates `.sysml` files,
 they go into the explorer's model folder. In hosted mode, those files,
-the `process/*.yaml` registers and state,
-`views/system-requirements.json`, and `views/context.json` when that file
-exists, are committed and pushed to the git repo
-(authored as the signed-in GitHub user), just like manual View saves. The
-viewer reloads the model and adds the new definitions to the diagram (a
-new context element is shown on the context view; new system requirements
-open the System requirements view) without a page reload. A node that
-already has a saved position stays there, so the circle the context tool
-wrote is not moved on that reload. Drag a box to
-keep its position; the next apply leaves that position in place. The
-requirement text is edited in the register, then applied again.
+the `process/*.yaml` registers and state, and
+`views/context.json`, `views/stakeholders.json`, and
+`views/system-requirements.json` when that file exists, are committed
+and pushed to the git repo (authored as the signed-in GitHub user), just
+like manual View saves. The chat reply names the view that was written.
+The page reloads that file and draws it, without a manual reload and
+without saving the previous diagram over the file. A change that adds
+no new definition, such as a new connection, still shows up. A one-off
+`add_model_element` still adds the new definition to the view that is
+already open. A node that already has a saved position stays there, so
+the circle the context tool wrote is not moved. Drag a box to keep its
+position; the next apply leaves that position in place. The requirement
+text is edited in the register, then applied again.
+
+**Next activity.** When an apply reports `Status: done` and the next
+activity is not already done, the reply offers it: stakeholder analysis
+after the context diagram, system requirements after stakeholder
+analysis, and a close after system requirements. An apply that leaves
+the activity open does not add that offer. Switching to a project that
+has no stored transcript loads that project's opening message, so an
+empty project starts on the context diagram even when the previous
+project was further along.
+
+A scripted conversation for a greenhouse box is
+[`docs/examples/e2e-walkthrough.md`](docs/examples/e2e-walkthrough.md)
+(spec 0016).
 
 **Panel assets.** `assistant_panel.js` and `assistant_panel.css` are
 package data. A `pip install` of this tool (including the hosted image)

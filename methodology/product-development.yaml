@@ -100,6 +100,7 @@ activities:
     outputs:
       stakeholders: stakeholders.sysml
       needs: user_needs.sysml
+      view: views/stakeholders.json
       state: process/state.yaml
   - id: system-requirements
     name: System requirements

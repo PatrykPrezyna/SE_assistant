@@ -47,11 +47,7 @@
     }
   },
   "hiddenEdges": [],
-  "view": {
-    "x": 24,
-    "y": 24,
-    "k": 1
-  },
+  "view": null,
   "options": {
     "edgeLabels": true,
     "docsOnNode": false

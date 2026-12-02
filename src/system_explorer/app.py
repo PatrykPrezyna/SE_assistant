@@ -2116,7 +2116,11 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     process = self.model_folder / "process"
                     if process.is_dir():
                         sysml_files.extend(sorted(process.glob("*.yaml")))
-                    for view_name in ("system-requirements.json", "context.json"):
+                    for view_name in (
+                        "system-requirements.json",
+                        "context.json",
+                        "stakeholders.json",
+                    ):
                         view_path = self.model_folder / "views" / view_name
                         if view_path.is_file():
                             sysml_files.append(view_path)

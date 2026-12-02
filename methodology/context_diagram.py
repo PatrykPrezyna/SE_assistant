@@ -713,7 +713,9 @@ def _merge_view(existing, existed, elements, positions):
     hidden = current.get("hiddenEdges")
     if not isinstance(hidden, list):
         hidden = []
-    view = current.get("view") if isinstance(current.get("view"), dict) else {"x": 24, "y": 24, "k": 1}
+    # No saved camera: the explorer fits the circle under the toolbar.
+    # A fixed pan put the top entity under the quick-add bar.
+    view = current.get("view") if isinstance(current.get("view"), dict) else None
     document = {
         "version": 1,
         "name": name,

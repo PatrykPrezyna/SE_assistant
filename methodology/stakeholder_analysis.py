@@ -4,7 +4,7 @@ The activity is defined in product-development.yaml (steps, categories,
 exit rules, output paths). The team fills in process/stakeholders.yaml in
 a model folder. This script does not invent stakeholders. It checks the
 register against the exit rules and, on `apply`, writes a standard SysML v2
-model plus process/state.yaml.
+model, the Stakeholders view, and process/state.yaml.
 
     python methodology/stakeholder_analysis.py check <model-folder>
     python methodology/stakeholder_analysis.py apply <model-folder>
@@ -18,6 +18,7 @@ light wording hints on user needs. See specs/0012.
 """
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -29,6 +30,19 @@ SYSTEM_DEFAULT = "SystemOfInterest"
 BASE_DEF = "Stakeholder"
 CONTEXT_DEF = "OperationalContext"
 NEED_DEF = "UserNeed"
+PACKAGE = "Stakeholders"
+NEEDS_PACKAGE = "UserNeeds"
+CONTEXT_PACKAGE = "Context"
+
+VIEW_NAME = "Stakeholders"
+VIEW_DESCRIPTION = (
+    "Each stakeholder, and the user needs they stated. "
+    "A need says why they care. It is not yet a system requirement."
+)
+ROW = 180
+LEFT = 40
+RIGHT = 480
+TOP = 40
 
 IDENT = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 NEED_ID = re.compile(r"^[A-Za-z][A-Za-z0-9-]*$")
@@ -487,7 +501,7 @@ def _require_activity(activity, path):
         raise MethodologyError(f"{path}: {ACTIVITY_ID} is missing register")
     if not isinstance(outputs, dict):
         raise MethodologyError(f"{path}: {ACTIVITY_ID} outputs must be a mapping")
-    for key in ("stakeholders", "needs", "state"):
+    for key in ("stakeholders", "needs", "view", "state"):
         if not isinstance(outputs.get(key), str) or not outputs[key]:
             raise MethodologyError(f"{path}: outputs.{key} must be a relative path")
     for label, relative in (("register", register), *outputs.items()):
@@ -567,6 +581,11 @@ def _analyse(model_folder, methodology_id, activity, command):
             (_relative_path(outputs["needs"], "outputs.needs"),
              _needs_sysml(people, any(person["name"] in reused for person in people)))
         )
+        view_rel = _relative_path(outputs["view"], "outputs.view")
+        files.append((
+            view_rel,
+            _view_text(model_folder / view_rel, people, reused),
+        ))
         wrote_model = True
     state = _state(methodology_id, activity, status, system, people, rules, wrote_model)
     files.append((_relative_path(activity["outputs"]["state"], "outputs.state"), _state_text(state)))
@@ -1018,6 +1037,84 @@ def _needs_sysml(people, import_context=False):
     return "\n".join(lines)
 
 
+def _view_text(path, people, reused):
+    """Stakeholders on the left, each one's needs on the right.
+
+    A name the context diagram already defined is that package's element,
+    not a second Stakeholders definition.
+    """
+    reused = reused or set()
+    elements = []
+    positions = {}
+    y = TOP
+    for person in people:
+        package = CONTEXT_PACKAGE if person["name"] in reused else PACKAGE
+        person_id = f"{package}::{person['name']}"
+        elements.append(person_id)
+        positions[person_id] = {"x": LEFT, "y": y}
+        needs = person["needs"]
+        for index, need in enumerate(needs):
+            need_id = f"{NEEDS_PACKAGE}::{need['name']}"
+            elements.append(need_id)
+            positions[need_id] = {"x": RIGHT, "y": y + index * ROW}
+        y += max(len(needs), 1) * ROW
+    existing = None
+    existed = path.is_file()
+    if existed:
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            loaded = None
+        if isinstance(loaded, dict):
+            existing = loaded
+    return _merge_view(existing, existed, elements, positions)
+
+
+def _merge_view(existing, existed, elements, positions):
+    current = existing or {}
+    nodes = current.get("nodes") if isinstance(current.get("nodes"), dict) else {}
+    merged = {}
+    for element_id in elements:
+        kept = _point(nodes.get(element_id))
+        merged[element_id] = kept if kept is not None else positions[element_id]
+    name = current.get("name")
+    if not isinstance(name, str) or not name.strip():
+        name = VIEW_NAME
+    description = current.get("description")
+    if not isinstance(description, str) or not description.strip():
+        description = VIEW_DESCRIPTION
+    if existed and isinstance(current.get("options"), dict):
+        options = current["options"]
+    else:
+        options = {"edgeLabels": True}
+    hidden = current.get("hiddenEdges")
+    if not isinstance(hidden, list):
+        hidden = []
+    view = current.get("view") if isinstance(current.get("view"), dict) else None
+    document = {
+        "version": 1,
+        "name": name,
+        "description": description,
+        "elements": elements,
+        "nodes": merged,
+        "hiddenEdges": hidden,
+        "view": view,
+        "options": options,
+    }
+    return json.dumps(document, indent=2) + "\n"
+
+
+def _point(value):
+    if not isinstance(value, dict):
+        return None
+    x, y = value.get("x"), value.get("y")
+    if isinstance(x, bool) or isinstance(y, bool):
+        return None
+    if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+        return {"x": x, "y": y}
+    return None
+
+
 def _state(methodology_id, activity, status, system, people, rules, wrote_model):
     state = {
         "methodology": methodology_id,
@@ -1031,6 +1128,7 @@ def _state(methodology_id, activity, status, system, people, rules, wrote_model)
         state["outputs"] = [
             activity["outputs"]["stakeholders"],
             activity["outputs"]["needs"],
+            activity["outputs"]["view"],
         ]
     if people:
         entries = []

@@ -4243,11 +4243,61 @@ class StakeholderAnalysisTests(unittest.TestCase):
             )
             result = self.tool.execute("apply", folder, self.methodology)
             self.assertEqual(result.code, 0)
-            self.assertIn("Wrote stakeholders.sysml, user_needs.sysml, process/state.yaml.", result.report)
-            for name in ("stakeholders.sysml", "user_needs.sysml", "process/state.yaml"):
+            self.assertIn(
+                "Wrote stakeholders.sysml, user_needs.sysml, "
+                "views/stakeholders.json, process/state.yaml.",
+                result.report,
+            )
+            for name in (
+                "stakeholders.sysml",
+                "user_needs.sysml",
+                "process/state.yaml",
+                "views/stakeholders.json",
+            ):
                 got = (folder / name).read_text(encoding="utf-8").replace("\r\n", "\n")
                 expected = (self.example / name).read_text(encoding="utf-8").replace("\r\n", "\n")
                 self.assertEqual(got, expected, name)
+
+    def test_stakeholder_view_keeps_positions_and_other_views(self):
+        register = """
+system: GreenhouseBox
+stakeholders:
+  - name: Gardener
+    category: customer
+    description: Sets the temperature.
+    needs:
+      - id: NEED-1
+        name: WarmSeedlings
+        text: The gardener needs the seedlings to stay warm.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            (folder / "views").mkdir()
+            other = folder / "views" / "context.json"
+            other.write_text('{"version": 1, "name": "Context"}\n', encoding="utf-8")
+            kept = folder / "views" / "stakeholders.json"
+            kept.write_text(json.dumps({
+                "version": 1,
+                "name": "Old name",
+                "description": "Old description",
+                "elements": [],
+                "nodes": {"Stakeholders::Gardener": {"x": 5, "y": 9}},
+                "hiddenEdges": [],
+                "view": {"x": 1, "y": 2},
+                "options": {"edgeLabels": False},
+            }), encoding="utf-8")
+            before = other.read_bytes()
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            self.assertEqual(other.read_bytes(), before)
+            view = json.loads(kept.read_text(encoding="utf-8"))
+            self.assertEqual(view["name"], "Old name")
+            self.assertEqual(view["description"], "Old description")
+            self.assertEqual(view["nodes"]["Stakeholders::Gardener"], {"x": 5, "y": 9})
+            self.assertEqual(view["nodes"]["UserNeeds::WarmSeedlings"], {"x": 480, "y": 40})
+            self.assertEqual(view["view"], {"x": 1, "y": 2})
+            self.assertEqual(view["options"], {"edgeLabels": False})
 
     def test_missing_need_stays_open_and_still_writes_the_model(self):
         register = """
@@ -4968,10 +5018,15 @@ class SystemRequirementsTests(unittest.TestCase):
 
     def test_viewer_opens_the_system_requirements_view_after_apply(self):
         source = (self.root / "src" / "system_explorer" / "viewer.html").read_text(encoding="utf-8")
-        start = source.index("async function refreshAfterAssistantEdit")
-        body = source[start:source.index("\nasync function", start + 10)]
-        self.assertIn("system-requirements", body)
-        self.assertIn("SystemRequirements::", body)
+        start = source.index("async function showActivityView")
+        refresh = source.index("async function refreshAfterAssistantEdit", start)
+        body = source[start:source.index("\nfunction placeNewNode", refresh)]
+        self.assertNotIn("await save()", source[start:refresh])
+        self.assertIn("async function refreshAfterAssistantEdit(preferView)", body)
+        self.assertIn("showActivityView(preferView)", body)
+        panel = (self.root / "src" / "system_explorer" / "assistant_panel.js").read_text(encoding="utf-8")
+        self.assertIn("refreshAfterAssistantEdit(focusView)", panel)
+        self.assertIn("data.view", panel)
         self.assertIn('.edge.refine', source)
         self.assertIn('.edge.trace', source)
 
@@ -5124,6 +5179,7 @@ class ContextDiagramTests(unittest.TestCase):
         self.assertAlmostEqual(mean_y, system["y"], delta=1.5)
         self.assertEqual(view["elements"][0], "Stakeholders::InfusionPump")
         self.assertNotIn("Context::SystemContext", view["elements"])
+        self.assertIsNone(view["view"])
 
     def test_missing_kind_and_interaction_stay_open_and_still_write(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -5281,6 +5337,12 @@ class ContextDiagramTests(unittest.TestCase):
             self.assertIn("part infusionPump : InfusionPump;", text)
             needs = (folder / "user_needs.sysml").read_text(encoding="utf-8")
             self.assertIn("private import Context::*;", needs)
+            view = json.loads((folder / "views" / "stakeholders.json").read_text(encoding="utf-8"))
+            self.assertIn("Context::Surgeon", view["elements"])
+            self.assertNotIn("Stakeholders::Surgeon", view["elements"])
+            self.assertNotIn("Context::InfusionPump", view["elements"])
+            self.assertIn("Stakeholders::NotifiedBody", view["elements"])
+            self.assertIn("UserNeeds::SetTargetTemperature", view["elements"])
 
     def test_context_view_renders_the_boundary(self):
         if not EDGE:
@@ -5748,7 +5810,7 @@ class AssistantTests(unittest.TestCase):
             return {"content": "What is the product called?", "tool_calls": []}
 
         with tempfile.TemporaryDirectory() as tmp:
-            updated, notes = run_turn(
+            updated, notes, _view = run_turn(
                 [{"role": "user", "content": "We are just starting."}],
                 self.settings(Path(tmp)),
                 fake,
@@ -5766,7 +5828,7 @@ class AssistantTests(unittest.TestCase):
             }
 
         with tempfile.TemporaryDirectory() as tmp:
-            updated, notes = run_turn(
+            updated, notes, _view = run_turn(
                 [{"role": "user", "content": "Hello"}],
                 self.settings(Path(tmp)),
                 fake,
@@ -5999,7 +6061,7 @@ class AssistantTests(unittest.TestCase):
                     }
                 return {"content": "Assess Patient is on the diagram.", "tool_calls": []}
 
-            updated, notes = run_turn(
+            updated, notes, _view = run_turn(
                 [{"role": "user", "content":
                   "In PerformSurgery, the surgeon assesses the patient first."}],
                 settings, fake,
@@ -6681,6 +6743,7 @@ class EmbeddedAssistantTests(unittest.TestCase):
             (folder / "views").mkdir()
             (folder / "views" / "system-requirements.json").write_text("{}\n", encoding="utf-8")
             (folder / "views" / "context.json").write_text("{}\n", encoding="utf-8")
+            (folder / "views" / "stakeholders.json").write_text("{}\n", encoding="utf-8")
             (folder / "views" / "other.json").write_text("{}\n", encoding="utf-8")
             settings = explorer_settings(
                 folder, "", 8080,
@@ -6733,6 +6796,7 @@ class EmbeddedAssistantTests(unittest.TestCase):
                 self.assertIn("system_requirements.yaml", committed["paths"])
                 self.assertIn("system-requirements.json", committed["paths"])
                 self.assertIn("context.json", committed["paths"])
+                self.assertIn("stakeholders.json", committed["paths"])
                 self.assertNotIn("other.json", committed["paths"])
             finally:
                 server.shutdown()
@@ -9147,6 +9211,431 @@ assistantSetProject("pump");
         self.assertIsNone(result["clearedKey"])
         self.assertNotIn("Add a pump", result["cleared"])
         self.assertIn("Hello from the server", result["cleared"])
+
+
+# The greenhouse conversation in docs/examples/e2e-walkthrough.md.
+# The scripted model replays the tool calls that conversation produces.
+_E2E_DOC = Path(__file__).resolve().parents[1] / "docs" / "examples" / "e2e-walkthrough.md"
+_E2E_PURPOSE = (
+    "The system is called GreenhouseBox. It keeps seedlings at a set temperature."
+)
+_E2E_BOUNDARY = (
+    "Outside it: a Gardener sets the target temperature, a WeatherStation "
+    "reports the outside temperature, and a PottingBench is the place the box sits. "
+    "That list is complete."
+)
+_E2E_NEEDS = (
+    "Stakeholders: Gardener is a customer who interacts and needs the seedlings "
+    "to stay at the temperature they set. Facilities is internal, does not interact, "
+    "and needs the box to keep working overnight without a person present. "
+    "That list is complete."
+)
+_E2E_SHALL = (
+    "When the gardener sets a temperature, the GreenhouseBox shall hold the air "
+    "at that temperature. That covers the gardener's need. While the box is "
+    "switched on, the GreenhouseBox shall keep controlling the air. That covers "
+    "the overnight need. That list is complete."
+)
+_E2E_CONTEXT = {
+    "system": "GreenhouseBox",
+    "purpose": "Keeps seedlings at a set temperature.",
+    "entities": [
+        {
+            "name": "Gardener",
+            "kind": "person",
+            "interaction": "sets the target temperature",
+            "direction": "in",
+        },
+        {
+            "name": "WeatherStation",
+            "kind": "system",
+            "interaction": "reports the outside temperature",
+            "direction": "in",
+        },
+        {
+            "name": "PottingBench",
+            "kind": "environment",
+            "interaction": "is the place the box sits",
+            "direction": "both",
+        },
+    ],
+}
+_E2E_STAKEHOLDERS = {
+    "system": "GreenhouseBox",
+    "stakeholders": [
+        {
+            "name": "Gardener",
+            "category": "customer",
+            "interacts": True,
+            "description": "Sets the temperature and checks the seedlings.",
+            "needs": [{
+                "id": "NEED-1",
+                "name": "WarmSeedlings",
+                "text": "The gardener needs the seedlings to stay at the temperature they set.",
+            }],
+        },
+        {
+            "name": "Facilities",
+            "category": "internal",
+            "interacts": False,
+            "description": "Looks after the building overnight.",
+            "needs": [{
+                "id": "NEED-2",
+                "name": "UnattendedNight",
+                "text": "The facilities team needs the box to keep working overnight without a person present.",
+            }],
+        },
+    ],
+}
+_E2E_REQUIREMENTS = {
+    "system": "GreenhouseBox",
+    "requirements": [
+        {
+            "id": "REQ-1",
+            "name": "HoldSetTemperature",
+            "need": "NEED-1",
+            "text": "When the gardener sets a temperature, the GreenhouseBox shall hold the air at that temperature.",
+        },
+        {
+            "id": "REQ-2",
+            "name": "KeepWorkingOvernight",
+            "need": "NEED-2",
+            "text": "While the box is switched on, the GreenhouseBox shall keep controlling the air.",
+        },
+    ],
+}
+
+
+def _e2e_scripted(messages, bound, tools=None, timeout=90, urlopen=None):
+    """Deterministic stand-in for the chat model. One tool, then a short reply."""
+    if messages and messages[-1].get("role") == "tool":
+        return {"content": "I updated the diagram.", "tool_calls": []}
+    last_user = ""
+    for item in messages:
+        if item.get("role") == "user":
+            last_user = item.get("content") or ""
+    if last_user == _E2E_PURPOSE:
+        return {
+            "content": "Who and what is outside GreenhouseBox, and what crosses the boundary?",
+            "tool_calls": [],
+        }
+    if last_user == _E2E_BOUNDARY:
+        return {
+            "content": "",
+            "tool_calls": [{
+                "id": "ctx",
+                "name": "context_apply",
+                "arguments": _E2E_CONTEXT,
+            }],
+        }
+    if last_user == _E2E_NEEDS:
+        return {
+            "content": "",
+            "tool_calls": [{
+                "id": "stk",
+                "name": "stakeholder_apply",
+                "arguments": _E2E_STAKEHOLDERS,
+            }],
+        }
+    if last_user == _E2E_SHALL:
+        return {
+            "content": "",
+            "tool_calls": [{
+                "id": "req",
+                "name": "system_requirements_apply",
+                "arguments": _E2E_REQUIREMENTS,
+            }],
+        }
+    return {"content": "Say a bit more about the greenhouse box.", "tool_calls": []}
+
+
+class EndToEndFlowTests(unittest.TestCase):
+    """Empty project, then context, stakeholder needs, and system requirements."""
+
+    def test_walkthrough_doc_lists_the_user_messages(self):
+        text = _E2E_DOC.read_text(encoding="utf-8")
+        for message in (_E2E_PURPOSE, _E2E_BOUNDARY, _E2E_NEEDS, _E2E_SHALL):
+            self.assertIn(message, text)
+        self.assertIn("part def", text)
+        self.assertIn("views/context.json", text)
+        self.assertIn("views/stakeholders.json", text)
+        self.assertIn("views/system-requirements.json", text)
+
+    def test_open_activity_does_not_offer_the_next(self):
+        from assistant.agent import run_turn
+        from assistant.config import load_settings
+
+        def fake(messages, tools):
+            if not any(item.get("role") == "tool" for item in messages):
+                return {
+                    "content": "",
+                    "tool_calls": [{
+                        "id": "1",
+                        "name": "context_apply",
+                        "arguments": {
+                            "system": "GreenhouseBox",
+                            "purpose": "",
+                            "entities": [{
+                                "name": "Gardener",
+                                "kind": "person",
+                                "interaction": "sets the target temperature",
+                                "direction": "in",
+                            }],
+                        },
+                    }],
+                }
+            return {"content": "The purpose is still missing.", "tool_calls": []}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = load_settings(
+                environ={
+                    "ASSISTANT_BASE_URL": "https://example.test/v1",
+                    "ASSISTANT_API_KEY": "sk-test-secret",
+                    "ASSISTANT_MODEL": "test-model",
+                    "MODEL_FOLDER": tmp,
+                    "EXPLORER_URL": "http://127.0.0.1:9/",
+                },
+                files={},
+            )
+            updated, notes, view = run_turn(
+                [{"role": "user", "content": "The box has no purpose line yet."}],
+                settings,
+                fake,
+            )
+            state = (Path(tmp) / "process" / "context_state.yaml").read_text(encoding="utf-8")
+        self.assertIn("status: open", state)
+        self.assertEqual(updated[-1]["content"], "The purpose is still missing.")
+        self.assertNotIn("stakeholder analysis", updated[-1]["content"].lower())
+        self.assertEqual(view, "context")
+        self.assertTrue(any("model" in note.lower() for note in notes))
+
+    def test_empty_project_walks_the_three_activities(self):
+        from assistant.config import explorer_settings
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            library = projects_mod.ProjectLibrary(root)
+            settings = explorer_settings(
+                root, "http://127.0.0.1:9/", 9,
+                environ={
+                    "ASSISTANT_BASE_URL": "https://example.test/v1",
+                    "ASSISTANT_MODEL": "test-model",
+                    "ASSISTANT_API_KEY": "sk-test-secret",
+                },
+            )
+            self.assertIsNotNone(settings)
+            server = ThreadingHTTPServer(
+                ("127.0.0.1", 0),
+                make_handler(root, root / "layout.json", library=library,
+                             assistant_settings=settings),
+            )
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            port = server.server_address[1]
+            try:
+                with patch("assistant.provider.complete", _e2e_scripted):
+                    self._walk(port)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def _walk(self, port):
+        status, headers, body = _http(
+            port, "POST", "/api/projects", {"name": "Greenhouse"},
+        )
+        self.assertEqual(status, 200, body)
+        created = json.loads(body)
+        cookie = _cookie_pair(headers["Set-Cookie"])
+        folder = self._project_folder(port, cookie, created["id"])
+
+        status, _, body = _http(port, "GET", "/api/session", cookie=cookie)
+        self.assertEqual(status, 200, body)
+        greeting = json.loads(body)["messages"][0]["content"]
+        self.assertIn("context diagram", greeting.lower())
+        self.assertNotIn("stakeholder analysis", greeting.lower())
+
+        history = []
+        first = self._chat(port, cookie, history, _E2E_PURPOSE)
+        self.assertEqual(first["view"], "")
+        self.assertNotIn("stakeholder analysis", first["messages"][-1]["content"].lower())
+        self.assertFalse((folder / "context.sysml").exists())
+        history = [
+            item for item in first["messages"]
+            if item.get("role") in ("user", "assistant")
+        ]
+
+        context = self._chat(port, cookie, history, _E2E_BOUNDARY)
+        self.assertEqual(context["view"], "context")
+        reply = context["messages"][-1]["content"]
+        self.assertIn("stakeholder analysis", reply.lower())
+        self.assertIn("Next is stakeholder analysis", reply)
+        self._assert_context(port, cookie, folder)
+        history = [
+            item for item in context["messages"]
+            if item.get("role") in ("user", "assistant")
+        ]
+
+        needs = self._chat(port, cookie, history, _E2E_NEEDS)
+        self.assertEqual(needs["view"], "stakeholders")
+        reply = needs["messages"][-1]["content"]
+        self.assertIn("system requirements", reply.lower())
+        self.assertIn("Next is system requirements", reply)
+        self._assert_stakeholders(port, cookie, folder)
+        history = [
+            item for item in needs["messages"]
+            if item.get("role") in ("user", "assistant")
+        ]
+
+        requirements = self._chat(port, cookie, history, _E2E_SHALL)
+        self.assertEqual(requirements["view"], "system-requirements")
+        reply = requirements["messages"][-1]["content"]
+        self.assertIn("three activities", reply.lower())
+        self._assert_requirements(port, cookie, folder)
+
+        if EDGE:
+            base = f"http://127.0.0.1:{port}/?project={created['id']}"
+            context_dom = dump_dom(base + "&view=context")
+            self.assertIn(">GreenhouseBox</text>", context_dom)
+            self.assertIn(">Gardener</text>", context_dom)
+            self.assertIn(">WeatherStation</text>", context_dom)
+            self.assertIn(">PottingBench</text>", context_dom)
+            self.assertIn("sets the target temperature", context_dom)
+            needs_dom = dump_dom(base + "&view=stakeholders")
+            self.assertIn(">Gardener</text>", needs_dom)
+            self.assertIn(">Facilities</text>", needs_dom)
+            self.assertIn("WarmSeedlings", needs_dom)
+            self.assertIn("UnattendedNight", needs_dom)
+            req_dom = dump_dom(base + "&view=system-requirements")
+            self.assertIn("HoldSetTemperature", req_dom)
+            self.assertIn("KeepWorkingOvernight", req_dom)
+            self.assertIn("WarmSeedlings", req_dom)
+
+    def _project_folder(self, port, cookie, project_id):
+        status, _, body = _http(port, "GET", "/api/projects", cookie=cookie)
+        self.assertEqual(status, 200, body)
+        # The library root is not on the payload. The model files are.
+        status, _, body = _http(port, "GET", "/api/model", cookie=cookie)
+        self.assertEqual(status, 200, body)
+        model = json.loads(body)
+        self.assertEqual(model["warnings"], [])
+        # files live under the server's workspace. Recover the folder from
+        # the project id by asking the model endpoint's sibling listing.
+        # The test created the only workspace in a temp dir; the handler
+        # bound it. Read the project path from the session's model folder.
+        status, _, body = _http(port, "GET", "/api/session", cookie=cookie)
+        shown = json.loads(body)["modelFolder"]
+        folder = Path(shown)
+        self.assertTrue(folder.is_dir(), shown)
+        self.assertEqual(folder.name, project_id)
+        return folder
+
+    def _chat(self, port, cookie, history, user):
+        status, _, body = _http(
+            port, "POST", "/api/chat",
+            {"messages": history + [{"role": "user", "content": user}]},
+            cookie,
+        )
+        self.assertEqual(status, 200, body)
+        payload = json.loads(body)
+        self.assertFalse(payload.get("error"), payload)
+        return payload
+
+    def _model(self, port, cookie):
+        status, _, body = _http(port, "GET", "/api/model", cookie=cookie)
+        self.assertEqual(status, 200, body)
+        model = json.loads(body)
+        self.assertEqual(model["warnings"], [])
+        return model
+
+    def _view(self, port, cookie, view_id):
+        status, _, body = _http(port, "GET", f"/api/views/{view_id}", cookie=cookie)
+        self.assertEqual(status, 200, body)
+        return json.loads(body)
+
+    def _assert_context(self, port, cookie, folder):
+        self.assertTrue((folder / "context.sysml").is_file())
+        self.assertTrue((folder / "process" / "context.yaml").is_file())
+        state = (folder / "process" / "context_state.yaml").read_text(encoding="utf-8")
+        self.assertIn("status: done", state)
+        self.assertIn("activity: context-diagram", state)
+        view = self._view(port, cookie, "context")
+        for element in (
+            "Context::GreenhouseBox",
+            "Context::Gardener",
+            "Context::WeatherStation",
+            "Context::PottingBench",
+        ):
+            self.assertIn(element, view["elements"])
+            self.assertIn(element, view["nodes"])
+        model = self._model(port, cookie)
+        names = {n["name"] for n in model["nodes"]}
+        self.assertIn("GreenhouseBox", names)
+        self.assertIn("Gardener", names)
+        connectors = edges_of(model, "connector")
+        pairs = {(e["from"], e["to"]) for e in connectors}
+        self.assertIn(("Context::Gardener", "Context::GreenhouseBox"), pairs)
+        self.assertTrue(any("sets the target temperature" in (e.get("label") or "")
+                            for e in connectors))
+
+    def _assert_stakeholders(self, port, cookie, folder):
+        self.assertTrue((folder / "stakeholders.sysml").is_file())
+        self.assertTrue((folder / "user_needs.sysml").is_file())
+        state = (folder / "process" / "state.yaml").read_text(encoding="utf-8")
+        self.assertIn("status: done", state)
+        self.assertIn("activity: stakeholder-analysis", state)
+        text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
+        self.assertIn("private import Context::*;", text)
+        self.assertNotIn("part def Gardener", text)
+        self.assertIn("part def Facilities", text)
+        view = self._view(port, cookie, "stakeholders")
+        for element in (
+            "Context::Gardener",
+            "Stakeholders::Facilities",
+            "UserNeeds::WarmSeedlings",
+            "UserNeeds::UnattendedNight",
+        ):
+            self.assertIn(element, view["elements"])
+        context_view = self._view(port, cookie, "context")
+        self.assertNotIn("Stakeholders::Facilities", context_view["elements"])
+        model = self._model(port, cookie)
+        stakes = edges_of(model, "stakeholder")
+        pairs = {(e["from"], e["to"]) for e in stakes}
+        self.assertIn(("UserNeeds::WarmSeedlings", "Context::Gardener"), pairs)
+        self.assertIn(("UserNeeds::UnattendedNight", "Stakeholders::Facilities"), pairs)
+
+    def _assert_requirements(self, port, cookie, folder):
+        self.assertTrue((folder / "system_requirements.sysml").is_file())
+        state = (folder / "process" / "system_requirements_state.yaml").read_text(encoding="utf-8")
+        self.assertIn("status: done", state)
+        self.assertIn("activity: system-requirements", state)
+        view = self._view(port, cookie, "system-requirements")
+        for element in (
+            "UserNeeds::WarmSeedlings",
+            "SystemRequirements::HoldSetTemperature",
+            "UserNeeds::UnattendedNight",
+            "SystemRequirements::KeepWorkingOvernight",
+        ):
+            self.assertIn(element, view["elements"])
+        stakeholder_view = self._view(port, cookie, "stakeholders")
+        self.assertNotIn("SystemRequirements::HoldSetTemperature", stakeholder_view["elements"])
+        model = self._model(port, cookie)
+        derived = edges_of(model, "derive")
+        pairs = {(e["from"], e["to"]) for e in derived}
+        self.assertIn(
+            ("SystemRequirements::HoldSetTemperature", "UserNeeds::WarmSeedlings"),
+            pairs,
+        )
+        self.assertIn(
+            ("SystemRequirements::KeepWorkingOvernight", "UserNeeds::UnattendedNight"),
+            pairs,
+        )
+
+    def test_opening_is_loaded_again_when_the_project_has_no_transcript(self):
+        js = (SRC / "system_explorer" / "assistant_panel.js").read_text(encoding="utf-8")
+        self.assertIn("function refreshOpening", js)
+        self.assertIn("refreshOpening(next)", js)
+        self.assertIn("refreshOpening(projectId)", js)
 
 
 if __name__ == "__main__":
