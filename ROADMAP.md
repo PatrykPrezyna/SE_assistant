@@ -131,6 +131,13 @@ decision.
 - **Requirements:** none.
 - **Rationale:** Guide identification of regulatory obligations for the medical-device example. It is for SO5 credibility, not for DP1–DP7 as currently applied.
 
+### FEAT-039 — Regulated-use readiness
+
+- **Priority:** P3
+- **Traces:** Activity X04. FEAT-016. No REQ-STK.
+- **Requirements:** none. Research note: [docs/research/qms-comparison.md](docs/research/qms-comparison.md).
+- **Rationale:** Ideas from two open medical-device quality systems (Tidepool qmsOS and the GSTT GitHub template) for using the explorer as a design-control aid beside a real QMS. The note ranks them: link to an external QMS, export a trace table, cut a baseline pack, record a second-person review, and add a small hazard log. No application change is in this item yet.
+
 ## Model fidelity
 
 These keep the parser and trust gaps from the first backlog. They serve R7 and DP5: a reader should not trust a picture the text does not support.
