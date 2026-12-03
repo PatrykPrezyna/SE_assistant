@@ -31,8 +31,8 @@
       "y": 220
     },
     "SystemRequirements::HoldSetTemperature": {
-      "x": 480,
-      "y": 220
+      "x": 487,
+      "y": 224
     },
     "StakeholderNeeds::StopWithoutDelay": {
       "x": 40,
@@ -72,8 +72,17 @@
     }
   },
   "hiddenEdges": [],
-  "view": null,
+  "view": {
+    "tx": 554.3387938793879,
+    "ty": 132.37353735373534,
+    "s": 0.6918091809180918
+  },
   "options": {
-    "edgeLabels": true
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
   }
 }

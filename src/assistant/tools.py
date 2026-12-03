@@ -321,13 +321,16 @@ def _write_needs_register(arguments, settings):
                 value = before.get(key)
             if value not in (None, ""):
                 need[key] = value
+        # Stakeholders who share the need, linked on the diagram (spec 0037).
+        if before.get("also_stated_by"):
+            need["also_stated_by"] = before["also_stated_by"]
         by_name[owner].append(need)
     if errors:
         return _refusal(errors)
     register = dict(existing)
-    register["stakeholders"] = [
+    register["stakeholders"] = _prune_shared([
         {**person, "needs": by_name[person["name"]]} for person in people
-    ]
+    ])
     try:
         errors = module.validate_register(register, settings.methodology)
     except module.MethodologyError as exc:
@@ -554,6 +557,30 @@ def _clean_stakeholders(raw, kept=None):
         if "interacts" in item and item.get("interacts") is not None:
             person["interacts"] = item.get("interacts")
         people.append(person)
+    return _prune_shared(people)
+
+
+def _prune_shared(people):
+    """Drop `also_stated_by` names that are no longer on the list (spec 0037)."""
+    names = {
+        person.get("name") for person in people if isinstance(person, dict)
+    }
+    for person in people:
+        if not isinstance(person, dict) or not isinstance(person.get("needs"), list):
+            continue
+        needs = []
+        for need in person["needs"]:
+            shared = need.get("also_stated_by") if isinstance(need, dict) else None
+            if isinstance(shared, list):
+                need = dict(need)
+                kept = [name for name in shared
+                        if name in names and name != person.get("name")]
+                if kept:
+                    need["also_stated_by"] = kept
+                else:
+                    need.pop("also_stated_by")
+            needs.append(need)
+        person["needs"] = needs
     return people
 
 

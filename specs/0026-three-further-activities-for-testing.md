@@ -4,6 +4,8 @@
 **Author:** Patryk Prezyna (request of 2026-12-02; mapping and method steps by Claude, best judgement)
 **Date:** 2026-12-02
 
+**Superseded in part:** spec 0031 removes item flows (`flow`, the dashed arrow, the Item flow button, `add-flow`). Its rules win where this spec says otherwise.
+
 Depends on spec 0025 (four activities, methods with a source) and on
 specs 0019 and 0020. Carries out part of FEAT-005 (guided methods
 beyond stakeholder analysis) and FEAT-010 (architecture and interfaces).

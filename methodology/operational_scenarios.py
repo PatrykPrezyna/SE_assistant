@@ -1,8 +1,8 @@
 """Operational scenarios: check the use-case activity diagrams in a model folder.
 
 The activity is defined in product-development.yaml (steps, exit rules,
-output paths). A scenario is a use case with steps: who does what, in
-which order, and what is handed over. The team draws it in the explorer
+output paths). A scenario is a use case with steps: who does what, and
+in which order. The team draws it in the explorer
 or through the assistant, and both write standard SysML v2 (spec 0002).
 This script has no register of its own. It reads the model, checks it
 against the exit rules, and on `apply` records the process state. It
@@ -205,7 +205,6 @@ def _scenarios(model_folder):
             "steps": steps,
             "performer": performer,
             "edges": edges,
-            "handovers": len(activity.get("flows") or []),
         })
     return scenarios
 
@@ -388,7 +387,6 @@ def _state(methodology_id, activity, status, scenarios, rules, notes):
                 "name": item["name"],
                 "steps": len(item["steps"]),
                 "performers": performers,
-                "handovers": item["handovers"],
             })
         state["scenarios"] = rows
     if notes:

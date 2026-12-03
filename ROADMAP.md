@@ -72,8 +72,8 @@ decision.
 
 - **Priority:** P2
 - **Traces:** DP5. Activities X07, X08. REQ-STK-015.
-- **Requirements:** REQ-PARSE-004, REQ-PARSE-015, and REQ-VIEW-004 exist. No impact or baseline requirement yet.
-- **Rationale:** Satisfy, verify, derive, refine, trace, and the traceability view exist. The book spellings are read (REQ-PARSE-015). Still missing: what a change affects, and a baseline.
+- **Requirements:** REQ-PARSE-004, REQ-PARSE-015, REQ-VIEW-004, and REQ-VIEW-020 exist. No impact or baseline requirement yet.
+- **Rationale:** Satisfy, verify, derive, refine, trace, and the traceability view exist. The Traceability View (spec 0040) lays out stakeholders, needs, requirements, elements, and verification from the model. The architecture activity records what a chunk covers only in its doc text, so the elements column has no `satisfy` lines yet. The book spellings are read (REQ-PARSE-015). Still missing: what a change affects, and a baseline.
 
 ### FEAT-009 — Progress across disciplines
 
@@ -362,6 +362,8 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 
 - **Choosing and changing a method.** Spec 0027. The method in use is recorded per activity, its exit rules decide whether the activity is done, and a more comprehensive method extends a simpler one, so a switch keeps the artifact and adds to it. Identify stakeholders offers classify-and-rank, and Define stakeholder needs offers the five-step method of Ulrich and Eppinger, which writes primary needs and their refine links (REQ-ACTV-011 to REQ-ACTV-015). Other activities have one method each; adding a second is a methodology decision.
 - **A live run of the seven activities.** Spec 0029, with `docs/examples/vaccine-carrier-test-example.md`. Seven defects found and fixed, including claims of writes that did not happen (REQ-ASSIST-021) and a scenario without a view (REQ-ACTV-016).
+- **Views in activity order.** Spec 0030. The view list, the API listing, and the published viewer follow the order the guided activities make their views, then the team's own views in creation order, instead of the alphabet (REQ-VIEW-015).
+- **Editing the Stakeholders view.** Spec 0037. With Edit on, the Stakeholders view adds a stakeholder or a need, connects a need to another stakeholder, and deletes a connection, through the register so the next run keeps the change (REQ-ACTV-017, REQ-ACTV-018). Renaming and deleting stakeholders or needs from the diagram is not offered yet.
 
 ## Former ids
 

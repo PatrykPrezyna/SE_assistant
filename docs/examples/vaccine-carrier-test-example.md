@@ -94,8 +94,6 @@ OutreachVaccineCarrier.
 5. HealthWorker: `VaccinateChildren`.
 6. OutreachVaccineCarrier: `SendTemperatureLog`.
 
-Handed over: vaccine vials from `LoadVaccines` to `VaccinateChildren`.
-
 ## 4. Define stakeholder needs
 
 | Id | Stakeholder | Name | Need (why they care) | Primary need (method B) | Importance (method B) |

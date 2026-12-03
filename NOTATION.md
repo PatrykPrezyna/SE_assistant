@@ -89,10 +89,12 @@ tree.
 **Standard.** Composition edges carry a role name, and satisfy edges carry
 a «satisfy» label.
 
-**Explorer.** Those labels are hidden. A legend (N6) explains the arrow
-styles. Connector labels (which connection, which ports), flow guards
+**Explorer.** Those labels are shown unless the View turns them off. A
+legend (N6) explains the arrow styles. Connector labels (which connection, which ports), flow guards
 (yes/no after a decide), and state-transition labels (the accepted
-event) stay on the line.
+event) stay on the line. On the context view, connectors carry no label
+(spec 0034). On the decomposition view, connectors are not drawn
+(spec 0035).
 
 **Published Viewer.** Same. Connector labels and flow guards stay; other
 edge labels are hidden.
@@ -100,7 +102,7 @@ edge labels are hidden.
 **Model.** Unchanged. Edge kinds in the model JSON stay
 `specialization`, `typing`, `satisfy`, and the rest.
 
-**Override.** Display option `edgeLabels` (default off). Connector, flow,
+**Override.** Display option `edgeLabels` (default on). Connector, flow,
 and state-transition labels are fixed on in the Explorer. The published
 Viewer has no Display menu. Connector labels and flow guards stay there;
 other labels, including state-transition events, stay off.
@@ -132,8 +134,9 @@ edges.
 
 **Standard.** A node may show its package and its documentation body.
 
-**Explorer.** Both are off. A documentation *link* still uses the marker
-and the context menu. The detail sheet still shows the `doc` body.
+**Explorer.** The package line is off and the documentation body is on.
+A documentation *link* still uses the marker and the context menu. The
+detail sheet still shows the `doc` body.
 
 **Published Viewer.** Same: no package line and no doc body on the node.
 A documentation link still uses the marker, and opens from the detail
@@ -141,8 +144,8 @@ sheet.
 
 **Model.** Unchanged. `doc` bodies are kept (N12).
 
-**Override.** Display options `packages` and `docsOnNode` (both default
-off). The published Viewer has no Display menu, so both stay off.
+**Override.** Display options `packages` (default off) and `docsOnNode`
+(default on). The published Viewer has no Display menu, so both stay off.
 
 ## N8 — Actors and use cases
 
@@ -161,8 +164,8 @@ They join any View, like any other node.
 
 **Standard.** Compartments are part of the node.
 
-**Explorer.** Attribute and parts compartments are shown, and each View can
-hide them. Attribute redefinitions nested under a part follow
+**Explorer.** The attribute compartment is shown and the parts compartment
+is hidden; each View can change either. Attribute redefinitions nested under a part follow
 *attributes*, and hide when *parts* is off.
 
 **Published Viewer.** Attribute and parts compartments are shown, including
@@ -170,8 +173,8 @@ attribute redefinitions nested under a part.
 
 **Model.** Unchanged.
 
-**Override.** Display options `attrs` and `parts` (both default on). The
-published Viewer has no Display menu, so both stay on.
+**Override.** Display options `attrs` (default on) and `parts` (default
+off). The published Viewer has no Display menu, so both stay on.
 
 ## N10 — Activity Views
 
@@ -179,7 +182,8 @@ published Viewer has no Display menu, so both stay on.
 usage owned by a use case (or by another action). Who does a step is
 `perform` inside that person's part. Order is `first`/`then`. `fork`,
 `join`, `decide`, and `merge` are control nodes. An item handed on is
-`flow`.
+`flow`; the Explorer reads it and keeps it on edit but does not draw it
+(spec 0031).
 
 **Explorer.** Opening a use case draws that process as swimlanes, one
 column per actor. The older `perform action` block is still drawn the
@@ -227,6 +231,28 @@ parser.
 
 **Override.** Fixed. Showing a kept `doc` body on an Explorer node is N7.
 
+## N13 — Stakeholder parameters
+
+**Standard.** A requirement's `stakeholder` parameter
+(`StakeholderMembership`, SysML v2.0 8.3.21.12) is listed in a
+`stakeholders` compartment, or a `distinguished-parameter-link` joins the
+requirement to a stakeholder symbol labeled «stakeholder» (8.2.3). The
+link is not a dependency.
+
+**Explorer.** A solid clay line with no arrowhead from the requirement to
+the stakeholder's `part def`. The «stakeholder» keyword is on the line,
+not on the node, because the same `part def` is drawn in other views. The
+role name follows the keyword only when it differs from the type name,
+ignoring case. The legend row is "«stakeholder» of requirement".
+
+**Published Viewer.** Does not draw stakeholder edges.
+
+**Model.** Unchanged. The edge kind is `stakeholder` and its `label` is
+the role name.
+
+**Override.** Fixed. When the label shows follows N5, except that a
+traceability view always shows it.
+
 ## Implementation notes
 
 These are the code sites behind the fixed rules. The rules above stay
@@ -244,3 +270,7 @@ normative; this appendix is only where to edit them.
   `specialization: "specialization (is a)"` and `typing: "typed by"`.
   Update `test_legend_lists_only_visible_edge_kinds`, which checks the
   typing row text, and `NotationProfileTests`.
+- **N13.** In [`viewer.html`](src/system_explorer/viewer.html), the label
+  comes from `stakeholderEdgeLabel`; the line style is the
+  `.edge.stakeholder line.wire` rule. Update
+  `NotationProfileTests.test_stakeholder_edge_is_an_undirected_keyword_line`.

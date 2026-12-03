@@ -3,6 +3,10 @@
   "name": "Stakeholders",
   "description": "Each stakeholder, and the stakeholder needs they stated. A need says why they care. It is not yet a system requirement.",
   "elements": [
+    "Stakeholders::Stakeholder",
+    "Stakeholders::Customer",
+    "Stakeholders::InternalStakeholder",
+    "Stakeholders::RegulatoryStakeholder",
     "Stakeholders::Surgeon",
     "StakeholderNeeds::SetTargetTemperature",
     "StakeholderNeeds::StableTemperature",
@@ -10,17 +14,29 @@
     "StakeholderNeeds::StopWithoutDelay",
     "Stakeholders::Patient",
     "StakeholderNeeds::SafeTissueTemperature",
-    "Stakeholders::SystemsEngineer",
-    "StakeholderNeeds::TraceableNeeds",
-    "Stakeholders::NotifiedBody",
-    "StakeholderNeeds::ShownConformity",
     "Stakeholders::ServiceTechnician",
     "StakeholderNeeds::ReachWearParts"
   ],
   "nodes": {
+    "Stakeholders::Stakeholder": {
+      "x": -659,
+      "y": 523
+    },
+    "Stakeholders::Customer": {
+      "x": -373,
+      "y": 334
+    },
+    "Stakeholders::InternalStakeholder": {
+      "x": -496,
+      "y": 742
+    },
+    "Stakeholders::RegulatoryStakeholder": {
+      "x": -816,
+      "y": 751
+    },
     "Stakeholders::Surgeon": {
-      "x": 40,
-      "y": 40
+      "x": 43,
+      "y": 113
     },
     "StakeholderNeeds::SetTargetTemperature": {
       "x": 480,
@@ -46,34 +62,27 @@
       "x": 480,
       "y": 580
     },
-    "Stakeholders::SystemsEngineer": {
-      "x": 40,
-      "y": 760
-    },
-    "StakeholderNeeds::TraceableNeeds": {
-      "x": 480,
-      "y": 760
-    },
-    "Stakeholders::NotifiedBody": {
-      "x": 40,
-      "y": 940
-    },
-    "StakeholderNeeds::ShownConformity": {
-      "x": 480,
-      "y": 940
-    },
     "Stakeholders::ServiceTechnician": {
-      "x": 40,
-      "y": 1120
+      "x": 46,
+      "y": 729
     },
     "StakeholderNeeds::ReachWearParts": {
-      "x": 480,
-      "y": 1120
+      "x": 497,
+      "y": 731
     }
   },
   "hiddenEdges": [],
-  "view": null,
+  "view": {
+    "tx": 780.4632254702094,
+    "ty": 189.16264094261476,
+    "s": 0.6188904098558661
+  },
   "options": {
-    "edgeLabels": true
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
   }
 }

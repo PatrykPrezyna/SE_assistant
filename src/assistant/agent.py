@@ -72,7 +72,7 @@ _MODEL_TOOLS = [
             "name": "edit_activity",
             "description": (
                 "Change a use-case activity diagram: lanes, steps, successions, "
-                "decisions, forks, and item flows. Writes standard SysML v2. "
+                "decisions, and forks. Writes standard SysML v2. "
                 "Call it only when the user has named the use case and every "
                 "detail the operation needs. If something is missing, ask one "
                 "question and do not call the tool in that turn."
@@ -84,7 +84,7 @@ _MODEL_TOOLS = [
                         "type": "string",
                         "enum": [
                             "add-lane", "add-action", "connect", "add-decision",
-                            "add-fork", "add-flow", "rename", "delete",
+                            "add-fork", "rename", "delete",
                             "add-subactivity", "add-activity",
                         ],
                     },
@@ -116,7 +116,6 @@ _MODEL_TOOLS = [
                     "no": {"type": "string", "description": "Step otherwise."},
                     "yesLane": {"type": "string"},
                     "noLane": {"type": "string"},
-                    "item": {"type": "string"},
                     "actors": {
                         "type": "array",
                         "items": {"type": "string"},
@@ -521,7 +520,7 @@ Rules for all activities:
   only their words.
 - After a successful apply or add_model_element, tell the team the diagram
   updates on its own. The explorer is at {settings.explorer_url}
-- A process step, lane, decision, fork, or item flow is an activity edit.
+- A process step, lane, decision, or fork is an activity edit.
   Use edit_activity. Do not paste SysML in the chat.
 - If the use case, who does the step, where it goes, or either outcome of a
   decision was not said, ask one short question and do not call edit_activity
@@ -537,7 +536,6 @@ Rules for all activities:
 - op add-fork needs owner, after, and branches (at least two, each with a
   name and a lane). The join is added for you.
 - op add-lane needs owner and name (the stakeholder, such as Nurse).
-- op add-flow needs owner, source, target, and optionally item.
 
 {_rules_block()}
 """

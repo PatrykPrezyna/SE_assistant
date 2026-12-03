@@ -9,6 +9,8 @@ from pathlib import Path
 
 _UPPER = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 _FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\.sysml$")
+# A register or a state file the stakeholder edits write (spec 0037).
+_PROCESS_FILE = re.compile(r"^process/[A-Za-z0-9][A-Za-z0-9_.-]*\.yaml$")
 _MAX_TEXT = 1_000_000
 
 
@@ -106,7 +108,8 @@ def link_actor(folder, stakeholder, use_case):
 def restore_files(folder, files):
     """Put listed files back. An empty text deletes the file.
 
-    Used by undo/redo. Names must be bare `*.sysml` files in the folder.
+    Used by undo/redo. Names must be bare `*.sysml` files in the folder,
+    or `process/*.yaml` files.
     """
     folder = Path(folder).resolve()
     if not isinstance(files, list) or not files or len(files) > 20:
@@ -116,13 +119,14 @@ def restore_files(folder, files):
         if not isinstance(item, dict):
             return _err("Invalid file.")
         name = item.get("name") or ""
-        if not isinstance(name, str) or not _FILE.match(name):
+        if not isinstance(name, str) or not (
+                _FILE.match(name) or _PROCESS_FILE.match(name)):
             return _err("Invalid file name.")
         text = item.get("text")
         if not isinstance(text, str) or len(text) > _MAX_TEXT:
             return _err("Invalid file text.")
         path = (folder / name).resolve()
-        if path.parent != folder:
+        if path.parent not in (folder, folder / "process"):
             return _err("Invalid file name.")
         planned.append((path, text))
     changed = []
@@ -135,10 +139,12 @@ def restore_files(folder, files):
             if path.exists():
                 path.unlink()
         else:
+            path.parent.mkdir(exist_ok=True)
             path.write_text(text if text.endswith("\n") else text + "\n",
                             encoding="utf-8")
-        changed.append(path.name)
-        written.append({"name": path.name, "before": before, "after": text})
+        rel = path.relative_to(folder).as_posix()
+        changed.append(rel)
+        written.append({"name": rel, "before": before, "after": text})
     if not changed:
         return {"ok": True, "message": "No change.", "changed": [],
                 "files": [], "addedIds": [], "showIds": []}

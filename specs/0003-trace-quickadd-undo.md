@@ -52,10 +52,12 @@ and the same save-status word.
 - [x] Other views keep the existing one-hop highlight and the detail sheet.
 - [x] Activity views are unchanged.
 
-### Quick-add (context and use-case views)
+### Quick-add (use-case views)
 
-- [x] A view is an interview view when its name or id contains "context"
-      or "use case" and it is not an activity view.
+- [x] A view is an interview view when its name or id contains "use case"
+      and it is not an activity view. (Amended 2026-12-02: context views
+      no longer show the bar; the context diagram is built by the
+      Define the system context activity.)
 - [x] The bar offers: stakeholder name + optional description, use case
       name + optional description, and a pick list that links a
       stakeholder to a use case as an actor.
@@ -135,7 +137,7 @@ only a bare `*.sysml` name in the model folder.
 
 - No changes to activity-diagram layout, swimlanes, or how a step is selected.
 - The interview bar and the activity bar are different controls. Only one
-  is on screen: the interview bar on a context or use-case view, the
+  is on screen: the interview bar on a use-case view, the
   activity bar on an activity view with Edit on.
 - No drag-to-connect.
 - Undo does not cover creating, renaming, or deleting a view.

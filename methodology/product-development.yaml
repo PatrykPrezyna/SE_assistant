@@ -196,7 +196,7 @@ activities:
   - id: define-operational-scenarios
     name: Define operational scenarios
     order: 3
-    summary: Take one use of the product and write down who does what, in which order, and what is handed over. The result is the activity diagram of a use case.
+    summary: Take one use of the product and write down who does what, and in which order. The result is the activity diagram of a use case.
     reference:
       repository: systems-engineering-task-map
       activity: CA11
@@ -216,7 +216,7 @@ activities:
           - id: list-steps
             text: List the steps of this use.
           - id: arrange
-            text: Put the steps in order. For each step say who does it, and mark what is handed from one step to the next.
+            text: Put the steps in order, and for each step say who does it.
           - id: walk-through
             text: Go through the diagram with someone who knows this use, and correct it.
         exit:

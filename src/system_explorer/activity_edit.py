@@ -2,8 +2,9 @@
 
 The diagram and the chat both call `apply_edit`. The text uses `perform`
 inside the actor who does each step, `first`/`then` for order, `decide` /
-`merge` / `fork` / `join` for the control nodes, and `flow` for an item
-handed from one step to the next. See specs/0002-activity-diagram.md.
+`merge` / `fork` / `join` for the control nodes. Item flows (`flow`) are
+not offered (spec 0031). Existing `flow` lines are read and written back
+so an edit does not drop them. See specs/0002-activity-diagram.md.
 """
 
 import re
@@ -103,8 +104,6 @@ def _mutate(behavior, command, op):
         _add_merge(behavior, command)
     elif op == "add-join":
         _add_join(behavior, command)
-    elif op == "add-flow":
-        _add_flow(behavior, command)
     elif op == "rename":
         return _rename(behavior, command)
     elif op == "move-lane":
@@ -552,18 +551,6 @@ def _add_join(behavior, command):
         behavior["edges"].append({"from": source, "to": join, "label": ""})
     then = (command.get("then") or "done").strip()
     behavior["edges"].append({"from": join, "to": then, "label": ""})
-
-
-def _add_flow(behavior, command):
-    source = _need(command, "source", "Which step hands something on?")
-    target = _need(command, "target", "Which step receives it?")
-    if not any(a["name"] == source for a in behavior["actions"]):
-        raise ActivityEditError(f"There is no step '{source}'.")
-    if not any(a["name"] == target for a in behavior["actions"]):
-        raise ActivityEditError(f"There is no step '{target}'.")
-    item = (command.get("item") or "payload").strip() or "payload"
-    if not any(f["from"] == source and f["to"] == target for f in behavior["flows"]):
-        behavior["flows"].append({"from": source, "to": target, "item": item})
 
 
 def _rename(behavior, command):

@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "name": "Traceability",
+  "description": "From each stakeholder to the needs, the system requirements, the elements that satisfy them, and their verification.",
+  "kind": "traceability",
+  "elements": [
+    "Stakeholders::Surgeon",
+    "Stakeholders::Nurse",
+    "Stakeholders::Patient",
+    "Stakeholders::ServiceTechnician",
+    "StakeholderNeeds::SetTargetTemperature",
+    "StakeholderNeeds::StableTemperature",
+    "StakeholderNeeds::StopWithoutDelay",
+    "StakeholderNeeds::SafeTissueTemperature",
+    "StakeholderNeeds::ReachWearParts",
+    "SystemRequirements::SetTemperatureInTheField",
+    "SystemRequirements::HoldSetTemperature",
+    "SystemRequirements::StopOnCommand",
+    "SystemRequirements::KeepTissueTemperatureSafe",
+    "SystemRequirements::ShowDerivedNeed",
+    "SystemRequirements::KeepConformityEvidence",
+    "Architecture::OperatorPanel",
+    "Architecture::Controller",
+    "Architecture::ThermalUnit",
+    "Architecture::FluidPath",
+    "Architecture::PowerUnit",
+    "Architecture::InfusionPumpArchitecture"
+  ],
+  "nodes": {
+    "Stakeholders::Surgeon": {
+      "x": 40,
+      "y": 40
+    },
+    "Stakeholders::Nurse": {
+      "x": 40,
+      "y": 190
+    },
+    "Stakeholders::Patient": {
+      "x": 40,
+      "y": 340
+    },
+    "Stakeholders::ServiceTechnician": {
+      "x": 40,
+      "y": 490
+    },
+    "StakeholderNeeds::SetTargetTemperature": {
+      "x": 460,
+      "y": 40
+    },
+    "StakeholderNeeds::StableTemperature": {
+      "x": 460,
+      "y": 190
+    },
+    "StakeholderNeeds::StopWithoutDelay": {
+      "x": 460,
+      "y": 340
+    },
+    "StakeholderNeeds::SafeTissueTemperature": {
+      "x": 460,
+      "y": 490
+    },
+    "StakeholderNeeds::ReachWearParts": {
+      "x": 460,
+      "y": 640
+    },
+    "SystemRequirements::SetTemperatureInTheField": {
+      "x": 880,
+      "y": 40
+    },
+    "SystemRequirements::HoldSetTemperature": {
+      "x": 880,
+      "y": 190
+    },
+    "SystemRequirements::StopOnCommand": {
+      "x": 880,
+      "y": 340
+    },
+    "SystemRequirements::KeepTissueTemperatureSafe": {
+      "x": 880,
+      "y": 490
+    },
+    "SystemRequirements::ShowDerivedNeed": {
+      "x": 880,
+      "y": 640
+    },
+    "SystemRequirements::KeepConformityEvidence": {
+      "x": 880,
+      "y": 790
+    },
+    "Architecture::OperatorPanel": {
+      "x": 1300,
+      "y": 40
+    },
+    "Architecture::Controller": {
+      "x": 1300,
+      "y": 190
+    },
+    "Architecture::ThermalUnit": {
+      "x": 1300,
+      "y": 340
+    },
+    "Architecture::FluidPath": {
+      "x": 1300,
+      "y": 490
+    },
+    "Architecture::PowerUnit": {
+      "x": 1300,
+      "y": 640
+    },
+    "Architecture::InfusionPumpArchitecture": {
+      "x": 1300,
+      "y": 790
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

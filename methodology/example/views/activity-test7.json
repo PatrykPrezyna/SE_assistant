@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "name": "Activity \u2014 test7",
+  "elements": [],
+  "nodes": {
+    "Scenarios::test7::act::start": {
+      "x": 222,
+      "y": 68
+    },
+    "Scenarios::test7::act::done": {
+      "x": 220,
+      "y": 176
+    }
+  },
+  "hiddenEdges": [],
+  "view": {
+    "tx": 558.4605397673761,
+    "ty": 256.5018850247036,
+    "s": 0.9313819845887326
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  },
+  "created": "2026-12-03T01:27:30.139466Z",
+  "kind": "activity",
+  "activityOwner": "Scenarios::test7",
+  "description": "Swimlane activity diagram."
+}

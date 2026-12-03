@@ -10,7 +10,6 @@ scenarios:
       - Surgeon
       - Nurse
       - InfusionPump
-    handovers: 1
 exit:
   - id: has-scenario
     met: true

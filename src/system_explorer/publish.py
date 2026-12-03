@@ -10,7 +10,8 @@ import re
 import shutil
 from pathlib import Path
 
-from .app import RE_VIEW_ID, load_folder
+from . import traceability
+from .app import RE_VIEW_ID, load_folder, view_sort_key
 from .version import __version__
 
 _HTTP = re.compile(r"https?://", re.IGNORECASE)
@@ -18,25 +19,32 @@ _TEMPLATE = Path(__file__).with_name("publish_viewer.html")
 _DATA_TOKEN = "__VIEWER_DATA__"
 
 
-def _load_block_views(folder: Path):
-    """Prepared block Views. Activity Views are Explorer-only and skipped."""
+def _load_block_views(folder: Path, model=None):
+    """Prepared block Views. Activity Views are Explorer-only and skipped.
+    The Traceability view gets its members from `model` (spec 0040)."""
     views_dir = folder / "views"
     views = []
     skipped = 0
     if not views_dir.is_dir():
         return views, skipped
-    for path in sorted(views_dir.glob("*.json"), key=lambda p: p.name):
+    found = []
+    for path in views_dir.glob("*.json"):
         if not RE_VIEW_ID.match(path.stem):
             continue
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if not isinstance(data, dict):
-            continue
+        if isinstance(data, dict):
+            found.append((path, data))
+    # the same order as the explorer's view list: the activities' order
+    found.sort(key=lambda pd: view_sort_key(pd[0].stem, pd[1]))
+    for path, data in found:
         if data.get("kind") == "activity":
             skipped += 1
             continue
+        if traceability.is_traceability(data):
+            data = traceability.compute(model, data)
         nodes = data.get("nodes") if isinstance(data.get("nodes"), dict) else {}
         views.append({
             "id": path.stem,
@@ -115,7 +123,7 @@ def publish_site(folder: Path, outdir: Path):
     model = dict(model)
     model["file"] = ", ".join(p.name for p in paths)
     model["explorerVersion"] = __version__
-    views, skipped = _load_block_views(folder)
+    views, skipped = _load_block_views(folder, model)
     outdir.mkdir(parents=True, exist_ok=True)
     links, omitted = _documentation(folder, outdir)
     bundle = {"model": model, "views": views, "docs": links}

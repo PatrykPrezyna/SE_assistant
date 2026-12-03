@@ -4,6 +4,8 @@
 **Depends on:** Spec 0001 (embedded assistant chat) and the open chat fix (PR #6)
 **Related decisions:** system context and use cases; swimlanes. This spec corrects the swimlane syntax those notes guessed.
 
+**Superseded in part:** spec 0031 removes item flows (`flow`, the dashed arrow, the Item flow button, `add-flow`). Its rules win where this spec says otherwise.
+
 ## Why
 
 The owner opens a use case while interviewing someone and models the process on the spot. The diagram has to stay readable as steps are added, and every edit has to land in the `.sysml` files as standard SysML v2.

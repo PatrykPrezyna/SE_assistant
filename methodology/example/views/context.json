@@ -10,7 +10,8 @@
     "Context::PowerSupply",
     "Context::HospitalNetwork",
     "Context::OperatingRoom",
-    "Stakeholders::ServiceTechnician"
+    "Stakeholders::ServiceTechnician",
+    "Context::ExternalEntity"
   ],
   "nodes": {
     "Stakeholders::InfusionPump": {
@@ -18,38 +19,58 @@
       "y": 372
     },
     "Stakeholders::Surgeon": {
-      "x": 540,
-      "y": 32
+      "x": 502,
+      "y": 125
     },
     "Stakeholders::Patient": {
-      "x": 806,
-      "y": 160
+      "x": 780,
+      "y": 183
     },
     "Stakeholders::Nurse": {
-      "x": 871,
-      "y": 448
+      "x": 881,
+      "y": 381
     },
     "Context::PowerSupply": {
-      "x": 688,
-      "y": 678
+      "x": 751,
+      "y": 606
     },
     "Context::HospitalNetwork": {
-      "x": 392,
-      "y": 678
+      "x": 210,
+      "y": 522
     },
     "Context::OperatingRoom": {
-      "x": 209,
-      "y": 448
+      "x": 234,
+      "y": 360
     },
     "Stakeholders::ServiceTechnician": {
-      "x": 274,
-      "y": 160
+      "x": 196,
+      "y": 181
+    },
+    "Context::ExternalEntity": {
+      "x": -160,
+      "y": 0
+    },
+    "Context::SystemContext::patient": {
+      "x": 835,
+      "y": 75
+    },
+    "Context::Person": {
+      "x": 89,
+      "y": -9
     }
   },
   "hiddenEdges": [],
-  "view": null,
+  "view": {
+    "tx": 98.78880452053227,
+    "ty": 53.27128984234349,
+    "s": 1.1353028064992616
+  },
   "options": {
-    "edgeLabels": true,
-    "docsOnNode": false
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": false,
+    "packages": false,
+    "docsOnNode": true
   }
 }

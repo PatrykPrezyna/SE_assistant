@@ -1031,7 +1031,10 @@ def _analyse(model_folder, methodology_id, identify, needs_activity, phase, comm
         view_rel = _relative_path(activity["outputs"]["view"], "outputs.view")
         files.append((
             view_rel,
-            _view_text(model_folder / view_rel, people, reused),
+            _view_text(
+                model_folder / view_rel, people, reused,
+                identify["method"]["categories"],
+            ),
         ))
         model_outputs.append(activity["outputs"]["view"])
     state = _state(methodology_id, activity, status, system, people, rules, model_outputs)
@@ -1222,6 +1225,20 @@ def _read_register(activity, register):
                 errors.append(
                     f"{person['name']} need '{need['name']}' collides with another element name"
                 )
+    for person in people:
+        for need in person["needs"]:
+            others = [name for name in need.get("also_stated_by") or []
+                      if name != person["name"]]
+            for name in others:
+                if name not in seen_names:
+                    errors.append(
+                        f"{need['id']} also_stated_by names '{name}', "
+                        "who is not on the stakeholder list"
+                    )
+            if others:
+                need["also_stated_by"] = others
+            else:
+                need.pop("also_stated_by", None)
     taken = set(seen_names) | set(reserved) | {system}
     taken.update(need["name"] for person in people for need in person["needs"])
     for person in people:
@@ -1343,6 +1360,24 @@ def _read_need_extras(where, raw):
                 errors.append(str(exc))
             else:
                 extra["statement"] = " ".join(statement.split())
+    # Other stakeholders who share the need (spec 0037). The need stays
+    # under the stakeholder who stated it first.
+    also = raw.get("also_stated_by")
+    if also not in (None, "", []):
+        if isinstance(also, str):
+            also = [also]
+        if not isinstance(also, list) or not all(
+            isinstance(name, str) and IDENT.fullmatch(name) for name in also
+        ):
+            errors.append(
+                f"{where}.also_stated_by must be a list of stakeholder names, got {also!r}"
+            )
+        else:
+            names = []
+            for name in also:
+                if name not in names:
+                    names.append(name)
+            extra["also_stated_by"] = names
     return extra, errors
 
 
@@ -1350,7 +1385,15 @@ def _exit_rules(activity, people, phase):
     """The exit rules of one activity: the list, or the needs."""
     del phase
     by_id = {rule["id"]: rule["text"] for rule in activity["method"]["exit"]}
-    without_needs = [person["name"] for person in people if not person["needs"]]
+    # A stakeholder who shares someone else's need has a need (spec 0037).
+    sharing = {
+        name for person in people for need in person["needs"]
+        for name in need.get("also_stated_by") or []
+    }
+    without_needs = [
+        person["name"] for person in people
+        if not person["needs"] and person["name"] not in sharing
+    ]
     without_relation = [person["name"] for person in people if not person.get("relation_id")]
     all_needs = [need for person in people for need in person["needs"]]
     without_primary = [need["id"] for need in all_needs if not need.get("primary")]
@@ -1612,11 +1655,21 @@ def _needs_sysml(people, import_context=False):
     lines.append("        doc /* A need stated by one stakeholder, before it is turned into a system requirement. */")
     lines.append("    }")
     lines.append("")
+    by_name = {person["name"]: person for person in people}
     for person in people:
         label = _category_label(person)
         role = _role(person["name"])
         for need in person["needs"]:
-            stake = f"Stakeholder: {person['name']} ({label})."
+            sharers = [by_name[name] for name in need.get("also_stated_by") or []
+                       if name in by_name]
+            if sharers:
+                listed = ", ".join(
+                    f"{other['name']} ({_category_label(other)})"
+                    for other in [person, *sharers]
+                )
+                stake = f"Stakeholders: {listed}."
+            else:
+                stake = f"Stakeholder: {person['name']} ({label})."
             body = f"{need['text']} {stake}".strip() if need["text"] else stake
             if need.get("primary"):
                 body += f" Primary need: {need['primary']}."
@@ -1631,6 +1684,10 @@ def _needs_sysml(people, import_context=False):
             )
             lines.append(f"        doc /* {body} */")
             lines.append(f"        stakeholder {role} : {person['name']};")
+            for other in sharers:
+                lines.append(
+                    f"        stakeholder {_role(other['name'])} : {other['name']};"
+                )
             lines.append("    }")
             lines.append("")
     primaries = primary_needs(people)
@@ -1676,27 +1733,59 @@ def primary_needs(people):
     return [(name, groups[name][0], groups[name][1]) for name in order]
 
 
-def _view_text(path, people, reused):
-    """Stakeholders on the left, each one's needs on the right.
+def _view_text(path, people, reused, categories=()):
+    """Columns from left to right: the classification, then the stakeholders,
+    each one's needs, and the primary needs (spec 0038).
+
+    The classification is the abstract `Stakeholder` and one abstract part
+    def per category of the method. Its columns are left of the
+    stakeholders, at negative x, so a saved view keeps every position and
+    the new columns do not land on top of it.
 
     A name the context diagram already defined is that package's element,
     not a second Stakeholders definition.
     """
     reused = reused or set()
+    column = RIGHT - LEFT
     elements = []
     positions = {}
     y = TOP
+    first_row = {}
     for person in people:
         package = CONTEXT_PACKAGE if person["name"] in reused else PACKAGE
         person_id = f"{package}::{person['name']}"
         elements.append(person_id)
         positions[person_id] = {"x": LEFT, "y": y}
+        if person["category"] is not None:
+            first_row.setdefault(person["category"]["sysml"], y)
         needs = person["needs"]
         for index, need in enumerate(needs):
             need_id = f"{NEEDS_PACKAGE}::{need['name']}"
             elements.append(need_id)
             positions[need_id] = {"x": RIGHT, "y": y + index * ROW}
         y += max(len(needs), 1) * ROW
+    # Each category beside its first stakeholder; a category nobody is in
+    # goes under the rest. The base Stakeholder is level with the middle
+    # of the categories.
+    classification = [f"{PACKAGE}::{BASE_DEF}"]
+    spare_y = y
+    category_ys = []
+    for category in categories:
+        element_id = f"{PACKAGE}::{category['sysml']}"
+        classification.append(element_id)
+        if category["sysml"] in first_row:
+            category_y = first_row[category["sysml"]]
+        else:
+            category_y = spare_y
+            spare_y += ROW
+        category_ys.append(category_y)
+        positions[element_id] = {"x": LEFT - column, "y": category_y}
+    if category_ys:
+        base_y = (min(category_ys) + max(category_ys)) // 2
+    else:
+        base_y = TOP
+    positions[classification[0]] = {"x": LEFT - 2 * column, "y": base_y}
+    elements = classification + elements
     # Primary needs of the five-step method, in a third column beside the
     # needs they group (spec 0027).
     primary_y = TOP
@@ -1736,7 +1825,7 @@ def _merge_view(existing, existed, elements, positions):
     if existed and isinstance(current.get("options"), dict):
         options = current["options"]
     else:
-        options = {"edgeLabels": True}
+        options = {}  # follow the explorer's Display defaults
     hidden = current.get("hiddenEdges")
     if not isinstance(hidden, list):
         hidden = []

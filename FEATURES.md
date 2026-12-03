@@ -86,8 +86,9 @@ Pragmatic regex/brace-based parser (not a full KerML grammar). Supported:
   person. Order is `first <step> then <step>;`. A choice is `decide` /
   `merge` with `if <guard> then` / `else`. Parallel work is `fork` /
   `join`: the `then`s that follow a fork all leave the fork. An item
-  handed from one step to the next is `flow source.item to target.item`
-  with `out item` / `in item` on those actions. See Activity diagrams.
+  flow (`flow source.item to target.item` with `out item` / `in item` on
+  those actions) is read and kept when the activity is edited, but it is
+  not drawn and cannot be added (spec 0031). See Activity diagrams.
 - `perform action Name { action a { doc /*…*/ } first start; then a; then done; }`
   nested inside a `part def` or `use case def` — the older way to declare
   an activity for that def. Role usages elsewhere in the same def may
@@ -161,8 +162,8 @@ Both levels coexist, and a View picks whichever it wants:
 
 - Def level (the default) is unchanged — auto-seeded Views contain defs
   only, so existing Views keep working and nothing appears twice.
-- Usage nodes are opt-in: check them in the element tree, or right-click a
-  def and use **Show decomposition** / **Show usages**.
+- Usage nodes are opt-in: right-click a def and use **Show
+  decomposition** / **Show usages**.
 - **Singleton collapse (viewer only):** if a part def has exactly one
   usage in the model, that usage is omitted from the element tree and
   **Show usages**; if both are View members, only the def box is drawn
@@ -315,7 +316,7 @@ diagnostics use the validators listed under CLI above.
   or Command on a Mac). One step is one edit: a move, a membership change,
   a display option, a documentation link, hiding a connection, one
   interview quick-add, or one activity-bar edit (a step, a lane, a
-  decision, a fork, a rename, a delete, an item flow). Undoing a quick-add
+  decision, a fork, a rename, a delete). Undoing a quick-add
   or an activity edit puts the `.sysml` text back as well as the view.
   The shortcuts do nothing while the cursor is in a text field. The stack
   lives in the browser tab (about forty steps) and is cleared on reload.
@@ -343,15 +344,22 @@ diagnostics use the validators listed under CLI above.
 - **Display ▾** and **More ▾** stay on the header while reading. **Edit**
   does not hide them. The menus open below the header.
 - **Display ▾** menu (per View, saved in the View's `options`):
-  - **attributes** / **parts** — hide the respective compartments.
+  Defaults (a View that saved no value for an option): attributes, edge
+  labels and docs on node on; parts, «part def» keywords and package paths
+  off.
+  - **attributes** / **parts** — show the respective compartments
+    (attributes on, parts off by default).
     Attribute redefinitions nested under a part (e.g. `.length = 120.0`)
     follow *attributes*, and are also hidden when *parts* is off.
   - **«part def» keywords** — show «part def» / «requirement» / … in node
     headers (off by default)
   - **edge labels** — show composition role names and «satisfy» text on
-    lines (off by default; **connector** edges always keep their label)
+    lines (on by default; **connector** edges always keep their label,
+    except on the context view, where connectors have no label). A
+    decomposition view draws no connector edges at all: the connections
+    between chunks are shown on the interconnections view (spec 0035)
   - **package paths** — show the package line under the name (off by default)
-  - **docs on node** — show `doc` body text in a compartment (off by default;
+  - **docs on node** — show `doc` body text in a compartment (on by default;
     documentation *links* still use the 📄 marker / context menu)
 - The page chrome matches the published Viewer: a white header, the view
   name, a **Views** button back to the card list, a light grid on the
@@ -370,7 +378,8 @@ diagnostics use the validators listed under CLI above.
   that half. Dragging the diagram does not close it, so the diagram can
   still be panned and pinched while the sheet is open. A tap on empty
   canvas, or **×**, closes it.
-- An empty View shows a centered hint: check elements in the tree to add them.
+- An empty View shows a centered hint: the method activity that owns it
+  adds its elements (spec 0036).
 - parse errors are shown in a banner instead of a broken page
 - A **legend** (bottom-left) explains the arrow styles for edge kinds
   currently visible. Human-friendly labels: specialization → **kind of**,
@@ -380,8 +389,12 @@ diagnostics use the validators listed under CLI above.
   are a brown dashed line labeled "derives from"; **refine** edges are a
   purple dashed line labeled "refines"; **trace** edges are a gray dotted
   line labeled "traces"; **stakeholder** edges
-  (a `stakeholder` feature on a requirement) are a clay dash-dot line
-  labeled "stakeholder of". On a traceability view those labels, and the
+  (a `stakeholder` parameter on a requirement, SysML v2
+  `StakeholderMembership`) are a solid clay line with no arrowhead,
+  because a stakeholder is not a dependency. The line is labeled
+  «stakeholder», plus the role name when it differs from the type
+  name (e.g. «stakeholder» backup); the legend row is "«stakeholder» of
+  requirement" ([NOTATION.md](NOTATION.md) N13). On a traceability view those labels, and the
   satisfy / verify / association labels, stay visible even when edge
   labels are off.
 - The graphical deviations from textbook SysML are the notation profile in
@@ -391,7 +404,7 @@ diagnostics use the validators listed under CLI above.
 
 ## Expert mode (`viewer.html`)
 
-Building a diagram by hand — picking elements out of the tree, creating
+Building a diagram by hand — creating
 Views, hiding connections, changing what nodes show, saving — is the
 editing option. It lives behind the **Edit** button in the header so the
 page otherwise matches the published Viewer.
@@ -410,13 +423,13 @@ page otherwise matches the published Viewer.
   ▾**, **More ▾**, **+** / **−** / **Fit**, **Projects**, **Example**,
   **Undo** / **Redo**, the save-status word, pan, the detail sheet
   (except on a traceability view), the interview quick-add bar on a
-  context or use-case view, click-to-highlight, and activity Views.
+  use-case view, click-to-highlight, and activity Views.
 - The element tree is on screen only when Edit is on *and* the tree is
   open. `treeOpen` stays the user's own preference while Edit is off, so
   turning Edit on restores the panel as it was (`treeVisible()` in
   `viewer.html`).
-- The empty-View hint adapts: it says to check elements in the tree while
-  Edit is on, and to turn Edit on otherwise.
+- The empty-View hint is the same with Edit on and off: the method
+  activity that owns the View adds its elements (spec 0036).
 - The state is saved in the layout file as `expertMode` (toggling it
   marks the layout dirty, like the Tree button does).
 
@@ -437,31 +450,59 @@ shows it).
 A **View** is a curated, named presentation of model content — SysML v2's
 own term for this (`view def`/`viewpoint def`). Unlike the block definition
 diagram's element list (which is just "everything the parser found"), a
-View's membership is entirely up to you: nothing is in it until you add it,
-typically from the element tree.
+View's membership is set by the method activity that makes it (the
+stakeholder view shows every stakeholder, and so on). The explorer does
+not let you drop a member from a View, and the element tree is read-only
+(spec 0036).
 
-- The **view** dropdown switches between Views. **Copy link** beside it
+- The **view** dropdown switches between Views. It lists them in the
+  order the guided activities make them (Stakeholders, Context, the
+  use-case activity views, System requirements, Decomposition,
+  Interconnections), then the team's own Views in the order they were
+  created; not alphabetically (spec 0030). **Copy link** beside it
   copies the address of the open project and view. Alongside the
   dropdown: **+**
   (prompts for a name, creates it empty, and switches to it). **Rename** /
   **Delete** live under **More ▾** (confirmation on delete; if it was the
-  last View, a fresh empty one is created so there's always something to
+  last View, a Traceability View is created so there's always something to
   look at).
-- A brand-new folder (no `views/` yet) gets one View auto-created on first
-  launch, named "Default" and seeded with every def the parser found (not
-  the usage nodes, which would put each part on the canvas twice) — so the
-  first launch isn't a blank canvas. Every View you create by hand
-  after that starts empty (and shows the empty-view hint until you add
-  members).
-- **Add elements** by checking them in the element tree (see below); an edge
-  between two elements renders automatically once both are members.
-  **Remove from view** (right-click an element) drops just that element —
-  its saved position goes with it, so re-adding it later re-runs auto-layout
-  for it rather than remembering the old spot.
+- A brand-new folder (no `views/` yet) gets one **Traceability** View
+  (`views/traceability.json`, `"kind": "traceability"`) on first launch,
+  and so does deleting the last View (spec 0040). There is no Default
+  View any more. Every View you create by hand starts empty (and shows
+  the empty-view hint until you add members).
+- **Traceability view.** The explorer, not the team, keeps its members:
+  each time it is read (the view, the view list's count, `--publish`)
+  they are worked out from the current model, in five columns from left
+  to right:
+  1. **Stakeholders**: what a need names with `stakeholder`, and every
+     concrete part or actor def that specializes `Stakeholder` (the
+     abstract categories are left out);
+  2. **Stakeholder needs**: requirements that name a stakeholder or sit
+     in a package whose name contains "Need";
+  3. **Requirements**: every other requirement;
+  4. **Elements**: whatever `satisfy`s a requirement, and the concrete
+     part defs of the `Architecture` package;
+  5. **Verification**: verification defs and cases, and whatever
+     `verify`s a requirement.
+  Requirement defs that only type other requirements (`StakeholderNeed`,
+  `SystemRequirement`) and usage nodes are left out. Needs follow the
+  stakeholder they name and requirements the need they derive from, so a
+  trace reads across. Saved positions stay; a new member goes to the
+  bottom of its column; a member that left the model leaves the View;
+  elements added with **Show related** stay while they are in the
+  model. When the model reloads (an activity apply, a model edit), an
+  open Traceability View picks up new members without a page reload.
+  The lines are the model's own `stakeholder`, `derive`, `satisfy`, and
+  `verify` relations; an element without a `satisfy` shows in its column
+  without a line. It is listed after the activities' Views.
+- An edge between two elements renders automatically once both are
+  members. **Show related** (below) can add elements; there is no
+  **Remove from view**.
 - **Right-click context menu** (designed to grow — new entries are added in
   `nodeMenuItems()` in `viewer.html`):
   - on an *element*: the **Show …** related-element actions (see below),
-    the documentation link entries, **Remove from view**. Activity diagrams
+    the documentation link entries. Activity diagrams
     are Views (see below), not a submenu.
   - on a *connection*: **Hide connection** (removes only the line, without
     removing either endpoint — for decluttering a busy View).
@@ -517,26 +558,25 @@ typically from the element tree.
 
 - A left-side panel lists every element in the *model* (not just the active
   View), grouped into a collapsible tree by `packagePath` (click a package
-  header to expand/collapse its branch) — this is how you build up a View.
+  header to expand/collapse its branch). It is **read-only** (spec 0036):
+  it shows what is in the View but cannot change it.
   Toggle the panel itself with the **Tree** toolbar button; its open/
   closed state is saved in the layout file (`treeOpen`, default open).
 - **Search** box at the top of the panel filters by name, short name, or
   qualified id (case-insensitive). **Kind chips** (All / Req / Part / Actor /
   Use case) further narrow the list. While a filter is active, matching
   packages stay expanded.
-- Each element row has a checkbox reflecting whether it's a **member of the
-  active View** (and thus on the canvas right now); checking it adds the
-  element to the View, unchecking it removes it — the same add/remove
-  mechanism as the tree checkbox and right-click **Remove from view** are
-  interchangeable, both with an immediate rebuild.
+- Each element row has a disabled checkbox showing whether it's a
+  **member of the active View** (and thus on the canvas right now).
+  Ticking it does nothing; the method activity that owns the View decides
+  its members.
 - Rows for elements not currently in the View are dimmed, with a tooltip.
-- **Package headers get a checkbox too**, for adding/removing a whole
-  package (including nested subpackages) at once: checked when every
-  element under it is a View member, unchecked when none are, and
-  indeterminate (a dash) when it's a mix. Toggling it adds or removes every
-  descendant element in one go — clicking elsewhere on the header still
-  just expands/collapses the branch.
-- Clicking an element's name (not its checkbox) selects it (same highlight
+- **Package headers get a disabled checkbox too**, covering the whole
+  package (including nested subpackages): checked when every element
+  under it is a View member, unchecked when none are, and indeterminate
+  (a dash) when it's a mix. Clicking the header expands/collapses the
+  branch.
+- Clicking an element's name selects it (same highlight
   as clicking it on the canvas) and, if it's a View member, centers the view
   on it — a quick way to locate an element without hunting across a large
   diagram.
@@ -547,6 +587,37 @@ typically from the element tree.
 - Disabled (greyed out, non-interactive) while an activity View is
   active, since View membership only applies to the block definition
   diagram.
+
+## Stakeholders view editing (`viewer.html`, `stakeholder_edit.py`, REQ-ACTV-017)
+
+With Edit on, the view whose id is `stakeholders` shows a bar at the
+bottom (spec 0037). The view is generated from `process/stakeholders.yaml`,
+so every edit changes that register and runs `stakeholder_analysis.py`
+again (Identify stakeholders, and Define stakeholder needs when it has
+started or the edit is about needs). A hand edit of the generated SysML
+would be overwritten; this is not.
+
+- **Add stakeholder** — name, optional description, category, and
+  relation (both from the methodology, or not set). It goes under the
+  other stakeholders.
+- **Add need** — who states it (the selected stakeholder by default), the
+  need as a sentence, and an optional short name (made from the words
+  after "needs" when left empty). The id is the next free `NEED-<n>`. It
+  goes beside its stakeholder.
+- **Connect** — select a stakeholder or a need, press Connect, click the
+  other end. The stakeholder is added to the need's `also_stated_by`.
+  Escape cancels.
+- **Delete connection** — select a stakeholder line and press the button,
+  or right-click the line. A line to the stakeholder the need is listed
+  under moves the need to the next one; the last line of a need is
+  refused, since a need is always stated by someone.
+
+Undo puts the register, the SysML, and the state files back. If the
+register is refused or the regenerated model has a new parser warning,
+nothing changes and the bar shows why. A project whose stakeholder SysML
+was written by hand and has no register is not edited; the bar says so.
+Renaming and deleting stakeholders or needs is still done through the
+chat or the register.
 
 ## Use cases and actors (`viewer.html`)
 
@@ -580,15 +651,15 @@ typically from the element tree.
   centered across the lanes. `decide` is a white diamond and `merge` a
   smaller grey diamond; the guard is the label on the yes arrow and
   `else` is labeled `no`. `fork` and `join` are black bars spanning the
-  lanes they touch. An item `flow` is a dashed arrow, separate from the
-  succession. Layout is automatic: a new step takes the next free row in
-  its lane, so the picture stays readable as it grows. Flow guards and
-  item names are always shown (not gated by the edge-labels Display toggle).
+  lanes they touch. Item flows are not drawn (spec 0031). Layout is
+  automatic: a new step takes the next free row in its lane, so the
+  picture stays readable as it grows. Flow guards are always shown (not
+  gated by the edge-labels Display toggle).
 - With **Edit** on, an activity bar sits along the bottom of the canvas:
   **Add stakeholder** (a new lane, and a `part def` if that person is not
   in the model yet), **New activity** (a new use case), and, with a step
   selected, **Rename**, **Delete**, **Connect** (then click the next
-  step), **Decision**, **Fork**, and **Item flow**. Clicking an empty
+  step), **Decision**, and **Fork**. Clicking an empty
   part of a lane and typing a name adds a step in that lane. A selected
   step is the one it follows; otherwise it follows the last step in the
   lane, or the current end of the flow. Right-click a step for **Make
@@ -648,18 +719,35 @@ not shown in the viewer UI; `GET /api/model` reports it as
 - `GET /api/layout` / `POST /api/layout` — global state persistence, always
   at `<folder>/layout.json`
 - `GET /api/views` — list of `{id, name, description, elementCount, kind,
-  activityOwner}` for every View (`<folder>/views/*.json`). `kind` is
-  `"bdd"` unless the file says `"activity"`.
+  activityOwner, order}` for every View (`<folder>/views/*.json`). `kind` is
+  `"bdd"` unless the file says `"activity"`. `order` is the place of the
+  guided activity that makes the View (an activity View takes the
+  scenarios activity's place; any other View ranks after all activities).
+  The list is sorted by `order`, then by the View's `created` stamp, then
+  by name (spec 0030).
 - `GET /api/views/<id>` — one View's full content
 - `POST /api/views` — create a View; body `{"name": "..."}` (optional
   `kind`, `activityOwner`, `description`), response the same shape as a
-  listing entry. The id is a slug derived from the name (lowercased,
+  listing entry. The new file carries `created`, a UTC timestamp that
+  keeps the View list in creation order. The id is a slug derived from the name (lowercased,
   non-alphanumerics collapsed to `-`; a colliding slug gets a `-2`,
   `-3`, … suffix) and is fixed for the View's lifetime
 - `PUT /api/views/<id>` — replace a View's content (also used for renames —
   the id/filename never changes, only the `name` field inside); an
   idempotent create-or-replace, not update-only
 - `DELETE /api/views/<id>` — remove a View
+- `GET /api/stakeholders` — what the Stakeholders view may edit:
+  `{editable, reason, stakeholders, needs, nextNeedId, categories,
+  relations}` (spec 0037)
+- `POST /api/stakeholders` — one Stakeholders-view edit
+  (`src/system_explorer/stakeholder_edit.py`). Body `{"action": ...}`:
+  `add_stakeholder` `{name, description?, category?, relation?}`,
+  `add_need` `{stakeholder, text, name?, id?}`, `connect` `{a, b}` (a
+  stakeholder and a need, by name, either order), `disconnect` `{need,
+  stakeholder}`. Writes the register, runs the stakeholder tool, and
+  answers like `/api/model/edit` (`files` carries before and after for
+  Undo). In hosted mode the changed files are committed as the signed-in
+  user.
 - `POST /api/model/edit` — interview quick-add and undo of those writes
   (`src/system_explorer/model_edit.py`). Body `{"action": ...}`:
   - `add_stakeholder` — `{name, description?}`. Writes a `part def` (not
@@ -675,13 +763,14 @@ not shown in the viewer UI; `GET /api/model` reports it as
   - `restore_files` — `{files: [{name, text}]}`. Puts named `*.sysml`
     files in the model folder back to an earlier text (empty text deletes
     the file). Used by Undo. Refuses any name that is not a bare
-    `*.sysml` filename.
+    `*.sysml` filename or a `process/*.yaml` file (the register and state
+    files a Stakeholders-view edit writes, spec 0037).
   A write that would add parser warnings is rolled back. On success the
   same save path as a view save runs: the file is written locally, and in
   hosted mode it is committed and pushed as the signed-in user. The
   quick-add bar (name, optional description, and a stakeholder / use-case
   pick list with **Connect**) is shown on a view whose name or id contains
-  "context" or "use case", and hidden on activity views and everywhere
+  "use case", and hidden on context views, activity views, and everywhere
   else. New elements are added to the open view.
 - `GET /api/doc?path=` — a linked documentation file. Locally it serves a
   file inside the open model folder, and a file outside it only when a
@@ -721,7 +810,8 @@ tool that creates Views and positions.
 - `model.json` — the same parsed model the Explorer serves, plus
   `explorerVersion` and `file`
 - `views.json` — `{views: [{id, name, description, elements, nodes,
-  hiddenEdges}]}` for every block View, in filename order. Invalid JSON
+  hiddenEdges}]}` for every block View, in the Explorer's View order
+  (spec 0030). Invalid JSON
   and ids that are not slugs are skipped
 - `docs.json` — `{links, omitted}`. `links` maps an element id to an
   `http(s)` URL or to `files/<path>` inside the site. `omitted` lists
@@ -1090,6 +1180,14 @@ must not collide with each other or with the generated definitions
 `Stakeholder`, `Customer`, `InternalStakeholder`, `RegulatoryStakeholder`,
 `OperationalContext`, and `StakeholderNeed`.
 
+A need shared by more than one stakeholder stays under the first and adds
+`also_stated_by`, a list of the other names (spec 0037). Each name gets its
+own `stakeholder <role> : <Name>;` line, the doc lists them all
+("Stakeholders: Surgeon (Customer), Nurse (Customer)."), and each counts as
+having a need. A name that is not on the list is a register error. When the
+assistant rewrites the list it keeps the field and drops names that are no
+longer on it.
+
 `interacts: true` means this stakeholder interacts with the system (an
 actor; not necessarily a person). `interacts: false` means they have a
 stake and do not interact. Omit the key when that has not been decided.
@@ -1155,8 +1253,12 @@ lists at least one stakeholder, and are not stored in the process state.
   def (REQ-PARSE-004). The needs activity always writes it. The list
   activity writes it only once a need or the file exists, so the model
   never keeps a need of a stakeholder who is gone.
-- `views/stakeholders.json` — the **Stakeholders** view. Each stakeholder
-  is on the left and that stakeholder's needs are on the right.
+- `views/stakeholders.json` — the **Stakeholders** view, in columns from
+  left to right: the abstract `Stakeholder`, the categories of the method
+  (each level with its first stakeholder, unused ones underneath), the
+  stakeholders, and each stakeholder's needs (spec 0039,
+  REQ-ACTV-019). The classification columns are at negative x, so a
+  saved view keeps its positions; use **Fit view** to see them.
 - `process/stakeholders_state.yaml` or `process/needs_state.yaml` — the
   state of the activity that ran: methodology id, activity id, `open` or
   `done`, the outputs, and the exit-rule results.
@@ -1245,11 +1347,32 @@ now a guiding question of the stakeholder list.
 When the register is missing, `apply` creates a commented template and an
 open state file, and does not write SysML.
 
+**Add an external entity on the diagram (spec 0038, REQ-CTX-008).** SysML
+has no "context element". Something outside the system is an *external
+entity*: a `part def` specializing `ExternalEntity` through its kind, a
+`part` in `SystemContext`, and a `connection` to the system. In Edit
+mode a context view shows **Add external entity** at the bottom left,
+and a right-click on the canvas offers the same. The dialog asks for a
+name, a kind, an optional interaction line, and a direction. The server
+adds the entity to `process/context.yaml` and runs `apply`, so the next
+run keeps it (the register is rewritten without its comments, as the
+chat's apply does). A name already on the context, the system's own
+name, an unknown kind or direction, or a new parser warning is refused
+and writes nothing. A hand-written `context.sysml` (no register, no
+generated header) is not edited. With no register yet, one is started
+with the stakeholder register's system. The entity lands where the
+canvas was right-clicked, or beside the others. Undo restores the
+register, `context.sysml`, the state file, and the view. Routes:
+`GET /api/context` (kinds, directions, entity names, whether the
+context can be edited) and `POST /api/context` with
+`{action: "add_entity", name, kind?, interaction?, direction?}`.
+
 ### Define operational scenarios (`operational_scenarios.py`, REQ-ACTV-006)
 
 The third activity. A scenario is one use of the product as an activity
-diagram: a use case with steps, a lane for whoever does each step, the
-order, and what is handed over.
+diagram: a use case with steps, a lane for whoever does each step, and
+the order. It does not record what is handed from one step to the next
+(spec 0031).
 
 ```
 python methodology/operational_scenarios.py check <model-folder>
@@ -1259,8 +1382,8 @@ python methodology/operational_scenarios.py apply <model-folder>
 **Method.** The process flow diagram of Ulrich and Eppinger (pp.
 361-362), which the textbook gives for services and which is applied
 here to a use of a product: name one use and who takes part, list the
-steps, put them in order with who does each and what is handed over,
-and walk through the result with someone who knows the use.
+steps, put them in order with who does each, and walk through the
+result with someone who knows the use.
 
 **No register.** The team draws the diagram in the explorer, or the
 assistant does through `edit_activity` (see *Activity diagrams*). This
@@ -1283,8 +1406,7 @@ stakeholder list nor on the context is listed. The note is left out
 when the folder has neither register.
 
 **apply** writes `process/scenarios_state.yaml`: open or done, each
-scenario with its number of steps, its performers, and its handovers,
-the notes, and the exit-rule results.
+scenario with its number of steps and its performers, the notes, and the exit-rule results.
 
 **Where a new use case is written (REQ-ACTV-007).** A script rewrites the
 file it generates on every apply, so a use case written there would be
@@ -1400,7 +1522,7 @@ no chunk covers, and chunks that cover none.
   connections: the outside thing belongs to the context, not to the
   system. When no other file defines the system, this file does.
 - `views/decomposition.json` (Decompose the system) — the architecture
-  definition above its chunks.
+  definition above its chunks. The explorer draws no connectors on it.
 - `views/interconnections.json` (Define the interfaces) — the chunks on
   a circle. The explorer draws each connection between them with its
   label.

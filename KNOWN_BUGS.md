@@ -143,7 +143,7 @@ never written into the repo.
 ### BUG-032 — A hand-made view keeps the old need names after the rename
 
 - **Severity:** low
-- **Description:** The first apply after spec 0025 writes `stakeholder_needs.sysml` (package `StakeholderNeeds`) and removes `user_needs.sysml` (package `UserNeeds`). The Stakeholders and System requirements views are rewritten and keep their saved positions. A view the team made by hand, and `views/default.json`, still list `UserNeeds::...` ids, so the needs disappear from that view.
+- **Description:** The first apply after spec 0025 writes `stakeholder_needs.sysml` (package `StakeholderNeeds`) and removes `user_needs.sysml` (package `UserNeeds`). The Stakeholders and System requirements views are rewritten and keep their saved positions. A view the team made by hand still lists `UserNeeds::...` ids, so the needs disappear from that view.
 - **Workaround:** Replace `UserNeeds::` with `StakeholderNeeds::` in that view file, or add the needs to the view again.
 - **Requirements:** REQ-ACTV-005
 - **Source:** specs/0025; FEATURES.md, Guided activities. Tests: none for hand-made views.

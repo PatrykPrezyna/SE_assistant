@@ -224,21 +224,35 @@
     padding: 4px 10px; border-radius: 8px; border: 1px solid #d5d8de;
     background: #fff; cursor: pointer; }
   #edgePopover button:hover { background: #f4f7fb; }
-  .edge.itemflow path.wire { stroke: #0f766e; stroke-width: 1.5; fill: none;
-    stroke-dasharray: 5 4; }
-  .edge.itemflow text { fill: #0f766e; font-size: 11px; font-weight: 650; }
-  #activityBar { position: fixed; bottom: 16px; left: 16px; top: auto;
+  #activityBar, #stakeholderBar { position: fixed; bottom: 16px; left: 16px; top: auto;
     z-index: 16; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
     max-width: min(720px, calc(100% - 80px));
     background: rgba(255,255,255,.96); border: 1px solid #d5dbe3;
     border-radius: 12px; padding: 6px; box-shadow: 0 2px 10px rgba(20,30,50,.08); }
   #activityBar.hidden, body:not(.expert) #activityBar { display: none; }
-  #activityBar button { font: inherit; font-size: 13px; min-height: 32px;
+  #contextBar { position: fixed; bottom: 16px; left: 16px; z-index: 16;
+    display: flex; gap: 6px; align-items: center;
+    background: rgba(255,255,255,.96); border: 1px solid #d5dbe3;
+    border-radius: 12px; padding: 6px; box-shadow: 0 2px 10px rgba(20,30,50,.08); }
+  #contextBar.hidden, body:not(.expert) #contextBar { display: none; }
+  #contextBar button { font: inherit; font-size: 13px; min-height: 32px;
     padding: 4px 10px; border-radius: 8px; border: 1px solid #d5d8de;
     background: #fff; cursor: pointer; }
-  #activityBar button:hover { background: #f4f7fb; }
-  #activityBar button:disabled { color: #9aa3ad; cursor: default; }
-  #activityHint { color: #5c6b7a; font-size: 12px; padding: 0 6px; }
+  #contextBar button:hover { background: #f4f7fb; }
+  #contextHint { color: #5c6b7a; font-size: 12px; padding: 0 6px; }
+  #contextHint.err { color: #b3261e; }
+  #stakeholderBar.hidden, body:not(.expert) #stakeholderBar { display: none; }
+  /* top centre: the legend and the bars of other views use the bottom-left corner */
+  #stakeholderBar { top: calc(var(--bar) + 10px); bottom: auto; left: 50%;
+    transform: translateX(-50%); max-width: min(640px, calc(100% - 120px)); }
+  #activityBar button, #stakeholderBar button { font: inherit; font-size: 13px; min-height: 32px;
+    padding: 4px 10px; border-radius: 8px; border: 1px solid #d5d8de;
+    background: #fff; cursor: pointer; }
+  #activityBar button:hover, #stakeholderBar button:hover { background: #f4f7fb; }
+  #activityBar button:disabled, #stakeholderBar button:disabled { color: #9aa3ad; cursor: default; }
+  #activityHint, #stakeholderHint { color: #5c6b7a; font-size: 12px; padding: 0 6px; }
+  #stakeholderHint.bad { color: #a12622; }
+  #modalBody select { font: inherit; width: 100%; padding: 4px; }
   #actInline { position: fixed; z-index: 24; font: inherit; font-size: 14px;
     padding: 6px 8px; border-radius: 8px; border: 1px solid #1a6bbf;
     min-width: 160px; box-shadow: 0 4px 16px rgba(20,30,50,.16); }
@@ -261,7 +275,7 @@
   .edge.refine text { fill: #5c4a9a; }
   .edge.trace line.wire { stroke-dasharray: 1 3; stroke: #555; }
   .edge.trace text { fill: #555; }
-  .edge.stakeholder line.wire { stroke: #b85c38; stroke-dasharray: 8 3 2 3; }
+  .edge.stakeholder line.wire { stroke: #b85c38; }
   .edge.stakeholder text { fill: #b85c38; }
   .edge text { font-size: 11px; fill: #444; paint-order: stroke;
     stroke: #fff; stroke-width: 3px; }
@@ -399,11 +413,11 @@
     <button id="displayBtn" title="What to show on nodes and edges">Display ▾</button>
     <div id="displayMenu" class="menu-panel" role="menu">
       <label class="item"><input type="checkbox" id="attrsCb" checked> attributes</label>
-      <label class="item"><input type="checkbox" id="partsCb" checked> parts</label>
+      <label class="item"><input type="checkbox" id="partsCb"> parts</label>
       <label class="item"><input type="checkbox" id="keywordsCb"> «part def» keywords</label>
-      <label class="item"><input type="checkbox" id="edgeLabelsCb"> edge labels</label>
+      <label class="item"><input type="checkbox" id="edgeLabelsCb" checked> edge labels</label>
       <label class="item"><input type="checkbox" id="packagesCb"> package paths</label>
-      <label class="item"><input type="checkbox" id="docsOnNodeCb"> docs on node</label>
+      <label class="item"><input type="checkbox" id="docsOnNodeCb" checked> docs on node</label>
     </div>
   </div>
   <div class="menu-wrap">
@@ -489,8 +503,18 @@
   <button type="button" id="actConnectBtn" disabled>Connect</button>
   <button type="button" id="actDecisionBtn" disabled>Decision</button>
   <button type="button" id="actForkBtn" disabled>Fork</button>
-  <button type="button" id="actFlowBtn" disabled>Item flow</button>
   <span id="activityHint">Click a lane to add a step</span>
+</div>
+<div id="stakeholderBar" class="hidden" aria-label="Edit stakeholders">
+  <button type="button" id="shAddBtn">Add stakeholder</button>
+  <button type="button" id="shNeedBtn">Add need</button>
+  <button type="button" id="shConnectBtn" disabled>Connect</button>
+  <button type="button" id="shDisconnectBtn" disabled>Delete connection</button>
+  <span id="stakeholderHint" role="status"></span>
+</div>
+<div id="contextBar" class="hidden">
+  <button type="button" id="addEntityBtn">Add external entity</button>
+  <span id="contextHint" role="status"></span>
 </div>
 <input id="actInline" type="text" hidden autocomplete="off" aria-label="Step name">
 <div id="edgePopover" class="hidden" role="menu">
@@ -499,7 +523,7 @@
 </div>
 <div id="error"></div>
 <div id="warnings"></div>
-<div id="emptyHint" class="hidden">This view is empty. Check elements in the tree to add them.</div>
+<div id="emptyHint" class="hidden">This view is empty. The method activity that owns it adds its elements.</div>
 <div id="ctxmenu"></div>
 <div id="modalOverlay" class="hidden">
   <div id="modalBox">
@@ -582,10 +606,6 @@
             refX="10" refY="6" orient="auto">
       <path d="M0,1 L10,6 L0,11" fill="none" stroke="#8a4b08" stroke-width="1.2"/>
     </marker>
-    <marker id="mOpenStake" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12"
-            refX="10" refY="6" orient="auto">
-      <path d="M0,1 L10,6 L0,11" fill="none" stroke="#b85c38" stroke-width="1.2"/>
-    </marker>
     <marker id="mBall" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10"
             refX="5" refY="5">
       <circle cx="5" cy="5" r="4" fill="#2a8f4d"/>
@@ -593,10 +613,6 @@
     <marker id="mArrow" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12"
             refX="10" refY="6" orient="auto">
       <path d="M0,1 L11,6 L0,11 Z" fill="#243044"/>
-    </marker>
-    <marker id="mArrowTeal" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12"
-            refX="10" refY="6" orient="auto">
-      <path d="M0,1 L11,6 L0,11 Z" fill="#0f766e"/>
     </marker>
   </defs>
   <g id="world">
@@ -622,11 +638,11 @@ const STALE_LAYOUT_KEYS = ["ibdOwner", "mode", "ucdOwner", "activityOwner",
 
 const DISPLAY_DEFAULTS = {
   attrs: true,
-  parts: true,
+  parts: false,
   keywords: false,
-  edgeLabels: false,
+  edgeLabels: true,
   packages: false,
-  docsOnNode: false,
+  docsOnNode: true,
 };
 
 function displayOpts() {
@@ -722,13 +738,31 @@ function isTraceView(v) {
   return text.includes("trace");
 }
 
+// The system context view (spec 0034): any block view whose name or id says
+// "context". Its connectors are drawn without a label.
+function isContextView(v) {
+  if (!v || v.kind === "activity") return false;
+  const text = ((v.name || "") + " " + (v.id || "")).toLowerCase();
+  return text.includes("context");
+}
+
+// A decomposition view shows the system and its chunks: composition only.
+// The connections between chunks belong on the interconnections view, so
+// connector edges are not drawn here (spec 0035). Same name/id test.
+function isDecompositionView(v) {
+  if (!v || v.kind === "activity") return false;
+  const text = ((v.name || "") + " " + (v.id || "")).toLowerCase();
+  return text.includes("decomposition");
+}
+
 // Context and use-case views are where an interview captures people and
 // what they do. Same name/id test, and again not an activity view.
+// The quick-add bar is for use-case views. The context diagram does not
+// get it: its people and systems come from the context activity.
 function isInterviewView(v) {
   if (!v || v.kind === "activity") return false;
   const text = ((v.name || "") + " " + (v.id || "")).toLowerCase();
-  return text.includes("context") || text.includes("use case")
-    || text.includes("usecase");
+  return text.includes("use case") || text.includes("usecase");
 }
 // the active View's position store. A function, not a variable, so
 // mutations always land on the real object (activeView.nodes), never a
@@ -1291,7 +1325,7 @@ function createEdgeEl(data) {
   const g = document.createElementNS(svg.namespaceURI, "g");
   g.setAttribute("class", "edge " + data.kind);
   g.dataset.key = edgeKey(data);
-  const routed = data.kind === "flow" || data.kind === "itemflow";
+  const routed = data.kind === "flow";
   const hit = document.createElementNS(svg.namespaceURI, routed ? "path" : "line");
   hit.setAttribute("class", "hit");
   g.appendChild(hit);
@@ -1301,8 +1335,7 @@ function createEdgeEl(data) {
   if (routed) {
     path = document.createElementNS(svg.namespaceURI, "path");
     path.setAttribute("class", "wire");
-    path.setAttribute("marker-end",
-      data.kind === "itemflow" ? "url(#mArrowTeal)" : "url(#mArrow)");
+    path.setAttribute("marker-end", "url(#mArrow)");
     g.appendChild(path);
     line.setAttribute("display", "none");
   }
@@ -1313,7 +1346,6 @@ function createEdgeEl(data) {
   if (data.kind === "verify") line.setAttribute("marker-end", "url(#mOpen)");
   if (data.kind === "derive") line.setAttribute("marker-end", "url(#mOpenDerive)");
   if (data.kind === "refine" || data.kind === "trace") line.setAttribute("marker-end", "url(#mOpen)");
-  if (data.kind === "stakeholder") line.setAttribute("marker-end", "url(#mOpenStake)");
   if (data.kind === "transition") line.setAttribute("marker-end", "url(#mArrow)");
   if (data.kind === "connector") {
     line.setAttribute("marker-start", "url(#mBall)");
@@ -1326,19 +1358,36 @@ function createEdgeEl(data) {
   // relationship is already conveyed by arrow style, a connector without
   // its label is just an unlabeled line between two boxes. So connectors
   // stay exempt from the edge-labels Display toggle below. Flow guards
-  // (yes/no after a decide) are also always shown.
+  // (yes/no after a decide) are also always shown. The exception is the
+  // context view (spec 0034): its lines only say who touches the system,
+  // so connectors there carry no label at all.
   const traceLabel = isTraceView(activeView) && (
     data.kind === "satisfy" || data.kind === "verify" || data.kind === "derive"
     || data.kind === "refine" || data.kind === "trace"
     || data.kind === "stakeholder" || data.kind === "association");
-  if (data.label && (displayOpts().edgeLabels || data.kind === "connector"
-      || data.kind === "flow" || data.kind === "itemflow"
+  const labelText = data.kind === "stakeholder"
+    ? stakeholderEdgeLabel(data, model && model.nodes)
+    : data.kind === "connector" && isContextView(activeView) ? ""
+    : data.label;
+  if (labelText && (displayOpts().edgeLabels || data.kind === "connector"
+      || data.kind === "flow"
       || data.kind === "transition" || traceLabel)) {
     label = document.createElementNS(svg.namespaceURI, "text");
-    label.textContent = data.label;
+    label.textContent = labelText;
     g.appendChild(label);
   }
   return { data, el: g, hit, line, path, label, off: 0 };
+}
+
+// N13: a requirement's stakeholder parameter (SysML v2 StakeholderMembership).
+// The standard puts «stakeholder» on the stakeholder symbol; here the far end
+// is the part def, which other views show too, so the keyword goes on the
+// line. The role name follows only when it is not just the type's name.
+function stakeholderEdgeLabel(data, nodes) {
+  const type = ((nodes || []).find(n => n.id === data.to) || {}).name || "";
+  const role = data.label || "";
+  return role && role.toLowerCase() !== type.toLowerCase()
+    ? "«stakeholder» " + role : "«stakeholder»";
 }
 
 function updateAllEdges() { for (const e of edges) updateEdge(e); }
@@ -1356,7 +1405,7 @@ const LEGEND_LABELS = {
   derive: "derives from",
   refine: "refines",
   trace: "traces",
-  stakeholder: "stakeholder of",
+  stakeholder: "«stakeholder» of requirement",
   connector: "connector",
   association: "association (actor/subject ↔ use case)",
   transition: "state transition",
@@ -1364,8 +1413,7 @@ const LEGEND_LABELS = {
 
 function legendRow(kind) {
   const dashed = kind === "typing" || kind === "satisfy" || kind === "verify"
-    || kind === "derive" || kind === "refine" || kind === "trace"
-    || kind === "stakeholder";
+    || kind === "derive" || kind === "refine" || kind === "trace";
   const color = kind === "satisfy" ? "#a08000"
     : kind === "verify" ? "#1a6aa8"
     : kind === "derive" ? "#8a4b08"
@@ -1384,7 +1432,6 @@ function legendRow(kind) {
   if (kind === "verify") marker = 'marker-end="url(#mOpen)"';
   if (kind === "derive") marker = 'marker-end="url(#mOpenDerive)"';
   if (kind === "refine" || kind === "trace") marker = 'marker-end="url(#mOpen)"';
-  if (kind === "stakeholder") marker = 'marker-end="url(#mOpenStake)"';
   if (kind === "connector") marker = 'marker-start="url(#mBall)" marker-end="url(#mBall)"';
   if (kind === "transition") marker = 'marker-end="url(#mArrow)"';
   return '<div class="lrow"><svg width="66" height="14">' +
@@ -1644,8 +1691,17 @@ async function ensureActivityView(ownerId) {
   });
   v = await res.json();
   views.push(v);
-  views.sort((a, b) => a.name.localeCompare(b.name));
+  sortViews();
   return v;
+}
+
+// The view list follows the order the guided activities make their
+// artifacts in (`order`, from the server), not the alphabet. The server
+// lists views in creation order within one activity; the sort is stable,
+// so a view made in this session lands after the ones already there.
+function sortViews() {
+  const rank = v => (typeof v.order === "number" ? v.order : Number.MAX_SAFE_INTEGER);
+  views.sort((a, b) => rank(a) - rank(b));
 }
 
 async function openActivity(ownerId) {
@@ -1731,16 +1787,8 @@ function buildActivityNodesEdges() {
     edges.push(e);
     edgeLayer.appendChild(e.el);
   }
-  for (const fe of act.flows || []) {
-    const from = activityNodeId(activityOwner, fe.from);
-    const to = activityNodeId(activityOwner, fe.to);
-    if (!nodes[from] || !nodes[to]) continue;
-    const e = createEdgeEl({
-      kind: "itemflow", from, to, label: fe.item || "",
-    });
-    edges.push(e);
-    edgeLayer.appendChild(e.el);
-  }
+  // `flow a.x to b.x` lines are read from the model but not drawn
+  // (spec 0031).
   autoPlaceActivity();
 }
 
@@ -1880,6 +1928,11 @@ function syncActivityBar() {
   const bar = document.getElementById("activityBar");
   if (!bar) return;
   bar.classList.toggle("hidden", !(mode === "activity" && expertMode));
+  const ctxBar = document.getElementById("contextBar");
+  if (ctxBar) {
+    ctxBar.classList.toggle("hidden",
+      !(mode === "bdd" && expertMode && isContextView(activeView)));
+  }
   const step = selectedStep();
   const editable = !!step && step !== "start" && step !== "done";
   const set = (id, on) => {
@@ -1891,13 +1944,13 @@ function syncActivityBar() {
   set("actConnectBtn", !!step);
   set("actDecisionBtn", editable);
   set("actForkBtn", editable);
-  set("actFlowBtn", editable);
   const hint = document.getElementById("activityHint");
   if (hint) {
     hint.textContent = connectFrom
       ? "Click the step this connects to"
       : "Click a lane to add a step";
   }
+  if (typeof syncStakeholderBar === "function") syncStakeholderBar();
 }
 
 function laneOfStep(name) {
@@ -1957,7 +2010,12 @@ function formModal(title, fields, onSubmit) {
   modalHead.textContent = title;
   modalBody.innerHTML = fields.map(f =>
     `<label style="display:block;margin:8px 0 4px">${escapeHtml(f.label)}</label>`
-    + `<input type="text" id="fld-${f.id}" value="${escapeHtml(f.value || "")}">`
+    + (f.options
+      ? `<select id="fld-${f.id}">` + f.options.map(o =>
+          `<option value="${escapeHtml(o.value)}"`
+          + (o.value === (f.value || "") ? " selected" : "")
+          + `>${escapeHtml(o.label)}</option>`).join("") + `</select>`
+      : `<input type="text" id="fld-${f.id}" value="${escapeHtml(f.value || "")}">`)
   ).join("");
   modalFoot.innerHTML =
     `<button type="button" id="formCancel">Cancel</button>`
@@ -1974,7 +2032,8 @@ function formModal(title, fields, onSubmit) {
   document.getElementById("formOk").onclick = submit;
   for (const f of fields) {
     const input = document.getElementById("fld-" + f.id);
-    input.addEventListener("focus", () => input.select());
+    if (input.tagName === "INPUT")
+      input.addEventListener("focus", () => input.select());
     input.addEventListener("keydown", evt => { if (evt.key === "Enter") submit(); });
   }
   modalOverlay.classList.remove("hidden");
@@ -2213,20 +2272,6 @@ function wireActivityEditing() {
       });
     });
   });
-  document.getElementById("actFlowBtn").addEventListener("click", () => {
-    const step = selectedStep();
-    if (!step) return;
-    formModal("Item handed on from " + step, [
-      { id: "target", label: "To which step" },
-      { id: "item", label: "What is handed over", value: "payload" },
-    ], values => {
-      if (!values.target) return;
-      activityEdit({
-        op: "add-flow", owner: activityOwner,
-        source: step, target: values.target, item: values.item || "payload",
-      });
-    });
-  });
   const input = document.getElementById("actInline");
   input.addEventListener("keydown", evt => {
     if (evt.key === "Enter") {
@@ -2283,8 +2328,10 @@ function buildBddNodesEdges() {
   // the diagram: `FluidReservoir ◆── Thermistor (inputTempSensor)` says the
   // same thing as `FluidReservoir ◆── inputTempSensor ▷ Thermistor`, and a
   // connector between two types duplicates the one between their usages
+  const noConnectors = isDecompositionView(activeView);
   const shown = model.edges.filter(d =>
     d.from in nodes && d.to in nodes && !hiddenEdges.has(edgeKey(d))
+    && !(noConnectors && d.kind === "connector")
     && !(d.usageId && d.usageId in nodes)
     && !(d.fromUsage && d.fromUsage in nodes && d.toUsage in nodes));
   const pairCount = {};
@@ -2368,22 +2415,14 @@ function renderTreeElem(n, container) {
   if (dotCls) classes.push(dotCls);
   if (!isMember) classes.push("dimmed");
   row.className = classes.join(" ");
-  row.title = isMember ? "" : "not in this view — check to add it";
+  row.title = isMember ? "" : "not in this view";
+  // Spec 0036: the tree is read-only. The checkbox only shows membership;
+  // the method activity that made the View decides its members.
   const cb = document.createElement("input");
   cb.type = "checkbox";
   cb.checked = isMember;
   cb.toggleAttribute("checked", isMember);
-  cb.disabled = mode !== "bdd";
-  cb.addEventListener("change", () => {
-    if (cb.checked) {
-      if (!activeView.elements.includes(n.id)) activeView.elements.push(n.id);
-    } else {
-      activeView.elements = activeView.elements.filter(id => id !== n.id);
-    }
-    rebuild();
-    setDirty(true);
-    finishHistory();
-  });
+  cb.disabled = true;
   const dot = document.createElement("span");
   dot.className = "dot";
   const lbl = document.createElement("span");
@@ -2420,23 +2459,8 @@ function renderTreePkg(name, node, container, forceOpen) {
   cb.checked = allVisible;
   cb.toggleAttribute("checked", allVisible);
   cb.indeterminate = visibleCount > 0 && !allVisible;
-  cb.disabled = mode !== "bdd" || !descendants.length;
-  cb.title = "Add/remove every element in this package";
-  // a click on the checkbox shouldn't also toggle the header's collapse
-  cb.addEventListener("click", evt => evt.stopPropagation());
-  cb.addEventListener("change", () => {
-    const ids = descendants.map(n => n.id);
-    if (cb.checked) {
-      for (const id of ids)
-        if (!activeView.elements.includes(id)) activeView.elements.push(id);
-    } else {
-      const idSet = new Set(ids);
-      activeView.elements = activeView.elements.filter(id => !idSet.has(id));
-    }
-    rebuild();
-    setDirty(true);
-    finishHistory();
-  });
+  cb.disabled = true;  // read-only, like the element rows (spec 0036)
+  cb.title = "Elements of this package in the view";
   hdr.appendChild(cb);
   const tri = document.createElement("span");
   tri.className = "tri";
@@ -2525,9 +2549,8 @@ function updateEmptyHint() {
   const hint = document.getElementById("emptyHint");
   const empty = mode === "bdd" && model && activeView
     && !(activeView.elements || []).some(id => model.nodes.some(n => n.id === id));
-  hint.textContent = expertMode
-    ? "This view is empty. Check elements in the tree to add them."
-    : "This view is empty. Turn Edit on to add elements.";
+  hint.textContent =
+    "This view is empty. The method activity that owns it adds its elements.";
   hint.classList.toggle("hidden", !empty);
 }
 
@@ -2551,6 +2574,7 @@ function rebuild() {
     !!(isTraceView(activeView) && mode === "bdd"));
   if (isTraceView(activeView)) hideSheet();
   updateQuickAdd();
+  if (typeof syncStakeholderBar === "function") syncStakeholderBar();
 }
 
 // ---------------------------------------------------------------- selection / highlight
@@ -2874,6 +2898,10 @@ svg.addEventListener("pointerdown", evt => {
   }
   const nodeEl = evt.target.closest(".node");
   if (nodeEl) {
+    if (expertMode && mode === "bdd" && shConnectFrom) {
+      finishStakeholderConnect(nodeEl.dataset.id);
+      return;
+    }
     if (expertMode && mode === "activity" && connectFrom) {
       const target = activityStepName(nodes[nodeEl.dataset.id]);
       const source = connectFrom;
@@ -3116,6 +3144,7 @@ window.addEventListener("mousedown", evt => {
 }, true);
 window.addEventListener("keydown", evt => {
   if (evt.key === "Escape") {
+    shConnectFrom = null;
     hideMenu();
     hideEdgePopover();
     closeInline();
@@ -3421,24 +3450,13 @@ function nodeMenuItems(id) {
     label: doc ? "Edit documentation link…" : "Add documentation link…",
     action: () => openDocDialog(id, doc),
   });
-  if (mode === "bdd") {
-    items.push({ sep: true });
-    items.push({
-      label: "Remove from view",
-      action: () => {
-        activeView.elements = activeView.elements.filter(x => x !== id);
-        delete posMap()[id];
-        rebuild();
-        setDirty(true);
-        finishHistory();
-      },
-    });
-  }
+  // Spec 0036: no item drops an element from the View. The method
+  // activity that made the View decides its members.
   return items;
 }
 
 function edgeMenuItems(key) {
-  return [{
+  const items = [{
     label: "Hide connection",
     action: () => {
       hiddenEdges.add(key);
@@ -3447,10 +3465,23 @@ function edgeMenuItems(key) {
       finishHistory();
     },
   }];
+  const e = edges.find(x => edgeKey(x.data) === key);
+  if (e && stakeholderEdgeEditable(e)) {
+    items.push({
+      label: "Delete connection",
+      action: () => disconnectStakeholderEdge(e),
+    });
+  }
+  return items;
 }
 
-function backgroundMenuItems() {
+function backgroundMenuItems(at) {
+  const onContext = mode === "bdd" && isContextView(activeView);
   return [
+    ...(onContext ? [
+      { label: "Add external entity…", action: () => addExternalEntity(at) },
+      { sep: true },
+    ] : []),
     {
       label: `Unhide connections (${hiddenEdges.size})`,
       disabled: mode !== "bdd" || !hiddenEdges.size,
@@ -3479,7 +3510,7 @@ svg.addEventListener("contextmenu", evt => {
     showMenu(evt.clientX, evt.clientY, edgeMenuItems(edgeEl.dataset.key));
     return;
   }
-  showMenu(evt.clientX, evt.clientY, backgroundMenuItems());
+  showMenu(evt.clientX, evt.clientY, backgroundMenuItems(toWorld(evt)));
 });
 
 svg.addEventListener("wheel", evt => {
@@ -3646,7 +3677,7 @@ async function createView() {
   });
   const created = await res.json();
   views.push(created);
-  views.sort((a, b) => a.name.localeCompare(b.name));
+  sortViews();
   await switchToView(created.id);
 }
 
@@ -3673,14 +3704,7 @@ async function deleteActiveView() {
   dirty = false;
   setDirty(false);
   views = views.filter(v => v.id !== deletedId);
-  if (!views.length) {
-    const res = await fetch("/api/views", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "Default" }),
-    });
-    views = [await res.json()];
-  }
+  if (!views.length) views = [await createTraceabilityView()];
   await switchToView(views[0].id);
 }
 
@@ -3821,10 +3845,33 @@ async function loadModel() {
   errEl.style.display = "none";
   showWarnings(m.warnings || []);
   model = m;
+  stakeholderInfoKey = null;
   // an activity whose owner vanished from the reloaded model falls back
   if (mode === "activity") applyViewKind(activeView);
+  await refreshTraceabilityMembers();
   updateTitle();
   rebuild();
+}
+
+// The Traceability view's members follow the model (spec 0040). After a
+// reload, take the members the server works out now; positions moved in
+// this tab win over the server's.
+async function refreshTraceabilityMembers() {
+  if (!activeView || activeView.kind !== "traceability" || !activeViewId) return;
+  let fresh;
+  try {
+    const res = await fetch(`/api/views/${activeViewId}`);
+    if (!res.ok) return;
+    fresh = await res.json();
+  } catch (e) { return; }
+  const mine = activeView.nodes || {};
+  activeView.elements = fresh.elements || [];
+  const nodes = {};
+  for (const id of activeView.elements) {
+    const p = mine[id] || (fresh.nodes || {})[id];
+    if (p) nodes[id] = p;
+  }
+  activeView.nodes = nodes;
 }
 
 // The activity tool just wrote this view file. Load that file and draw it.
@@ -3917,37 +3964,28 @@ function placeNewNode(id) {
   updateAllEdges();
 }
 
+// The Traceability view (spec 0040): the server works out its members
+// from the model each time it is read, so nothing is seeded here.
+async function createTraceabilityView() {
+  const res = await fetch("/api/views", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Traceability", kind: "traceability" }),
+  });
+  return await res.json();
+}
+
 // ensures `views` is non-empty and activeView/activeViewId point at a real
-// view; a brand-new folder (no views yet) gets one auto-created and seeded
-// with every current element, so the first launch isn't a blank canvas
+// view; a brand-new folder (no views yet) gets the Traceability view, so
+// the first launch isn't a blank canvas
 async function bootstrapViews() {
   views = await (await fetch("/api/views")).json();
-  if (!views.length) {
-    const res = await fetch("/api/views", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "Default" }),
-    });
-    const created = await res.json();
-    const seeded = {
-      version: VIEW_VERSION, name: created.name,
-      // defs only — usage nodes are opt-in, and seeding both levels would
-      // put every part on the canvas twice
-      elements: model.nodes.filter(n => !n.usageOwner).map(n => n.id),
-      nodes: {}, hiddenEdges: [], view: null, options: {},
-    };
-    await fetch(`/api/views/${created.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(seeded),
-    });
-    views = [created];
-  }
+  if (!views.length) views = [await createTraceabilityView()];
   for (const a of model.activities || []) {
     if (!views.some(v => v.activityOwner === a.owner))
       await ensureActivityView(a.owner);
   }
-  views.sort((a, b) => a.name.localeCompare(b.name));
+  sortViews();
 
   const firstBdd = views.find(v => (v.kind || "bdd") !== "activity") || views[0];
   const known = id => views.some(v => v.id === id);
@@ -4751,6 +4789,343 @@ async function commitModelEdit(body, clearIds) {
     qaBusy = false;
   }
 }
+
+// ---------------------------------------------------------------- stakeholder edits
+//
+// Edit on, Stakeholders view: add a stakeholder or a need, connect a need
+// to another stakeholder, and delete a connection. The edits change
+// process/stakeholders.yaml and the stakeholder tool writes the SysML and
+// the state files again, so a later run does not undo them. Spec 0037.
+
+const STAKEHOLDER_VIEW_ID = "stakeholders";
+let stakeholderInfo = null;     // GET /api/stakeholders for the open project
+let stakeholderInfoKey = null;  // the view it was fetched for
+let shConnectFrom = null;       // node id the next click connects
+let shMessage = null;           // { text, bad } from the last edit
+
+function isStakeholderView(v) {
+  return !!v && v.kind !== "activity" && activeViewId === STAKEHOLDER_VIEW_ID;
+}
+
+function stakeholderEditing() {
+  return !!(model && mode === "bdd" && expertMode && isStakeholderView(activeView)
+    && stakeholderInfo && stakeholderInfo.editable);
+}
+
+// "person" or "need" for a node on the view, by its name in the register
+function stakeholderEnd(id) {
+  const n = nodes[id];
+  if (!n || !stakeholderInfo) return null;
+  const name = n.data.name;
+  if ((stakeholderInfo.stakeholders || []).includes(name))
+    return { kind: "person", name };
+  if ((stakeholderInfo.needs || []).some(x => x.name === name))
+    return { kind: "need", name };
+  return null;
+}
+
+function stakeholderEdgeEditable(e) {
+  return !!e && e.data.kind === "stakeholder" && stakeholderEditing();
+}
+
+function selectedStakeholderEdge() {
+  if (!selection || selection.type !== "edge") return null;
+  const e = edges.find(x => edgeKey(x.data) === selection.key);
+  return stakeholderEdgeEditable(e) ? e : null;
+}
+
+function setShHint(text, bad) {
+  shMessage = text ? { text, bad: !!bad } : null;
+  syncStakeholderBar();
+}
+
+async function refreshStakeholderInfo() {
+  const key = activeViewId;
+  stakeholderInfoKey = key;
+  let info = null;
+  try {
+    const res = await fetch("/api/stakeholders");
+    if (res.ok) info = await res.json();
+  } catch (err) {
+    info = null;
+  }
+  if (stakeholderInfoKey !== key) return;
+  stakeholderInfo = info;
+  syncStakeholderBar();
+}
+
+function syncStakeholderBar() {
+  const bar = document.getElementById("stakeholderBar");
+  if (!bar) return;
+  const onView = !!(model && mode === "bdd" && isStakeholderView(activeView));
+  if (onView && stakeholderInfoKey !== activeViewId) refreshStakeholderInfo();
+  const show = onView && expertMode && !!stakeholderInfo;
+  bar.classList.toggle("hidden", !show);
+  if (!show) { shConnectFrom = null; return; }
+  const editable = !!stakeholderInfo.editable;
+  const end = selection && selection.type === "node" ? stakeholderEnd(selection.id) : null;
+  const set = (id, on) => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = !on;
+  };
+  set("shAddBtn", editable);
+  set("shNeedBtn", editable && (stakeholderInfo.stakeholders || []).length > 0);
+  set("shConnectBtn", editable && !!end);
+  set("shDisconnectBtn", editable && !!selectedStakeholderEdge());
+  const hint = document.getElementById("stakeholderHint");
+  if (!hint) return;
+  let text = "Select a need or a stakeholder to connect it";
+  let bad = false;
+  if (!editable) {
+    text = stakeholderInfo.reason || "";
+    bad = true;
+  } else if (shConnectFrom) {
+    text = (stakeholderEnd(shConnectFrom) || {}).kind === "need"
+      ? "Click the stakeholder who shares this need"
+      : "Click the need this stakeholder states";
+  } else if (shMessage) {
+    text = shMessage.text;
+    bad = shMessage.bad;
+  }
+  hint.textContent = text;
+  hint.classList.toggle("bad", bad);
+}
+
+function nodeIdNamed(name) {
+  return Object.keys(nodes).find(id => nodes[id].data.name === name) || null;
+}
+
+// A new stakeholder goes under the others; a new need beside its stakeholder.
+function placeStakeholderNode(id, ownerName) {
+  const n = nodes[id];
+  if (!n) return;
+  const owner = ownerName ? nodeIdNamed(ownerName) : null;
+  const others = Object.keys(nodes).filter(other => other !== id);
+  if (owner && nodes[owner]) {
+    const o = nodes[owner];
+    const linked = edges.filter(e => e.data.kind === "stakeholder"
+      && e.data.to === owner && e.data.from !== id && nodes[e.data.from]);
+    const col = linked.length ? nodes[linked[0].data.from].x : o.x + o.w + 240;
+    let y = o.y;
+    for (const e of linked) {
+      const need = nodes[e.data.from];
+      y = Math.max(y, need.y + need.h + 40);
+    }
+    n.x = col;
+    n.y = y;
+  } else if (others.length) {
+    const people = others.filter(other => stakeholderEnd(other)
+      && stakeholderEnd(other).kind === "person");
+    const pool = people.length ? people : others;
+    n.x = Math.min(...pool.map(other => nodes[other].x));
+    n.y = Math.max(...others.map(other => nodes[other].y + nodes[other].h)) + 60;
+  } else {
+    n.x = 40;
+    n.y = 40;
+  }
+  n.el.setAttribute("transform", `translate(${n.x},${n.y})`);
+  posMap()[id] = { x: n.x, y: n.y };
+  updateAllEdges();
+}
+
+async function stakeholderEdit(body, ownerName) {
+  if (qaBusy) return;
+  qaBusy = true;
+  shConnectFrom = null;
+  setShHint("");
+  setSaveStatus("saving");
+  try {
+    const res = await fetch("/api/stakeholders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    let data = {};
+    try { data = await res.json(); }
+    catch (err) { data = {}; }
+    if (switchedAway(data)) return;
+    if (!res.ok || !data.ok)
+      throw new Error(data.error || "Could not update the stakeholders.");
+    await loadModel();
+    if (mode === "bdd" && activeView) {
+      for (const id of data.showIds || []) {
+        if (id && !activeView.elements.includes(id)) activeView.elements.push(id);
+      }
+      rebuild();
+      for (const id of data.addedIds || []) placeStakeholderNode(id, ownerName);
+      const focus = (data.addedIds || []).slice(-1)[0];
+      if (focus && nodes[focus]) {
+        selectNode(focus);
+        centerOn(focus);
+      }
+    }
+    finishHistory(data.files);
+    await save();
+    await refreshStakeholderInfo();
+    setShHint(data.message || "Saved");
+  } catch (err) {
+    setSaveStatus("error");
+    setShHint(err.message || "Could not update the stakeholders.", true);
+  } finally {
+    qaBusy = false;
+    syncStakeholderBar();
+  }
+}
+
+function finishStakeholderConnect(targetId) {
+  const from = shConnectFrom;
+  shConnectFrom = null;
+  const a = stakeholderEnd(from);
+  const b = stakeholderEnd(targetId);
+  if (!a || !b || from === targetId) { syncStakeholderBar(); return; }
+  if (a.kind === b.kind) {
+    setShHint("Connect a stakeholder to a need.", true);
+    syncStakeholderBar();
+    return;
+  }
+  stakeholderEdit({ action: "connect", a: a.name, b: b.name });
+}
+
+function disconnectStakeholderEdge(e) {
+  const need = nodes[e.data.from], person = nodes[e.data.to];
+  const needName = need ? need.data.name : String(e.data.from).split("::").pop();
+  const personName = person ? person.data.name : String(e.data.to).split("::").pop();
+  stakeholderEdit({ action: "disconnect", need: needName, stakeholder: personName });
+}
+
+function wireStakeholderEditing() {
+  if (wireStakeholderEditing.done) return;
+  wireStakeholderEditing.done = true;
+  document.getElementById("shAddBtn").addEventListener("click", () => {
+    const info = stakeholderInfo || {};
+    formModal("Add stakeholder", [
+      { id: "name", label: "Name" },
+      { id: "description", label: "Short description (optional)" },
+      { id: "category", label: "Category", options: [{ value: "", label: "Not set" }]
+          .concat((info.categories || []).map(c => ({ value: c.id, label: c.label }))) },
+      { id: "relation", label: "Relation to the system", options: [{ value: "", label: "Not set" }]
+          .concat((info.relations || []).map(r => ({ value: r.id, label: r.label }))) },
+    ], values => {
+      if (!values.name) { setShHint("Type a name.", true); return; }
+      stakeholderEdit({ action: "add_stakeholder", ...values });
+    });
+  });
+  document.getElementById("shNeedBtn").addEventListener("click", () => {
+    const info = stakeholderInfo || {};
+    const end = selection && selection.type === "node" ? stakeholderEnd(selection.id) : null;
+    formModal("Add stakeholder need", [
+      { id: "stakeholder", label: "Stated by",
+        value: end && end.kind === "person" ? end.name : (info.stakeholders || [])[0],
+        options: (info.stakeholders || []).map(name => ({ value: name, label: name })) },
+      { id: "text", label: "Need, in a sentence (The nurse needs to …)" },
+      { id: "name", label: "Short name (optional, e.g. Stable temperature)" },
+    ], values => {
+      if (!values.text) { setShHint("Write the need in a sentence.", true); return; }
+      stakeholderEdit({ action: "add_need", ...values }, values.stakeholder);
+    });
+  });
+  document.getElementById("shConnectBtn").addEventListener("click", () => {
+    if (!selection || selection.type !== "node" || !stakeholderEnd(selection.id)) return;
+    shConnectFrom = selection.id;
+    setShHint("");
+  });
+  document.getElementById("shDisconnectBtn").addEventListener("click", () => {
+    const e = selectedStakeholderEdge();
+    if (e) disconnectStakeholderEdge(e);
+  });
+}
+wireStakeholderEditing();
+
+// ---- Context view: add an external entity (spec 0038) ----
+// SysML has no "context element". Something outside the system is an
+// external entity: a part def specializing ExternalEntity through its
+// kind, a part in SystemContext, and a connection to the system. The
+// server adds it to process/context.yaml and runs the context tool again,
+// so the next run of the activity keeps it.
+function setContextHint(text, isErr) {
+  const el = document.getElementById("contextHint");
+  if (!el) return;
+  el.textContent = text || "";
+  el.classList.toggle("err", !!isErr);
+}
+
+async function addExternalEntity(at) {
+  if (!activeView || !isContextView(activeView)) return;
+  let opts = {};
+  try { opts = await (await fetch("/api/context")).json(); }
+  catch (err) { opts = {}; }
+  if (!opts.editable) {
+    setContextHint(opts.reason || "The context cannot be edited here.", true);
+    return;
+  }
+  const dirLabels = { in: "In (to the system)", out: "Out (from the system)", both: "Both" };
+  formModal("Add external entity", [
+    { id: "name", label: "Name (a person, system, or place outside the system)" },
+    { id: "kind", label: "Kind", value: "system", options: [
+      { value: "", label: "Not set" },
+      ...(opts.kinds || []).map(k => ({ value: k.id, label: k.label })),
+    ] },
+    { id: "interaction", label: "Interaction (optional), e.g. supplies power" },
+    { id: "direction", label: "Direction", options: [
+      { value: "", label: "Not set" },
+      ...(opts.directions || []).map(d => ({ value: d, label: dirLabels[d] || d })),
+    ] },
+  ], values => {
+    if (!values.name) return;
+    submitExternalEntity(values, at);
+  });
+}
+
+async function submitExternalEntity(values, at) {
+  if (submitExternalEntity.busy) return;
+  submitExternalEntity.busy = true;
+  setContextHint("", false);
+  setSaveStatus("saving");
+  try {
+    const res = await fetch("/api/context", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "add_entity", ...values }),
+    });
+    let data = {};
+    try { data = await res.json(); } catch (err) { data = {}; }
+    if (switchedAway(data)) return;
+    if (!res.ok || !data.ok) throw new Error(data.error || "Could not update the context.");
+    await loadModel();
+    const added = data.addedIds || [];
+    if (mode === "bdd" && activeView) {
+      for (const id of added) {
+        if (!activeView.elements.includes(id)) activeView.elements.push(id);
+      }
+      rebuild();
+      for (const id of added) {
+        const n = nodes[id];
+        if (n && at) {
+          // Where the canvas was right-clicked.
+          n.x = at.x - n.w / 2;
+          n.y = at.y - n.h / 2;
+          n.el.setAttribute("transform", `translate(${n.x},${n.y})`);
+          posMap()[id] = { x: n.x, y: n.y };
+        } else {
+          placeNewNode(id);
+        }
+      }
+      updateAllEdges();
+      const last = added[added.length - 1];
+      if (last && nodes[last]) selectNode(last);
+    }
+    finishHistory(data.files);
+    await save();
+    setContextHint(data.message || "Added", false);
+  } catch (err) {
+    setSaveStatus("error");
+    setContextHint(err.message || "Could not update the context.", true);
+  } finally {
+    submitExternalEntity.busy = false;
+  }
+}
+
+document.getElementById("addEntityBtn").addEventListener("click", () => addExternalEntity(null));
 
 document.getElementById("undoBtn").addEventListener("click", undo);
 document.getElementById("redoBtn").addEventListener("click", redo);

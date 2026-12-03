@@ -476,8 +476,12 @@ function renderView(view, selected) {
   document.getElementById("title").textContent = view.name;
   const nodes = place(view);
   const hidden = new Set(view.hiddenEdges || []);
+  // a decomposition view draws composition only, no connectors (spec 0035)
+  const noConnectors = ((view.name || "") + " " + (view.id || ""))
+    .toLowerCase().includes("decomposition");
   const shown = (model.edges || []).filter(d =>
     nodes[d.from] && nodes[d.to] && !hidden.has(edgeKey(d))
+    && !(noConnectors && d.kind === "connector")
     && !(d.usageId && nodes[d.usageId])
     && !(d.fromUsage && nodes[d.fromUsage] && d.toUsage && nodes[d.toUsage]));
   let maxX = 320, maxY = 200;

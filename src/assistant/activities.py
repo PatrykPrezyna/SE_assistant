@@ -29,6 +29,7 @@ class Activity:
         register_file=None,
         view_id="",
         legacy_state_file=None,
+        writes_activity_views=False,
     ):
         self.id = id
         self.name = name
@@ -39,6 +40,8 @@ class Activity:
         self.legacy_state_file = legacy_state_file
         self.register_file = register_file
         self.view_id = view_id
+        # True for the activity that writes one activity view per use case
+        self.writes_activity_views = writes_activity_views
         self.offer = offer
         self.rules = rules
         self.check_description = check_description
@@ -288,9 +291,10 @@ ACTIVITIES = [
         prefix="scenarios",
         script="operational_scenarios.py",
         state_file="process/scenarios_state.yaml",
+        writes_activity_views=True,
         offer=(
-            "take one use of the product. Who does what, in which order, and "
-            "what is handed over? Name the use first."
+            "take one use of the product. Who does what, and in which order? "
+            "Name the use first."
         ),
         check_description=(
             "Read the use-case activity diagrams in the model and report which "
@@ -303,8 +307,7 @@ ACTIVITIES = [
             "diagram. Change a diagram with edit_activity, then call this."
         ),
         rules="""- A scenario is one use of the product as an activity diagram: a use case
-  with steps, a lane for whoever does each step, the order, and what is
-  handed over.
+  with steps, a lane for whoever does each step, and the order.
 - Start a new scenario with edit_activity, op add-activity: name is the use
   (UpperCamelCase, such as DeliverInfusion) and actors are the lanes. Take
   the lanes from the stakeholder list and the context. The system itself can
@@ -312,7 +315,6 @@ ACTIVITIES = [
 - Add each step with edit_activity, op add-action, with its lane and the step
   it follows. Use start for the first step, and set splice to true so the
   steps stay in one line.
-- Something handed from one step to another is op add-flow.
 - Do not invent a step, a person, or an item the team did not state.
 - After the edits, call scenarios_apply. It records whether the activity is
   done, and writes the activity view of each use case that has none, so the
@@ -690,6 +692,23 @@ def view_files():
             if name not in names:
                 names.append(name)
     return names
+
+
+def view_rank(view_id, kind=None):
+    """Position in ACTIVITIES of the activity that creates this view.
+
+    A view an activity owns takes the first activity that owns it; an
+    activity view (one per use case) takes the activity that writes those.
+    Any other view is the team's own and ranks after every activity.
+    """
+    for index, activity in enumerate(ACTIVITIES):
+        if activity.view_id and activity.view_id == view_id:
+            return index
+    if kind == "activity":
+        for index, activity in enumerate(ACTIVITIES):
+            if activity.writes_activity_views:
+                return index
+    return len(ACTIVITIES)
 
 
 def state_path(model_folder, activity):

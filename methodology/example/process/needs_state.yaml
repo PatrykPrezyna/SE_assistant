@@ -29,18 +29,6 @@ stakeholders:
     interacts: true
     needs:
       - NEED-5
-  - name: SystemsEngineer
-    category: internal
-    relation: supports
-    interacts: false
-    needs:
-      - NEED-3
-  - name: NotifiedBody
-    category: regulatory
-    relation: influences
-    interacts: false
-    needs:
-      - NEED-4
   - name: ServiceTechnician
     category: other
     relation: supports

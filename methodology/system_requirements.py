@@ -652,7 +652,7 @@ def _merge_view(existing, existed, elements, positions):
     if existed and isinstance(current.get("options"), dict):
         options = current["options"]
     else:
-        options = {"edgeLabels": True}
+        options = {}  # follow the explorer's Display defaults
     hidden = current.get("hiddenEdges")
     if not isinstance(hidden, list):
         hidden = []

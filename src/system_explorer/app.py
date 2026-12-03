@@ -31,6 +31,7 @@ import sys
 import threading
 import time
 import webbrowser
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -49,6 +50,7 @@ from .projects import (
     read_project_cookie,
 )
 from .request_guard import BadRequestBody, local_refusal, read_json_body
+from . import traceability
 from .version import __version__
 
 # Assistant imports are done on-demand to avoid circular dependencies
@@ -484,6 +486,9 @@ def _lanes_in(children):
 
 def _read_behavior(name, children, model, warn):
     """Read an action body: actions, successions, control nodes, item flows.
+
+    Item flows are still read so an edit keeps them, but the viewer does not
+    draw them (spec 0031).
 
     `then` right after an action declaration leaves that action (standard
     shorthand). Consecutive `then`s after a fork all leave the fork, which
@@ -1275,6 +1280,29 @@ def load_folder(folder: Path):
 
 
 RE_VIEW_ID = re.compile(r"^[a-z0-9-]+$")
+
+
+def view_order(view_id, data):
+    """Where a view sits in the view list: the position of the guided
+    activity that creates it, so the list follows the order the artifacts
+    are made in. A view no activity creates ranks after all of them."""
+    try:
+        from assistant.activities import view_rank
+    except ImportError:  # the assistant package is not installed
+        return 0
+    kind = data.get("kind") if isinstance(data, dict) else None
+    return view_rank(view_id, kind)
+
+
+def view_sort_key(view_id, data):
+    """Activity order first, then creation order (`created`, written when
+    a view is made from the explorer), then the name. A view without
+    `created` was written before the stamp existed, so it comes first."""
+    data = data if isinstance(data, dict) else {}
+    created = data.get("created")
+    return (view_order(view_id, data),
+            created if isinstance(created, str) else "",
+            str(data.get("name") or view_id).lower())
 # Project folder ids, plus example / infusion / repository / model.
 RE_PROJECT_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}$")
 # Only these two query keys are safe to keep across a sign-in redirect.
@@ -1411,6 +1439,17 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             if self.views_dir is None:
                 return None
             return self.views_dir / f"{view_id}.json"
+
+        def _model_or_none(self):
+            """The parsed model, or None when the folder has none or it
+            does not parse; a computed view then keeps its saved members."""
+            if self.model_folder is None:
+                return None
+            try:
+                model, _paths = load_folder(self.model_folder)
+            except Exception:  # a parse error shows on /api/model
+                return None
+            return model
 
         def _cookie_secure(self):
             return bool(cloud and cloud.auth and cloud.auth.secure)
@@ -2089,6 +2128,18 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 except Exception as exc:  # surface parse errors in the UI
                     self._send(json.dumps(
                         {"error": str(exc), "explorerVersion": __version__}))
+            elif path == "/api/stakeholders":
+                if self.model_folder is None:
+                    self.send_error(409, "no project")
+                    return
+                from .stakeholder_edit import options as stakeholder_options
+                self._send(json.dumps(stakeholder_options(self.model_folder)))
+            elif path == "/api/context":
+                if self.model_folder is None:
+                    self.send_error(409, "no project")
+                    return
+                from .context_edit import options as context_options
+                self._send(json.dumps(context_options(self.model_folder)))
             elif path == "/api/layout":
                 if self.layout_path and self.layout_path.exists():
                     self._send(self.layout_path.read_text(encoding="utf-8"))
@@ -2097,11 +2148,22 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             elif path == "/api/views":
                 views = []
                 if self.views_dir is not None and self.views_dir.is_dir():
-                    for p in sorted(self.views_dir.glob("*.json")):
+                    listed = []
+                    for p in self.views_dir.glob("*.json"):
                         try:
                             data = json.loads(p.read_text(encoding="utf-8"))
                         except (OSError, ValueError):
                             continue
+                        if isinstance(data, dict):
+                            listed.append((p, data))
+                    listed.sort(key=lambda pd: view_sort_key(pd[0].stem, pd[1]))
+                    # the Traceability view's members come from the model
+                    if any(traceability.is_traceability(d) for _, d in listed):
+                        model = self._model_or_none()
+                        listed = [(p, traceability.compute(model, d)
+                                   if traceability.is_traceability(d) else d)
+                                  for p, d in listed]
+                    for p, data in listed:
                         # the home page shows a card per view, so the
                         # listing carries what a card needs (blurb + size)
                         # and callers stay at one request
@@ -2114,12 +2176,21 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                                 len(elements) if isinstance(elements, list) else 0,
                             "kind": data.get("kind") or "bdd",
                             "activityOwner": data.get("activityOwner"),
+                            "order": view_order(p.stem, data),
                         })
                 self._send(json.dumps(views))
             elif path.startswith("/api/views/"):
                 p = self._view_path(path[len("/api/views/"):])
                 if p and p.is_file():
-                    self._send(p.read_text(encoding="utf-8"))
+                    text = p.read_text(encoding="utf-8")
+                    try:
+                        data = json.loads(text)
+                    except ValueError:
+                        data = None
+                    if traceability.is_traceability(data):
+                        text = json.dumps(traceability.compute(
+                            self._model_or_none(), data), indent=2)
+                    self._send(text)
                 else:
                     self.send_error(404, "view not found")
             elif path == "/api/doc":
@@ -2225,7 +2296,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 self._send(json.dumps({
                     "messages": [], "notes": [], "error": exc.message,
                 }), status=exc.status)
-            elif path == "/api/model/edit":
+            elif path in ("/api/model/edit", "/api/stakeholders", "/api/context"):
                 message = (
                     "Request body must be JSON." if exc.status == 400
                     else "Request is too large."
@@ -2254,6 +2325,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             chatting = bool(path == "/api/chat" and assistant_settings)
             writing = chatting or path in (
                 "/api/layout", "/api/views", "/api/model/edit", "/api/activity",
+                "/api/stakeholders", "/api/context",
             )
             if chatting and not self._check_assistant_auth():
                 self.send_error(401, "Authentication required")
@@ -2346,6 +2418,43 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 self._send(json.dumps(self._note_switch(result)),
                            status=200 if result.get("ok") else 400)
                 return
+            if path == "/api/stakeholders":
+                # The Stakeholders view edits the register (spec 0037).
+                from .stakeholder_edit import apply_edit as stakeholder_edit
+                try:
+                    result = stakeholder_edit(self.model_folder, body)
+                except Exception as exc:
+                    print(f"stakeholder edit failed: {exc}", file=sys.stderr)
+                    self._send('{"ok": false, "error": "Could not update the stakeholders."}',
+                               status=500)
+                    return
+                if result.get("ok") and result.get("changed"):
+                    self._saved(
+                        [self.model_folder / name for name in result["changed"]],
+                        result.get("message") or "Update stakeholders",
+                    )
+                self._send(json.dumps(self._note_switch(result)),
+                           status=200 if result.get("ok") else 400)
+                return
+            if path == "/api/context":
+                # The Context view adds external entities to the register
+                # (spec 0038).
+                from .context_edit import apply_edit as context_edit
+                try:
+                    result = context_edit(self.model_folder, body)
+                except Exception as exc:
+                    print(f"context edit failed: {exc}", file=sys.stderr)
+                    self._send('{"ok": false, "error": "Could not update the context."}',
+                               status=500)
+                    return
+                if result.get("ok") and result.get("changed"):
+                    self._saved(
+                        [self.model_folder / name for name in result["changed"]],
+                        result.get("message") or "Update context",
+                    )
+                self._send(json.dumps(self._note_switch(result)),
+                           status=200 if result.get("ok") else 400)
+                return
             if path == "/api/layout":
                 self.layout_path.write_text(
                     json.dumps(body, indent=2) + "\n", encoding="utf-8"
@@ -2358,11 +2467,16 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 kind = body.get("kind") or "bdd"
                 activity_owner = body.get("activityOwner")
                 description = body.get("description") or ""
+                if kind == traceability.KIND and not description:
+                    description = traceability.DESCRIPTION
                 self.views_dir.mkdir(parents=True, exist_ok=True)
                 existing = {p.stem for p in self.views_dir.glob("*.json")}
                 view_id = _slugify(name, existing)
                 data = {"version": 1, "name": name, "elements": [], "nodes": {},
-                        "hiddenEdges": [], "view": None, "options": {}}
+                        "hiddenEdges": [], "view": None, "options": {},
+                        # the view list keeps views in the order they were made
+                        "created": datetime.now(timezone.utc).strftime(
+                            "%Y-%m-%dT%H:%M:%S.%fZ")}
                 if kind != "bdd":
                     data["kind"] = kind
                 if activity_owner:
@@ -2380,6 +2494,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     "elementCount": 0,
                     "kind": kind,
                     "activityOwner": activity_owner,
+                    "order": view_order(view_id, data),
                 })))
             elif path == "/api/activity":
                 from .activity_edit import ActivityEditError, apply_edit

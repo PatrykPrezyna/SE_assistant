@@ -4,6 +4,8 @@
 **Author:** System
 **Date:** 2026-11-28
 
+**Superseded in part:** spec 0031 removes item flows (`flow`, the dashed arrow, the Item flow button, `add-flow`). Its rules win where this spec says otherwise.
+
 Spec 0002 is the swimlane activity diagram. Spec 0003 is undo and the
 save-status word. Spec 0005 (open in parallel) is project naming. This
 spec does not change the activity toolbar, the project menu, or how a
