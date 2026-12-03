@@ -1,0 +1,704 @@
+"""The guided activities, in the order the assistant offers them.
+
+One entry per activity: the script that checks and applies it, the tool
+names the model may call, the files it keeps, the view it opens, the
+rules that go into the prompt, and the sentence that offers it. The
+tool list, the notes, the hand-off, and the opening message are all
+built from this list (specs 0020, 0025, and 0026). The activities
+themselves, with their methods and sources, are in
+methodology/product-development.yaml.
+"""
+
+from pathlib import Path
+
+
+class Activity:
+    def __init__(
+        self,
+        id,
+        name,
+        prefix,
+        script,
+        state_file,
+        offer,
+        rules,
+        check_description,
+        apply_description,
+        apply_schema=None,
+        script_activity=None,
+        register_file=None,
+        view_id="",
+        legacy_state_file=None,
+    ):
+        self.id = id
+        self.name = name
+        self.prefix = prefix
+        self.script = script
+        self.script_activity = script_activity
+        self.state_file = state_file
+        self.legacy_state_file = legacy_state_file
+        self.register_file = register_file
+        self.view_id = view_id
+        self.offer = offer
+        self.rules = rules
+        self.check_description = check_description
+        self.apply_description = apply_description
+        self.apply_schema = apply_schema or {"type": "object", "properties": {}}
+
+    @property
+    def check_tool(self):
+        return f"{self.prefix}_check"
+
+    @property
+    def apply_tool(self):
+        return f"{self.prefix}_apply"
+
+    def tools(self, method_ids=None):
+        """The check and apply tools. `method_ids` adds the method choice.
+
+        Spec 0027: with more than one method, both tools take `method`,
+        one of `method_ids`. check shows what that method would report and
+        writes nothing; apply switches to it and records it.
+        """
+        check_schema = {"type": "object", "properties": {}}
+        apply_schema = self.apply_schema
+        if method_ids and len(method_ids) > 1:
+            listed = ", ".join(method_ids)
+            choice = {
+                "type": "string",
+                "enum": list(method_ids),
+            }
+            check_schema = {
+                "type": "object",
+                "properties": {"method": dict(choice, description=(
+                    f"Optional. Report as if this method were in use ({listed}). "
+                    "Writes nothing. Use it to show the team what a change of "
+                    "method would add."
+                ))},
+            }
+            apply_schema = dict(self.apply_schema)
+            apply_schema["properties"] = dict(self.apply_schema.get("properties") or {})
+            apply_schema["properties"]["method"] = dict(choice, description=(
+                f"Optional. The method the team chose ({listed}); the first is "
+                "the default. Omit it to keep the method in use. Pass only "
+                "method to change it and regenerate from the saved register."
+            ))
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": self.check_tool,
+                    "description": self.check_description,
+                    "parameters": check_schema,
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": self.apply_tool,
+                    "description": self.apply_description,
+                    "parameters": apply_schema,
+                },
+            },
+        ]
+
+
+_SYSTEM = {
+    "type": "string",
+    "description": "UpperCamelCase name of the system of interest.",
+}
+
+ACTIVITIES = [
+    Activity(
+        id="identify-stakeholders",
+        name="Identify stakeholders",
+        prefix="stakeholder",
+        script="stakeholder_analysis.py",
+        script_activity="identify-stakeholders",
+        state_file="process/stakeholders_state.yaml",
+        legacy_state_file="process/state.yaml",
+        register_file="process/stakeholders.yaml",
+        view_id="stakeholders",
+        offer="who has a stake in the product? Start with the people who use it.",
+        check_description=(
+            "Read the stakeholder register and report whether the list is done. "
+            "Also reports guiding questions that nobody on the list seems to "
+            "answer; those notes do not mean the activity is open. "
+            "Does not write files."
+        ),
+        apply_description=(
+            "Write the confirmed stakeholder list and generate the SysML model "
+            "and the Stakeholders view. Call this only after the team has "
+            "confirmed the list. Needs are not part of this activity: omit "
+            "them, and needs already recorded for a stakeholder are kept. "
+            "Omit the arguments to regenerate from the register already saved "
+            "in the model folder."
+        ),
+        apply_schema={
+            "type": "object",
+            "properties": {
+                "system": _SYSTEM,
+                "stakeholders": {
+                    "type": "array",
+                    "description": "The whole list, in order: the end users first.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string"},
+                            "category": {
+                                "type": "string",
+                                "enum": ["customer", "internal", "regulatory", "other"],
+                                "description": (
+                                    "Optional tag. Omit it when the team "
+                                    "has not chosen one."
+                                ),
+                            },
+                            "relation": {
+                                "type": "string",
+                                "enum": ["affected", "influences", "supports"],
+                                "description": (
+                                    "Optional. affected by the system, able to "
+                                    "influence it, or supports a life cycle stage."
+                                ),
+                            },
+                            "interacts": {
+                                "type": "boolean",
+                                "description": (
+                                    "Optional. True when this stakeholder "
+                                    "interacts with the system (an actor; "
+                                    "not necessarily human). False when "
+                                    "they only have a stake."
+                                ),
+                            },
+                            "description": {"type": "string"},
+                        },
+                        "required": ["name"],
+                    },
+                },
+            },
+        },
+        rules="""- A new or empty project starts with the stakeholders, before the context.
+- A stakeholder is anyone with an interest in the product. Many never touch
+  it: the one who pays, the one who approves, the one who develops.
+- Ask for the list first. Then go through the guiding questions of the
+  methodology file, a few at a time, and ask only those the list does not
+  answer. The questions are prompts, not exit rules.
+- Do not invent stakeholders, categories, relations, or interacts values the
+  team did not state.
+- A category is an optional tag: customer, internal, regulatory, or other.
+- A relation is an optional tag: affected, influences, or supports.
+- interacts is optional. true means this stakeholder interacts with the
+  system (an actor; not necessarily a person). false means they have a stake
+  and do not interact.
+- The order of the list matters: the end users first, then the customer who
+  decides to buy, then the others.
+- System and stakeholder names are UpperCamelCase.
+- Do not ask for needs in this activity. Needs come in Define stakeholder needs.
+- Use stakeholder_check to see whether the list is done and which guiding
+  questions look unanswered.
+- Call stakeholder_apply only after the team has confirmed the list, and only
+  when they are building that register rather than editing a model that
+  already has .sysml files.
+- Two methods: guiding-questions (the default, the list) and
+  classify-and-rank (adds a relation for every stakeholder, the order, and
+  conflicts and agents in the descriptions). Under classify-and-rank the
+  activity is done only when every stakeholder has a relation.""",
+    ),
+    Activity(
+        id="define-system-context",
+        name="Define the system context",
+        prefix="context",
+        script="context_diagram.py",
+        state_file="process/context_state.yaml",
+        register_file="process/context.yaml",
+        view_id="context",
+        offer=(
+            "what is the system for, in one line, and what is outside it and "
+            "interacts with it? The people come from the stakeholder list."
+        ),
+        check_description=(
+            "Read the context register and report which exit rules are "
+            "still open. Also prints prompts about power and place, and the "
+            "people on the context who are not on the stakeholder list. "
+            "Those notes do not mean the activity is open. Does not write files."
+        ),
+        apply_description=(
+            "Write the confirmed context register and generate the SysML "
+            "context diagram plus the Context view. Call this only after "
+            "the team has confirmed the list. Omit the arguments to "
+            "regenerate from the register already saved in the model folder."
+        ),
+        apply_schema={
+            "type": "object",
+            "properties": {
+                "system": _SYSTEM,
+                "purpose": {
+                    "type": "string",
+                    "description": "One line on what the system is for.",
+                },
+                "entities": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string"},
+                            "kind": {
+                                "type": "string",
+                                "enum": ["person", "system", "environment"],
+                            },
+                            "interaction": {
+                                "type": "string",
+                                "description": "One short line on what crosses the boundary.",
+                            },
+                            "direction": {
+                                "type": "string",
+                                "enum": ["in", "out", "both"],
+                            },
+                        },
+                        "required": ["name", "kind", "interaction"],
+                    },
+                },
+            },
+        },
+        rules="""- The context is what interacts with the system during its life: people,
+  external systems (devices, software, utilities), and places or environments.
+  Kind is person, system, or environment.
+- Name the system of interest (UpperCamelCase) and one line of purpose.
+- A person on the context is a stakeholder. Take the people from the
+  stakeholder list: ask which of the stakeholders interact with the system.
+  Do not ask again who the stakeholders are. A stakeholder who never touches
+  the system is not on the context.
+- If the team names a person who is not on the stakeholder list, say so and
+  offer to add that person to the list with stakeholder_apply.
+- For each entity, one short line on what flows or happens across the
+  boundary. Direction is optional: in, out, or both.
+- Do not invent entities, interactions, or directions the team did not state.
+- These questions are prompts, not exit rules. Ask them once if the list does
+  not already answer them. They do not block apply:
+  who or what supplies power, data, or material?
+  where is it used, stored, or transported?
+- A person already defined by the stakeholder list is defined once. The
+  context reuses that part def. Do not define it again.
+- Use context_check to see which exit rules are still open.
+- Call context_apply only after the team has confirmed the list.""",
+    ),
+    Activity(
+        id="define-operational-scenarios",
+        name="Define operational scenarios",
+        prefix="scenarios",
+        script="operational_scenarios.py",
+        state_file="process/scenarios_state.yaml",
+        offer=(
+            "take one use of the product. Who does what, in which order, and "
+            "what is handed over? Name the use first."
+        ),
+        check_description=(
+            "Read the use-case activity diagrams in the model and report which "
+            "exit rules are still open: a use with steps, somebody for every "
+            "step, and every step in order. Does not write files."
+        ),
+        apply_description=(
+            "Record the state of the operational scenarios from the use cases "
+            "that are in the model. It takes no arguments and changes no "
+            "diagram. Change a diagram with edit_activity, then call this."
+        ),
+        rules="""- A scenario is one use of the product as an activity diagram: a use case
+  with steps, a lane for whoever does each step, the order, and what is
+  handed over.
+- Start a new scenario with edit_activity, op add-activity: name is the use
+  (UpperCamelCase, such as DeliverInfusion) and actors are the lanes. Take
+  the lanes from the stakeholder list and the context. The system itself can
+  have a lane.
+- Add each step with edit_activity, op add-action, with its lane and the step
+  it follows. Use start for the first step, and set splice to true so the
+  steps stay in one line.
+- Something handed from one step to another is op add-flow.
+- Do not invent a step, a person, or an item the team did not state.
+- After the edits, call scenarios_apply. It records whether the activity is
+  done, and writes the activity view of each use case that has none, so the
+  team can see the diagram. Use scenarios_check to see which exit rules are
+  still open.
+- One scenario with every step done by somebody and in order is enough to
+  finish. The team can add more later.""",
+    ),
+    Activity(
+        id="define-stakeholder-needs",
+        name="Define stakeholder needs",
+        prefix="needs",
+        script="stakeholder_analysis.py",
+        script_activity="define-stakeholder-needs",
+        state_file="process/needs_state.yaml",
+        legacy_state_file="process/state.yaml",
+        register_file="process/stakeholders.yaml",
+        view_id="stakeholders",
+        offer=(
+            "for each stakeholder on the list, why do they care? "
+            "At least one need each."
+        ),
+        check_description=(
+            "Read the stakeholder register and report which stakeholders have "
+            "no stakeholder need yet. Also reports need-wording notes; those "
+            "notes do not mean the activity is open. Does not write files."
+        ),
+        apply_description=(
+            "Write the confirmed stakeholder needs and generate "
+            "stakeholder_needs.sysml and the Stakeholders view. Pass the whole "
+            "list of needs, each with the stakeholder it belongs to. A "
+            "stakeholder who is not on the list is refused: add them with "
+            "stakeholder_apply first. Call this only after the team has "
+            "confirmed the needs. Omit the arguments to regenerate from the "
+            "register already saved in the model folder."
+        ),
+        apply_schema={
+            "type": "object",
+            "properties": {
+                "needs": {
+                    "type": "array",
+                    "description": "Every stakeholder need, not only the new ones.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "stakeholder": {
+                                "type": "string",
+                                "description": "Name on the stakeholder list.",
+                            },
+                            "id": {"type": "string", "description": "Short id such as NEED-1."},
+                            "name": {"type": "string", "description": "UpperCamelCase name."},
+                            "text": {"type": "string"},
+                            "primary": {
+                                "type": "string",
+                                "description": (
+                                    "Five-step method. The primary need this need "
+                                    "is grouped under, a short phrase such as "
+                                    "Easy to carry. Omit it to keep the one recorded."
+                                ),
+                            },
+                            "importance": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 5,
+                                "description": (
+                                    "Five-step method. 1 undesirable, 2 not "
+                                    "important, 3 nice to have, 4 highly "
+                                    "desirable, 5 critical. Omit it to keep the "
+                                    "one recorded."
+                                ),
+                            },
+                            "statement": {
+                                "type": "string",
+                                "description": (
+                                    "Five-step method. The stakeholder's own words "
+                                    "the need was interpreted from, when the team "
+                                    "gave them."
+                                ),
+                            },
+                        },
+                        "required": ["stakeholder", "id", "name", "text"],
+                    },
+                },
+            },
+        },
+        rules="""- Every stakeholder on the list needs at least one stakeholder need before
+  this activity is done.
+- A stakeholder need says why the stakeholder cares. Do not require the word
+  shall, units, or EARS.
+- Need names are UpperCamelCase. Need ids look like NEED-1.
+- Do not invent a need, and do not add or remove a stakeholder here. A new
+  stakeholder goes on the list with stakeholder_apply first.
+- needs_apply takes the whole list of needs. Include the needs that were
+  already recorded, or they are removed.
+- Need-wording notes do not mean the activity is still open.
+- Use needs_check to see which stakeholders have no need yet.
+- Call needs_apply only after the team has confirmed the needs.
+- Two methods: need-per-stakeholder (the default) and five-step (Ulrich and
+  Eppinger). Five-step adds, for every need, the primary need it is grouped
+  under (a short phrase) and its importance from 1 to 5, and keeps the
+  stakeholder's own words as statement when the team gives them. Under
+  five-step the activity is done only when every need has both. Ask the team
+  for the groups and the importance; do not make them up. A need sent without
+  primary, importance, or statement keeps what is recorded.""",
+    ),
+    Activity(
+        id="define-system-requirements",
+        name="Define system requirements",
+        prefix="system_requirements",
+        script="system_requirements.py",
+        state_file="process/system_requirements_state.yaml",
+        register_file="process/system_requirements.yaml",
+        view_id="system-requirements",
+        offer="pick a stakeholder need and write what the system shall do.",
+        check_description=(
+            "Read the system-requirements register and report which exit "
+            "rules are still open, plus quality hints. Does not write files. "
+            "Hints do not block a later apply."
+        ),
+        apply_description=(
+            "Write the confirmed system-requirements register and generate "
+            "system_requirements.sysml. Call this only after the team has "
+            "confirmed the list. Omit the arguments to regenerate from the "
+            "register already saved in the model folder."
+        ),
+        apply_schema={
+            "type": "object",
+            "properties": {
+                "system": {
+                    "type": "string",
+                    "description": (
+                        "UpperCamelCase name of the system of interest. "
+                        "It is the subject of each requirement."
+                    ),
+                },
+                "requirements": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string", "description": "Short id such as REQ-1."},
+                            "name": {"type": "string", "description": "UpperCamelCase name."},
+                            "need": {
+                                "type": "string",
+                                "description": "Need id from stakeholder_needs.sysml, such as NEED-1.",
+                            },
+                            "text": {
+                                "type": "string",
+                                "description": (
+                                    "The <system> shall ... One EARS sentence. "
+                                    "Singular, verifiable, no design."
+                                ),
+                            },
+                        },
+                        "required": ["id", "name", "need", "text"],
+                    },
+                },
+                "deferred": {
+                    "type": "array",
+                    "description": "Needs that are explicitly not system requirements yet.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "need": {"type": "string"},
+                            "reason": {"type": "string"},
+                        },
+                        "required": ["need", "reason"],
+                    },
+                },
+            },
+        },
+        rules="""- A stakeholder need says why. A system requirement says what observable
+  property the system has. Do not prescribe a design.
+- System requirements come after the stakeholder needs. The needs are the
+  ones already in stakeholder_needs.sysml. Do not invent a need.
+- Each requirement has an id like REQ-1, an UpperCamelCase name, the need
+  id it derives from, and one sentence. The subject is the system.
+- Write 'The <system> shall ...'. EARS patterns are a guide:
+  When <trigger>, the <system> shall ...;
+  While <state>, the <system> shall ...;
+  If <unwanted>, then the <system> shall ...;
+  Where <feature>, the <system> shall ....
+  Keep each requirement singular and verifiable.
+- A need that is not a system requirement yet needs an explicit deferred
+  reason. Do not leave it untraced, and do not invent the reason.
+- Call system_requirements_apply only after the team has confirmed the list.
+- Use system_requirements_check to see open exit rules and hints. A hint
+  does not block apply.
+- Do not call stakeholder_apply or needs_apply while writing system
+  requirements.""",
+    ),
+    Activity(
+        id="decompose-the-system",
+        name="Decompose the system",
+        prefix="decomposition",
+        script="system_architecture.py",
+        script_activity="decompose-the-system",
+        state_file="process/decomposition_state.yaml",
+        register_file="process/architecture.yaml",
+        view_id="decomposition",
+        offer=(
+            "which elements does the system need, and how do they group into "
+            "a few chunks? One line on what each chunk does."
+        ),
+        check_description=(
+            "Read the architecture register and report whether the system has "
+            "at least two chunks and each has a description. Also reports "
+            "which system requirements no chunk covers; that note does not "
+            "mean the activity is open. Does not write files."
+        ),
+        apply_description=(
+            "Write the confirmed chunks and generate architecture.sysml and "
+            "the Decomposition view. Pass the whole list of chunks. "
+            "Interfaces already recorded are kept when both ends still exist. "
+            "Call this only after the team has confirmed the chunks. Omit the "
+            "arguments to regenerate from the register already saved in the "
+            "model folder."
+        ),
+        apply_schema={
+            "type": "object",
+            "properties": {
+                "system": _SYSTEM,
+                "chunks": {
+                    "type": "array",
+                    "description": "Every chunk of the system. At least two.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string", "description": "UpperCamelCase name."},
+                            "description": {
+                                "type": "string",
+                                "description": "One line on what the chunk does.",
+                            },
+                            "elements": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "Functions or known components grouped into this chunk.",
+                            },
+                            "requirements": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "Ids of the system requirements this chunk covers, such as REQ-1.",
+                            },
+                        },
+                        "required": ["name", "description"],
+                    },
+                },
+            },
+        },
+        rules="""- A chunk is a part of the system that groups elements. An element is a
+  function the system performs or a component that is already known.
+- Ask for the elements first, then how they group. A decomposition has at
+  least two chunks. A handful is usual.
+- Chunk names are UpperCamelCase. Each chunk has one line on what it does.
+- Ask which system requirements each chunk covers. Use the requirement ids
+  that are already in the model. Do not invent an id.
+- Do not invent a chunk, an element, or a description the team did not state.
+- A requirement no chunk covers is a note. It does not keep the activity open.
+- Use decomposition_check to see which exit rules are still open.
+- Call decomposition_apply only after the team has confirmed the chunks.""",
+    ),
+    Activity(
+        id="define-the-interfaces",
+        name="Define the interfaces",
+        prefix="interfaces",
+        script="system_architecture.py",
+        script_activity="define-the-interfaces",
+        state_file="process/interfaces_state.yaml",
+        register_file="process/architecture.yaml",
+        view_id="interconnections",
+        offer=(
+            "which chunks work together, and what does each pair exchange? "
+            "Then which chunk carries each interaction of the context."
+        ),
+        check_description=(
+            "Read the architecture register and report which chunks have no "
+            "interface and which interactions of the context no chunk carries. "
+            "Does not write files."
+        ),
+        apply_description=(
+            "Write the confirmed interfaces and generate architecture.sysml "
+            "and the Interconnections view. Pass the whole list of interfaces. "
+            "The chunks are kept as they are. Call this only after the team "
+            "has confirmed the interfaces. Omit the arguments to regenerate "
+            "from the register already saved in the model folder."
+        ),
+        apply_schema={
+            "type": "object",
+            "properties": {
+                "interfaces": {
+                    "type": "array",
+                    "description": "Every interface, not only the new ones.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "from": {
+                                "type": "string",
+                                "description": "A chunk, or a name on the context.",
+                            },
+                            "to": {
+                                "type": "string",
+                                "description": "A chunk, or a name on the context.",
+                            },
+                            "item": {
+                                "type": "string",
+                                "description": "One line on what is exchanged.",
+                            },
+                            "kind": {
+                                "type": "string",
+                                "enum": ["material", "energy", "signal"],
+                            },
+                            "incidental": {
+                                "type": "boolean",
+                                "description": "True for an interaction nobody intended, such as heat.",
+                            },
+                        },
+                        "required": ["from", "to", "item"],
+                    },
+                },
+            },
+        },
+        rules="""- An interface is what two chunks exchange, in one line. Kind is optional:
+  material, energy, or signal.
+- from and to are chunk names. One of them may be a name on the context: that
+  is how a chunk carries an interaction with something outside the system.
+- First the pairs of chunks that work together. Then go through the
+  interactions of the context and ask which chunk carries each.
+- Ask once about interactions nobody intended, such as heat or vibration
+  between neighbouring chunks. Mark those incidental.
+- Do not invent an interface, an item, or a kind the team did not state, and
+  do not add or remove a chunk here.
+- interfaces_apply takes the whole list. Include the interfaces that were
+  already recorded, or they are removed.
+- Use interfaces_check to see which exit rules are still open.
+- Call interfaces_apply only after the team has confirmed the interfaces.""",
+    ),
+]
+
+BY_ID = {activity.id: activity for activity in ACTIVITIES}
+
+
+def for_tool(name):
+    """(activity, 'check' or 'apply') for a tool name, or (None, None)."""
+    for activity in ACTIVITIES:
+        if name == activity.check_tool:
+            return activity, "check"
+        if name == activity.apply_tool:
+            return activity, "apply"
+    return None, None
+
+
+def following(activity):
+    """The activity after this one, or None when it is the last."""
+    index = ACTIVITIES.index(activity)
+    if index + 1 < len(ACTIVITIES):
+        return ACTIVITIES[index + 1]
+    return None
+
+
+def tools(methods=None):
+    """Every activity's tools. `methods` maps an activity id to its method ids."""
+    methods = methods or {}
+    result = []
+    for activity in ACTIVITIES:
+        result.extend(activity.tools(methods.get(activity.id)))
+    return result
+
+
+def view_files():
+    """views/<id>.json of every activity that owns a view, without repeats."""
+    names = []
+    for activity in ACTIVITIES:
+        if activity.view_id:
+            name = f"{activity.view_id}.json"
+            if name not in names:
+                names.append(name)
+    return names
+
+
+def state_path(model_folder, activity):
+    return Path(model_folder) / activity.state_file
+
+
+def count_word():
+    words = {
+        1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six",
+        7: "seven", 8: "eight", 9: "nine", 10: "ten",
+    }
+    return words.get(len(ACTIVITIES), str(len(ACTIVITIES)))

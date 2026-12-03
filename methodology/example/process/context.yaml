@@ -1,11 +1,12 @@
-# Input for the context-diagram activity. Edit this file, then run
+# Input for Define the system context. Edit this file, then run
 #   python methodology/context_diagram.py apply methodology/example
 # The tool rewrites context.sysml, views/context.json, and process/context_state.yaml.
 #
 # kind is one of: person, system, environment
 # direction is optional: in, out, or both
-# A part def that stakeholder analysis already wrote (Surgeon, Patient,
-# InfusionPump) is reused. This register does not define it again.
+# The people (Surgeon, Patient, Nurse, ServiceTechnician) come from the
+# stakeholder list. Their part defs, and InfusionPump, are already in
+# stakeholders.sysml and are reused. This register does not define them again.
 
 system: InfusionPump
 purpose: Delivers temperature-controlled fluid to a patient during a procedure.

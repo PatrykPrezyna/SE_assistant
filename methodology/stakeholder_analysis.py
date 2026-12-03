@@ -1,20 +1,31 @@
-"""Stakeholder analysis: check a register and write the SysML it implies.
+"""Stakeholders and their needs: check a register and write the SysML it implies.
 
-The activity is defined in product-development.yaml (steps, categories,
-exit rules, output paths). The team fills in process/stakeholders.yaml in
-a model folder. This script does not invent stakeholders. It checks the
-register against the exit rules and, on `apply`, writes a standard SysML v2
-model, the Stakeholders view, and process/state.yaml.
+Two activities share this script and one register, process/stakeholders.yaml
+(spec 0025). Both are defined in product-development.yaml:
+
+    identify-stakeholders       who has a stake            (--activity stakeholders)
+    define-stakeholder-needs    at least one need for each (--activity needs)
+
+The team fills in the register in a model folder. This script does not
+invent stakeholders or needs. It checks the register against the exit
+rules of the chosen activity and, on `apply`, writes a standard SysML v2
+model, the Stakeholders view, and that activity's process state.
 
     python methodology/stakeholder_analysis.py check <model-folder>
     python methodology/stakeholder_analysis.py apply <model-folder>
+    python methodology/stakeholder_analysis.py apply <model-folder> --activity needs
 
 Exit codes: 0 when every exit rule is met, 2 when the activity is still
 open, 1 when the register or the methodology file is malformed.
 
-`check` and `apply` also print two notes that do not change the exit
-code: roles from the "who is missing" step that look uncovered, and
-light wording hints on user needs. See specs/0012.
+`check` and `apply` also print notes that do not change the exit code:
+guiding questions that look unanswered (the stakeholder activity), and
+light wording hints on stakeholder needs (the needs activity). See
+specs/0012 and specs/0025.
+
+A project written before spec 0025 has user_needs.sysml and
+process/state.yaml. `apply` writes stakeholder_needs.sysml and removes
+the old needs file, so the model does not define each need twice.
 """
 
 import argparse
@@ -23,20 +34,27 @@ import re
 import sys
 from pathlib import Path
 
-ACTIVITY_ID = "stakeholder-analysis"
+ACTIVITY_ID = "identify-stakeholders"
+NEEDS_ACTIVITY_ID = "define-stakeholder-needs"
 DEFAULT_METHODOLOGY = Path(__file__).resolve().parent / "product-development.yaml"
 SYSTEM_DEFAULT = "SystemOfInterest"
 
 BASE_DEF = "Stakeholder"
 CONTEXT_DEF = "OperationalContext"
-NEED_DEF = "UserNeed"
+NEED_DEF = "StakeholderNeed"
 PACKAGE = "Stakeholders"
-NEEDS_PACKAGE = "UserNeeds"
+NEEDS_PACKAGE = "StakeholderNeeds"
 CONTEXT_PACKAGE = "Context"
+
+# Names used before spec 0025. A project that still has them is read, and
+# the next apply writes the new names.
+LEGACY_NEEDS_FILE = "user_needs.sysml"
+LEGACY_NEEDS_PACKAGE = "UserNeeds"
+LEGACY_STATE_FILE = "process/state.yaml"
 
 VIEW_NAME = "Stakeholders"
 VIEW_DESCRIPTION = (
-    "Each stakeholder, and the user needs they stated. "
+    "Each stakeholder, and the stakeholder needs they stated. "
     "A need says why they care. It is not yet a system requirement."
 )
 ROW = 180
@@ -47,45 +65,112 @@ TOP = 40
 IDENT = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 NEED_ID = re.compile(r"^[A-Za-z][A-Za-z0-9-]*$")
 KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
-EXIT_IDS = ("has-stakeholder", "each-has-need")
+STAKEHOLDER_EXIT_IDS = ("has-stakeholder",)
+NEEDS_EXIT_IDS = ("each-has-need",)
+# Every exit rule a method of the activity may use (spec 0027). The first
+# method must have the rules above; a method that extends it may add these.
+STAKEHOLDER_KNOWN_EXIT = STAKEHOLDER_EXIT_IDS + ("each-has-relation",)
+NEEDS_KNOWN_EXIT = NEEDS_EXIT_IDS + ("each-need-has-primary", "each-need-has-importance")
+IMPORTANCE_VALUES = (1, 2, 3, 4, 5)
+PRIMARY_MAX = 80
+PHASES = ("stakeholders", "needs")
 MIN_NEED_WORDS = 4
 OTHER_CATEGORY = "other"
 
-# Who-is-missing heuristic (spec 0012). Name words match the stakeholder
-# name only, so "on a patient" in someone else's description does not
-# count. Text words match that stakeholder's description and category.
-COVERAGE_ROLES = (
+# Guiding questions of the method "stakeholder list from guiding questions"
+# (spec 0025). The classes come from the INCOSE handbook, p. 110, and from
+# Ulrich and Eppinger, p. 68. The question text is in product-development.yaml;
+# this table only says how the script guesses that a question is answered.
+# Name words match the stakeholder name only, so "on a patient" in someone
+# else's description does not count. Text words match that stakeholder's
+# description and category.
+QUESTIONS = (
     (
-        "who uses the product",
+        "uses",
         ("user", "users", "operator", "operators", "clinician", "clinicians"),
         ("use", "uses", "using", "operate", "operates", "operating", "operator", "user"),
     ),
     (
-        "who is affected by the product",
-        ("patient", "patients", "bystander", "bystanders"),
-        ("affected", "affects"),
+        "buys",
+        ("payer", "payers", "buyer", "buyers", "purchaser", "purchasers",
+         "customer", "customers", "procurement"),
+        ("pay", "pays", "paying", "payer", "purchase", "purchases", "buyer", "buy",
+         "buys", "buying", "fund", "funds", "funding", "procure", "procures", "procurement"),
     ),
     (
-        "who pays for the product",
-        ("payer", "payers", "buyer", "buyers", "purchaser", "purchasers"),
-        ("pay", "pays", "paying", "payer", "purchase", "purchases", "buyer", "fund", "funds", "funding"),
+        "maintains",
+        ("maintainer", "maintainers", "technician", "technicians", "service"),
+        ("maintain", "maintains", "maintaining", "maintenance", "repair", "repairs",
+         "service", "services", "servicing"),
     ),
     (
-        "who regulates the product",
-        ("regulator", "regulators", "notified", "authority", "authorities"),
-        ("regulate", "regulates", "regulating", "regulation", "regulatory", "regulator", "notified"),
-    ),
-    (
-        "who maintains the product",
-        ("maintainer", "maintainers", "technician", "technicians"),
-        ("maintain", "maintains", "maintaining", "maintenance", "repair", "repairs"),
-    ),
-    (
-        "who develops the product",
+        "develops",
         ("developer", "developers", "engineer", "engineers", "designer", "designers"),
         ("develop", "develops", "developing", "development", "developer", "engineer"),
     ),
+    (
+        "produces",
+        ("manufacturer", "manufacturers", "producer", "producers", "production",
+         "manufacturing", "assembler", "assemblers"),
+        ("produce", "produces", "producing", "production", "manufacture",
+         "manufactures", "manufacturing", "assemble", "assembles", "assembly"),
+    ),
+    (
+        "sells",
+        ("sales", "seller", "sellers", "distributor", "distributors", "reseller",
+         "resellers", "dealer", "dealers", "marketing"),
+        ("sell", "sells", "selling", "sales", "distribute", "distributes",
+         "distribution", "marketing"),
+    ),
+    (
+        "verifies",
+        ("tester", "testers", "verifier", "verifiers", "validator", "validators",
+         "inspector", "inspectors", "quality"),
+        ("test", "tests", "testing", "verify", "verifies", "verification",
+         "validate", "validates", "validation", "inspect", "inspects", "inspection"),
+    ),
+    (
+        "regulates",
+        ("regulator", "regulators", "notified", "authority", "authorities", "certifier"),
+        ("regulate", "regulates", "regulating", "regulation", "regulatory", "regulator",
+         "notified", "approve", "approves", "approval", "certify", "certifies",
+         "certification"),
+    ),
+    (
+        "decides",
+        ("manager", "managers", "management", "owner", "owners", "sponsor",
+         "sponsors", "director", "directors", "executive", "executives"),
+        ("decide", "decides", "deciding", "decision", "decisions", "sponsor",
+         "sponsors", "sponsoring", "budget"),
+    ),
+    (
+        "external-systems",
+        ("supplier", "suppliers", "vendor", "vendors", "provider", "providers",
+         "integrator", "integrators", "partner", "partners"),
+        ("supply", "supplies", "supplier", "interface", "interfaces", "interfacing",
+         "integrates", "external"),
+    ),
+    (
+        "affected",
+        ("patient", "patients", "bystander", "bystanders", "neighbor", "neighbors",
+         "public", "society", "community"),
+        ("affected", "affects"),
+    ),
+    (
+        "opposes",
+        ("competitor", "competitors", "opponent", "opponents", "detractor",
+         "detractors", "critic", "critics"),
+        ("oppose", "opposes", "opposing", "against", "compete", "competes",
+         "competing", "competitor"),
+    ),
+    (
+        "agents",
+        ("representative", "representatives", "agent", "agents", "proxy",
+         "advocate", "advocates", "association", "union"),
+        ("represent", "represents", "representing", "proxy", "behalf", "advocate"),
+    ),
 )
+QUESTION_IDS = tuple(item[0] for item in QUESTIONS)
 VAGUE_PHRASES = ("user-friendly", "user friendly", "easy to use")
 VAGUE_WORDS = (
     "fast", "easy", "adequate", "flexible", "intuitive", "robust",
@@ -116,10 +201,11 @@ class MethodologyError(Exception):
 
 
 class Result:
-    def __init__(self, code, report, files):
+    def __init__(self, code, report, files, removed=None):
         self.code = code
         self.report = report
         self.files = files  # list of (relative Path, text) to write on apply
+        self.removed = removed or []  # relative Paths to delete on apply
 
 
 def load_yaml(text):
@@ -421,7 +507,267 @@ def _needs_quotes(value):
     return False
 
 
-def load_methodology(path):
+# Keys of a method that describe the method itself. Every other key (the
+# categories, kinds, questions, patterns, importance scale) defines words a
+# register may use, and is shared by all methods of the activity (spec 0027).
+_METHOD_OWN_KEYS = frozenset(
+    {"id", "name", "source", "choose", "extends", "steps", "exit", "optional"}
+)
+
+
+def method_chain(methods, chosen_id, activity_id, path):
+    """The methods from the root to `chosen_id`, following `extends`."""
+    by_id = {method["id"]: method for method in methods}
+    if chosen_id not in by_id:
+        listed = ", ".join(by_id)
+        raise MethodologyError(
+            f"{activity_id} has no method '{chosen_id}'. Its methods are: {listed}."
+        )
+    chain = []
+    seen = set()
+    current = by_id[chosen_id]
+    while current is not None:
+        if current["id"] in seen:
+            raise MethodologyError(
+                f"{path}: method '{current['id']}' of {activity_id} extends itself"
+            )
+        seen.add(current["id"])
+        chain.insert(0, current)
+        parent = current.get("extends")
+        current = by_id.get(parent) if parent else None
+    return chain
+
+
+def merged_method(activity, path, chosen=None):
+    """The method in use, as the one mapping the scripts read.
+
+    Spec 0025: an activity has `methods`, a list, and each method has an
+    id, a name, a source, steps, and exit rules. Spec 0027: the first
+    method is the default and `chosen` picks another. A method that
+    `extends` another has that method's steps and exit rules first, then
+    its own. The words a register may use (categories, relations, kinds,
+    questions, patterns) are taken from every method, so a register stays
+    valid whichever method is in use. The older single `method` mapping is
+    still read. `all` keeps the list, in order; `chain` is the methods in
+    use, root first; `chosen` is the id in use.
+    """
+    activity_id = activity.get("id")
+    methods = activity.get("methods")
+    if methods is None and isinstance(activity.get("method"), dict) \
+            and "all" not in activity["method"]:
+        methods = [activity["method"]]
+    if methods is None and isinstance(activity.get("method"), dict):
+        methods = activity["method"]["all"]
+    if not isinstance(methods, list) or not methods:
+        raise MethodologyError(f"{path}: {activity_id} is missing method")
+    seen = set()
+    for index, method in enumerate(methods):
+        if not isinstance(method, dict):
+            raise MethodologyError(
+                f"{path}: each method of {activity_id} must be a mapping"
+            )
+        method_id = method.get("id")
+        if method_id is None and index == 0 and len(methods) == 1:
+            method_id = method["id"] = "default"
+        if not isinstance(method_id, str) or not method_id:
+            raise MethodologyError(f"{path}: a method of {activity_id} is missing id")
+        if method_id in seen:
+            raise MethodologyError(
+                f"{path}: {activity_id} has two methods with id '{method_id}'"
+            )
+        parent = method.get("extends")
+        if parent is not None and parent not in seen:
+            raise MethodologyError(
+                f"{path}: method '{method_id}' of {activity_id} extends "
+                f"'{parent}', which is not an earlier method of the activity"
+            )
+        seen.add(method_id)
+    chosen = chosen or methods[0]["id"]
+    chain = method_chain(methods, chosen, activity_id, path)
+    merged = {}
+    for method in methods:
+        for key, value in method.items():
+            if key not in _METHOD_OWN_KEYS:
+                merged.setdefault(key, value)
+    steps = []
+    exit_rules = []
+    for method in chain:
+        steps.extend(method.get("steps") or [])
+        for rule in method.get("exit") or []:
+            if not any(
+                isinstance(known, dict) and isinstance(rule, dict)
+                and known.get("id") == rule.get("id")
+                for known in exit_rules
+            ):
+                exit_rules.append(rule)
+    top = chain[-1]
+    for key in ("id", "name", "source", "choose", "extends"):
+        if key in top:
+            merged[key] = top[key]
+    merged["steps"] = steps
+    merged["exit"] = exit_rules
+    merged["all"] = methods
+    merged["chain"] = chain
+    merged["chosen"] = top["id"]
+    merged["previous"] = None
+    merged["requested"] = False
+    return merged
+
+
+def recorded_method(model_folder, activity, default=None):
+    """The method id recorded in the activity's state file.
+
+    None when the activity has no state yet. A state written before
+    methods were recorded (spec 0027) followed the default method, so it
+    gives `default`.
+    """
+    outputs = activity.get("outputs")
+    relative = outputs.get("state") if isinstance(outputs, dict) else None
+    if not isinstance(relative, str) or not relative:
+        return None
+    path = Path(model_folder) / relative
+    if not path.is_file():
+        return None
+    try:
+        state = load_yaml_file(path)
+    except YamlError:
+        return default
+    if not isinstance(state, dict):
+        return default
+    method = state.get("method")
+    return method if isinstance(method, str) and method else default
+
+
+def choose_method(activity, path, model_folder, requested=None, known_exit=None):
+    """Put the method in use on `activity["method"]` (spec 0027).
+
+    `requested` is the method the team asked for, or None to keep the one
+    recorded in the activity's state file, or the default when there is
+    none. A recorded id the methodology file no longer has falls back to
+    the default. `known_exit` is every exit rule id the calling script can
+    check; a method with another rule is refused, so a methodology file
+    cannot ask for a check that does not exist.
+    """
+    if isinstance(requested, str):
+        requested = requested.strip() or None
+    base = merged_method(activity, path)
+    ids = [method["id"] for method in base["all"]]
+    previous = recorded_method(model_folder, activity, default=ids[0])
+    if known_exit is not None:
+        for method in base["all"]:
+            for rule in method.get("exit") or []:
+                rule_id = rule.get("id") if isinstance(rule, dict) else None
+                if rule_id not in known_exit:
+                    raise MethodologyError(
+                        f"{path}: this tool does not check exit rule '{rule_id}' "
+                        f"(method '{method['id']}' of {activity.get('id')})"
+                    )
+    if requested is not None:
+        chosen = requested
+    elif previous in ids:
+        chosen = previous
+    else:
+        chosen = None
+    method = merged_method(activity, path, chosen)
+    method["previous"] = previous if previous in ids else None
+    method["requested"] = requested is not None
+    activity["method"] = method
+    return method
+
+
+def _method_label(method):
+    return method.get("name") or method.get("id") or "a method"
+
+
+def method_lines(activity, command="check"):
+    """The method block of a report: the method in use and the others.
+
+    Shared by every activity script, so each report says the same thing
+    about methods (spec 0027).
+    """
+    method = activity["method"]
+    chain = method.get("chain") or [method]
+    top = chain[-1]
+    lines = []
+    previous = method.get("previous")
+    chosen = method.get("chosen") or top.get("id")
+    all_methods = method.get("all") or [top]
+    by_id = {item.get("id"): item for item in all_methods}
+    if method.get("requested") and previous and previous != chosen:
+        old = by_id.get(previous) or {}
+        if command == "apply":
+            lines.append(
+                f"Method changed from {_method_label(old)} to {_method_label(top)}. "
+                "The register is kept."
+            )
+        else:
+            lines.append(
+                f"With method {_method_label(top)} in place of {_method_label(old)} "
+                f"(apply with method {chosen} to change; nothing was written)."
+            )
+        old_rules = {
+            rule.get("id"): rule.get("text")
+            for rule in merged_method(
+                {"id": "", "methods": all_methods}, "", previous
+            )["exit"]
+        }
+        new_rules = {rule.get("id"): rule.get("text") for rule in method["exit"]}
+        added = [text for rid, text in new_rules.items() if rid not in old_rules]
+        dropped = [text for rid, text in old_rules.items() if rid not in new_rules]
+        for text in added:
+            lines.append(f"  Adds the exit rule: {text}")
+        for text in dropped:
+            lines.append(f"  Drops the exit rule: {text}")
+        lines.append("")
+    if len(all_methods) > 1:
+        heading = f"Method in use: {_method_label(top)} ({chosen})"
+        if len(chain) > 1:
+            heading += f", which extends {_method_label(chain[-2])}"
+        lines.append(heading + ":")
+    else:
+        lines.append("Method:")
+    number = 1
+    for item in chain:
+        for step in item.get("steps") or []:
+            lines.append(f"  {number}. {step['text']}")
+            number += 1
+    lines.append("")
+    others = [item for item in all_methods if item.get("id") != chosen]
+    if others:
+        lines.append("Other methods (apply with method <id> to change; the register is kept):")
+        in_chain = {item.get("id") for item in chain}
+        for item in others:
+            relation = ""
+            if item.get("id") in in_chain:
+                relation = " Simpler: drops the extra exit rules."
+            elif chosen in {
+                link.get("id")
+                for link in method_chain(
+                    all_methods, item["id"], activity.get("id"), ""
+                )
+            }:
+                relation = " Extends the method in use: keeps everything and adds to it."
+            choose = item.get("choose")
+            text = f"  - {item.get('id')}: {_method_label(item)}.{relation}"
+            if choose:
+                text += f" {choose}"
+            lines.append(text)
+        lines.append("")
+    return lines
+
+
+def load_methodology(path, activity_id=None):
+    """Return (methodology id, activity) for one of the two activities here."""
+    activity_id = activity_id or ACTIVITY_ID
+    methodology_id, identify, needs = _load_activities(path)
+    if activity_id == ACTIVITY_ID:
+        return methodology_id, identify
+    if activity_id == NEEDS_ACTIVITY_ID:
+        return methodology_id, needs
+    raise MethodologyError(f"{path}: this tool does not run activity '{activity_id}'")
+
+
+def _load_activities(path):
     data = load_yaml_file(path)
     if not isinstance(data, dict):
         raise MethodologyError(f"{path}: the methodology file must be a mapping")
@@ -431,26 +777,72 @@ def load_methodology(path):
     activities = data.get("activities")
     if not isinstance(activities, list):
         raise MethodologyError(f"{path}: activities must be a list")
-    matches = [item for item in activities if isinstance(item, dict) and item.get("id") == ACTIVITY_ID]
-    if len(matches) != 1:
-        raise MethodologyError(
-            f"{path}: expected exactly one activity '{ACTIVITY_ID}'"
-        )
-    activity = matches[0]
-    _require_activity(activity, path)
-    return methodology_id, activity
+    found = []
+    for wanted in (ACTIVITY_ID, NEEDS_ACTIVITY_ID):
+        matches = [
+            item for item in activities
+            if isinstance(item, dict) and item.get("id") == wanted
+        ]
+        if len(matches) != 1:
+            raise MethodologyError(f"{path}: expected exactly one activity '{wanted}'")
+        activity = matches[0]
+        activity["method"] = merged_method(activity, path)
+        found.append(activity)
+    identify, needs = found
+    _require_identify(identify, path)
+    _require_needs(needs, identify, path)
+    return methodology_id, identify, needs
 
 
-def _require_activity(activity, path):
-    method = activity.get("method")
-    if not isinstance(method, dict):
-        raise MethodologyError(f"{path}: {ACTIVITY_ID} is missing method")
-    steps = method.get("steps")
+def _require_steps(activity, path):
+    steps = activity["method"].get("steps")
     if not isinstance(steps, list) or not steps:
-        raise MethodologyError(f"{path}: {ACTIVITY_ID} needs at least one method step")
-    for step in steps:
-        if not isinstance(step, dict) or not isinstance(step.get("text"), str):
-            raise MethodologyError(f"{path}: each method step needs a text")
+        raise MethodologyError(f"{path}: {activity['id']} needs at least one method step")
+    for method in activity["method"]["all"]:
+        for step in method.get("steps") or []:
+            if not isinstance(step, dict) or not isinstance(step.get("text"), str):
+                raise MethodologyError(f"{path}: each method step needs a text")
+
+
+def _require_exit(activity, expected, path):
+    exit_rules = activity["method"].get("exit")
+    if not isinstance(exit_rules, list):
+        raise MethodologyError(f"{path}: {activity['id']} method.exit must be a list")
+    found = []
+    for rule in exit_rules:
+        if not isinstance(rule, dict) or not isinstance(rule.get("id"), str):
+            raise MethodologyError(f"{path}: each exit rule needs an id")
+        if not isinstance(rule.get("text"), str):
+            raise MethodologyError(f"{path}: exit rule '{rule.get('id')}' needs text")
+        if rule["id"] not in expected:
+            raise MethodologyError(
+                f"{path}: this tool does not check exit rule '{rule['id']}'"
+            )
+        found.append(rule["id"])
+    missing = [rule_id for rule_id in expected if rule_id not in found]
+    if missing:
+        raise MethodologyError(
+            f"{path}: {activity['id']} is missing exit rules: {', '.join(missing)}"
+        )
+
+
+def _require_outputs(activity, keys, path):
+    register = activity.get("register")
+    outputs = activity.get("outputs")
+    if not isinstance(register, str) or not register:
+        raise MethodologyError(f"{path}: {activity['id']} is missing register")
+    if not isinstance(outputs, dict):
+        raise MethodologyError(f"{path}: {activity['id']} outputs must be a mapping")
+    for key in keys:
+        if not isinstance(outputs.get(key), str) or not outputs[key]:
+            raise MethodologyError(f"{path}: outputs.{key} must be a relative path")
+    for label, relative in (("register", register), *outputs.items()):
+        _relative_path(relative, label)
+
+
+def _require_identify(activity, path):
+    _require_steps(activity, path)
+    method = activity["method"]
     categories = method.get("categories")
     if not isinstance(categories, list) or not categories:
         raise MethodologyError(f"{path}: {ACTIVITY_ID} needs categories")
@@ -476,36 +868,47 @@ def _require_activity(activity, path):
         if not isinstance(doc, str):
             raise MethodologyError(f"{path}: category '{cid}' doc must be a string")
         _reject_doc(doc, f"category '{cid}' doc")
-    exit_rules = method.get("exit")
-    if not isinstance(exit_rules, list):
-        raise MethodologyError(f"{path}: {ACTIVITY_ID} method.exit must be a list")
-    found = []
-    for rule in exit_rules:
-        if not isinstance(rule, dict) or not isinstance(rule.get("id"), str):
-            raise MethodologyError(f"{path}: each exit rule needs an id")
-        if not isinstance(rule.get("text"), str):
-            raise MethodologyError(f"{path}: exit rule '{rule.get('id')}' needs text")
-        if rule["id"] not in EXIT_IDS:
+    relations = method.get("relations", [])
+    if not isinstance(relations, list):
+        raise MethodologyError(f"{path}: {ACTIVITY_ID} relations must be a list")
+    seen = set()
+    for relation in relations:
+        if not isinstance(relation, dict) or not isinstance(relation.get("id"), str):
+            raise MethodologyError(f"{path}: each relation needs an id")
+        if relation["id"] in seen:
+            raise MethodologyError(f"{path}: duplicate relation '{relation['id']}'")
+        seen.add(relation["id"])
+        if not isinstance(relation.get("label"), str) or not relation["label"]:
             raise MethodologyError(
-                f"{path}: this tool does not check exit rule '{rule['id']}'"
+                f"{path}: relation '{relation['id']}' is missing label"
             )
-        found.append(rule["id"])
-    missing = [rule_id for rule_id in EXIT_IDS if rule_id not in found]
-    if missing:
+        _reject_doc(relation["label"], f"relation '{relation['id']}' label")
+    questions = method.get("questions", [])
+    if not isinstance(questions, list):
+        raise MethodologyError(f"{path}: {ACTIVITY_ID} questions must be a list")
+    for question in questions:
+        if not isinstance(question, dict) or not isinstance(question.get("id"), str):
+            raise MethodologyError(f"{path}: each guiding question needs an id")
+        if not isinstance(question.get("text"), str) or not question["text"]:
+            raise MethodologyError(
+                f"{path}: guiding question '{question['id']}' needs text"
+            )
+        if question["id"] not in QUESTION_IDS:
+            raise MethodologyError(
+                f"{path}: this tool does not check guiding question '{question['id']}'"
+            )
+    _require_exit(activity, STAKEHOLDER_EXIT_IDS, path)
+    _require_outputs(activity, ("stakeholders", "view", "state"), path)
+
+
+def _require_needs(activity, identify, path):
+    _require_steps(activity, path)
+    _require_exit(activity, NEEDS_EXIT_IDS, path)
+    _require_outputs(activity, ("needs", "view", "state"), path)
+    if activity["register"] != identify["register"]:
         raise MethodologyError(
-            f"{path}: {ACTIVITY_ID} is missing exit rules: {', '.join(missing)}"
+            f"{path}: {NEEDS_ACTIVITY_ID} and {ACTIVITY_ID} must share one register"
         )
-    register = activity.get("register")
-    outputs = activity.get("outputs")
-    if not isinstance(register, str) or not register:
-        raise MethodologyError(f"{path}: {ACTIVITY_ID} is missing register")
-    if not isinstance(outputs, dict):
-        raise MethodologyError(f"{path}: {ACTIVITY_ID} outputs must be a mapping")
-    for key in ("stakeholders", "needs", "view", "state"):
-        if not isinstance(outputs.get(key), str) or not outputs[key]:
-            raise MethodologyError(f"{path}: outputs.{key} must be a relative path")
-    for label, relative in (("register", register), *outputs.items()):
-        _relative_path(relative, label)
 
 
 def _relative_path(relative, label):
@@ -531,70 +934,130 @@ def validate_register(register, methodology_path=None):
     return errors
 
 
-def execute(command, model_folder, methodology_path=None):
-    """Run `check` or `apply`. `apply` writes Result.files; `check` does not."""
+def execute(command, model_folder, methodology_path=None, activity_id=None,
+            method=None):
+    """Run `check` or `apply`. `apply` writes Result.files; `check` does not.
+
+    `activity_id` is identify-stakeholders (the default) or
+    define-stakeholder-needs. Both read the same register. `method` picks
+    one of the activity's methods; None keeps the recorded one (spec 0027).
+    """
     if command not in ("check", "apply"):
         raise MethodologyError(f"unknown command '{command}'")
+    activity_id = activity_id or ACTIVITY_ID
+    if activity_id not in (ACTIVITY_ID, NEEDS_ACTIVITY_ID):
+        raise MethodologyError(f"this tool does not run activity '{activity_id}'")
+    phase = "needs" if activity_id == NEEDS_ACTIVITY_ID else "stakeholders"
     methodology_path = Path(methodology_path or DEFAULT_METHODOLOGY)
     model_folder = Path(model_folder)
     try:
         if not model_folder.is_dir():
             return Result(1, f"model folder does not exist: {model_folder}\n", [])
-        methodology_id, activity = load_methodology(methodology_path)
-        result = _analyse(model_folder, methodology_id, activity, command)
+        methodology_id, identify, needs = _load_activities(methodology_path)
+        choose_method(
+            identify, methodology_path, model_folder,
+            method if phase == "stakeholders" else None,
+            STAKEHOLDER_KNOWN_EXIT,
+        )
+        choose_method(
+            needs, methodology_path, model_folder,
+            method if phase == "needs" else None,
+            NEEDS_KNOWN_EXIT,
+        )
+        result = _analyse(model_folder, methodology_id, identify, needs, phase, command)
     except (YamlError, MethodologyError) as exc:
         return Result(1, f"{exc}\n", [])
     if command == "apply":
         for relative, text in result.files:
             _write(model_folder / relative, text)
+        for relative in result.removed:
+            try:
+                (model_folder / relative).unlink()
+            except OSError:
+                pass
     return result
 
 
-def _analyse(model_folder, methodology_id, activity, command):
-    register_rel = _relative_path(activity["register"], "register")
+def _analyse(model_folder, methodology_id, identify, needs_activity, phase, command):
+    activity = needs_activity if phase == "needs" else identify
+    register_rel = _relative_path(identify["register"], "register")
     register_path = model_folder / register_rel
     if not register_path.is_file():
-        return _missing_register(methodology_id, activity, register_rel, command)
+        return _missing_register(methodology_id, activity, phase, register_rel, command)
     try:
         register = load_yaml_file(register_path)
     except YamlError as exc:
         return Result(1, f"{exc}\nModel files were not changed.\n", [])
-    errors, people, system = _read_register(activity, register)
+    errors, people, system = _read_register(identify, register)
     if errors:
         lines = [f"{activity['name']} was not applied.", "", "The register has errors:"]
         lines.extend(f"  - {error}" for error in errors)
         lines.append("")
         lines.append("Model files were not changed.")
         return Result(1, "\n".join(lines) + "\n", [])
-    rules = _exit_rules(activity, people)
+    rules = _exit_rules(activity, people, phase)
     status = "done" if all(rule["met"] for rule in rules) else "open"
     files = []
-    wrote_model = False
+    removed = []
+    model_outputs = []
+    needs_rel = _relative_path(needs_activity["outputs"]["needs"], "outputs.needs")
+    legacy_needs = Path(LEGACY_NEEDS_FILE)
     if people:
-        outputs = activity["outputs"]
         reused = _names_defined_in_context(model_folder, system, people)
-        files.append(
-            (_relative_path(outputs["stakeholders"], "outputs.stakeholders"),
-             _stakeholders_sysml(activity, people, system, reused))
+        stakeholders_rel = _relative_path(
+            identify["outputs"]["stakeholders"], "outputs.stakeholders"
         )
         files.append(
-            (_relative_path(outputs["needs"], "outputs.needs"),
-             _needs_sysml(people, any(person["name"] in reused for person in people)))
+            (stakeholders_rel, _stakeholders_sysml(identify, people, system, reused))
         )
-        view_rel = _relative_path(outputs["view"], "outputs.view")
+        model_outputs.append(identify["outputs"]["stakeholders"])
+        # The needs file belongs to the needs activity. The stakeholder
+        # activity keeps it in step with the register once it exists, so
+        # the model never lists a need of a stakeholder that is gone.
+        writes_needs = (
+            phase == "needs"
+            or any(person["needs"] for person in people)
+            or (model_folder / needs_rel).is_file()
+            or (model_folder / legacy_needs).is_file()
+        )
+        if writes_needs:
+            files.append((
+                needs_rel,
+                _needs_sysml(people, any(person["name"] in reused for person in people)),
+            ))
+            model_outputs.append(needs_activity["outputs"]["needs"])
+            if needs_rel != legacy_needs and (model_folder / legacy_needs).is_file():
+                removed.append(legacy_needs)
+        view_rel = _relative_path(activity["outputs"]["view"], "outputs.view")
         files.append((
             view_rel,
             _view_text(model_folder / view_rel, people, reused),
         ))
-        wrote_model = True
-    state = _state(methodology_id, activity, status, system, people, rules, wrote_model)
-    files.append((_relative_path(activity["outputs"]["state"], "outputs.state"), _state_text(state)))
-    report = _report(activity, status, people, rules, files, command)
+        model_outputs.append(activity["outputs"]["view"])
+    state = _state(methodology_id, activity, status, system, people, rules, model_outputs)
+    state_rel = _relative_path(activity["outputs"]["state"], "outputs.state")
+    files.append((state_rel, _state_text(state)))
+    legacy_state = Path(LEGACY_STATE_FILE)
+    if state_rel != legacy_state and (model_folder / legacy_state).is_file():
+        # One old state file becomes two. Write the other activity's state
+        # as well, so no activity loses its status when the old file goes.
+        other = identify if phase == "needs" else needs_activity
+        other_phase = "stakeholders" if phase == "needs" else "needs"
+        other_rules = _exit_rules(other, people, other_phase)
+        other_status = "done" if all(rule["met"] for rule in other_rules) else "open"
+        other_rel = _relative_path(other["outputs"]["state"], "outputs.state")
+        if not (model_folder / other_rel).is_file():
+            files.append((other_rel, _state_text(_state(
+                methodology_id, other, other_status, system, people,
+                other_rules, model_outputs,
+            ))))
+        removed.append(legacy_state)
+    report = _report(activity, phase, status, people, rules, files, removed, command)
     code = 0 if status == "done" else 2
-    return Result(code, report, files)
+    return Result(code, report, files, removed)
 
 
-def _missing_register(methodology_id, activity, register_rel, command):
+def _missing_register(methodology_id, activity, phase, register_rel, command):
     rules = []
     for rule in activity["method"]["exit"]:
         if rule["id"] == "has-stakeholder":
@@ -607,32 +1070,44 @@ def _missing_register(methodology_id, activity, register_rel, command):
             "text": rule["text"],
             "detail": detail,
         })
-    state = _state(methodology_id, activity, "open", None, [], rules, False)
+    state = _state(methodology_id, activity, "open", None, [], rules, [])
     files = [
         (register_rel, _register_template(activity)),
         (_relative_path(activity["outputs"]["state"], "outputs.state"), _state_text(state)),
     ]
-    report = _report(activity, "open", [], rules, files, command, missing=True)
+    report = _report(activity, phase, "open", [], rules, files, [], command, missing=True)
     return Result(2, report, files)
 
 
 def _register_template(activity):
-    categories = ", ".join(item["id"] for item in activity["method"]["categories"])
-    return (
-        f"# Stakeholder register for {activity['name']}.\n"
-        "# Edit this file, then run:\n"
-        "#   python methodology/stakeholder_analysis.py apply <model-folder>\n"
-        "#\n"
-        f"# category is optional: {categories}, or other.\n"
-        "# interacts is optional: true when this stakeholder interacts with the\n"
-        "# system (an actor; not necessarily human), false when they only have a stake.\n"
-        "# name, and each need's name, are UpperCamelCase (Surgeon, SetTargetTemperature).\n"
-        "# Each stakeholder needs at least one user need before this activity is done.\n"
-        "# A need says why. It does not need the word shall, units, or EARS.\n"
-        "\n"
-        f"system: {SYSTEM_DEFAULT}\n"
-        "stakeholders: []\n"
-    )
+    method = activity["method"]
+    lines = [
+        "# Stakeholder register. Two activities read it: Identify stakeholders",
+        "# and Define stakeholder needs.",
+        "# Edit this file, then run:",
+        "#   python methodology/stakeholder_analysis.py apply <model-folder>",
+        "#   python methodology/stakeholder_analysis.py apply <model-folder> --activity needs",
+        "#",
+    ]
+    categories = ", ".join(item["id"] for item in method.get("categories") or [])
+    if categories:
+        lines.append(f"# category is optional: {categories}, or other.")
+    relations = ", ".join(item["id"] for item in method.get("relations") or [])
+    if relations:
+        lines.append(f"# relation is optional: {relations}.")
+    lines += [
+        "# interacts is optional: true when this stakeholder interacts with the",
+        "# system (an actor; not necessarily human), false when they only have a stake.",
+        "# name, and each need's name, are UpperCamelCase (Surgeon, SetTargetTemperature).",
+        "# The order of the list is the order of the stakeholders.",
+        "# Identify stakeholders is done when the list has one stakeholder or more.",
+        "# Define stakeholder needs is done when each has at least one stakeholder need.",
+        "# A need says why. It does not need the word shall, units, or EARS.",
+        "",
+        f"system: {SYSTEM_DEFAULT}",
+        "stakeholders: []",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def _read_register(activity, register):
@@ -640,6 +1115,7 @@ def _read_register(activity, register):
     if not isinstance(register, dict):
         return ["the register must be a mapping"], [], None
     categories = {item["id"]: item for item in activity["method"]["categories"]}
+    relations = {item["id"]: item for item in activity["method"].get("relations") or []}
     reserved = {BASE_DEF, CONTEXT_DEF, NEED_DEF}
     reserved.update(item["sysml"] for item in categories.values())
     system = register.get("system", SYSTEM_DEFAULT)
@@ -718,6 +1194,14 @@ def _read_register(activity, register):
                 f"{name}.interacts must be true or false, got {interacts!r}"
             )
             interacts = None
+        relation_id = raw.get("relation")
+        if relation_id in (None, ""):
+            relation_id = None
+        elif not isinstance(relation_id, str) or relation_id not in relations:
+            errors.append(
+                f"{name}.relation {relation_id!r} is not one of {', '.join(relations) or 'none defined'}"
+            )
+            relation_id = None
         needs, need_errors = _read_needs(
             name, raw.get("needs", []), seen_need_ids, seen_need_names
         )
@@ -727,6 +1211,8 @@ def _read_register(activity, register):
             "description": description.strip(),
             "category_id": category_id,
             "category": category,
+            "relation_id": relation_id,
+            "relation": relations.get(relation_id) if relation_id else None,
             "interacts": interacts,
             "needs": needs,
         })
@@ -735,6 +1221,18 @@ def _read_register(activity, register):
             if need["name"] in seen_names or need["name"] == system or need["name"] in reserved:
                 errors.append(
                     f"{person['name']} need '{need['name']}' collides with another element name"
+                )
+    taken = set(seen_names) | set(reserved) | {system}
+    taken.update(need["name"] for person in people for need in person["needs"])
+    for person in people:
+        for need in person["needs"]:
+            if not need.get("primary"):
+                continue
+            name = primary_name(need["primary"])
+            if name in taken:
+                errors.append(
+                    f"{need['id']} primary need '{need['primary']}' would be named "
+                    f"{name}, which is already a stakeholder, a need, or the system"
                 )
     if errors:
         return errors, [], system
@@ -776,15 +1274,89 @@ def _read_needs(owner, raw_needs, seen_ids, seen_names):
         if name in seen_names:
             errors.append(f"duplicate need name '{name}'")
             continue
+        extra, extra_errors = _read_need_extras(where, raw)
+        if extra_errors:
+            errors.extend(extra_errors)
+            continue
         seen_ids.add(need_id)
         seen_names.add(name)
-        needs.append({"id": need_id, "name": name, "text": " ".join(text.split())})
+        need = {"id": need_id, "name": name, "text": " ".join(text.split())}
+        need.update(extra)
+        needs.append(need)
     return needs, errors
 
 
-def _exit_rules(activity, people):
+def primary_name(phrase):
+    """`Protects the vaccines` -> `ProtectsTheVaccines`; '' when nothing is left."""
+    words = re.findall(r"[A-Za-z0-9]+", phrase or "")
+    name = "".join(word[:1].upper() + word[1:] for word in words)
+    if name and not name[0].isalpha():
+        name = "Need" + name
+    return name
+
+
+def _read_need_extras(where, raw):
+    """The fields the five-step method adds to a need (spec 0027).
+
+    They are read whichever method is in use, so a register keeps them
+    when the team switches back to the simpler method.
+    """
+    extra = {}
+    errors = []
+    primary = raw.get("primary")
+    if primary not in (None, ""):
+        if not isinstance(primary, str):
+            errors.append(f"{where}.primary must be a short phrase, got {primary!r}")
+        else:
+            phrase = " ".join(primary.split())
+            if len(phrase) > PRIMARY_MAX:
+                errors.append(
+                    f"{where}.primary is longer than {PRIMARY_MAX} characters"
+                )
+            elif not primary_name(phrase):
+                errors.append(f"{where}.primary must contain a word, got {primary!r}")
+            else:
+                try:
+                    _reject_doc(phrase, f"{where}.primary")
+                except MethodologyError as exc:
+                    errors.append(str(exc))
+                else:
+                    extra["primary"] = phrase
+    importance = raw.get("importance")
+    if importance not in (None, ""):
+        if isinstance(importance, str) and importance.strip().isdigit():
+            importance = int(importance.strip())
+        if isinstance(importance, bool) or importance not in IMPORTANCE_VALUES:
+            errors.append(
+                f"{where}.importance must be a whole number from 1 to 5, got {raw.get('importance')!r}"
+            )
+        else:
+            extra["importance"] = importance
+    statement = raw.get("statement")
+    if statement not in (None, ""):
+        if not isinstance(statement, str):
+            errors.append(f"{where}.statement must be a string, got {statement!r}")
+        else:
+            try:
+                _reject_doc(statement, f"{where}.statement")
+            except MethodologyError as exc:
+                errors.append(str(exc))
+            else:
+                extra["statement"] = " ".join(statement.split())
+    return extra, errors
+
+
+def _exit_rules(activity, people, phase):
+    """The exit rules of one activity: the list, or the needs."""
+    del phase
     by_id = {rule["id"]: rule["text"] for rule in activity["method"]["exit"]}
     without_needs = [person["name"] for person in people if not person["needs"]]
+    without_relation = [person["name"] for person in people if not person.get("relation_id")]
+    all_needs = [need for person in people for need in person["needs"]]
+    without_primary = [need["id"] for need in all_needs if not need.get("primary")]
+    without_importance = [need["id"] for need in all_needs if not need.get("importance")]
+    nothing = [] if people else ["There are no stakeholders to check."]
+    no_needs = [] if all_needs else ["There are no stakeholder needs to check."]
     checks = {
         "has-stakeholder": (
             bool(people),
@@ -792,8 +1364,22 @@ def _exit_rules(activity, people):
         ),
         "each-has-need": (
             bool(people) and not without_needs,
-            [f"{name} has no user need." for name in without_needs]
-            or ([] if people else ["There are no stakeholders to check."]),
+            [f"{name} has no stakeholder need." for name in without_needs]
+            or nothing,
+        ),
+        "each-has-relation": (
+            bool(people) and not without_relation,
+            [f"{name} has no relation." for name in without_relation] or nothing,
+        ),
+        "each-need-has-primary": (
+            bool(all_needs) and not without_primary,
+            [f"{need_id} is not grouped under a primary need." for need_id in without_primary]
+            or no_needs,
+        ),
+        "each-need-has-importance": (
+            bool(all_needs) and not without_importance,
+            [f"{need_id} has no importance." for need_id in without_importance]
+            or no_needs,
         ),
     }
     rules = []
@@ -844,11 +1430,18 @@ def _covers_role(person, name_words, text_words):
     return any(_has_word(blob, word) for word in text_words)
 
 
-def _uncovered_roles(people):
+def _unanswered_questions(activity, people):
+    """Guiding questions that no stakeholder on the list seems to answer."""
+    texts = {
+        item["id"]: item["text"]
+        for item in activity["method"].get("questions") or []
+    }
     missing = []
-    for label, name_words, text_words in COVERAGE_ROLES:
+    for question_id, name_words, text_words in QUESTIONS:
+        if question_id not in texts:
+            continue
         if not any(_covers_role(person, name_words, text_words) for person in people):
-            missing.append(label)
+            missing.append(texts[question_id])
     return missing
 
 
@@ -972,6 +1565,8 @@ def _stakeholders_sysml(activity, people, system, reused=None):
             super_name = person["category"]["sysml"]
         doc = person["description"]
         category_sentence = f"Category: {_category_label(person)}."
+        if person.get("relation"):
+            category_sentence += f" Relation: {person['relation']['label']}."
         body = f"{doc} {category_sentence}".strip() if doc else category_sentence
         lines.append(f"    part def {person['name']} :> {super_name} {{")
         lines.append(f"        doc /* {body} */")
@@ -1007,7 +1602,7 @@ def _stakeholders_sysml(activity, people, system, reused=None):
 def _needs_sysml(people, import_context=False):
     lines = [
         f"// {GENERATED_NOTE}",
-        "package UserNeeds {",
+        f"package {NEEDS_PACKAGE} {{",
         "    private import Stakeholders::*;",
     ]
     if import_context:
@@ -1023,6 +1618,14 @@ def _needs_sysml(people, import_context=False):
         for need in person["needs"]:
             stake = f"Stakeholder: {person['name']} ({label})."
             body = f"{need['text']} {stake}".strip() if need["text"] else stake
+            if need.get("primary"):
+                body += f" Primary need: {need['primary']}."
+            if need.get("importance"):
+                body += f" Importance: {need['importance']} of 5."
+            if need.get("statement"):
+                body += f" In their words: {need['statement']}"
+                if not need["statement"].endswith((".", "!", "?")):
+                    body += "."
             lines.append(
                 f"    requirement <'{need['id']}'> {need['name']} : {NEED_DEF} {{"
             )
@@ -1030,11 +1633,47 @@ def _needs_sysml(people, import_context=False):
             lines.append(f"        stakeholder {role} : {person['name']};")
             lines.append("    }")
             lines.append("")
+    primaries = primary_needs(people)
+    for name, phrase, members in primaries:
+        listed = ", ".join(need["id"] for need in members)
+        lines.append(f"    requirement {name} : {NEED_DEF} {{")
+        lines.append(f"        doc /* Primary need: {phrase}. Groups {listed}. */")
+        lines.append("    }")
+        lines.append("")
+    for name, _phrase, members in primaries:
+        for need in members:
+            # A need refines the primary need it is grouped under (spec 0027).
+            lines.append(
+                f"    #refinement dependency from {need['name']} to {name};"
+            )
+    if primaries:
+        lines.append("")
     if lines[-1] == "":
         lines.pop()
     lines.append("}")
     lines.append("")
     return "\n".join(lines)
+
+
+def primary_needs(people):
+    """[(element name, phrase, [needs])] in the order they first appear.
+
+    Two phrases that give the same element name are one primary need; the
+    first spelling is kept.
+    """
+    groups = {}
+    order = []
+    for person in people:
+        for need in person["needs"]:
+            phrase = need.get("primary")
+            if not phrase:
+                continue
+            name = primary_name(phrase)
+            if name not in groups:
+                groups[name] = (phrase, [])
+                order.append(name)
+            groups[name][1].append(need)
+    return [(name, groups[name][0], groups[name][1]) for name in order]
 
 
 def _view_text(path, people, reused):
@@ -1058,6 +1697,14 @@ def _view_text(path, people, reused):
             elements.append(need_id)
             positions[need_id] = {"x": RIGHT, "y": y + index * ROW}
         y += max(len(needs), 1) * ROW
+    # Primary needs of the five-step method, in a third column beside the
+    # needs they group (spec 0027).
+    primary_y = TOP
+    for name, _phrase, _members in primary_needs(people):
+        element_id = f"{NEEDS_PACKAGE}::{name}"
+        elements.append(element_id)
+        positions[element_id] = {"x": RIGHT + (RIGHT - LEFT), "y": primary_y}
+        primary_y += ROW
     existing = None
     existed = path.is_file()
     if existed:
@@ -1076,6 +1723,9 @@ def _merge_view(existing, existed, elements, positions):
     merged = {}
     for element_id in elements:
         kept = _point(nodes.get(element_id))
+        if kept is None and element_id.startswith(NEEDS_PACKAGE + "::"):
+            legacy_id = LEGACY_NEEDS_PACKAGE + element_id[len(NEEDS_PACKAGE):]
+            kept = _point(nodes.get(legacy_id))
         merged[element_id] = kept if kept is not None else positions[element_id]
     name = current.get("name")
     if not isinstance(name, str) or not name.strip():
@@ -1115,21 +1765,18 @@ def _point(value):
     return None
 
 
-def _state(methodology_id, activity, status, system, people, rules, wrote_model):
+def _state(methodology_id, activity, status, system, people, rules, model_outputs):
     state = {
         "methodology": methodology_id,
         "activity": activity["id"],
+        "method": activity["method"]["chosen"],
         "status": status,
         "register": activity["register"],
     }
     if system:
         state["system"] = system
-    if wrote_model:
-        state["outputs"] = [
-            activity["outputs"]["stakeholders"],
-            activity["outputs"]["needs"],
-            activity["outputs"]["view"],
-        ]
+    if model_outputs:
+        state["outputs"] = list(model_outputs)
     if people:
         entries = []
         for person in people:
@@ -1137,11 +1784,26 @@ def _state(methodology_id, activity, status, system, people, rules, wrote_model)
                 "name": person["name"],
                 "category": person["category_id"] if person["category_id"] else "unset",
             }
+            if person.get("relation_id"):
+                entry["relation"] = person["relation_id"]
             if person["interacts"] is not None:
                 entry["interacts"] = person["interacts"]
             entry["needs"] = [need["id"] for need in person["needs"]]
             entries.append(entry)
         state["stakeholders"] = entries
+        primaries = primary_needs(people)
+        if primaries:
+            state["primaryNeeds"] = [
+                {
+                    "name": phrase,
+                    "needs": [
+                        {"id": need["id"], "importance": need["importance"]}
+                        if need.get("importance") else {"id": need["id"]}
+                        for need in members
+                    ],
+                }
+                for _name, phrase, members in primaries
+            ]
     state["exit"] = rules
     return state
 
@@ -1154,20 +1816,19 @@ def _state_text(state):
     )
 
 
-def _report(activity, status, people, rules, files, command, missing=False):
+def _report(activity, phase, status, people, rules, files, removed, command, missing=False):
     lines = [f"{activity['name']} is {status}.", ""]
     summary = activity.get("summary")
     if isinstance(summary, str) and summary:
         lines.append(summary)
         lines.append("")
-    lines.append("Method:")
-    for number, step in enumerate(activity["method"]["steps"], 1):
-        lines.append(f"  {number}. {step['text']}")
-    lines.append("")
+    lines.extend(method_lines(activity, command))
     if people:
         lines.append(f"Stakeholders: {len(people)}")
         for person in people:
             bits = [person["name"], person["category_id"] or "unset"]
+            if person.get("relation_id"):
+                bits.append(person["relation_id"])
             if person["interacts"] is True:
                 bits.append("interacts")
             elif person["interacts"] is False:
@@ -1177,15 +1838,17 @@ def _report(activity, status, people, rules, files, command, missing=False):
             bits.append(f"{count} {noun}")
             lines.append("  " + " — ".join(bits))
         lines.append("")
-        lines.extend(_note_lines(
-            "Who might be missing (does not block done):",
-            _uncovered_roles(people),
-        ))
-        lines.append("")
-        lines.extend(_note_lines(
-            "Need wording (does not block done):",
-            _wording_hints(people),
-        ))
+        if phase == "stakeholders":
+            lines.extend(_note_lines(
+                "Who might be missing (does not block done):",
+                _unanswered_questions(activity, people),
+            ))
+        else:
+            lines.extend(_needs_lines(people))
+            lines.extend(_note_lines(
+                "Need wording (does not block done):",
+                _wording_hints(people),
+            ))
         lines.append("")
     elif missing:
         lines.append("Register: missing.")
@@ -1203,8 +1866,30 @@ def _report(activity, status, people, rules, files, command, missing=False):
             lines.append(f"Wrote {written}.")
         else:
             lines.append(f"apply would write {written}.")
+    if removed:
+        gone = ", ".join(relative.as_posix() for relative in removed)
+        if command == "apply":
+            lines.append(f"Removed {gone} (names from before the rename).")
+        else:
+            lines.append(f"apply would remove {gone} (names from before the rename).")
     lines.append(f"Status: {status}")
     return "\n".join(lines) + "\n"
+
+
+def _needs_lines(people):
+    """Each need with its id, and its primary need and importance when set."""
+    lines = []
+    for person in people:
+        for need in person["needs"]:
+            bits = [f"{need['id']} {need['name']}", person["name"]]
+            if need.get("primary"):
+                bits.append(f"primary: {need['primary']}")
+            if need.get("importance"):
+                bits.append(f"importance {need['importance']}")
+            lines.append("  " + " — ".join(bits))
+    if not lines:
+        return []
+    return ["Needs:"] + lines + [""]
 
 
 def _write(path, text):
@@ -1217,7 +1902,10 @@ def _write(path, text):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Check or apply the stakeholder-analysis activity."
+        description=(
+            "Check or apply Identify stakeholders, or Define stakeholder needs "
+            "with --activity needs."
+        )
     )
     parser.add_argument("command", choices=("check", "apply"))
     parser.add_argument("model_folder", type=Path)
@@ -1227,8 +1915,22 @@ def main(argv=None):
         default=None,
         help="activities file (default: product-development.yaml beside this script)",
     )
+    parser.add_argument(
+        "--activity",
+        choices=PHASES,
+        default="stakeholders",
+        help="stakeholders (the list, default) or needs (at least one need each)",
+    )
+    parser.add_argument(
+        "--method",
+        default=None,
+        help="the activity's method to use; apply records it (default: the recorded one)",
+    )
     args = parser.parse_args(argv)
-    result = execute(args.command, args.model_folder, args.methodology)
+    activity_id = NEEDS_ACTIVITY_ID if args.activity == "needs" else ACTIVITY_ID
+    result = execute(
+        args.command, args.model_folder, args.methodology, activity_id, args.method
+    )
     sys.stdout.write(result.report)
     return result.code
 

@@ -66,8 +66,30 @@
   #unlockError { color: #a12622; min-height: 1.2em; margin: 12px 0 0; }
   #unlockError:empty { display: none; }
   .lock-mark { font-size: 28px; margin: 0 0 8px; }
-  body.locked #zoombar, body.locked #emptyHint, body.locked #tree {
+  body.locked #zoombar, body.locked #emptyHint, body.locked #tree,
+  body.noproject #zoombar, body.noproject #emptyHint, body.noproject #tree,
+  body.noproject #quickAdd {
     display: none !important; }
+  /* No project is open: the page offers the list, one project at a time. */
+  #projectPicker { position: fixed; top: var(--bar); left: 0; right: 0; bottom: 0;
+    z-index: 8; display: flex; align-items: center; justify-content: center;
+    background: #f3f5f8; overflow: auto; }
+  #projectPicker[hidden] { display: none; }
+  #pickerCard { width: min(440px, calc(100vw - 32px)); background: #fff;
+    border: 1px solid #e2e5ea; border-radius: 12px; padding: 28px 24px 22px;
+    box-shadow: 0 8px 28px rgba(0,0,0,.08); }
+  #pickerCard h2 { margin: 0 0 8px; font-size: 22px; }
+  #pickerCard p { margin: 0 0 16px; color: #444; line-height: 1.4; }
+  #pickerList button, #pickerExamples button { display: block; width: 100%;
+    text-align: left; font: inherit; font-size: 15px; min-height: 40px;
+    padding: 6px 12px; margin: 0 0 6px; border-radius: 8px;
+    border: 1px solid #d5d8de; background: #fff; cursor: pointer; }
+  #pickerList button:hover, #pickerExamples button:hover { background: #f3f5f8; }
+  #pickerList small { display: block; color: #666; font-size: 12px; }
+  #pickerNew { font: inherit; font-size: 15px; min-height: 40px;
+    padding: 6px 16px; border-radius: 8px; border: 1px solid #1a6bbf;
+    background: #1a6bbf; color: #fff; cursor: pointer; margin: 6px 0 16px; }
+  #pickerExamplesLabel { font-size: 13px; font-weight: 650; margin: 0 0 6px; }
   /* Reading is the default. Edit (expert mode) reveals the authoring
      controls — see setExpertMode(). */
   body:not(.expert) .expert-only,
@@ -426,6 +448,16 @@
     <button type="submit">Unlock</button>
     <p id="unlockError" role="alert"></p>
   </form>
+</div>
+<div id="projectPicker" hidden>
+  <div id="pickerCard">
+    <h2>Open a project</h2>
+    <p id="pickerHint">Choose the project to work on. One project is open at a time.</p>
+    <div id="pickerList"></div>
+    <button type="button" id="pickerNew">New project</button>
+    <p id="pickerExamplesLabel">Or look at an example</p>
+    <div id="pickerExamples"></div>
+  </div>
 </div>
 <div id="quickAdd" class="hidden" aria-label="Add to the model">
   <form id="qaStakeholder" class="qa-row">
@@ -4283,6 +4315,52 @@ document.getElementById("unlockForm").addEventListener("submit", async evt => {
   input.select();
 });
 
+// Shown when the workspace has no project open. The server never opens
+// or creates one on its own, so the person picks one here (spec 0022).
+function showProjectPicker(data) {
+  document.body.classList.add("noproject");
+  const list = document.getElementById("pickerList");
+  list.innerHTML = "";
+  const listed = (data && data.projects) || [];
+  for (const project of listed) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.dataset.project = project.id;
+    btn.textContent = (project.protected ? "\u{1F512} " : "") + project.name;
+    const stamp = projectStamp(project);
+    if (stamp) {
+      const small = document.createElement("small");
+      small.textContent = stamp;
+      btn.appendChild(small);
+    }
+    btn.addEventListener("click", () => openProject(project.id));
+    list.appendChild(btn);
+  }
+  document.getElementById("pickerHint").textContent = listed.length
+    ? "Choose the project to work on. One project is open at a time."
+    : "There is no project yet. Start one to begin.";
+  const create = document.getElementById("pickerNew");
+  create.hidden = !(data && data.canCreate);
+  create.onclick = () => askProjectName("New project", "New Project", createProject);
+  const examples = document.getElementById("pickerExamples");
+  examples.innerHTML = "";
+  for (const example of (data && data.examples) || []) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.dataset.example = example.id;
+    btn.textContent = example.name + " (read-only)";
+    btn.addEventListener("click", () => openProject(example.id));
+    examples.appendChild(btn);
+  }
+  document.getElementById("pickerExamplesLabel").hidden = !examples.children.length;
+  document.getElementById("projectPicker").hidden = false;
+}
+
+function hideProjectPicker() {
+  document.body.classList.remove("noproject");
+  document.getElementById("projectPicker").hidden = true;
+}
+
 async function init() {
   const listed = await loadProjectChrome();
   const link = linkQuery();
@@ -4291,6 +4369,12 @@ async function init() {
   ignoreLinkView = !projectOk;
   if (!projectOk) showLinkNotice("That project is not available.");
   else hideLinkNotice();
+  if (listed && !(listed.current && listed.current.id)) {
+    currentProjectId = null;
+    showProjectPicker(listed);
+    return;
+  }
+  hideProjectPicker();
   if (listed && listed.current && listed.current.locked) {
     showLockScreen(listed.current.name);
     syncDeepLink(false);

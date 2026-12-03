@@ -16,6 +16,13 @@ Spec 0011 allows saves of the workspace-root model (Cool Spine). The
 packaged examples stay read-only until copied. A project save still
 cannot write that root.
 
+**Superseded in part by spec 0022 (2026-12-01).** A login no longer
+creates a project, and neither does starting a local workspace. The
+criteria below that say so ("Each successful GitHub login creates one
+new project", "A later login creates another project", and user stories
+1 and 4) are no longer the behavior. A person opens one project at a
+time and creates one with **New project**. The rest of this spec stands.
+
 There is no `AGENTS.md` in this repo. This spec follows the same shape as
 `specs/0001-embedded-assistant.md`: write the spec before the code, record
 the persistence choice in `docs/adr/`, and add tests in the same change.

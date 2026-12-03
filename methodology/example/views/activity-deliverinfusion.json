@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "name": "Activity \u2014 DeliverInfusion",
+  "kind": "activity",
+  "activityOwner": "Scenarios::DeliverInfusion",
+  "description": "Swimlane activity diagram.",
+  "elements": [],
+  "nodes": {
+    "Scenarios::DeliverInfusion::act::start": {
+      "x": 442,
+      "y": 68
+    },
+    "Scenarios::DeliverInfusion::act::Set Target Temperature": {
+      "x": 52,
+      "y": 176
+    },
+    "Scenarios::DeliverInfusion::act::Start Infusion": {
+      "x": 272,
+      "y": 284
+    },
+    "Scenarios::DeliverInfusion::act::Hold Temperature": {
+      "x": 272,
+      "y": 392
+    },
+    "Scenarios::DeliverInfusion::act::Stop Infusion": {
+      "x": 52,
+      "y": 500
+    },
+    "Scenarios::DeliverInfusion::act::done": {
+      "x": 440,
+      "y": 716
+    },
+    "Scenarios::DeliverInfusion::act::Test": {
+      "x": 492,
+      "y": 608
+    }
+  },
+  "hiddenEdges": [],
+  "view": {
+    "tx": 215.52245276366648,
+    "ty": 134.43687677779417,
+    "s": 0.7571634601035487
+  },
+  "options": {
+    "attrs": true,
+    "parts": true,
+    "keywords": false,
+    "edgeLabels": false,
+    "packages": false,
+    "docsOnNode": false
+  }
+}

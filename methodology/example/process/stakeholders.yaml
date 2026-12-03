@@ -1,8 +1,15 @@
-# Input for the stakeholder-analysis activity. Edit this file, then run
+# Input for two activities: Identify stakeholders and Define stakeholder needs.
+# Edit this file, then run
 #   python methodology/stakeholder_analysis.py apply methodology/example
-# The tool rewrites stakeholders.sysml, user_needs.sysml, and process/state.yaml.
+#   python methodology/stakeholder_analysis.py apply methodology/example --activity needs
+# The tool rewrites stakeholders.sysml, stakeholder_needs.sysml,
+# views/stakeholders.json, process/stakeholders_state.yaml, and
+# process/needs_state.yaml.
 #
+# The order of the list is the order of the stakeholders: the end users
+# first, then the others.
 # category is optional: customer, internal, regulatory, or other.
+# relation is optional: affected, influences, or supports.
 # interacts is optional: true when this stakeholder interacts with the system
 # (an actor; not necessarily human), false when they only have a stake.
 
@@ -10,6 +17,7 @@ system: InfusionPump
 stakeholders:
   - name: Surgeon
     category: customer
+    relation: affected
     interacts: true
     description: Uses the device on a patient during the procedure.
     needs:
@@ -19,8 +27,18 @@ stakeholders:
       - id: NEED-2
         name: StableTemperature
         text: The surgeon needs the delivered temperature to stay at the set value for the whole procedure.
+  - name: Nurse
+    category: customer
+    relation: affected
+    interacts: true
+    description: Starts and stops the pump during the procedure.
+    needs:
+      - id: NEED-6
+        name: StopWithoutDelay
+        text: The nurse needs to stop the infusion at once when the surgeon asks for it.
   - name: Patient
     category: customer
+    relation: affected
     interacts: true
     description: The person the surgeon treats. The device acts on the patient during the procedure.
     needs:
@@ -29,6 +47,7 @@ stakeholders:
         text: The patient needs the treated tissue to stay at a safe temperature for the whole procedure.
   - name: SystemsEngineer
     category: internal
+    relation: supports
     interacts: false
     description: Develops the product and keeps the model consistent with the design.
     needs:
@@ -37,9 +56,19 @@ stakeholders:
         text: The systems engineer needs every later requirement to trace to a stakeholder need.
   - name: NotifiedBody
     category: regulatory
+    relation: influences
     interacts: false
     description: Reviews the technical documentation before the device is placed on the market.
     needs:
       - id: NEED-4
         name: ShownConformity
         text: The notified body needs each applicable requirement to have traceable evidence of conformity.
+  - name: ServiceTechnician
+    category: other
+    relation: supports
+    interacts: true
+    description: Maintains the pump between procedures.
+    needs:
+      - id: NEED-7
+        name: ReachWearParts
+        text: The service technician needs to reach the parts that wear without taking the pump apart.

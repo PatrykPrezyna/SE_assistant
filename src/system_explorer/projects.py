@@ -183,8 +183,10 @@ class ProjectLibrary:
     def __init__(self, root: Path):
         self.root = Path(root).resolve()
         self.projects_dir = self.root / "projects"
-        # Local workspace: the project created when the process started.
-        # Hosted mode leaves this empty and creates one on login instead.
+        # Local workspace: the newest project when the process started,
+        # opened for a browser that has no project cookie yet. Hosted mode
+        # leaves this empty: a person with no cookie picks a project.
+        # Nothing here creates a project (spec 0022).
         self.default_id = None
 
     def _inside(self, path: Path, folder: Path):
@@ -360,6 +362,13 @@ class ProjectLibrary:
         if repo:
             items.append(repo)
         return items
+
+    def latest(self):
+        """The newest saved project, or None. The root model does not count."""
+        for item in self.list_projects():
+            if item.get("kind") != "repository":
+                return item
+        return None
 
     def repository_entry(self):
         if not _sysml_files(self.root):

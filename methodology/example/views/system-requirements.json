@@ -3,19 +3,22 @@
   "name": "System requirements",
   "description": "Each stakeholder need, and the system requirements derived from it.",
   "elements": [
-    "UserNeeds::SetTargetTemperature",
+    "StakeholderNeeds::SetTargetTemperature",
     "SystemRequirements::SetTemperatureInTheField",
-    "UserNeeds::StableTemperature",
+    "StakeholderNeeds::StableTemperature",
     "SystemRequirements::HoldSetTemperature",
-    "UserNeeds::SafeTissueTemperature",
+    "StakeholderNeeds::StopWithoutDelay",
+    "SystemRequirements::StopOnCommand",
+    "StakeholderNeeds::SafeTissueTemperature",
     "SystemRequirements::KeepTissueTemperatureSafe",
-    "UserNeeds::TraceableNeeds",
+    "StakeholderNeeds::TraceableNeeds",
     "SystemRequirements::ShowDerivedNeed",
-    "UserNeeds::ShownConformity",
-    "SystemRequirements::KeepConformityEvidence"
+    "StakeholderNeeds::ShownConformity",
+    "SystemRequirements::KeepConformityEvidence",
+    "StakeholderNeeds::ReachWearParts"
   ],
   "nodes": {
-    "UserNeeds::SetTargetTemperature": {
+    "StakeholderNeeds::SetTargetTemperature": {
       "x": 40,
       "y": 40
     },
@@ -23,7 +26,7 @@
       "x": 480,
       "y": 40
     },
-    "UserNeeds::StableTemperature": {
+    "StakeholderNeeds::StableTemperature": {
       "x": 40,
       "y": 220
     },
@@ -31,29 +34,41 @@
       "x": 480,
       "y": 220
     },
-    "UserNeeds::SafeTissueTemperature": {
+    "StakeholderNeeds::StopWithoutDelay": {
       "x": 40,
       "y": 400
+    },
+    "SystemRequirements::StopOnCommand": {
+      "x": 480,
+      "y": 400
+    },
+    "StakeholderNeeds::SafeTissueTemperature": {
+      "x": 40,
+      "y": 580
     },
     "SystemRequirements::KeepTissueTemperatureSafe": {
       "x": 480,
-      "y": 400
-    },
-    "UserNeeds::TraceableNeeds": {
-      "x": 40,
       "y": 580
+    },
+    "StakeholderNeeds::TraceableNeeds": {
+      "x": 40,
+      "y": 760
     },
     "SystemRequirements::ShowDerivedNeed": {
       "x": 480,
-      "y": 580
-    },
-    "UserNeeds::ShownConformity": {
-      "x": 40,
       "y": 760
+    },
+    "StakeholderNeeds::ShownConformity": {
+      "x": 40,
+      "y": 940
     },
     "SystemRequirements::KeepConformityEvidence": {
       "x": 480,
-      "y": 760
+      "y": 940
+    },
+    "StakeholderNeeds::ReachWearParts": {
+      "x": 40,
+      "y": 1120
     }
   },
   "hiddenEdges": [],

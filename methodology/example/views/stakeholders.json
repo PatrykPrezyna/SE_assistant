@@ -1,54 +1,74 @@
 {
   "version": 1,
   "name": "Stakeholders",
-  "description": "Each stakeholder, and the user needs they stated. A need says why they care. It is not yet a system requirement.",
+  "description": "Each stakeholder, and the stakeholder needs they stated. A need says why they care. It is not yet a system requirement.",
   "elements": [
     "Stakeholders::Surgeon",
-    "UserNeeds::SetTargetTemperature",
-    "UserNeeds::StableTemperature",
+    "StakeholderNeeds::SetTargetTemperature",
+    "StakeholderNeeds::StableTemperature",
+    "Stakeholders::Nurse",
+    "StakeholderNeeds::StopWithoutDelay",
     "Stakeholders::Patient",
-    "UserNeeds::SafeTissueTemperature",
+    "StakeholderNeeds::SafeTissueTemperature",
     "Stakeholders::SystemsEngineer",
-    "UserNeeds::TraceableNeeds",
+    "StakeholderNeeds::TraceableNeeds",
     "Stakeholders::NotifiedBody",
-    "UserNeeds::ShownConformity"
+    "StakeholderNeeds::ShownConformity",
+    "Stakeholders::ServiceTechnician",
+    "StakeholderNeeds::ReachWearParts"
   ],
   "nodes": {
     "Stakeholders::Surgeon": {
       "x": 40,
       "y": 40
     },
-    "UserNeeds::SetTargetTemperature": {
+    "StakeholderNeeds::SetTargetTemperature": {
       "x": 480,
       "y": 40
     },
-    "UserNeeds::StableTemperature": {
+    "StakeholderNeeds::StableTemperature": {
       "x": 480,
       "y": 220
     },
-    "Stakeholders::Patient": {
+    "Stakeholders::Nurse": {
       "x": 40,
       "y": 400
     },
-    "UserNeeds::SafeTissueTemperature": {
+    "StakeholderNeeds::StopWithoutDelay": {
       "x": 480,
       "y": 400
+    },
+    "Stakeholders::Patient": {
+      "x": 40,
+      "y": 580
+    },
+    "StakeholderNeeds::SafeTissueTemperature": {
+      "x": 480,
+      "y": 580
     },
     "Stakeholders::SystemsEngineer": {
       "x": 40,
-      "y": 580
+      "y": 760
     },
-    "UserNeeds::TraceableNeeds": {
+    "StakeholderNeeds::TraceableNeeds": {
       "x": 480,
-      "y": 580
+      "y": 760
     },
     "Stakeholders::NotifiedBody": {
       "x": 40,
-      "y": 760
+      "y": 940
     },
-    "UserNeeds::ShownConformity": {
+    "StakeholderNeeds::ShownConformity": {
       "x": 480,
-      "y": 760
+      "y": 940
+    },
+    "Stakeholders::ServiceTechnician": {
+      "x": 40,
+      "y": 1120
+    },
+    "StakeholderNeeds::ReachWearParts": {
+      "x": 480,
+      "y": 1120
     }
   },
   "hiddenEdges": [],

@@ -12,12 +12,12 @@
     "Stakeholders::NotifiedBody",
     "Stakeholders::InfusionPump",
     "Stakeholders::OperationalContext",
-    "UserNeeds::UserNeed",
-    "UserNeeds::SetTargetTemperature",
-    "UserNeeds::StableTemperature",
-    "UserNeeds::SafeTissueTemperature",
-    "UserNeeds::TraceableNeeds",
-    "UserNeeds::ShownConformity"
+    "StakeholderNeeds::StakeholderNeed",
+    "StakeholderNeeds::SetTargetTemperature",
+    "StakeholderNeeds::StableTemperature",
+    "StakeholderNeeds::SafeTissueTemperature",
+    "StakeholderNeeds::TraceableNeeds",
+    "StakeholderNeeds::ShownConformity"
   ],
   "nodes": {},
   "hiddenEdges": [],

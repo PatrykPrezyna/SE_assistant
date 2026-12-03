@@ -1421,6 +1421,33 @@ def _insert_after_package_open(text, block):
     return text[:match.end()] + "\n" + block + text[match.end():]
 
 
+GENERATED_MARK = "// Generated from process/"
+SCENARIOS_FILE = "scenarios.sysml"
+
+
+def _new_activity_file(folder, paths):
+    """The file a new use case is written to, and its current text.
+
+    A methodology script rewrites the file it generates on every apply, so
+    a use case written there would be lost. A new use case therefore goes
+    to the first file that no script generates. When every file in the
+    folder is generated, it goes to scenarios.sysml, which imports their
+    packages so the lanes resolve (spec 0026).
+    """
+    if not paths:
+        return folder / "UseCases.sysml", "package UseCases {\n}\n"
+    packages = []
+    for path in paths:
+        text = path.read_text(encoding="utf-8")
+        if not text.lstrip().startswith(GENERATED_MARK):
+            return path, text
+        match = re.search(r"(?m)^[ \t]*package\s+(\w+)\b", text)
+        if match and match.group(1) not in packages:
+            packages.append(match.group(1))
+    imports = "".join(f"    private import {name}::*;\n" for name in packages)
+    return folder / SCENARIOS_FILE, "package Scenarios {\n" + imports + "}\n"
+
+
 def _add_activity(folder, command):
     name = _need(command, "name", "What should the new activity be called?")
     actors = command.get("actors") or command.get("lanes") or []
@@ -1431,8 +1458,7 @@ def _add_activity(folder, command):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     paths = sorted(folder.glob("*.sysml"), key=lambda p: p.name)
-    path = paths[0] if paths else folder / "UseCases.sysml"
-    text = path.read_text(encoding="utf-8") if path.exists() else "package UseCases {\n}\n"
+    path, text = _new_activity_file(folder, paths)
     if _find_definition(text, "use case def", name):
         raise ActivityEditError(
             f"'{name}' already exists. Open that activity instead of creating it."

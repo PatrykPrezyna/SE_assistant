@@ -46,8 +46,10 @@ writes files in the workspace root and not under `projects/`.
 
 The active project is not stored in git. It is the `sx_project` cookie,
 so two people can work on two projects without one login overwriting the
-other's "current" pointer. A missing cookie on login means "create a
-project", not "open whatever was committed last".
+other's "current" pointer. A missing cookie on login means "show the
+project list", not "open whatever was committed last". It first meant
+"create a project"; spec 0022 withdrew that, because every sign-in added
+an empty project to the repo.
 
 Files that already live in the workspace root, including every
 spine-cooling `.sysml` file, `views/`, and `layout.json`, are outside

@@ -1,7 +1,7 @@
 // Generated from process/system_requirements.yaml by system_requirements.py. Edit the register and run the tool again. Hand edits to this file are overwritten.
 package SystemRequirements {
     private import Stakeholders::*;
-    private import UserNeeds::*;
+    private import StakeholderNeeds::*;
 
     requirement def SystemRequirement {
         doc /* An observable property of the system of interest, derived from a stakeholder need. */
@@ -56,5 +56,15 @@ package SystemRequirements {
     #derivation connection {
         end #original ::> ShownConformity;
         end #derive ::> KeepConformityEvidence;
+    }
+
+    requirement <'REQ-6'> StopOnCommand : SystemRequirement {
+        subject system : InfusionPump;
+        doc /* When the nurse commands a stop, the InfusionPump shall stop the flow. */
+    }
+
+    #derivation connection {
+        end #original ::> StopWithoutDelay;
+        end #derive ::> StopOnCommand;
     }
 }

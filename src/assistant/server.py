@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .agent import opening_text, run_turn
+from .agent import opening_text, run_turn, suggestions
 from .config import load_settings
 from .provider import ProviderError
 
@@ -84,10 +84,28 @@ def sanitize_messages(raw):
     return clean
 
 
+def no_project_payload():
+    """The session when the explorer has no project open.
+
+    The chat is always about one project. With none open there is
+    nothing to talk about yet, so the panel says so and takes no input.
+    """
+    return {
+        "messages": [],
+        "suggestions": [],
+        "explorerUrl": "",
+        "modelFolder": "",
+        "configured": False,
+        "configMessage": "Open a project to use the assistant.",
+    }
+
+
 def session_payload(settings):
     folder = settings.model_folder
+    offered = []
     if folder and folder.is_dir():
-        greeting = opening_text(folder)
+        greeting = opening_text(folder, getattr(settings, "methodology", None))
+        offered = suggestions(folder)
         shown = str(folder)
     else:
         greeting = (
@@ -101,6 +119,8 @@ def session_payload(settings):
     
     return {
         "messages": [{"role": "assistant", "content": greeting}],
+        # Built from the open project's own state. Never from another project.
+        "suggestions": offered,
         "explorerUrl": safe_explorer_url(settings.explorer_url),
         "modelFolder": shown,
         "configured": problem is None,
@@ -135,8 +155,39 @@ def chat_payload(body, settings, complete_fn=None):
     return {"messages": updated, "notes": notes, "view": focus, "error": ""}
 
 
+def _is_loopback(host):
+    return (host or "").strip().lower() in ("127.0.0.1", "localhost", "::1")
+
+
 def make_handler(settings, complete_fn=None):
+    # A page on another site can reach a server on 127.0.0.1. The same
+    # header checks as the local explorer apply while this server is
+    # bound to loopback. On a public host, Basic Auth is the front door.
+    guard_local = _is_loopback(getattr(settings, "host", "127.0.0.1"))
+
     class Handler(BaseHTTPRequestHandler):
+        def _refused(self):
+            """True when a loopback-bound server refused this request."""
+            if not guard_local:
+                return False
+            from system_explorer.request_guard import local_refusal
+            reason = local_refusal(self.command, self.headers)
+            if not reason:
+                return False
+            # Read the body first: closing with unread bytes resets the
+            # connection, and the client would not see the 403.
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            if 0 < length <= MAX_BODY:
+                try:
+                    self.rfile.read(length)
+                except OSError:
+                    pass
+            self._json(403, {"error": reason})
+            return True
+
         def _check_auth(self):
             """Check Basic Auth if configured. Returns True if authorized."""
             if not settings.auth_user or not settings.auth_password:
@@ -158,6 +209,8 @@ def make_handler(settings, complete_fn=None):
             if path == "/healthz":
                 self._json(200, {"status": "ok"})
                 return
+            if self._refused():
+                return
             if not self._check_auth():
                 return
             if path == "/api/session":
@@ -174,6 +227,8 @@ def make_handler(settings, complete_fn=None):
             self._json(404, {"error": "not found"})
 
         def do_POST(self):
+            if self._refused():
+                return
             if not self._check_auth():
                 return
             path = urlparse(self.path).path
@@ -244,7 +299,7 @@ def say(text, settings):
         print(problem, file=sys.stderr)
         return 1
     messages = [
-        {"role": "assistant", "content": opening_text(settings.model_folder)},
+        {"role": "assistant", "content": opening_text(settings.model_folder, settings.methodology)},
         {"role": "user", "content": text},
     ]
     try:

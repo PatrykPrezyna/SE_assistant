@@ -27,7 +27,9 @@ system-explorer <folder> [--port 8199] [--no-open]
   `<outdir>` and exit (see **Published Viewer**). Combined with `--check`,
   the site is written only when validation reports no warnings.
 - `--workspace` — treat `<folder>` as a workspace (see **Projects**). A
-  folder with no `.sysml` files does this even without the flag.
+  folder with no `.sysml` files does this even without the flag. Starting
+  a workspace creates nothing: the newest project opens, and with none
+  yet the page offers **New project**.
   `--check`, `--print`, and `--publish` never create a project; they still
   read the `.sysml` files directly in `<folder>`.
 
@@ -681,6 +683,28 @@ not shown in the viewer UI; `GET /api/model` reports it as
   pick list with **Connect**) is shown on a view whose name or id contains
   "context" or "use case", and hidden on activity views and everywhere
   else. New elements are added to the open view.
+- `GET /api/doc?path=` — a linked documentation file. Locally it serves a
+  file inside the open model folder, and a file outside it only when a
+  documentation link in `layout.json` (`docs`) names that file. Any other
+  path is 404, so the route does not read the rest of the disk
+  (REQ-CLI-004). The hosted rule is under **Hosted mode**.
+
+**Request checks (spec 0017, `request_guard.py`).** The local server has
+no sign-in, so it checks two headers:
+
+- A request whose `Host` is not `127.0.0.1`, `localhost`, or `::1` is
+  answered 403. A DNS name pointed at the machine fails this.
+- A `POST`, `PUT`, or `DELETE` with an `Origin` other than the address it
+  was sent to is answered 403 and writes nothing. A page on another site
+  cannot save into the model. A script sends no `Origin` and is accepted.
+- `SYSTEM_EXPLORER_ALLOWED_HOSTS` lists extra host names, comma-separated,
+  for a port forwarded from a remote workspace (REQ-CLI-003).
+
+Every write route reads its body the same way (REQ-CLI-002). A body that
+is not JSON is 400. `POST /api/layout`, `POST /api/views`, and
+`PUT /api/views/<id>` also answer 400 for JSON that is not an object. A
+body over 32 MB is 413 and is not read. The check runs before any write,
+so a refused request does not copy a packaged example into a project.
 
 ## Published Viewer (`publish.py`, `publish_viewer.html`, REQ-PUB)
 
@@ -753,13 +777,19 @@ already has `.sysml` files still opens that folder as the one model.
   A name must not be empty or only whitespace, and it is at most 80
   characters.
 - **New project.** A package file `NewProject.sysml` and an empty context
-  file `NewProjectContext.sysml`, plus `project.json`. In hosted mode each
-  successful sign-in creates one and opens it, named "New project". A
-  refresh stays on it; the next sign-in creates another. Locally the
-  process creates one at startup with that same default. **Projects → New
+  file `NewProjectContext.sysml`, plus `project.json`. **Projects → New
   project** opens a small dialog (the suggestion is "New Project") and
-  creates the project with the name you enter. Click the name in the
-  toolbar to rename a project that still has the default.
+  creates the project with the name you enter. The tool never creates a
+  project on its own: not on sign-in, not for a request that has no
+  project, and not when a local workspace starts (spec 0022, which
+  replaces that part of spec 0004).
+- **One project at a time.** The open project is the `sx_project` cookie
+  of that browser. Signing in again opens the project the browser last
+  had open. A local workspace opens its newest project. With no project
+  open, the page shows **Open a project** in place of the diagram: the
+  saved projects, the workspace-root model, **New project**, and the
+  examples. Until one is picked, the model, every write, and the chat
+  answer 409 (REQ-PROJ-008).
 - **Where they live.** `<workspace>/projects/<id>/`. `<id>` is a lowercase
   token. The decision to keep them in the git repo, and not on the
   container disk, is [docs/adr/0007-git-backed-projects.md](docs/adr/0007-git-backed-projects.md).
@@ -862,7 +892,7 @@ Infuse medication, and Infusion behavior. The example passes
 
 The insulin pump is a small medical device: stakeholders are `part def`s
 in the context file (Patient, Caregiver, Endocrinologist, Regulator for
-the FDA, Manufacturer); user needs and the requirements derived from them
+the FDA, Manufacturer); stakeholder needs and the requirements derived from them
 use `satisfy`; one verification uses `verify`; three use cases (Deliver
 Basal Insulin, Deliver Bolus, Handle Occlusion Alarm) name actors with
 `actor` / `subject`. Handle Occlusion Alarm is written as standard SysML v2,
@@ -887,10 +917,11 @@ truth — the container holds only a disposable clone:
 - **Startup** — clones `GITHUB_BRANCH` of `GITHUB_REPO` into `WORK_DIR`.
   `MODEL_PATH` is the workspace inside the clone (it may not escape the
   repo, and it must be a directory). It does not have to contain `.sysml`
-  files. Signing in creates a project under `projects/` and opens that,
-  not the files already at the workspace root. Those stay in git and can
-  be opened as **Cool Spine**; a save there is committed like a project
-  save. If `projects/peritasai/` is missing, startup creates that project
+  files. Signing in creates nothing. It opens the project that browser
+  last had open, or shows the project list. Projects live under
+  `projects/`. The files already at the workspace root stay in git and
+  can be opened as **Cool Spine**; a save there is committed like a
+  project save. If `projects/peritasai/` is missing, startup creates that project
   and commits it. When `COOL_SPINE_PASSWORD` or `PERITASAI_PASSWORD` is
   set, that project stays locked until its password is entered. See
   **Projects**.
@@ -927,7 +958,12 @@ truth — the container holds only a disposable clone:
   and `/auth/me` returns `{login, name}`.
 - **`/healthz`** — public, `{"ok": true}`, for the platform's health check.
 - **Documentation links** — `/api/doc` serves only files inside the clone,
-  never absolute paths or `../` escapes onto the server's filesystem.
+  never absolute paths or `../` escapes onto the server's filesystem. A
+  link may point at a file elsewhere in the clone. A file inside a
+  password-locked project is refused until this session has entered that
+  project's password, whichever project is open, and `/api/browse` does
+  not open that project's folder. `.git` is never served or listed
+  (REQ-HOST-010, spec 0017).
 - **Token hygiene** — `GITHUB_TOKEN` goes into each git command as an HTTP
   header, so it never ends up in `.git/config`, the remote URL, or error output.
 
@@ -952,213 +988,223 @@ Environment variables:
 | `PERITASAI_PASSWORD` | no | locks the PeritasAI project the same way. Unset or blank leaves it unlocked |
 | `PROJECT_PASSWORD_<ID>` | no | locks any other project id. `<ID>` is the id in uppercase with hyphens as underscores. Not used when that id has a row in `PROJECT_PASSWORD_ENV` |
 
-## Stakeholder analysis (`methodology/stakeholder_analysis.py`, REQ-ASSIST-005)
+## Guided activities (`methodology/`, REQ-ACTV)
 
-The second guided activity, after the context diagram. It is a repository script, not part of the
-installed viewer: the viewer only reads the SysML it writes. The activity
-declaration is [`methodology/product-development.yaml`](methodology/product-development.yaml).
-The worked model is [`methodology/example`](methodology/example).
+Seven guided activities, in the order of the INCOSE handbook (specs 0025
+and 0026). Each is named by what is done. The artifact it produces is its
+output and, where it has one, its view. They are repository scripts, not
+part of the installed viewer: the viewer only reads the SysML they write.
+The declaration is [`methodology/product-development.yaml`](methodology/product-development.yaml).
+The worked model is [`methodology/example`](methodology/example), an
+infusion pump taken through all seven.
+
+| # | Activity | Script | Output | View | Repository entry |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Identify stakeholders | `stakeholder_analysis.py` | `stakeholders.sysml` | Stakeholders | CA10 |
+| 2 | Define the system context | `context_diagram.py` | `context.sysml` | Context | CA65 |
+| 3 | Define operational scenarios | `operational_scenarios.py` | use cases in the model | the activity diagram | CA11 |
+| 4 | Define stakeholder needs | `stakeholder_analysis.py --activity needs` | `stakeholder_needs.sysml` | Stakeholders | CA12 |
+| 5 | Define system requirements | `system_requirements.py` | `system_requirements.sysml` | System requirements | CA14 |
+| 6 | Decompose the system | `system_architecture.py` | `architecture.sysml` | Decomposition | CA22 |
+| 7 | Define the interfaces | `system_architecture.py --activity interfaces` | `architecture.sysml` | Interconnections | CA21 |
+
+**Declaration.** Each activity has `methods`, a list. A method has an
+`id`, a `name`, a `source`, `steps`, and `exit` rules, and `choose`, one
+line on when a team picks it. The first method is the default. A method
+with `extends: <id>` is that earlier method plus more: its steps and exit
+rules come after the ones it extends. The words a register may use
+(categories, relations, kinds, guiding questions, patterns, the
+importance scale) are shared by all methods of an activity. Each activity also has a
+`reference`: the consolidated Activity of the Reference Activity
+Repository (repository `systems-engineering-task-map`, file
+`combined_activity_map.yaml`, rules version 3) and the source tasks. A
+method whose steps are the tool's own says so in its `source`. The
+older single `method` mapping is still read.
+
+**Every script.** `check` prints the method, what the register or the
+model holds, the exit rules, and notes that do not block. It does not
+write. `apply` writes the model files, that activity's view, and its
+process state. Exit code 0 means every exit rule is met, 2 means the
+activity is open, 1 means the folder, the methodology file, or the
+register is malformed, and then no SysML is written. `--methodology`
+overrides the activities file. A script reads step text, labels, and
+output paths from the declaration. An exit rule the script does not know
+is an error, rather than a rule that looks enforced and is not. A
+generated view keeps its name, description, pan, options, hidden edges,
+and any saved position, and other view files are left as they are.
+
+**Choosing and changing a method (spec 0027, REQ-ACTV-011 to
+REQ-ACTV-015).** The method in use is recorded in the activity's state as
+`method: <id>`; a state without it means the default. `--method <id>` on
+`apply` switches and records it, and a later `apply` without it keeps
+it. `--method` on `check` reports as if that method were in use and
+writes nothing. An unknown id is refused with the list of ids, and
+nothing is written. The exit rules in use are those of the method in use
+and every method it extends. A switch keeps the register: a more
+comprehensive method adds exit rules, and the report lists what is
+missing; a simpler method keeps the extra data and drops the rules. The
+apply that switched says "Method changed from X to Y" and names the rules
+added or dropped. The report shows the method in use and its steps, then
+the other methods with their `choose` line.
+
+| Activity | Default method | More comprehensive method | It adds |
+| --- | --- | --- | --- |
+| Identify stakeholders | `guiding-questions` | `classify-and-rank` | a `relation` for every stakeholder (exit rule `each-has-relation`), the order, conflicts and agents in the descriptions |
+| Define stakeholder needs | `need-per-stakeholder` | `five-step` (Ulrich and Eppinger, pp. 75-88) | on every need `primary` (a short phrase) and `importance` 1 to 5 (exit rules `each-need-has-primary`, `each-need-has-importance`), and optionally `statement`, the stakeholder's own words |
+
+Under `five-step`, each primary need is written to
+`stakeholder_needs.sysml` as a requirement of its own, named in
+UpperCamelCase from the phrase, and each need under it has
+`#refinement dependency from <need> to <primary>`. The Stakeholders view
+shows the primary needs in a third column, and the explorer draws the
+refine links. A need's documentation gives its primary need, its
+importance ("Importance: 4 of 5."), and its raw words. A primary name
+that collides with a stakeholder, a need, or the system is refused.
+
+**Who defines a name.** A part def is defined once. The stakeholder list
+defines the system and the stakeholders. The context imports those and
+defines only the external systems and the environments. The architecture
+imports the system and defines the chunks. A script that finds a name
+already defined in another file imports that package.
+
+### Identify stakeholders and Define stakeholder needs (`stakeholder_analysis.py`, REQ-ASSIST-005, REQ-ACTV-002)
+
+Two activities, one script, one register. Identifying the stakeholders
+is the first activity. Their needs are the fourth.
 
 ```
 python methodology/stakeholder_analysis.py check <model-folder>
 python methodology/stakeholder_analysis.py apply <model-folder>
+python methodology/stakeholder_analysis.py apply <model-folder> --activity needs
 ```
-
-`--methodology` overrides the activities file. The default is
-`product-development.yaml` beside the script.
-
-**Method.** Four steps, printed by both commands:
-
-1. Write a list of stakeholders.
-2. Ask who uses the product, who is affected by it, who pays for it, who
-   regulates it, who maintains it, and who develops it. Add anyone the
-   list does not cover.
-3. Write at least one user need for each stakeholder. A need says why
-   they care. It does not have to say shall, give units, or use EARS.
-4. Optionally tag each stakeholder as customer, internal, regulatory, or
-   other.
 
 **Register.** `<model-folder>/process/stakeholders.yaml`. `system` is an
 UpperCamelCase name (default `SystemOfInterest` when the key is omitted).
 Each stakeholder has an UpperCamelCase `name`, an optional `description`,
 an optional `category` of `customer`, `internal`, `regulatory`, or
-`other`, an optional `interacts` boolean, and a `needs` list. Each need
-has an `id` such as `NEED-1`, an UpperCamelCase `name`, and a `text`.
-Names must not collide with each other or with the generated definitions
+`other`, an optional `relation` of `affected`, `influences`, or
+`supports`, an optional `interacts` boolean, and a `needs` list. Each
+need has an `id` such as `NEED-1`, an UpperCamelCase `name`, and a
+`text`. The order of the list is the order of the stakeholders. Names
+must not collide with each other or with the generated definitions
 `Stakeholder`, `Customer`, `InternalStakeholder`, `RegulatoryStakeholder`,
-`OperationalContext`, and `UserNeed`.
+`OperationalContext`, and `StakeholderNeed`.
 
 `interacts: true` means this stakeholder interacts with the system (an
 actor; not necessarily a person). `interacts: false` means they have a
 stake and do not interact. Omit the key when that has not been decided.
-The book distinction is: stakeholders care about the system; actors
-interact with it.
 
-**Exit rules.** `has-stakeholder` (at least one stakeholder) and
-`each-has-need` (every stakeholder has at least one need). A missing
-need leaves the activity open and still writes the model. A missing
-category, or the tag `other`, does not. An unknown category, a duplicate
-id or name, a bad identifier, `interacts` set to something other than
-`true` or `false`, or a YAML syntax error is a malformed register:
-nothing is written. Empty need text is a wording note, not a malformed
-register, and that need still counts toward `each-has-need`.
+**Methods of Identify stakeholders.**
 
-**Exit codes.** 0 when every exit rule is met, 2 when the activity is
-open, 1 when the folder, the methodology file, or the register is
-malformed. The two notes below never change the code.
+- *Stakeholder list from guiding questions* (INCOSE handbook, p. 110;
+  Ulrich and Eppinger, p. 68). Write the list, then go through thirteen
+  guiding questions and add anyone the list does not cover: who uses or
+  operates the product, buys it, maintains or supports it, develops it,
+  produces it, sells it, verifies or validates it, approves or regulates
+  it, decides about it in the organization, owns the external systems it
+  works with, is otherwise affected, opposes it, and speaks for a group
+  that cannot be contacted. Each question names the class of the
+  handbook or the textbook it comes from.
+- *Classify and rank the stakeholders* (optional; INCOSE handbook, pp.
+  107 and 110; Ulrich and Eppinger, pp. 68 and 79). Tag the relation to
+  the system, put the list in order (the end user first, then the
+  customer who decides to buy, then the customers inside the firm), tag
+  a category, and note conflicts and agents in the description.
 
-**Notes that do not block done.** When the register lists at least one
-stakeholder, both commands print them. They are not stored in
-`process/state.yaml`. A register with nobody in it does not print them.
+**Exit rules.** Identify stakeholders: `has-stakeholder` (the list names
+at least one). Define stakeholder needs: `each-has-need` (every
+stakeholder has at least one need). The list is done before any need is
+written. A missing need leaves the needs activity open and still writes
+the model. A missing category or relation, or the tag `other`, does not.
+An unknown category or relation, a duplicate id or name, a bad
+identifier, `interacts` set to something other than `true` or `false`,
+or a YAML syntax error is a malformed register: nothing is written.
+Empty need text is a wording note, not a malformed register, and that
+need still counts toward `each-has-need`.
 
-- **Who might be missing.** The six roles from step 2. A role looks
-  covered when a stakeholder's name, description, or category matches a
-  small word list (spec 0012). Name-only words such as `patient` match
-  the stakeholder's name, so "on a patient" in the surgeon's description
-  does not count as a patient. Need text is not scanned. `customer` and
-  `internal` match none of the six roles. `regulatory` matches "who
-  regulates". Uncovered roles are listed. The activity can still be done.
-- **Need wording.** Empty text; fewer than four words; vague wording
-  (`user-friendly`, `fast`, `easy`, `adequate`, `flexible`, and a few
-  like them); ` and ` or ` or `, which may hide two needs; a named
-  component or technology (`sensor`, `bluetooth`, `software`, and a few
-  like them). The design note says a need says why and a system
-  requirement says what. The script does not ask for shall, units, or
-  EARS. That check on system requirements is still open (FEAT-023).
+**Notes that do not block done.** They are printed when the register
+lists at least one stakeholder, and are not stored in the process state.
 
-**check** prints the method, the roster, the two notes, and the exit
-rules. It does not create or modify files. **apply** writes:
+- **Who might be missing** (Identify stakeholders). The guiding
+  questions that nobody on the list seems to answer. A question looks
+  answered when a stakeholder's name, description, or category matches a
+  small word list. Name-only words such as `patient` match the
+  stakeholder's name, so "on a patient" in the surgeon's description
+  does not count as a patient. Need text is not scanned. `regulatory`
+  answers "who approves or regulates". The activity can still be done.
+- **Need wording** (Define stakeholder needs). Empty text; fewer than
+  four words; vague wording (`user-friendly`, `fast`, `easy`,
+  `adequate`, `flexible`, and a few like them); ` and ` or ` or `, which
+  may hide two needs; a named component or technology (`sensor`,
+  `bluetooth`, `software`, and a few like them). The script does not ask
+  for shall, units, or EARS. That check on system requirements is still
+  open (FEAT-023).
+
+**apply** writes:
 
 - `stakeholders.sysml` — abstract category definitions, one `part def` per
   stakeholder specializing its category when that category is `customer`,
   `internal`, or `regulatory` (or `Stakeholder` when the category is
   `other` or still unset), the system of interest, and an
-  `OperationalContext` that composes them. When `interacts` is true or
-  false, the part def also has `attribute interacts : Boolean = true;`
-  or `false`. The explorer already shows that attribute compartment
-  (the same shape as `attribute yes : Boolean;` on a decision). Omitting
-  `interacts` writes no attribute. Written only when the register lists
-  at least one stakeholder.
-- `user_needs.sysml` — a `UserNeed` requirement definition and one
-  requirement usage per need, with the need text and stakeholder in
-  `doc` and a `stakeholder` feature typed by that stakeholder's part def.
-  The explorer draws the requirements, their docs, and a stakeholder
-  edge for each `stakeholder role : Type;` feature (REQ-PARSE-004).
+  `OperationalContext` that composes them. The doc names the category
+  and, when set, the relation. When `interacts` is true or false, the
+  part def also has `attribute interacts : Boolean = true;` or `false`.
+- `stakeholder_needs.sysml` — a `StakeholderNeed` requirement definition
+  and one requirement usage per need, with the need text and stakeholder
+  in `doc` and a `stakeholder` feature typed by that stakeholder's part
+  def (REQ-PARSE-004). The needs activity always writes it. The list
+  activity writes it only once a need or the file exists, so the model
+  never keeps a need of a stakeholder who is gone.
 - `views/stakeholders.json` — the **Stakeholders** view. Each stakeholder
-  is on the left and that stakeholder's needs are on the right. A name
-  already defined in `context.sysml` is the `Context` element, not a
-  second definition. An existing file keeps its name, description, pan,
-  options, hidden edges, and any saved position. Other view files are
-  left as they are. Written only when the register lists at least one
-  stakeholder.
-- `process/state.yaml` — methodology id, activity id, `open` or `done`,
-  the outputs (including the view), and the exit-rule results.
+  is on the left and that stakeholder's needs are on the right.
+- `process/stakeholders_state.yaml` or `process/needs_state.yaml` — the
+  state of the activity that ran: methodology id, activity id, `open` or
+  `done`, the outputs, and the exit-rule results.
 
 When the register file is missing, `apply` creates a commented template
-at `process/stakeholders.yaml` and an open `process/state.yaml`, and does
-not write SysML. `check` only reports that the register is missing.
+at `process/stakeholders.yaml` and an open state file, and does not
+write SysML. `check` only reports that the register is missing.
 
-A name that `context.sysml` already defines (the system, or a person on
-the boundary) is not defined again. `stakeholders.sysml` imports
-`Context` and `OperationalContext` composes that existing part def.
-`OperationalContext` is who has a stake, including roles that do not
-cross the boundary. `SystemContext` is the boundary. When `context.sysml`
-does not define those names, this activity writes them, and the output
-is the same as before the context diagram existed.
-
-Both commands read the category ids, labels, docs, step text, and output
-paths from the activity declaration, so a later activities file can rename
-those without changing the script. Adding an exit rule the script does
-not know is an error, rather than a rule that looks enforced and is not.
+**Names from before the rename (REQ-ACTV-005).** Until spec 0025 a need
+was a "user need": `user_needs.sysml`, package `UserNeeds`, definition
+`UserNeed`, and one `process/state.yaml` for both activities. A folder
+that still has them opens and is read. The next apply of either activity
+writes the new files, moves a position saved under `UserNeeds::` to
+`StakeholderNeeds::`, writes both new state files, and removes
+`user_needs.sysml` and `process/state.yaml`, so the model does not
+define each need twice. `check` says what apply would remove. A view
+written by hand that names `UserNeeds::...` is not rewritten.
 
 `validate_register(register)` returns the same structural errors `apply`
 would refuse, without writing a file. The assistant uses it before it
 saves a register the team has confirmed.
 
-## System requirements (`methodology/system_requirements.py`, REQ-SYSREQ)
+### Define the system context (`context_diagram.py`, REQ-CTX)
 
-The third guided activity, after stakeholder analysis. A need says why.
-A system requirement says an observable property of the system. The
-design, later, says how. The declaration is the `system-requirements`
-activity in [`methodology/product-development.yaml`](methodology/product-development.yaml).
-The worked model is in [`methodology/example`](methodology/example),
-derived from the needs that stakeholder analysis already wrote.
-
-```
-python methodology/system_requirements.py check <model-folder>
-python methodology/system_requirements.py apply <model-folder>
-```
-
-**Method.** Pick a stakeholder need from `user_needs.sysml`. Write one or
-more system requirements for it. The subject is the system. The text is
-`The <system> shall ...`, using an EARS pattern as a guide (ubiquitous,
-event-driven `When ...`, state-driven `While ...`, unwanted
-`If ... then ...`, optional `Where ...`). Keep each requirement singular
-and verifiable, and do not prescribe a design. Record the derive trace
-back to the need.
-
-**Register.** `<model-folder>/process/system_requirements.yaml`. `system`
-is the subject (taken from `process/stakeholders.yaml` when the key is
-omitted). Each requirement has an `id` such as `REQ-1`, an
-UpperCamelCase `name`, a `need` id from `user_needs.sysml`, and a
-`text`. A need that is not a system requirement yet is listed under
-`deferred` with a `reason`. A need cannot be both derived and deferred.
-
-**Exit rules.** `needs-present` (stakeholder needs are available) and
-`each-need-addressed` (every need has at least one system requirement or
-an explicit deferred reason). An untraced need leaves the activity open
-and still writes the requirements that are valid. An unknown need, a
-duplicate id or name, or a YAML error is a malformed register: no SysML
-is written.
-
-**Hints.** Missing `shall`, a vague word, `and/or`, and a sentence that
-matches no EARS pattern are printed and do not change the exit code.
-
-**Exit codes.** 0 when both exit rules are met, 2 when the activity is
-open, 1 when the folder, the methodology file, or the register is
-malformed.
-
-**check** prints the method, the needs, the requirements, the exit rules,
-and the hints. It does not write files. **apply** writes:
-
-- `system_requirements.sysml` — a `SystemRequirement` requirement
-  definition, one requirement usage per requirement (`subject` is the
-  system, text in `doc`), and a book-form derivation connection from
-  that requirement to its need:
-  `#derivation connection { end #original ::> need; end #derive ::> req; }`.
-  The explorer draws that as a derive edge (REQ-PARSE-015). The boxes
-  are ordinary requirement usages: their docs show in the detail sheet,
-  and their positions can be dragged on the view.
-- `views/system-requirements.json` — a two-column view, needs beside the
-  requirements derived from them, with derive labels on. An existing
-  file keeps its name, description, pan, options, hidden edges, and any
-  saved position. Other view files are left as they are.
-- `process/system_requirements_state.yaml` — open or done, the coverage
-  of each need, and the hints. This file is separate from
-  `process/state.yaml`, which stakeholder analysis still owns.
-
-When the register is missing, `apply` creates a commented template that
-lists the need ids already in `user_needs.sysml`, and an open state file.
-`check` only reports that the register is missing.
-
-## Context diagram (`methodology/context_diagram.py`, REQ-CTX)
-
-The first guided activity. It names the system of interest and lists the
-people, external systems, and places that interact with it. One line says
-what crosses the boundary. It does not collect user needs. The declaration
-is the `context-diagram` activity in
-[`methodology/product-development.yaml`](methodology/product-development.yaml).
-The worked model is in [`methodology/example`](methodology/example).
+The second activity. It names the system of interest and lists the
+people, external systems, and places that interact with it. One line
+says what crosses the boundary. The result is the context diagram.
 
 ```
 python methodology/context_diagram.py check <model-folder>
 python methodology/context_diagram.py apply <model-folder>
 ```
 
-**Method.** Name the system and write one line of purpose. List everything
-outside it that interacts with it, and tag each as `person`, `system`, or
-`environment`. For each, write one short line on what flows or happens
-across the boundary. Direction (`in`, `out`, or `both`) is optional.
+**Method.** The tool's own steps: neither source gives a method for a
+context diagram, and the declaration says so. Name the system and write
+one line of purpose. List everything outside it that interacts with it,
+taking the people from the stakeholder list, and tag each as `person`,
+`system`, or `environment`. For each, write one short line on what flows
+or happens across the boundary. Direction (`in`, `out`, or `both`) is
+optional.
+
+**Stakeholders and context (REQ-ACTV-003).** A stakeholder is anyone
+with an interest. A context entity is something that interacts with the
+system. A person on the context is therefore a stakeholder. Both
+commands list the people on the context who are not on the stakeholder
+list, or say that there is no list yet. The note never keeps the
+activity open, and it is stored as `hints` in the state. A context with
+no person prints no such note.
 
 **Register.** `<model-folder>/process/context.yaml`. `system` is an
 UpperCamelCase name. `purpose` is one line. Each entity has a `name`, a
@@ -1172,16 +1218,12 @@ is unset, and no connection when the interaction is unset). An unknown
 kind, a bad direction, a bad name, or a YAML error is a malformed
 register: no SysML is written.
 
-**Prompts.** "Who or what supplies power, data, or material?", "Where is
-it used, stored, or transported?", and "Who maintains or disposes of it?"
-are printed on every check and apply. They do not change the exit code.
+**Prompts.** "Who or what supplies power, data, or material?" and "Where
+is it used, stored, or transported?" are printed on every check and
+apply. They do not change the exit code. Who maintains the product is
+now a guiding question of the stakeholder list.
 
-**Exit codes.** 0 when every exit rule is met, 2 when the activity is
-open, 1 when the folder, the methodology file, or the register is
-malformed.
-
-**check** prints the method, the entities, the exit rules, and the
-prompts. It does not write files. **apply** writes:
+**apply** writes:
 
 - `context.sysml` — abstract `ExternalEntity`, `Person`, `ExternalSystem`,
   and `Environment`; a part def for each entity that is not already
@@ -1190,27 +1232,183 @@ prompts. It does not write files. **apply** writes:
   `part system : <System>`, one part per entity, and one `connection` per
   interaction. The interaction line is the connection's `doc`. Direction
   `out` connects the system to the entity. `in`, `both`, and an omitted
-  direction connect the entity to the system. A part def that already
-  exists (in the example, `InfusionPump`, `Surgeon`, and `Patient` in
-  `stakeholders.sysml`) is imported and is not defined again. The kind of
-  a reused name stays in the register. `SystemContext` is the boundary.
-  `OperationalContext`, written by stakeholder analysis, lists who has a
-  stake, including roles that do not cross this boundary.
+  direction connect the entity to the system. In the example the system
+  and all four people are defined in `stakeholders.sysml` and are
+  imported. `SystemContext` is the boundary. `OperationalContext` lists
+  who has a stake, including roles that do not cross this boundary.
 - `views/context.json` — the **Context** view. The system is in the
-  middle and the entities sit on a circle around it. Membership is the
-  system part def and the entity part defs, so the connector between
-  those defs is what the diagram draws, and the interaction `doc` is the
-  line label. A new file has no saved camera, so the explorer fits the
-  circle on screen. A fixed pan put the top entity under the toolbar.
-  An existing file keeps its name, description, pan, options, hidden
-  edges, and any saved position. Other view files are left as they are.
-  The example has no `layout.json`, so this view is the one that opens.
-- `process/context_state.yaml` — open or done, the entities, and the
-  exit-rule results. This file is separate from `process/state.yaml`.
+  middle and the entities sit on a circle around it. A new file has no
+  saved camera, so the explorer fits the circle on screen.
+- `process/context_state.yaml` — open or done, the entities, the notes,
+  and the exit-rule results.
 
 When the register is missing, `apply` creates a commented template and an
-open state file, and does not write SysML. `check` only reports that the
-register is missing.
+open state file, and does not write SysML.
+
+### Define operational scenarios (`operational_scenarios.py`, REQ-ACTV-006)
+
+The third activity. A scenario is one use of the product as an activity
+diagram: a use case with steps, a lane for whoever does each step, the
+order, and what is handed over.
+
+```
+python methodology/operational_scenarios.py check <model-folder>
+python methodology/operational_scenarios.py apply <model-folder>
+```
+
+**Method.** The process flow diagram of Ulrich and Eppinger (pp.
+361-362), which the textbook gives for services and which is applied
+here to a use of a product: name one use and who takes part, list the
+steps, put them in order with who does each and what is handed over,
+and walk through the result with someone who knows the use.
+
+**No register.** The team draws the diagram in the explorer, or the
+assistant does through `edit_activity` (see *Activity diagrams*). This
+script reads the use cases in the model with the explorer's parser. It
+never changes a `.sysml` file.
+
+**Exit rules.** `has-scenario` (one use case has at least one step),
+`each-step-has-performer` (every step is in somebody's lane), and
+`steps-are-ordered` (every step has a step before it and after it,
+counting the start and the end). One finished scenario is enough.
+
+**Activity view (spec 0029, REQ-ACTV-016).** `apply` writes
+`views/activity-<use case>.json` for each use case that has no activity
+view yet: kind `activity`, named "Activity — <use case>", the file the
+explorer writes when it opens an activity. A view that already shows the
+use case is left alone. The assistant opens the view it wrote.
+
+**Note that does not block.** A performer who is neither on the
+stakeholder list nor on the context is listed. The note is left out
+when the folder has neither register.
+
+**apply** writes `process/scenarios_state.yaml`: open or done, each
+scenario with its number of steps, its performers, and its handovers,
+the notes, and the exit-rule results.
+
+**Where a new use case is written (REQ-ACTV-007).** A script rewrites the
+file it generates on every apply, so a use case written there would be
+lost. A new use case goes to the first `.sysml` file that no script
+generates. When every file in the folder is generated, it goes to
+`scenarios.sysml`, which imports their packages.
+
+### Define system requirements (`system_requirements.py`, REQ-SYSREQ)
+
+The fifth activity. A need says why. A system requirement says an
+observable property of the system. The design, later, says how.
+
+```
+python methodology/system_requirements.py check <model-folder>
+python methodology/system_requirements.py apply <model-folder>
+```
+
+**Method.** The tool's own steps: the EARS patterns are in neither
+source, and the declaration says so. Pick a stakeholder need from
+`stakeholder_needs.sysml`. Write one or more system requirements for it.
+The subject is the system. The text is `The <system> shall ...`, using
+an EARS pattern as a guide (ubiquitous, event-driven `When ...`,
+state-driven `While ...`, unwanted `If ... then ...`, optional
+`Where ...`). Keep each requirement singular and verifiable, and do not
+prescribe a design. Record the derive trace back to the need.
+
+**Register.** `<model-folder>/process/system_requirements.yaml`. `system`
+is the subject (taken from `process/stakeholders.yaml` when the key is
+omitted). Each requirement has an `id` such as `REQ-1`, an
+UpperCamelCase `name`, a `need` id from `stakeholder_needs.sysml`, and a
+`text`. A need that is not a system requirement yet is listed under
+`deferred` with a `reason`. A need cannot be both derived and deferred.
+
+**Exit rules.** `needs-present` (stakeholder needs are available) and
+`each-need-addressed` (every need has at least one system requirement or
+an explicit deferred reason). An untraced need leaves the activity open
+and still writes the requirements that are valid. An unknown need, a
+duplicate id or name, or a YAML error is a malformed register: no SysML
+is written.
+
+**Hints.** Missing `shall`, a vague word, `and/or`, and a sentence that
+matches no EARS pattern are printed and do not change the exit code.
+
+**apply** writes:
+
+- `system_requirements.sysml` — a `SystemRequirement` requirement
+  definition, one requirement usage per requirement (`subject` is the
+  system, text in `doc`), and a book-form derivation connection from
+  that requirement to its need:
+  `#derivation connection { end #original ::> need; end #derive ::> req; }`.
+  The explorer draws that as a derive edge (REQ-PARSE-015).
+- `views/system-requirements.json` — a two-column view, needs beside the
+  requirements derived from them, with derive labels on.
+- `process/system_requirements_state.yaml` — open or done, the coverage
+  of each need, and the hints.
+
+When the register is missing, `apply` creates a commented template that
+lists the need ids already in `stakeholder_needs.sysml`, and an open
+state file. A folder that still has `user_needs.sysml` is read from that
+file, and the requirements import the package it defines.
+
+### Decompose the system and Define the interfaces (`system_architecture.py`, REQ-ACTV-008, REQ-ACTV-009)
+
+The sixth and seventh activities. One script, one register.
+
+```
+python methodology/system_architecture.py check <model-folder>
+python methodology/system_architecture.py apply <model-folder>
+python methodology/system_architecture.py apply <model-folder> --activity interfaces
+```
+
+**Methods.** Both come from the method for establishing the product
+architecture of Ulrich and Eppinger. Decompose the system uses its
+steps 1 and 2 (pp. 193-196): list the elements, where an element is a
+function or a known component; group them into chunks; describe each
+chunk in one line; say which system requirements it covers. Define the
+interfaces uses its step 4 (p. 198): for each pair of chunks that work
+together, what is exchanged; which chunk carries each interaction of
+the context; and the interactions nobody intended.
+
+**Register.** `<model-folder>/process/architecture.yaml`. `system` is
+taken from the context or the stakeholder list when the key is omitted.
+Each chunk has an UpperCamelCase `name`, a `description`, and optional
+`elements` and `requirements` lists. Each interface has `from`, `to`,
+and `item`, an optional `kind` of `material`, `energy`, or `signal`, and
+an optional `incidental` boolean. `from` and `to` are chunk names. One
+of them may be a name on the context.
+
+**Exit rules.** Decompose the system: `has-chunks` (at least two) and
+`each-chunk-described`. Define the interfaces: `each-chunk-connected`
+(every chunk has at least one interface) and
+`each-context-interaction-assigned` (every entity of the context that
+has an interaction line appears in an interface with a chunk). A folder
+without a context register has nothing to assign. A gap leaves the
+activity open and still writes the model. A chunk name that is already a
+part def in another file, a requirement id that is not in
+`system_requirements.sysml`, an interface end that is neither a chunk
+nor a name on the context, an interface with both ends outside the
+system, a chunk connected to itself, or a bad kind is a malformed
+register: no SysML is written.
+
+**Note that does not block** (Decompose the system). Requirements that
+no chunk covers, and chunks that cover none.
+
+**apply** writes:
+
+- `architecture.sysml` — a `part def` per chunk, and
+  `part def <System>Architecture` that specializes the system, holds one
+  part per chunk, and has one `connection` per interface between two
+  chunks, with the item as its `doc`. The chunk's doc carries its
+  description, its elements, the requirements it covers, and its
+  interfaces to things outside the system. Those are not drawn as
+  connections: the outside thing belongs to the context, not to the
+  system. When no other file defines the system, this file does.
+- `views/decomposition.json` (Decompose the system) — the architecture
+  definition above its chunks.
+- `views/interconnections.json` (Define the interfaces) — the chunks on
+  a circle. The explorer draws each connection between them with its
+  label.
+- `process/decomposition_state.yaml` or `process/interfaces_state.yaml`.
+
+When the register is missing, `apply` creates a commented template that
+lists the requirement ids and the names on the context, and an open
+state file.
 
 ## SE assistant (`src/assistant/`, REQ-ASSIST)
 
@@ -1225,6 +1423,14 @@ toggled or closed. When the assistant is not configured (missing
 `ASSISTANT_BASE_URL` or `ASSISTANT_MODEL`), the panel displays a clear
 message and the explorer continues to work normally.
 
+**Settings locally (REQ-ASSIST-020).** `system-explorer <folder>` reads the
+`ASSISTANT_*` settings from the environment, then from a `.env` file in
+the current directory or the tool's repo root (the current directory's
+file wins). A real environment variable that is set and not blank wins
+over both files. Hosted mode does not read `.env`. On start the explorer
+prints `SE assistant enabled: <base url> model <model>` when the chat is
+available.
+
 **Routes.** `GET /api/session` returns the opening message, configuration
 status, the model folder, and (in hosted mode) the signed-in login.
 `POST /api/chat` takes `{"messages": [{"role", "content"}]}` of user and
@@ -1232,7 +1438,41 @@ assistant turns and returns the updated transcript plus short notes for
 tools that ran. The panel sends at most the last 40 of those turns. A
 tool note is included in the assistant turn it follows. Both routes
 require authentication: GitHub session in hosted mode, HTTP Basic Auth in
-local mode (when `SE_AUTH_USER` and `SE_AUTH_PASSWORD` are set).
+local mode (when `SE_AUTH_USER` and `SE_AUTH_PASSWORD` are set). A body
+that is not JSON is answered 400. Locally, the explorer's request checks
+apply (see **Server**), and `python -m assistant` applies the same checks
+while it is bound to a loopback address.
+
+**Replies are untrusted text (REQ-ASSIST-014).** The panel escapes `<`,
+`>`, `&`, `"`, and `'` in a reply before it renders bold, code, and
+links. A link is rendered only for an `http://` or `https://` target, with
+`rel="noopener noreferrer"`. Any other target is shown as
+`label (target)`.
+
+**One project (REQ-ASSIST-018, REQ-ASSIST-019, spec 0022).** The
+assistant works on the project that is open and on no other.
+
+- The system message starts with the project's name and the rule that
+  nothing is brought in from another project. Names in the instructions
+  (Nurse, Patient) only show the form of an answer.
+- The suggestions under the opening message are built by the server from
+  that project's own `process/` state, at most three, and follow the
+  first activity that is not done. A stakeholder with no need gives
+  "What does `<name>` need?". An untraced need gives "Write a system
+  requirement for `<need id>`". A finished project gives "Review the
+  requirements of `<system>`". A line names something only when it is
+  in that state. `GET /api/session` returns them as `suggestions`.
+  Switching project drops the previous project's lines.
+- `POST /api/chat` takes an optional `project`, the id the panel shows.
+  If another tab has opened a different project since, the turn is
+  answered 409 and no tool runs.
+- With no project open, `GET /api/session` says "Open a project to use
+  the assistant" and returns no opening, no suggestions, and no folder.
+
+**What the chat reads (REQ-ASSIST-015).** The assistant is given the
+`.md`, `.txt`, and `.csv` files in the open model folder. While the
+workspace-root model is open, `projects/` is skipped, so the chat does
+not read another project's files.
 
 **Transcript.** The conversation is stored in the browser's
 `localStorage`, not in the model folder. The key is
@@ -1255,34 +1495,77 @@ The key is never written to the page, transcript, or model files. Set
 the assistant; leave them unset to run the explorer without AI features.
 
 **First message.** A model folder with no activity state starts with the
-fixed greeting: a new project starts with the context diagram, and the
-assistant asks what the system is called and what it is for, in one line.
-An open activity continues that activity and names the unmet exit rules.
-An open `process/context_state.yaml` continues the context diagram even
-when `process/state.yaml` is absent. When the context diagram is finished
-and stakeholder analysis has not started, the opening names stakeholder
-analysis and says a person already on the boundary can be reused. When
-stakeholder analysis is finished and system requirements has not started,
-the opening names System requirements and asks which need to start with.
-A finished system-requirements activity says so and waits for a review or
-a change. The suggestion chips follow that opening.
+fixed greeting: a new project starts with the stakeholders, and the
+assistant asks what the system is called and who has a stake in it. The
+activities are walked in order, and the first one that is not done is
+the current one. When it has started, the opening continues it and
+names the unmet exit rules. When it has not, the opening says which
+activity is finished and offers the current one. When all seven are
+done, the opening says so and waits for a review or a change. A folder
+that still has one `process/state.yaml` from before the activities were
+split is read: the list counts as done when that file names a
+stakeholder, and the needs keep its status. The suggestion chips follow
+that opening.
 
-**Tools.** The assistant may call `context_check`, `context_apply`,
-`stakeholder_check`, `stakeholder_apply`,
-`system_requirements_check`, `system_requirements_apply`, and
-`add_model_element`. `check` does not write. `apply` with a register
-argument validates it, writes the register, then generates the SysML
+**Tools.** Each activity has a check tool and an apply tool:
+`stakeholder_check` and `stakeholder_apply`, `context_`, `scenarios_`,
+`needs_`, `system_requirements_`, `decomposition_`, and `interfaces_`.
+The assistant may also call `add_model_element` and `edit_activity`.
+The tool list, the notes, the hand-off, the opening, and the prompt
+rules are built from one list, `src/assistant/activities.py` (the
+registry that spec 0020 asks for). `check` does not write. `apply` with
+arguments validates them, writes the register, then generates the SysML
 files. A register that fails validation is not written. `apply` without
-arguments regenerates from the register already in the folder. The prompt
-tells the model to call `apply` only after the team confirms the list,
-and not when the folder already has a SysML model to edit. The prompt
-also carries the system-requirements method: subject is the system, the
-text is `The <system> shall ...`, and each requirement derives from a
-need already in `user_needs.sysml`.
+arguments regenerates from the register already in the folder. The
+prompt tells the model to call `apply` only after the team confirms the
+list, and not when the folder already has a SysML model to edit.
+
+Two pairs of tools share a register. `stakeholder_apply` writes the
+list and keeps the needs already recorded for a stakeholder.
+`needs_apply` takes the whole list of needs, each with its stakeholder,
+and refuses a need for someone who is not on the list. In the same way
+`decomposition_apply` writes the chunks and keeps the interfaces whose
+ends still exist, and `interfaces_apply` writes the interfaces and
+leaves the chunks as they are. `scenarios_apply` takes no arguments: the
+diagram is changed with `edit_activity`, and the tool records the state.
+
+The prompt lists the state of each activity in order, names the current
+one, and carries the rules of every activity. It tells the model to say
+which method it follows when asked, and not to claim a source the
+methodology file does not give.
 `add_model_element` with `element_type: stakeholder` writes a `part def`
 into the existing `*Context.sysml` file (the same shape as Patient and
 Surgeon), after the assistant has asked what the person does. After four
 tool rounds without a final answer, the turn stops.
+
+**Methods (spec 0027).** Where an activity has more than one method,
+its check and apply tools take `method`, one of its method ids. An apply
+with only `method` switches and regenerates from the saved register. The
+offer of such an activity names each method and its `choose` line, and
+an open activity's opening names the method in use. The prompt tells the
+assistant to name the methods before the first apply, to recommend the
+default unless the team wants more, to use the check tool with a method
+to show what a change adds, and not to invent the data a method adds. A
+stakeholder list or a list of needs sent again keeps the details it
+leaves out (relation, category, description, interacts; primary need,
+importance, statement).
+
+**Checking what the assistant says (spec 0029, REQ-ASSIST-021 to
+REQ-ASSIST-023).**
+
+- A reply that says something was recorded, saved, written, or updated,
+  in a turn where no tool wrote anything, is sent back to the model once
+  with "no tool wrote anything in this turn". If it claims it again, the
+  reply ends with a note from the explorer that nothing was written.
+- A line in a reply that copies a tool note, such as "(Updated the model:
+  Define system requirements.)", is removed. The panel folds the real
+  notes into the transcript, and the model can copy them.
+- A turn has eight rounds of tool calls. When they run out, the model is
+  asked for a short answer on what changed; a tool call in that answer
+  is not run. With no answer, the reply lists the changes.
+- The prompt says an apply replaces the whole list and must carry every
+  detail the team gave in the conversation, and that a change may be
+  claimed only when a tool did it in that turn.
 
 **Methodology file.** The prompt reads `methodology/product-development.yaml`
 from this tool, not from the model folder. Hosted mode clones only the
@@ -1293,9 +1576,10 @@ instead of dropping the HTTP connection.
 
 **Model writes.** When the assistant generates or updates `.sysml` files,
 they go into the explorer's model folder. In hosted mode, those files,
-the `process/*.yaml` registers and state, and
-`views/context.json`, `views/stakeholders.json`, and
-`views/system-requirements.json` when that file exists, are committed
+the `process/*.yaml` registers and state, and the view of each activity
+(`views/stakeholders.json`, `context.json`, `system-requirements.json`,
+`decomposition.json`, and `interconnections.json`) when that file
+exists, are committed
 and pushed to the git repo (authored as the signed-in GitHub user), just
 like manual View saves. The chat reply names the view that was written.
 The page reloads that file and draws it, without a manual reload and
@@ -1308,13 +1592,14 @@ position; the next apply leaves that position in place. The requirement
 text is edited in the register, then applied again.
 
 **Next activity.** When an apply reports `Status: done` and the next
-activity is not already done, the reply offers it: stakeholder analysis
-after the context diagram, system requirements after stakeholder
-analysis, and a close after system requirements. An apply that leaves
-the activity open does not add that offer. Switching to a project that
-has no stored transcript loads that project's opening message, so an
-empty project starts on the context diagram even when the previous
-project was further along.
+activity is not already done, the reply offers it, in the order of the
+list: the context after the stakeholders, then the scenarios, the
+needs, the system requirements, the decomposition, and the interfaces,
+and a close after the interfaces. An apply that leaves the activity
+open does not add that offer. Switching to a project that has no stored
+transcript loads that project's opening message, so an empty project
+starts on the stakeholders even when the previous project was further
+along.
 
 A scripted conversation for a greenhouse box is
 [`docs/examples/e2e-walkthrough.md`](docs/examples/e2e-walkthrough.md)
@@ -1337,7 +1622,7 @@ included in the prompt, up to a size cap. PDFs are named and not parsed.
 - `ASSISTANT_MODEL` — model name (e.g. `gpt-4`), sync: false
 
 When these are unset, the explorer runs normally and the chat panel shows
-"Assistant not configured."
+"Assistant unavailable."
 
 **Standalone mode.** The standalone `python -m assistant` server is still
 available for local testing but is not needed for normal use:

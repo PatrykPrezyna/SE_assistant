@@ -10,7 +10,8 @@ https://github.com/PatrykPrezyna/cool-spine-model.
 
 Layout: `pyproject.toml` at the root; the package is in
 `src/system_explorer/` (`app.py` = parser + local server + CLI, `cloud.py` =
-hosted mode, `viewer.html` = the whole UI, `official_check.py` /
+hosted mode, `request_guard.py` = host, origin and body checks every
+route goes through, `viewer.html` = the whole UI, `official_check.py` /
 `jamied_check.py` = external-parser validators run with `python -m`); tests
 are in `tests/test_system_explorer.py`. Dev install: `pip install -e .`, then
 `system-explorer <folder>`. Without installing: `python -m system_explorer
@@ -52,6 +53,7 @@ Gotchas:
   checkout. While it runs, renaming directories under `src/` can fail with
   "Permission denied" (move files individually), and moving package files
   breaks that server's page reload until it is restarted.
-- If *every* DOM test fails with an empty page, headless Edge cannot run in
-  the current environment (e.g. a sandboxed agent shell). That is not a
-  viewer bug; run the suite in a normal terminal.
+- If headless Edge cannot render a page in the current environment (e.g. a
+  sandboxed agent shell), the suite prints a warning at the start and skips
+  the DOM tests. That is not a viewer bug; run the suite in a normal
+  terminal before reporting a viewer change done.

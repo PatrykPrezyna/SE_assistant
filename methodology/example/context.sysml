@@ -21,10 +21,6 @@ package Context {
         doc /* A place or surroundings the system is used, stored, or transported in. */
     }
 
-    part def Nurse :> Person {
-        doc /* starts and stops the pump (both). */
-    }
-
     part def PowerSupply :> ExternalSystem {
         doc /* supplies power (in). */
     }
@@ -35,10 +31,6 @@ package Context {
 
     part def OperatingRoom :> Environment {
         doc /* ambient heat (in). */
-    }
-
-    part def ServiceTechnician :> Person {
-        doc /* maintains the pump (both). */
     }
 
     part def SystemContext {

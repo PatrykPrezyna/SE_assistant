@@ -87,9 +87,11 @@ modify that copy. In a workspace, the first edit saves a copy under
 
 `system-explorer <folder>` still opens `<folder>` when it already contains
 `.sysml` files. `system-explorer <folder> --workspace`, and a folder with
-no `.sysml` files yet, starts a new empty project and keeps earlier ones
-under `projects/`. Hosted mode does that on every sign-in. The details are
-in [FEATURES.md](FEATURES.md) under *Projects*.
+no `.sysml` files yet, is a workspace: projects live under `projects/`
+and one is open at a time. Starting it creates nothing. The newest
+project opens, and with none yet the page offers **New project**. Hosted
+mode works the same way. The details are in [FEATURES.md](FEATURES.md)
+under *Projects*.
 
 The CoolSpine medical-device model is the large reference model:
 
@@ -211,8 +213,10 @@ call the `validate` tool with `{ "code": "<file contents>" }`.
 The same explorer can run in the cloud, so teammates just open a URL and
 sign in with GitHub, with nothing to install. The container clones the
 *model* repo, pulls teammates' pushes about every 30 s, and turns every View
-save into a commit on `main` authored by whoever saved it. Each sign-in
-starts a new project under `projects/` in that repo. Files already in the
+save into a commit on `main` authored by whoever saved it. Signing in
+creates nothing: it opens the project that browser last had open, or
+shows the list of projects under `projects/` in that repo, where **New
+project** starts one. Files already in the
 repo (the spine-cooling model, in the current deployment) stay reachable
 as **Cool Spine**, and a save there is committed like any other project.
 If `projects/peritasai/` is missing, the first boot creates that project
@@ -342,57 +346,51 @@ Also point the agent at [FEATURES.md](FEATURES.md), so it knows exactly which
 constructs the explorer parses and renders (and which warnings it emits)
 when it edits models meant to be viewed here.
 
-## Guided activity: stakeholder analysis
+## Guided activities
 
-The first process step lives outside the viewer. The activity is declared in
-[`methodology/product-development.yaml`](methodology/product-development.yaml):
-write a list of stakeholders, ask who uses, is affected by, pays for,
-regulates, maintains, and develops the product, and write at least one
-user need for each. A category tag (`customer`, `internal`, `regulatory`,
-or `other`) is optional. A model folder holds the register at
-`process/stakeholders.yaml`. The script checks that register and writes
-standard SysML v2.
+Seven process steps live outside the viewer. They are declared in
+[`methodology/product-development.yaml`](methodology/product-development.yaml),
+in the order of the INCOSE handbook. Each has one method or more with a
+named source, and a reference to the entry of the Reference Activity
+Repository it carries out. A model folder holds a register per script
+under `process/`. A script checks that register and writes standard
+SysML v2.
+
+| # | Activity | Command (add `check` or `apply` and the model folder) |
+| --- | --- | --- |
+| 1 | Identify stakeholders | `python methodology/stakeholder_analysis.py` |
+| 2 | Define the system context | `python methodology/context_diagram.py` |
+| 3 | Define operational scenarios | `python methodology/operational_scenarios.py` |
+| 4 | Define stakeholder needs | `python methodology/stakeholder_analysis.py ... --activity needs` |
+| 5 | Define system requirements | `python methodology/system_requirements.py` |
+| 6 | Decompose the system | `python methodology/system_architecture.py` |
+| 7 | Define the interfaces | `python methodology/system_architecture.py ... --activity interfaces` |
 
 ```
 python methodology/stakeholder_analysis.py check methodology/example
 python methodology/stakeholder_analysis.py apply methodology/example
-```
-
-`check` prints the method, which exit rules are still open, and two notes
-that do not change the result: roles that look uncovered, and light wording
-hints on needs. It does not write files. `apply` writes `stakeholders.sysml`,
-`user_needs.sysml`, and `process/state.yaml` when the register is well formed.
-Exit code 0 means the activity is done, 2 means it is still open, and 1 means
-the register is malformed. `methodology/example` is a finished register for a
-small infusion pump, including the patient the surgeon treats. Open that
-folder with `system-explorer` to see the stakeholders, the category tags, and
-the needs. Details are in [FEATURES.md](FEATURES.md) under *Stakeholder analysis*.
-
-## Guided activity: system requirements
-
-The next step reads the needs that stakeholder analysis wrote and says
-what the system shall do. A need says why. A system requirement says an
-observable property. The design, later, says how.
-
-```
-python methodology/system_requirements.py check methodology/example
-python methodology/system_requirements.py apply methodology/example
 python -m system_explorer methodology/example
 ```
 
-`check` prints the method, the coverage of each need, and quality hints,
-and does not write files. `apply` writes `system_requirements.sysml`,
-`views/system-requirements.json`, and
-`process/system_requirements_state.yaml`. Exit codes match the first
-activity: 0 done, 2 open, 1 malformed. Open the example folder and choose
-the **System requirements** view to see each need beside the requirement
-derived from it. Drag a box to place it; the next apply keeps that
-position. Details are in [FEATURES.md](FEATURES.md) under *System
-requirements*.
+`check` prints the method, which exit rules are still open, and notes
+that do not change the result, such as guiding questions that nobody on
+the stakeholder list answers. It does not write files. `apply` writes
+the SysML, the activity's view, and its state under `process/`. Exit
+code 0 means the activity is done, 2 means it is still open, and 1 means
+the register is malformed. `methodology/example` is a small infusion
+pump taken through all seven activities. Open that folder with
+`system-explorer` and choose the **Stakeholders**, **Context**,
+**System requirements**, **Decomposition**, or **Interconnections**
+view. Drag a box to place it; the next apply keeps that position.
+Details are in [FEATURES.md](FEATURES.md) under *Guided activities*.
+
+A need was called a user need until spec 0025. A folder that still has
+`user_needs.sysml` opens, and the next apply writes
+`stakeholder_needs.sysml` and removes the old file.
 
 ## SE assistant (AI chat)
 
-The SE assistant is integrated into the System Explorer viewer as a chat panel. It guides teams through stakeholder analysis and system requirements, and generates SysML models.
+The SE assistant is integrated into the System Explorer viewer as a chat panel. It guides teams through seven activities, from the stakeholders to the interfaces, and generates SysML models.
 
 **How it works:**
 - Click the "Chat" button in the toolbar to open the assistant panel
@@ -409,7 +407,12 @@ Copy [`.env.example`](.env.example) to `.env` (gitignored) and set
 system-explorer <folder>
 ```
 
-The chat button appears in the toolbar. If the assistant env vars are not set, clicking it shows "Assistant not configured" and the explorer continues to work normally.
+The explorer reads `.env` from the current directory or from this repo's
+root (editable install). Real environment variables win over the file.
+On start it prints `SE assistant enabled: <base url> model <model>`;
+then click **Chat** in the toolbar. If the settings are missing, the
+panel shows "Assistant unavailable" and the explorer continues to work
+normally.
 
 **Hosted mode (Render):**
 
@@ -455,17 +458,38 @@ Python's stock `http.server`. The server therefore sends payloads in paced
 files ever hang again, add an antivirus exception for local Python web
 servers before debugging the tool.
 
+**The page or a save answers 403.** The local explorer answers only on
+`127.0.0.1` or `localhost`, and it refuses a save sent by a page from
+another site (FEATURES.md, Server, *Request checks*). If you reach it
+through a forwarded port under another host name, start it with that
+name allowed, for example
+`SYSTEM_EXPLORER_ALLOWED_HOSTS=my-workspace.example.dev`.
+
+**A documentation link answers 404.** Locally the explorer opens a file
+inside the model folder, or a file elsewhere that a documentation link
+names. The link is saved a moment after you add it, so open it again if
+you clicked at once. Hosted, a file inside a password-locked project
+opens only after you entered that project's password.
+
 ## Development
 
 ```
 src/system_explorer/
   app.py             parser, local HTTP server, and the system-explorer CLI
+  projects.py        workspace projects under projects/
+  model_edit.py      small structured .sysml edits (stakeholders, use cases)
+  activity_edit.py   writes use-case activities as SysML (diagram and chat)
+  request_guard.py   host, origin and body checks for every route
   publish.py         --publish: static view-only Viewer site
   cloud.py           hosted mode (system-explorer-cloud)
   viewer.html        the Explorer UI
+  assistant_panel.js/.css  the chat panel
   publish_viewer.html  the view-only Viewer page (--publish fills it in)
   official_check.py  OMG pilot-parser validator (python -m system_explorer.official_check)
   jamied_check.py    JamieD parser validator (python -m system_explorer.jamied_check)
+src/assistant/       SE assistant: settings, prompt, tools, provider client,
+                     standalone server (python -m assistant / se-assistant)
+methodology/         guided-activity scripts and product-development.yaml
 tests/test_system_explorer.py
 FEATURES.md          feature reference
 NOTATION.md          graphical notation profile

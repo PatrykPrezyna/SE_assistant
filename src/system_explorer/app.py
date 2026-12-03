@@ -48,6 +48,7 @@ from .projects import (
     project_cookie_header,
     read_project_cookie,
 )
+from .request_guard import BadRequestBody, local_refusal, read_json_body
 from .version import __version__
 
 # Assistant imports are done on-demand to avoid circular dependencies
@@ -1348,8 +1349,17 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             /healthz is public (hosting platforms probe it), /auth/* is the
             sign-in flow, everything else needs a session — the page gets
             redirected to sign-in, the API gets a 401.
+
+            The local tool has no sign-in. It refuses a request that does
+            not name a loopback host, and a write sent by a page from
+            another site (see request_guard.py).
             """
             if cloud is None:
+                reason = local_refusal(self.command, self.headers)
+                if reason:
+                    self._discard_body()
+                    self._send(json.dumps({"error": reason}), status=403)
+                    return True
                 return False
             path = self.path.split("?")[0]
             if path == "/healthz":
@@ -1559,24 +1569,14 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 if binding is not None:
                     self._apply_binding(binding, pin=not wanted)
                     return
-            if self._should_create():
-                info = library.create_empty(owner=self._owner_login())
-                self._saved(info["files"], f"Create project '{info['name']}'")
-                self._apply_binding(library.resolve(info["id"]), pin=True)
-                return
+            # No project is open. The page shows the project list, and the
+            # person opens one or creates one. A request never creates a
+            # project on its own (spec 0022).
             self.model_folder = None
             self.layout_path = None
             self.views_dir = None
             self.read_only = True
             self.project = None
-
-        def _should_create(self):
-            if library is None or library.default_id:
-                return False
-            if self.command != "GET":
-                return False
-            path = self.path.split("?")[0]
-            return path == "/" or path.startswith("/api/")
 
         def _ensure_writable(self):
             """True when this request may write.
@@ -1661,12 +1661,10 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             }
 
         def _projects_post(self, path):
-            length = int(self.headers.get("Content-Length", 0) or 0)
-            raw = self.rfile.read(length) if length else b""
             try:
-                body = json.loads(raw.decode("utf-8")) if raw else {}
-            except ValueError:
-                self.send_error(400, "request body must be JSON")
+                body = self._read_json_body(empty={})
+            except BadRequestBody as exc:
+                self.send_error(exc.status, exc.message)
                 return
             if not isinstance(body, dict):
                 body = {}
@@ -1819,6 +1817,14 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 return assistant_settings
             settings = copy.copy(assistant_settings)
             settings.model_folder = self.model_folder
+            # The assistant works on the one project that is open, and is
+            # told its name so it does not reason about any other.
+            settings.project_name = (self.project or {}).get("name") or ""
+            # The workspace root holds every project under projects/. A
+            # chat about the root model must not read those folders: they
+            # are other projects, and some are password-locked.
+            if library is not None and self.model_folder == library.root:
+                settings.context_exclude = (library.projects_dir,)
             return settings
 
         def _write_all(self, data):
@@ -1868,14 +1874,101 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             p = Path(target)
             if not p.is_absolute():
                 p = self.model_folder / target
+            try:
+                resolved = p.resolve()
+            except OSError:
+                return None
+            if not resolved.is_file():
+                return None
             if cloud is not None:
-                # hosted: only files inside the git checkout, never the
-                # server's own filesystem
+                allowed = self._hosted_doc_allowed(resolved)
+            else:
+                allowed = self._local_doc_allowed(resolved)
+            return resolved if allowed else None
+
+        def _path_owner(self, resolved):
+            """Id of the project a file in the workspace belongs to, or None.
+
+            A path under ``projects/<id>/`` belongs to that project. Any
+            other path inside the workspace root belongs to the root model.
+            """
+            if library is None:
+                return None
+            try:
+                rel = resolved.relative_to(library.projects_dir.resolve())
+            except ValueError:
+                rel = None
+            if rel is not None and rel.parts:
+                return rel.parts[0]
+            try:
+                resolved.relative_to(library.root)
+            except ValueError:
+                return None
+            return REPOSITORY_ID
+
+        def _path_locked(self, resolved):
+            """True when the path is inside a project this session has not unlocked."""
+            owner = self._path_owner(resolved)
+            return bool(
+                owner
+                and self._password_active(owner)
+                and not self._project_unlocked(owner)
+            )
+
+        def _hosted_doc_allowed(self, resolved):
+            """Hosted: a file in the clone, outside ``.git``, in no locked project.
+
+            A link may point at a file elsewhere in the clone, so the
+            check is on the file and not on the open project. Otherwise
+            a request from an unlocked project could read a locked one.
+            """
+            try:
+                rel = resolved.relative_to(cloud.repo_root.resolve())
+            except ValueError:
+                return False
+            if any(part.lower() == ".git" for part in rel.parts):
+                return False
+            return not self._path_locked(resolved)
+
+        def _local_doc_allowed(self, resolved):
+            """Local: a file in the model folder, or one a documentation link names.
+
+            The link list is ``docs`` in ``layout.json``. Any other path
+            on the disk is refused, so the route is not a file reader.
+            """
+            base = self.model_folder.resolve()
+            try:
+                resolved.relative_to(base)
+                return True
+            except ValueError:
+                pass
+            for linked in self._linked_docs():
+                candidate = Path(linked)
+                if not candidate.is_absolute():
+                    candidate = base / linked
                 try:
-                    p.resolve().relative_to(cloud.repo_root.resolve())
-                except ValueError:
-                    return None
-            return p if p.is_file() else None
+                    if candidate.resolve() == resolved:
+                        return True
+                except OSError:
+                    continue
+            return False
+
+        def _linked_docs(self):
+            """File paths the documentation links in ``layout.json`` point at."""
+            if not self.layout_path or not self.layout_path.is_file():
+                return []
+            try:
+                layout = json.loads(self.layout_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return []
+            docs = layout.get("docs") if isinstance(layout, dict) else None
+            if not isinstance(docs, dict):
+                return []
+            return [
+                value for value in docs.values()
+                if isinstance(value, str) and value
+                and not re.match(r"^https?://", value, re.I)
+            ]
 
         def _browse_dir(self):
             # folder-tree browser for the "Add documentation link" dialog:
@@ -1887,10 +1980,21 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             base = self.model_folder.resolve()
             target = (base / rel).resolve() if rel else base
             try:
-                target.relative_to(base)
+                inside = target.relative_to(base)
             except ValueError:
                 return None  # path traversal outside the model folder
+            if cloud is not None and (
+                self._hidden_in_browse(inside) or self._path_locked(target)
+            ):
+                return None
             return target if target.is_dir() else None
+
+        def _hidden_in_browse(self, path):
+            """Hosted: git's own folder is not offered as documentation.
+
+            ``path`` is relative to the model folder, or a single entry.
+            """
+            return any(part.lower() == ".git" for part in Path(path).parts)
 
         def _check_assistant_auth(self):
             """Check Basic Auth for assistant in local mode. Returns True if authorized."""
@@ -1955,8 +2059,13 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     self.send_error(401, "Authentication required")
                     return
                 try:
-                    from assistant.server import session_payload
-                    payload = session_payload(self._assistant_for_request())
+                    from assistant.server import no_project_payload, session_payload
+                    if self.model_folder is None:
+                        # The chat is about one open project. With none
+                        # open it must not fall back to the workspace root.
+                        payload = no_project_payload()
+                    else:
+                        payload = session_payload(self._assistant_for_request())
                     # Login only, so the page can keep one transcript per
                     # person. The session cookie and the API key stay out.
                     payload["user"] = self._owner_login() or ""
@@ -2035,6 +2144,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                             d.iterdir(),
                             key=lambda p: (not p.is_dir(), p.name.lower()),
                         )
+                        if cloud is None or not self._hidden_in_browse(p.name)
                     ]
                     self._send(json.dumps(
                         {"path": "" if rel == "." else rel, "entries": entries}
@@ -2059,10 +2169,72 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     return
             self.send_error(404)
 
-        def _read_json_body(self):
-            length = int(self.headers.get("Content-Length", 0))
-            return json.loads(self.rfile.read(length).decode("utf-8"))
-        
+        def _discard_body(self, limit=1024 * 1024):
+            """Read and drop a request body the server refuses.
+
+            Closing a socket with unread bytes makes Windows (and often
+            Linux) send a reset, and the client then loses the answer and
+            sees a dropped connection instead of the refusal. A body over
+            `limit` is left unread; that client gets the reset.
+            """
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return
+            if 0 < length <= limit:
+                try:
+                    self.rfile.read(length)
+                except OSError:
+                    pass
+
+        def _read_json_body(self, empty=None, want_object=False):
+            """The parsed JSON body. Raises BadRequestBody (400 or 413)."""
+            return read_json_body(
+                self.headers, self.rfile, empty=empty, want_object=want_object
+            )
+
+        def _chat_for_another_project(self, body):
+            """True when the chat was typed against a project that is not open.
+
+            The open project is a browser cookie, so a second tab can
+            change it. The panel sends the id of the project it shows. A
+            turn for any other project is refused before a tool can write
+            into the wrong folder. A request that names no project (the
+            standalone page, a script) is not checked.
+            """
+            claimed = body.get("project") if isinstance(body, dict) else None
+            if not isinstance(claimed, str) or not claimed:
+                return False
+            current = (self.project or {}).get("id") or ""
+            if claimed == current:
+                return False
+            self._send(json.dumps({
+                "messages": [],
+                "notes": [],
+                "projectChanged": True,
+                "error": (
+                    "This tab shows a different project from the one that is "
+                    "open now. Reload the page, then send the message again."
+                ),
+            }), status=409)
+            return True
+
+        def _reject_body(self, exc, path):
+            """Answer a body that was not read, in the shape that route uses."""
+            if path == "/api/chat":
+                self._send(json.dumps({
+                    "messages": [], "notes": [], "error": exc.message,
+                }), status=exc.status)
+            elif path == "/api/model/edit":
+                message = (
+                    "Request body must be JSON." if exc.status == 400
+                    else "Request is too large."
+                )
+                self._send(json.dumps({"ok": False, "error": message}),
+                           status=exc.status)
+            else:
+                self.send_error(exc.status, exc.message)
+
         def _assistant_complete(self, messages, tools):
             """Wrapper for assistant complete that handles model writes in hosted mode."""
             from assistant.provider import complete
@@ -2079,20 +2251,30 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             if self._project_is_locked():
                 self._send_locked()
                 return
-            writing = path in (
+            chatting = bool(path == "/api/chat" and assistant_settings)
+            writing = chatting or path in (
                 "/api/layout", "/api/views", "/api/model/edit", "/api/activity",
-            ) or (path == "/api/chat" and assistant_settings)
-            if writing and not self._ensure_writable():
+            )
+            if chatting and not self._check_assistant_auth():
+                self.send_error(401, "Authentication required")
                 return
-            if path == "/api/chat" and assistant_settings:
-                if not self._check_assistant_auth():
-                    self.send_error(401, "Authentication required")
-                    return
+            body = None
+            if writing:
+                # The body is checked before anything is written. A first
+                # write to a packaged example copies it into a project,
+                # and a request that will be refused must not do that.
                 try:
-                    body = self._read_json_body()
-                except (ValueError, json.JSONDecodeError):
-                    self._send(json.dumps({"error": "request body must be JSON"}))
+                    body = self._read_json_body(
+                        want_object=path in ("/api/layout", "/api/views")
+                    )
+                except BadRequestBody as exc:
+                    self._reject_body(exc, path)
                     return
+                if chatting and self._chat_for_another_project(body):
+                    return
+                if not self._ensure_writable():
+                    return
+            if chatting:
                 try:
                     from assistant.server import chat_payload
                 except (ImportError, ModuleNotFoundError):
@@ -2116,13 +2298,21 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     process = self.model_folder / "process"
                     if process.is_dir():
                         sysml_files.extend(sorted(process.glob("*.yaml")))
-                    for view_name in (
-                        "system-requirements.json",
-                        "context.json",
-                        "stakeholders.json",
-                    ):
-                        view_path = self.model_folder / "views" / view_name
-                        if view_path.is_file():
+                    # The views the activities own, and the activity views
+                    # a scenario writes for a new use case. Other views are
+                    # the team's own diagrams and are not part of this save.
+                    from assistant.activities import view_files
+                    owned = set(view_files())
+                    views_dir = self.model_folder / "views"
+                    for view_path in sorted(views_dir.glob("*.json")) if views_dir.is_dir() else []:
+                        if view_path.name in owned:
+                            sysml_files.append(view_path)
+                            continue
+                        try:
+                            kind = json.loads(view_path.read_text(encoding="utf-8")).get("kind")
+                        except (OSError, ValueError, AttributeError):
+                            continue
+                        if kind == "activity":
                             sysml_files.append(view_path)
                     if sysml_files:
                         self._saved(sysml_files, "Assistant: update model")
@@ -2140,12 +2330,6 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 self.wfile.write(data)
                 return
             if path == "/api/model/edit":
-                try:
-                    body = self._read_json_body()
-                except (ValueError, json.JSONDecodeError):
-                    self._send('{"ok": false, "error": "Request body must be JSON."}',
-                               status=400)
-                    return
                 from .model_edit import apply_edit
                 try:
                     result = apply_edit(self.model_folder, body)
@@ -2163,15 +2347,14 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                            status=200 if result.get("ok") else 400)
                 return
             if path == "/api/layout":
-                data = self._read_json_body()  # validate before writing
                 self.layout_path.write_text(
-                    json.dumps(data, indent=2) + "\n", encoding="utf-8"
+                    json.dumps(body, indent=2) + "\n", encoding="utf-8"
                 )
                 self._saved([self.layout_path], "Update explorer layout")
                 self._send(json.dumps(self._note_switch({"ok": True})))
             elif path == "/api/views":
-                body = self._read_json_body()
-                name = (body.get("name") or "").strip() or "Untitled"
+                name = body.get("name")
+                name = (name if isinstance(name, str) else "").strip() or "Untitled"
                 kind = body.get("kind") or "bdd"
                 activity_owner = body.get("activityOwner")
                 description = body.get("description") or ""
@@ -2199,11 +2382,6 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     "activityOwner": activity_owner,
                 })))
             elif path == "/api/activity":
-                try:
-                    body = self._read_json_body()
-                except (ValueError, json.JSONDecodeError):
-                    self.send_error(400, "request body must be JSON")
-                    return
                 from .activity_edit import ActivityEditError, apply_edit
                 try:
                     result = apply_edit(self.model_folder, body)
@@ -2237,16 +2415,24 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             if not path.startswith("/api/views/"):
                 self.send_error(404)
                 return
-            if not self._ensure_writable():
-                return
-            p = self._view_path(path[len("/api/views/"):])
-            if not p:
+            # Checked before the write, and before an example is copied.
+            view_id = path[len("/api/views/"):]
+            if not RE_VIEW_ID.match(view_id):
                 self.send_error(400, "invalid view id")
                 return
-            data = self._read_json_body()  # validate before writing
+            try:
+                data = self._read_json_body(want_object=True)
+            except BadRequestBody as exc:
+                self._reject_body(exc, path)
+                return
+            if not self._ensure_writable():
+                return
+            # _ensure_writable may have moved the request into a copy of
+            # the example, so the view path is taken after it.
+            p = self._view_path(view_id)
             self.views_dir.mkdir(parents=True, exist_ok=True)
             p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-            name = data.get("name", p.stem) if isinstance(data, dict) else p.stem
+            name = data.get("name", p.stem)
             self._saved([p], f"Update view '{name}'")
             self._send(json.dumps(self._note_switch({"ok": True})))
 
@@ -2303,10 +2489,11 @@ def main():
     )
     ap.add_argument(
         "--workspace", action="store_true",
-        help="treat the folder as a workspace and start a new empty project "
-             "under projects/. A folder with no .sysml files does this "
-             "without the flag. Existing files in the folder stay put and "
-             "can be opened as Cool Spine.",
+        help="treat the folder as a workspace: projects live under "
+             "projects/, and one is open at a time. The newest project "
+             "opens; with none yet, the page offers New project. A folder "
+             "with no .sysml files does this without the flag. Existing "
+             "files in the folder stay put and can be opened as Cool Spine.",
     )
     args = ap.parse_args()
 
@@ -2362,14 +2549,19 @@ def main():
     # The handler points each chat turn at the project that is open.
     assistant_settings = None
     try:
-        from assistant.config import explorer_settings
-        assistant_settings = explorer_settings(folder, url, args.port)
+        from assistant.config import explorer_settings, file_settings
+        # Locally, a .env file (current directory, then the tool's repo
+        # root) fills in what the environment leaves unset.
+        env_files = file_settings()
+        assistant_settings = explorer_settings(folder, url, args.port,
+                                               files=env_files)
         if assistant_settings:
             print(
                 f"SE assistant enabled: {assistant_settings.base_url} "
                 f"model {assistant_settings.model}"
             )
-        elif os.environ.get("ASSISTANT_BASE_URL") or os.environ.get("ASSISTANT_MODEL"):
+        elif any(os.environ.get(name) or env_files.get(name)
+                 for name in ("ASSISTANT_BASE_URL", "ASSISTANT_MODEL")):
             print("SE assistant partially configured (need both ASSISTANT_BASE_URL and ASSISTANT_MODEL)")
     except (ImportError, ModuleNotFoundError):
         print("SE assistant module not available; chat panel will be disabled")
@@ -2396,12 +2588,16 @@ def main():
         sys.exit(1)
 
     if library is not None:
-        info = library.create_empty()
-        library.default_id = info["id"]
-        print(f"New project '{info['name']}' ({info['id']})")
-        print(f"  {info['dir']}")
+        # Starting the tool does not create a project. The newest one
+        # opens; with none yet, the page offers New project (spec 0022).
+        latest = library.latest()
         print(f"Workspace {folder} at {url}")
-        print("Earlier projects stay under projects/ and are listed in the toolbar.")
+        if latest is not None:
+            library.default_id = latest["id"]
+            print(f"Opening project '{latest['name']}' ({latest['id']})")
+            print("Other projects are listed under Projects in the toolbar.")
+        else:
+            print("No project yet. Choose New project on the page to start one.")
     else:
         print(f"Serving {len(model_paths)} .sysml file(s) from {folder} at {url}")
         print(f"  ({', '.join(p.name for p in model_paths)})")

@@ -40,7 +40,6 @@ from .projects import (
     PERITASAI_PACKAGE,
     REPOSITORY_ID,
     ProjectLibrary,
-    project_cookie_header,
 )
 from .version import __version__
 
@@ -250,9 +249,6 @@ class GitHubAuth:
         self.token = token
         self.allowed = {u.strip().lower() for u in (allowed_users or [])
                         if u.strip()}
-        # Set by cloud_main: called with the GitHub user after a successful
-        # sign-in. Returns extra Set-Cookie headers (the new project).
-        self.on_login = None
 
     # -- session cookie -------------------------------------------------
 
@@ -422,25 +418,15 @@ class GitHubAuth:
                   f"collaborator on {_esc(self.repo)}. Ask the repo owner "
                   f"to add you.</p>")
             return
-        extra_cookies = []
-        if self.on_login is not None:
-            try:
-                extra_cookies = list(self.on_login(user) or [])
-            except Exception as exc:
-                print(f"warning: could not open a project: {exc}",
-                      file=sys.stderr)
-                _page(h, 502, "Sign-in failed",
-                      "<p>A new project could not be created. "
-                      "<a href=\"/auth/login\">Try again</a></p>")
-                return
+        # Signing in does not create or choose a project. The project
+        # cookie the browser already has decides what opens; with none,
+        # the page shows the project list (spec 0022).
         h.send_response(302)
         h.send_header("Location", self.login_destination(h.headers.get("Cookie")))
         h.send_header("Set-Cookie", self._cookie(
             SESSION_COOKIE, self.make_session(user), SESSION_SECONDS))
         h.send_header("Set-Cookie", self._cookie(STATE_COOKIE, "", 0))
         h.send_header("Set-Cookie", self.clear_next_cookie())
-        for cookie in extra_cookies:
-            h.send_header("Set-Cookie", cookie)
         h.end_headers()
 
 
@@ -580,15 +566,6 @@ def cloud_main():
             allowed_users=(_env("ALLOWED_USERS", "") or "").split(","),
         )
 
-        def _open_new_project(user, _library=library, _sync=sync, _auth=auth):
-            info = _library.create_empty(owner=user.get("login"))
-            _sync.commit_and_push(
-                info["files"], f"Create project '{info['name']}'", user
-            )
-            return [project_cookie_header(info["id"], secure=_auth.secure)]
-
-        auth.on_login = _open_new_project
-
     # Assistant configuration (optional). The methodology file ships with
     # this tool. The cloned model repo does not contain it.
     assistant_settings = None
@@ -615,7 +592,8 @@ def cloud_main():
                            assistant_settings, library=library)
     server = ThreadingHTTPServer(("0.0.0.0", port), handler)
     print(f"Serving workspace {repo}:{model_path} on port {port}", flush=True)
-    print("Each sign-in starts a new project under projects/.", flush=True)
+    print("Sign-in opens the project that browser last had open, or the "
+          "project list.", flush=True)
     try:
         serve_until_stopped(server, sync)
     except KeyboardInterrupt:

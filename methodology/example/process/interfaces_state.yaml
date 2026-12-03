@@ -1,0 +1,109 @@
+# Written by system_architecture.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: define-the-interfaces
+method: interactions
+status: done
+register: process/architecture.yaml
+system: InfusionPump
+outputs:
+  - architecture.sysml
+  - views/interconnections.json
+chunks:
+  - name: OperatorPanel
+    described: true
+    requirements:
+      - REQ-1
+      - REQ-6
+  - name: Controller
+    described: true
+    requirements:
+      - REQ-1
+      - REQ-2
+      - REQ-3
+      - REQ-4
+      - REQ-6
+  - name: ThermalUnit
+    described: true
+    requirements:
+      - REQ-2
+      - REQ-5
+  - name: FluidPath
+    described: true
+    requirements:
+      - REQ-6
+  - name: PowerUnit
+    described: true
+    requirements: []
+interfaces:
+  - from: OperatorPanel
+    to: Controller
+    item: Target temperature and the start and stop commands
+    kind: signal
+  - from: Controller
+    to: ThermalUnit
+    item: Heating command
+    kind: signal
+  - from: ThermalUnit
+    to: Controller
+    item: Measured fluid temperature
+    kind: signal
+  - from: Controller
+    to: FluidPath
+    item: Pump speed command
+    kind: signal
+  - from: FluidPath
+    to: ThermalUnit
+    item: Fluid
+    kind: material
+  - from: PowerUnit
+    to: Controller
+    item: Electrical power
+    kind: energy
+  - from: ThermalUnit
+    to: OperatorPanel
+    item: Heat from the heat exchanger
+    kind: energy
+    incidental: true
+  - from: Surgeon
+    to: OperatorPanel
+    item: Target temperature
+    kind: signal
+    external: true
+  - from: Nurse
+    to: OperatorPanel
+    item: Start and stop commands
+    kind: signal
+    external: true
+  - from: FluidPath
+    to: Patient
+    item: Temperature-controlled fluid
+    kind: material
+    external: true
+  - from: PowerSupply
+    to: PowerUnit
+    item: Mains power
+    kind: energy
+    external: true
+  - from: HospitalNetwork
+    to: Controller
+    item: Procedure record
+    kind: signal
+    external: true
+  - from: OperatingRoom
+    to: ThermalUnit
+    item: Ambient heat
+    kind: energy
+    external: true
+  - from: ServiceTechnician
+    to: FluidPath
+    item: Replacement of the parts that wear
+    kind: material
+    external: true
+hints: []
+exit:
+  - id: each-chunk-connected
+    met: true
+    text: Every chunk has at least one interface.
+  - id: each-context-interaction-assigned
+    met: true
+    text: Every interaction of the context is carried by a chunk.

@@ -27,54 +27,54 @@
   const $input = document.getElementById("assistantInputText");
   const $send = document.getElementById("assistantSend");
 
-  const SUGGESTIONS = [
-    "Add a nurse to the context",
-    "What is in the context view?",
-    "Which requirements are still open?"
+  // Shown under the opening message. The server builds the list from the
+  // open project's own state, so a line never names a stakeholder, a need,
+  // or a system from another project. This fallback names nothing at all.
+  const NEUTRAL_SUGGESTIONS = [
+    "What is in this project so far?",
+    "Which activity is open?",
+    "What should we do next?"
   ];
-
-  const CONTEXT_SUGGESTIONS = [
-    "The system delivers temperature-controlled fluid during a procedure",
-    "Who or what is outside the system?",
-    "What crosses the boundary?"
-  ];
-
-  const STAKEHOLDER_SUGGESTIONS = [
-    "The gardener needs the seedlings to stay at the set temperature",
-    "Who else has a stake?",
-    "That list is complete"
-  ];
-
-  const REQUIREMENT_SUGGESTIONS = [
-    "Write a system requirement for a stakeholder need",
-    "Which needs are still untraced?",
-    "What should the shall-statement say?"
-  ];
+  let serverSuggestions = [];
 
   function suggestionList() {
-    const greeting = (messages[0] && messages[0].content) || "";
-    const lower = greeting.toLowerCase();
-    if (lower.indexOf("system requirements") !== -1) {
-      return REQUIREMENT_SUGGESTIONS;
-    }
-    if (lower.indexOf("stakeholder analysis") !== -1) {
-      return STAKEHOLDER_SUGGESTIONS;
-    }
-    if (lower.indexOf("a new project starts with the context diagram") !== -1) {
-      return CONTEXT_SUGGESTIONS;
-    }
-    return SUGGESTIONS;
+    return serverSuggestions.length ? serverSuggestions : NEUTRAL_SUGGESTIONS;
   }
 
+  function takeSuggestions(data) {
+    const list = data && Array.isArray(data.suggestions) ? data.suggestions : [];
+    serverSuggestions = list.filter(item => typeof item === "string" && item)
+      .slice(0, 3);
+  }
+
+  // Whether the chat can be used for the project that is open. With no
+  // project open the server says so, and the panel takes no input.
+  function takeAvailability(data) {
+    isConfigured = data.configured !== false;
+    configMessage = data.configMessage || "";
+    if (!isConfigured && !configMessage) {
+      configMessage = "Set ASSISTANT_BASE_URL and ASSISTANT_MODEL, then restart the explorer.";
+    }
+  }
+
+  // The reply is model output, and the model reads files from the model
+  // folder. Treat it as untrusted: escape quotes as well as tags, so a
+  // link target cannot close the href and add an attribute, and link
+  // only http(s) targets.
   function renderMarkdown(text) {
     if (!text) return "";
-    text = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    text = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     text = text.replace(/```([^`]+)```/g, "<pre><code>$1</code></pre>");
     text = text.replace(/`([^`]+)`/g, "<code>$1</code>");
     text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     text = text.replace(/__([^_]+)__/g, "<strong>$1</strong>");
     text = text.replace(/\*([^*]+)\*/g, "<em>$1</em>");
-    text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function(whole, label, target) {
+      if (!/^https?:\/\//i.test(target)) return label + " (" + target + ")";
+      return '<a href="' + target + '" target="_blank" rel="noopener noreferrer">' +
+        label + "</a>";
+    });
     text = text.replace(/\n\n/g, "</p><p>");
     text = text.replace(/\n/g, "<br>");
     if (!text.startsWith("<pre>") && !text.startsWith("<p>")) {
@@ -145,10 +145,11 @@
     updateInputState();
   }
 
-  // The opening message depends on the open project's activity state.
-  // A stored transcript wins. Otherwise ask the server again, so an empty
-  // project starts on the context diagram even when the previous project
-  // was already further along.
+  // The opening message and the suggestions depend on the open project's
+  // activity state. Ask the server again for each project, so nothing on
+  // screen is left over from the project that was open before. A stored
+  // transcript keeps its messages; an empty project starts on the context
+  // diagram even when the previous project was already further along.
   function refreshOpening(forProject) {
     const ticket = ++openingTicket;
     fetch("/api/session").then(async (res) => {
@@ -156,9 +157,15 @@
       if (!res.ok) return;
       const data = await res.json();
       if (ticket !== openingTicket || projectId !== forProject) return;
-      if (messages.some(msg => msg && msg.role === "user")) return;
-      openingMessages = persistable(data.messages || []);
+      takeAvailability(data);
+      takeSuggestions(data);
       if (data.user) userLogin = data.user;
+      openingMessages = persistable(data.messages || []);
+      if (messages.some(msg => msg && msg.role === "user")) {
+        renderMessages();
+        updateInputState();
+        return;
+      }
       showOpening();
     }).catch(() => { /* keep the opening already on screen */ });
   }
@@ -172,14 +179,17 @@
     projectId = next;
     haveProject = true;
     if (!haveSession) return;
+    // The suggestions were built for the project that was open. Drop
+    // them now; the neutral ones show until this project's list arrives.
+    serverSuggestions = [];
     const stored = readTranscript();
     if (stored && stored.length) {
       messages = stored;
       renderMessages();
       updateInputState();
-      return;
+    } else {
+      showOpening();
     }
-    showOpening();
     refreshOpening(next);
   };
 
@@ -314,7 +324,12 @@
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: transcriptForServer() })
+        // The project this panel shows. The server refuses the turn if
+        // another tab has opened a different project since.
+        body: JSON.stringify({
+          messages: transcriptForServer(),
+          project: projectId || ""
+        })
       });
       const raw = await res.text();
       let data = null;
@@ -373,11 +388,8 @@
       const data = await res.json();
       userLogin = data.user || "";
       openingMessages = persistable(data.messages || []);
-      isConfigured = data.configured !== false;
-      configMessage = data.configMessage || "";
-      if (!isConfigured && !configMessage) {
-        configMessage = "Set ASSISTANT_BASE_URL and ASSISTANT_MODEL, then restart the explorer.";
-      }
+      takeAvailability(data);
+      takeSuggestions(data);
       haveSession = true;
       if (!haveProject) {
         const fromUrl = new URLSearchParams(location.search).get("project");

@@ -1,140 +1,417 @@
 # Product-development methodology.
 #
-# Each entry under `activities` is one step a team is guided through.
-# `method` says how to do the step. `tool` is the script that checks the
-# register and writes the model. Progress is stored in the model folder
-# (see `register` and `outputs`), not in this file.
+# Each entry under `activities` is one step a team is guided through. An
+# activity is named by what is done. `methods` says how: each method has a
+# name, a source, steps, and exit rules. The first method is the default.
+# `choose` is one line on when a team picks a method. A method with
+# `extends` adds its steps and exit rules to the method it names, so a
+# team can switch to it later and keep what it has (spec 0027). The
+# method in use is recorded in the activity's state file.
+# `reference` names the consolidated Activity of the Reference Activity
+# Repository (repository systems-engineering-task-map, file
+# combined_activity_map.yaml, rules version 3) and the source tasks.
+# `tool` is the script that checks the register and writes the model.
+# Progress is stored in the model folder (see `register` and `outputs`),
+# not in this file. Specs 0025 and 0026.
+#
+# The order follows the INCOSE handbook: stakeholders (p. 107), context
+# and scenarios (p. 108), needs (p. 109), system requirements (p. 113),
+# architecture and interfaces (pp. 120-121).
 #
 # Worked example:
-#   python methodology/context_diagram.py check methodology/example
-#   python methodology/context_diagram.py apply methodology/example
-#   python methodology/stakeholder_analysis.py check methodology/example
 #   python methodology/stakeholder_analysis.py apply methodology/example
-#   python methodology/system_requirements.py check methodology/example
+#   python methodology/context_diagram.py apply methodology/example
+#   python methodology/operational_scenarios.py apply methodology/example
+#   python methodology/stakeholder_analysis.py apply methodology/example --activity needs
 #   python methodology/system_requirements.py apply methodology/example
+#   python methodology/system_architecture.py apply methodology/example
+#   python methodology/system_architecture.py apply methodology/example --activity interfaces
 
 id: product-development
 name: Product development
 activities:
-  - id: context-diagram
-    name: Context diagram
+  - id: identify-stakeholders
+    name: Identify stakeholders
     order: 1
-    summary: Name the system of interest and list the people, external systems, and places that interact with it. One line on what crosses the boundary. No user needs yet.
-    method:
-      steps:
-        - id: name-system
-          text: Name the system of interest and write one line of purpose.
-        - id: list-outside
-          text: List everything outside it that interacts with it. Tag each as person, system, or environment.
-        - id: interaction
-          text: For each, write one short line on what flows or happens across the boundary. Direction (in, out, or both) is optional.
-      kinds:
-        - id: person
-          label: Person
-          sysml: Person
-          doc: A person or role outside the system of interest.
-        - id: system
-          label: External system
-          sysml: ExternalSystem
-          doc: A device, software system, or utility outside the system of interest.
-        - id: environment
-          label: Environment
-          sysml: Environment
-          doc: A place or surroundings the system is used, stored, or transported in.
-      prompts:
-        - id: power-data-material
-          text: Who or what supplies power, data, or material?
-        - id: place
-          text: Where is it used, stored, or transported?
-        - id: maintain-dispose
-          text: Who maintains or disposes of it?
-      exit:
-        - id: has-system
-          text: The system is named and has a one-line purpose.
-        - id: has-entity
-          text: At least one external entity is listed.
-        - id: each-has-kind
-          text: Every entity is tagged as person, system, or environment.
-        - id: each-has-interaction
-          text: Every entity has an interaction line.
+    summary: Name everyone who has a stake in the product, and ask the guiding questions to find who is missing. Needs come in a later activity.
+    reference:
+      repository: systems-engineering-task-map
+      activity: CA10
+      tasks:
+        - INCOSE-019
+    methods:
+      - id: guiding-questions
+        name: Stakeholder list from guiding questions
+        source: "INCOSE Systems Engineering Handbook, 5th edition, p. 110; Ulrich and Eppinger, Product Design and Development, 6th edition, p. 68"
+        choose: The quick start. Enough when the team wants the list and will sort it later.
+        steps:
+          - id: list
+            text: Write a list of stakeholders.
+          - id: who-is-missing
+            text: Go through the guiding questions and add anyone the list does not cover.
+        questions:
+          - id: uses
+            text: Who uses or operates the product?
+            classes: "Handbook: users, operators. Textbook: end user."
+          - id: buys
+            text: Who buys the product, or decides to buy it?
+            classes: "Handbook: customers, procurement. Textbook: external customer who makes the buying decision."
+          - id: maintains
+            text: Who maintains or supports the product?
+            classes: "Handbook: maintainers, support organizations. Textbook: service organization."
+          - id: develops
+            text: Who develops the product?
+            classes: "Handbook: developing organizations."
+          - id: produces
+            text: Who produces the product?
+            classes: "Textbook: production departments."
+          - id: sells
+            text: Who sells the product?
+            classes: "Textbook: sales force."
+          - id: verifies
+            text: Who verifies or validates the product?
+            classes: "Handbook: verifiers, validators."
+          - id: regulates
+            text: Who approves or regulates the product?
+            classes: "Handbook: approving authorities, regulatory bodies."
+          - id: decides
+            text: Who decides about the product in the organization?
+            classes: "Handbook: organization decision makers."
+          - id: external-systems
+            text: Who owns the external systems the product works with or depends on?
+            classes: "Handbook: stakeholders of external and enabling systems."
+          - id: affected
+            text: Who else is affected by the product?
+            classes: "Handbook: those affected by the system; society at large."
+          - id: opposes
+            text: Who opposes the product?
+            classes: "Handbook: detractors."
+          - id: agents
+            text: Who speaks for a group that cannot be contacted?
+            classes: "Handbook: agents, such as marketing or user groups."
+        exit:
+          - id: has-stakeholder
+            text: The list contains at least one stakeholder.
+      - id: classify-and-rank
+        name: Classify and rank the stakeholders
+        extends: guiding-questions
+        source: "INCOSE Systems Engineering Handbook, 5th edition, pp. 107 and 110; Ulrich and Eppinger, Product Design and Development, 6th edition, pp. 68 and 79"
+        choose: More thorough. Use it when the stakeholders pull in different directions, or the team must decide whose view comes first.
+        steps:
+          - id: relation
+            text: Tag each stakeholder with its relation to the system. It is affected by the system, able to influence it, or supports a life cycle stage.
+          - id: order
+            text: Put the list in order. The end user comes first, then the customer who makes the buying decision, then the customers inside the firm.
+          - id: categorize
+            text: Optionally tag each stakeholder as customer, internal, regulatory, or other.
+          - id: notes
+            text: Note conflicts between stakeholders in the description, and name an agent for a stakeholder who cannot be contacted.
+        relations:
+          - id: affected
+            label: Affected by the system
+          - id: influences
+            label: Able to influence the system
+          - id: supports
+            label: Supports a life cycle stage
+        categories:
+          - id: customer
+            label: Customer
+            sysml: Customer
+            doc: A person or organization who uses the product or is directly affected by it.
+          - id: internal
+            label: Internal stakeholder
+            sysml: InternalStakeholder
+            doc: A role inside the team that develops the product.
+          - id: regulatory
+            label: Regulatory
+            sysml: RegulatoryStakeholder
+            doc: A body that decides whether the product may be placed on the market.
+        exit:
+          - id: each-has-relation
+            text: Every stakeholder is tagged with its relation to the system.
+    tool: methodology/stakeholder_analysis.py
+    register: process/stakeholders.yaml
+    outputs:
+      stakeholders: stakeholders.sysml
+      view: views/stakeholders.json
+      state: process/stakeholders_state.yaml
+  - id: define-system-context
+    name: Define the system context
+    order: 2
+    summary: Name the system of interest and list the people, external systems, and places that interact with it, with one line on what crosses the boundary. The result is the context diagram. People come from the stakeholder list.
+    reference:
+      repository: systems-engineering-task-map
+      activity: CA65
+      tasks:
+        - INCOSE-025
+        - INCOSE-027
+        - INCOSE-066
+        - INCOSE-071
+    inputs:
+      stakeholders: process/stakeholders.yaml
+    methods:
+      - id: context-diagram
+        name: Context diagram
+        source: "The tool's own steps. The INCOSE handbook names the work (pp. 108, 119, and 120) and gives no method. Nearest in Ulrich and Eppinger: the black box of the function diagram, p. 122."
+        steps:
+          - id: name-system
+            text: Name the system of interest and write one line of purpose.
+          - id: list-outside
+            text: List everything outside it that interacts with it. Take the people from the stakeholder list, and add the external systems and the environments. Tag each as person, system, or environment.
+          - id: interaction
+            text: For each, write one short line on what flows or happens across the boundary. Direction (in, out, or both) is optional.
+        kinds:
+          - id: person
+            label: Person
+            sysml: Person
+            doc: A person or role outside the system of interest.
+          - id: system
+            label: External system
+            sysml: ExternalSystem
+            doc: A device, software system, or utility outside the system of interest.
+          - id: environment
+            label: Environment
+            sysml: Environment
+            doc: A place or surroundings the system is used, stored, or transported in.
+        prompts:
+          - id: power-data-material
+            text: Who or what supplies power, data, or material?
+          - id: place
+            text: Where is it used, stored, or transported?
+        exit:
+          - id: has-system
+            text: The system is named and has a one-line purpose.
+          - id: has-entity
+            text: At least one external entity is listed.
+          - id: each-has-kind
+            text: Every entity is tagged as person, system, or environment.
+          - id: each-has-interaction
+            text: Every entity has an interaction line.
     tool: methodology/context_diagram.py
     register: process/context.yaml
     outputs:
       context: context.sysml
       view: views/context.json
       state: process/context_state.yaml
-  - id: stakeholder-analysis
-    name: Stakeholder analysis
-    order: 2
-    summary: Name who has a stake in the product, ask which roles are missing, and write at least one user need for each. Category tags are optional.
-    method:
-      steps:
-        - id: list
-          text: Write a list of stakeholders.
-        - id: who-is-missing
-          text: Ask who uses the product, who is affected by it, who pays for it, who regulates it, who maintains it, and who develops it. Add anyone the list does not cover.
-        - id: needs
-          text: Write at least one user need for each stakeholder. A need says why they care. It does not have to say shall, give units, or use EARS.
-        - id: categorize
-          text: Optionally tag each stakeholder as customer, internal, regulatory, or other.
-      categories:
-        - id: customer
-          label: Customer
-          sysml: Customer
-          doc: A person or organization who uses the product or is directly affected by it.
-        - id: internal
-          label: Internal stakeholder
-          sysml: InternalStakeholder
-          doc: A role inside the team that develops the product.
-        - id: regulatory
-          label: Regulatory
-          sysml: RegulatoryStakeholder
-          doc: A body that decides whether the product may be placed on the market.
-      exit:
-        - id: has-stakeholder
-          text: The list contains at least one stakeholder.
-        - id: each-has-need
-          text: Every stakeholder has at least one user need.
+  - id: define-operational-scenarios
+    name: Define operational scenarios
+    order: 3
+    summary: Take one use of the product and write down who does what, in which order, and what is handed over. The result is the activity diagram of a use case.
+    reference:
+      repository: systems-engineering-task-map
+      activity: CA11
+      tasks:
+        - INCOSE-024
+        - INCOSE-026
+    inputs:
+      stakeholders: stakeholders.sysml
+      context: context.sysml
+    methods:
+      - id: process-flow
+        name: Process flow of one use
+        source: "Ulrich and Eppinger, Product Design and Development, 6th edition, pp. 361-362 (the process flow diagram, given there for services); INCOSE Systems Engineering Handbook, 5th edition, p. 108"
+        steps:
+          - id: pick-use
+            text: Name one use of the product, and the people and external systems that take part. Take them from the stakeholder list and the context.
+          - id: list-steps
+            text: List the steps of this use.
+          - id: arrange
+            text: Put the steps in order. For each step say who does it, and mark what is handed from one step to the next.
+          - id: walk-through
+            text: Go through the diagram with someone who knows this use, and correct it.
+        exit:
+          - id: has-scenario
+            text: At least one use is described with one step or more.
+          - id: each-step-has-performer
+            text: Every step has someone or something that does it.
+          - id: steps-are-ordered
+            text: Every step is in the order of the use.
+    tool: methodology/operational_scenarios.py
+    outputs:
+      state: process/scenarios_state.yaml
+  - id: define-stakeholder-needs
+    name: Define stakeholder needs
+    order: 4
+    summary: Write at least one stakeholder need for each stakeholder on the list. A need says why they care. It does not have to say shall, give units, or use EARS.
+    reference:
+      repository: systems-engineering-task-map
+      activity: CA12
+      tasks:
+        - INCOSE-030
+        - INCOSE-031
+        - INCOSE-032
+    inputs:
+      stakeholders: process/stakeholders.yaml
+    methods:
+      - id: need-per-stakeholder
+        name: One need or more for each stakeholder
+        source: "The tool's own steps. The INCOSE handbook names the work (p. 109)."
+        choose: The quick start. Enough for a first pass, or when the team already knows the needs.
+        steps:
+          - id: needs
+            text: Write at least one stakeholder need for each stakeholder. A need says why they care. It does not have to say shall, give units, or use EARS.
+          - id: wording
+            text: Read the wording notes. Split a need that hides two, and move a component or a technology to the design.
+        exit:
+          - id: each-has-need
+            text: Every stakeholder has at least one stakeholder need.
+      - id: five-step
+        name: Five steps of Ulrich and Eppinger
+        extends: need-per-stakeholder
+        source: "Ulrich and Eppinger, Product Design and Development, 6th edition, pp. 75-88 (method PDD6-M09 in the Reference Activity Repository)"
+        choose: More thorough. Use it when the needs come from interviews or observation, and the team must decide which needs matter most.
+        steps:
+          - id: gather
+            text: Gather raw data from the stakeholders, by interviews or by watching the product in use. Keep their own words.
+          - id: interpret
+            text: Interpret each raw statement as a need. Say what the product has to do, not how it does it.
+          - id: organize
+            text: Organize the needs into a hierarchy. Group the needs under a few primary needs, each a short phrase.
+          - id: importance
+            text: Establish the relative importance of each need on the scale of 1 to 5.
+          - id: reflect
+            text: Reflect on the results and the process. Ask whether a stakeholder or a use was missed.
+        importance:
+          - value: 1
+            label: The feature is undesirable.
+          - value: 2
+            label: The feature is not important.
+          - value: 3
+            label: The feature would be nice to have.
+          - value: 4
+            label: The feature is highly desirable.
+          - value: 5
+            label: The feature is critical.
+        exit:
+          - id: each-need-has-primary
+            text: Every stakeholder need is grouped under a primary need.
+          - id: each-need-has-importance
+            text: Every stakeholder need has an importance from 1 to 5.
     tool: methodology/stakeholder_analysis.py
     register: process/stakeholders.yaml
     outputs:
-      stakeholders: stakeholders.sysml
-      needs: user_needs.sysml
+      needs: stakeholder_needs.sysml
       view: views/stakeholders.json
-      state: process/state.yaml
-  - id: system-requirements
-    name: System requirements
-    order: 3
+      state: process/needs_state.yaml
+  - id: define-system-requirements
+    name: Define system requirements
+    order: 5
     summary: A need says why. A system requirement says an observable property of the system. The design, later, says how.
-    method:
-      steps:
-        - id: pick
-          text: Pick a stakeholder need from user_needs.sysml.
-        - id: write
-          text: Write one or more system requirements for that need. The subject is the system. Use 'The <system> shall ...' and an EARS pattern. Keep each requirement singular and verifiable, and do not prescribe a design.
-        - id: trace
-          text: Record the derive trace from the requirement back to the need.
-      patterns:
-        - id: ubiquitous
-          text: "The <system> shall <response>."
-        - id: event
-          text: "When <trigger>, the <system> shall <response>."
-        - id: state
-          text: "While <state>, the <system> shall <response>."
-        - id: unwanted
-          text: "If <unwanted>, then the <system> shall <response>."
-        - id: optional
-          text: "Where <feature>, the <system> shall <response>."
-      exit:
-        - id: needs-present
-          text: Stakeholder needs from the previous activity are available.
-        - id: each-need-addressed
-          text: Every stakeholder need has at least one system requirement or an explicit deferred reason.
+    reference:
+      repository: systems-engineering-task-map
+      activity: CA14
+      tasks:
+        - INCOSE-050
+        - INCOSE-054
+    methods:
+      - id: ears
+        name: EARS statement for each need
+        source: "The tool's own steps. The INCOSE handbook names the work (p. 113). The EARS patterns are in neither the handbook nor Ulrich and Eppinger."
+        steps:
+          - id: pick
+            text: Pick a stakeholder need from stakeholder_needs.sysml.
+          - id: write
+            text: Write one or more system requirements for that need. The subject is the system. Use 'The <system> shall ...' and an EARS pattern. Keep each requirement singular and verifiable, and do not prescribe a design.
+          - id: trace
+            text: Record the derive trace from the requirement back to the need.
+        patterns:
+          - id: ubiquitous
+            text: "The <system> shall <response>."
+          - id: event
+            text: "When <trigger>, the <system> shall <response>."
+          - id: state
+            text: "While <state>, the <system> shall <response>."
+          - id: unwanted
+            text: "If <unwanted>, then the <system> shall <response>."
+          - id: optional
+            text: "Where <feature>, the <system> shall <response>."
+        exit:
+          - id: needs-present
+            text: Stakeholder needs from the previous activity are available.
+          - id: each-need-addressed
+            text: Every stakeholder need has at least one system requirement or an explicit deferred reason.
     tool: methodology/system_requirements.py
     register: process/system_requirements.yaml
     inputs:
-      needs: user_needs.sysml
+      needs: stakeholder_needs.sysml
     outputs:
       requirements: system_requirements.sysml
       view: views/system-requirements.json
       state: process/system_requirements_state.yaml
+  - id: decompose-the-system
+    name: Decompose the system
+    order: 6
+    summary: Split the system into a small number of chunks and say in one line what each does. The result is the logical decomposition.
+    reference:
+      repository: systems-engineering-task-map
+      activity: CA22
+      also:
+        - CA18
+        - CA21
+      tasks:
+        - INCOSE-074
+        - INCOSE-081
+    inputs:
+      requirements: system_requirements.sysml
+    methods:
+      - id: schematic-and-chunks
+        name: Schematic and chunks
+        source: "Ulrich and Eppinger, Product Design and Development, 6th edition, pp. 193-196 (establishing the product architecture, steps 1 and 2); INCOSE Systems Engineering Handbook, 5th edition, pp. 120-121"
+        steps:
+          - id: list-elements
+            text: List the elements the system needs. An element is a function the system performs or a component that is already known.
+          - id: cluster
+            text: Group the elements into chunks. Start with one element per chunk and merge where that helps.
+          - id: describe
+            text: Name each chunk and write one line on what it does.
+          - id: cover-requirements
+            text: Say which system requirements each chunk covers.
+        exit:
+          - id: has-chunks
+            text: The system has at least two chunks.
+          - id: each-chunk-described
+            text: Every chunk has a one-line description.
+    tool: methodology/system_architecture.py
+    register: process/architecture.yaml
+    outputs:
+      architecture: architecture.sysml
+      view: views/decomposition.json
+      state: process/decomposition_state.yaml
+  - id: define-the-interfaces
+    name: Define the interfaces
+    order: 7
+    summary: For each pair of chunks that work together, and for each chunk that meets something outside the system, write down what is exchanged.
+    reference:
+      repository: systems-engineering-task-map
+      activity: CA21
+      also:
+        - CA22
+        - CA27
+        - CA65
+      tasks:
+        - INCOSE-082
+        - INCOSE-103
+    inputs:
+      context: process/context.yaml
+    methods:
+      - id: interactions
+        name: Fundamental and incidental interactions
+        source: "Ulrich and Eppinger, Product Design and Development, 6th edition, p. 198 (establishing the product architecture, step 4); INCOSE Systems Engineering Handbook, 5th edition, pp. 121 and 126"
+        steps:
+          - id: internal
+            text: For each pair of chunks that work together, write one line on what is exchanged. It is material, energy, or a signal.
+          - id: external
+            text: For each interaction in the context, name the chunk that carries it.
+          - id: incidental
+            text: Note interactions that are not intended, such as heat or vibration between chunks placed next to each other.
+        exit:
+          - id: each-chunk-connected
+            text: Every chunk has at least one interface.
+          - id: each-context-interaction-assigned
+            text: Every interaction of the context is carried by a chunk.
+    tool: methodology/system_architecture.py
+    register: process/architecture.yaml
+    outputs:
+      architecture: architecture.sysml
+      view: views/interconnections.json
+      state: process/interfaces_state.yaml

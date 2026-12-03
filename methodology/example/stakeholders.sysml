@@ -17,23 +17,33 @@ package Stakeholders {
     }
 
     part def Surgeon :> Customer {
-        doc /* Uses the device on a patient during the procedure. Category: Customer. */
+        doc /* Uses the device on a patient during the procedure. Category: Customer. Relation: Affected by the system. */
+        attribute interacts : Boolean = true;
+    }
+
+    part def Nurse :> Customer {
+        doc /* Starts and stops the pump during the procedure. Category: Customer. Relation: Affected by the system. */
         attribute interacts : Boolean = true;
     }
 
     part def Patient :> Customer {
-        doc /* The person the surgeon treats. The device acts on the patient during the procedure. Category: Customer. */
+        doc /* The person the surgeon treats. The device acts on the patient during the procedure. Category: Customer. Relation: Affected by the system. */
         attribute interacts : Boolean = true;
     }
 
     part def SystemsEngineer :> InternalStakeholder {
-        doc /* Develops the product and keeps the model consistent with the design. Category: Internal stakeholder. */
+        doc /* Develops the product and keeps the model consistent with the design. Category: Internal stakeholder. Relation: Supports a life cycle stage. */
         attribute interacts : Boolean = false;
     }
 
     part def NotifiedBody :> RegulatoryStakeholder {
-        doc /* Reviews the technical documentation before the device is placed on the market. Category: Regulatory. */
+        doc /* Reviews the technical documentation before the device is placed on the market. Category: Regulatory. Relation: Able to influence the system. */
         attribute interacts : Boolean = false;
+    }
+
+    part def ServiceTechnician :> Stakeholder {
+        doc /* Maintains the pump between procedures. Category: Other. Relation: Supports a life cycle stage. */
+        attribute interacts : Boolean = true;
     }
 
     part def InfusionPump {
@@ -44,8 +54,10 @@ package Stakeholders {
         doc /* The system of interest and the stakeholders around it. */
         part infusionPump : InfusionPump;
         part surgeon : Surgeon;
+        part nurse : Nurse;
         part patient : Patient;
         part systemsEngineer : SystemsEngineer;
         part notifiedBody : NotifiedBody;
+        part serviceTechnician : ServiceTechnician;
     }
 }

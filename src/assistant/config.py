@@ -41,14 +41,22 @@ def default_methodology():
         return Path("/app/methodology/product-development.yaml")
 
 
-def explorer_settings(model_folder, explorer_url, port, environ=None):
+def explorer_settings(model_folder, explorer_url, port, environ=None, files=None):
     """Settings for the chat routes mounted on the explorer.
 
     Returns None when ASSISTANT_BASE_URL or ASSISTANT_MODEL is unset.
     The methodology file is the tool's own file unless ASSISTANT_METHODOLOGY
     points somewhere else. It is not looked up inside `model_folder`.
+
+    `files` holds values read from .env files (see file_settings). A real
+    environment variable that is set and not blank wins over them. The
+    local CLI passes them; hosted mode does not.
     """
     environ = os.environ if environ is None else environ
+    if files:
+        merged = dict(files)
+        merged.update({k: v for k, v in environ.items() if v != ""})
+        environ = merged
     base_url = environ.get("ASSISTANT_BASE_URL") or ""
     model = environ.get("ASSISTANT_MODEL") or ""
     if not base_url or not model:
@@ -96,7 +104,12 @@ def file_settings():
     that rule."""
     merged = {}
     seen = set()
-    for path in (repo_root() / ".env", Path.cwd() / ".env"):
+    paths = [Path.cwd() / ".env"]
+    try:
+        paths.insert(0, repo_root() / ".env")
+    except RuntimeError:
+        pass  # an installed package without the repo: only the cwd file
+    for path in paths:
         if not path.is_file():
             continue
         resolved = path.resolve()
@@ -135,6 +148,12 @@ class Settings:
         self.auth = auth or DEFAULT_AUTH
         self.auth_user = auth_user or ""
         self.auth_password = auth_password or ""
+        # Folders inside model_folder the chat must not read. The explorer
+        # sets this to projects/ while the workspace-root model is open.
+        self.context_exclude = ()
+        # Display name of the one project the chat is about. The explorer
+        # sets it for each request; the standalone page leaves it blank.
+        self.project_name = ""
 
     def configuration_error(self):
         """A message when the provider is not ready. Never includes the key."""

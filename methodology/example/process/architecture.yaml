@@ -1,0 +1,113 @@
+# Input for two activities: Decompose the system and Define the interfaces.
+# Edit this file, then run
+#   python methodology/system_architecture.py apply methodology/example
+#   python methodology/system_architecture.py apply methodology/example --activity interfaces
+# The tool rewrites architecture.sysml, views/decomposition.json,
+# views/interconnections.json, process/decomposition_state.yaml, and
+# process/interfaces_state.yaml.
+#
+# A chunk has a name and a one-line description. elements and requirements
+# are optional. An interface has from, to, and item. One end may be a name
+# from the context (process/context.yaml). kind is optional: material,
+# energy, or signal. incidental is optional.
+
+system: InfusionPump
+chunks:
+  - name: OperatorPanel
+    description: Takes the commands of the surgeon and the nurse and shows the state of the pump.
+    elements:
+      - Temperature setting
+      - Start and stop control
+      - Display
+    requirements:
+      - REQ-1
+      - REQ-6
+  - name: Controller
+    description: Stores the set temperature, runs the control loop, and keeps the records.
+    elements:
+      - Control loop
+      - Record store
+    requirements:
+      - REQ-1
+      - REQ-2
+      - REQ-3
+      - REQ-4
+      - REQ-6
+  - name: ThermalUnit
+    description: Brings the fluid to the set temperature and measures it.
+    elements:
+      - Heat exchanger
+      - Temperature sensor
+    requirements:
+      - REQ-2
+      - REQ-5
+  - name: FluidPath
+    description: Holds the fluid and moves it to the patient.
+    elements:
+      - Reservoir
+      - Pump
+      - Tubing
+    requirements:
+      - REQ-6
+  - name: PowerUnit
+    description: Takes mains power and supplies the other chunks.
+    elements:
+      - Power converter
+interfaces:
+  - from: OperatorPanel
+    to: Controller
+    item: Target temperature and the start and stop commands
+    kind: signal
+  - from: Controller
+    to: ThermalUnit
+    item: Heating command
+    kind: signal
+  - from: ThermalUnit
+    to: Controller
+    item: Measured fluid temperature
+    kind: signal
+  - from: Controller
+    to: FluidPath
+    item: Pump speed command
+    kind: signal
+  - from: FluidPath
+    to: ThermalUnit
+    item: Fluid
+    kind: material
+  - from: PowerUnit
+    to: Controller
+    item: Electrical power
+    kind: energy
+  - from: ThermalUnit
+    to: OperatorPanel
+    item: Heat from the heat exchanger
+    kind: energy
+    incidental: true
+  - from: Surgeon
+    to: OperatorPanel
+    item: Target temperature
+    kind: signal
+  - from: Nurse
+    to: OperatorPanel
+    item: Start and stop commands
+    kind: signal
+  - from: FluidPath
+    to: Patient
+    item: Temperature-controlled fluid
+    kind: material
+  - from: PowerSupply
+    to: PowerUnit
+    item: Mains power
+    kind: energy
+  - from: HospitalNetwork
+    to: Controller
+    item: Procedure record
+    kind: signal
+  - from: OperatingRoom
+    to: ThermalUnit
+    item: Ambient heat
+    kind: energy
+  - from: ServiceTechnician
+    to: FluidPath
+    item: Replacement of the parts that wear
+    kind: material

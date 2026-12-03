@@ -1,6 +1,7 @@
 # Written by context_diagram.py. Re-run the tool after editing the register.
 methodology: product-development
-activity: context-diagram
+activity: define-system-context
+method: context-diagram
 status: done
 register: process/context.yaml
 system: InfusionPump
@@ -20,6 +21,7 @@ entities:
   - name: Nurse
     kind: person
     direction: both
+    definedIn: Stakeholders
   - name: PowerSupply
     kind: system
     direction: in
@@ -32,6 +34,7 @@ entities:
   - name: ServiceTechnician
     kind: person
     direction: both
+    definedIn: Stakeholders
 exit:
   - id: has-system
     met: true

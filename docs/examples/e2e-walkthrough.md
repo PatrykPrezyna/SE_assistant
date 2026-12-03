@@ -1,14 +1,22 @@
-# Walkthrough: empty project to system requirements
+# Walkthrough: empty project to interfaces
 
 A short conversation that builds a model from nothing. The product is a
 **greenhouse box**, not the infusion pump. It keeps seedlings at a
 temperature the gardener sets.
 
-The assistant walks three activities, in this order:
+The assistant walks seven activities, in the order of the INCOSE
+handbook (specs 0025 and 0026):
 
-1. Context diagram. Who and what is outside the system.
-2. Stakeholder needs. Who cares, and why.
-3. System requirements. What the system shall do, traced back to a need.
+1. Identify stakeholders. Who has a stake in the product.
+2. Define the system context. What is outside the system and interacts
+   with it. The result is the context diagram.
+3. Define operational scenarios. One use of the product, as an activity
+   diagram.
+4. Define stakeholder needs. Why each stakeholder cares.
+5. Define system requirements. What the system shall do, traced back to
+   a need.
+6. Decompose the system. The chunks it is split into.
+7. Define the interfaces. What the chunks exchange.
 
 You type the lines in the boxes. After each confirmed list the explorer
 writes the files below and opens that diagram. You do not click Reload.
@@ -26,6 +34,8 @@ The explorer stores the model as text and draws a view on top of it.
 - A **connection** is something that crosses between two parts. Its
   `doc` comment is the line you see on the diagram, such as
   "sets the target temperature".
+- A **use case** with **actions** is an activity diagram: the steps of
+  one use, who performs each, and the order.
 - A **requirement** is a statement with an id. A stakeholder need
   (`NEED-1`) says why someone cares. A system requirement (`REQ-1`)
   says what the system shall do.
@@ -50,32 +60,45 @@ python -m system_explorer . --workspace --port 8202 --no-open
 
 Open http://127.0.0.1:8202/ , create a project, and open Chat.
 
-The first message should ask what the system is called, and what it is
-for, in one line. That is the context diagram. If the panel says the
-assistant is not configured, `ASSISTANT_BASE_URL` and `ASSISTANT_MODEL`
-are unset.
+The first message should say that a new project starts with the
+stakeholders, and ask what the system is called and who has a stake in
+it. If the panel says the assistant is not configured,
+`ASSISTANT_BASE_URL` and `ASSISTANT_MODEL` are unset.
 
-## 1. Name the system
-
-Type:
-
-```
-The system is called GreenhouseBox. It keeps seedlings at a set temperature.
-```
-
-The assistant should ask who and what is outside the box, and what
-crosses the boundary. It should not write a diagram yet, and it should
-not ask for needs.
-
-Nothing new on disk yet, apart from the empty project files
-(`NewProject.sysml` and `NewProjectContext.sysml`).
-
-## 2. Context diagram
+## 1. Identify stakeholders
 
 Type:
 
 ```
-Outside it: a Gardener sets the target temperature, a WeatherStation reports the outside temperature, and a PottingBench is the place the box sits. That list is complete.
+The system is called GreenhouseBox. Gardener is a customer who uses it. Facilities is internal and never touches it. That list is complete.
+```
+
+Before you confirm, the assistant may ask a few of the guiding
+questions: who buys the product, who maintains it, who approves it.
+They are prompts. A question nobody answers does not keep the activity
+open.
+
+After you confirm the list, the assistant writes:
+
+| File | What it is |
+| --- | --- |
+| `process/stakeholders.yaml` | The list you confirmed |
+| `process/stakeholders_state.yaml` | `status: done` |
+| `stakeholders.sysml` | Roles that have a stake, and the system |
+| `views/stakeholders.json` | The Stakeholders view |
+
+The Stakeholders view shows **Gardener** and **Facilities**. There are
+no needs yet. Needs are the fourth activity.
+
+The reply should then offer the system context. It should not ask for
+needs.
+
+## 2. Define the system context
+
+Type:
+
+```
+It keeps seedlings at a set temperature. Outside it: the Gardener sets the target temperature, a WeatherStation reports the outside temperature, and a PottingBench is the place the box sits. That list is complete.
 ```
 
 After you confirm the list, the assistant writes:
@@ -88,53 +111,81 @@ After you confirm the list, the assistant writes:
 | `views/context.json` | The Context view |
 
 On the diagram, **GreenhouseBox** sits in the middle. **Gardener**,
-**WeatherStation**, and **PottingBench** sit around it. The explorer
-fits the circle so the top box is not hidden under the toolbar. The
-lines say what crosses the boundary, with the direction in parentheses:
-sets the target temperature (in), reports the outside temperature (in),
-is the place the box sits (both).
+**WeatherStation**, and **PottingBench** sit around it. The lines say
+what crosses the boundary, with the direction in parentheses: sets the
+target temperature (in), reports the outside temperature (in), is the
+place the box sits (both).
 
-In `context.sysml` each outside thing is a `part def` that specializes
-`Person`, `ExternalSystem`, or `Environment`. `part def SystemContext`
-composes the system and those three, and one `connection` per line.
+A person on the context is a stakeholder. The gardener is already a
+`part def` in `stakeholders.sysml`, so `context.sysml` imports it and
+does not define Gardener again. WeatherStation and PottingBench are new
+part defs that specialize `ExternalSystem` and `Environment`.
+Facilities has a stake and does not interact with the box, so it is not
+on the context.
 
-The reply should then offer stakeholder analysis: who has a stake, and
-at least one need each. A person already on the boundary (the gardener)
-can be reused. It should not offer this while the context list is still
-incomplete.
+If you name a person here who is not on the stakeholder list, the check
+says so and the assistant offers to add that person to the list. It
+does not keep the context open.
 
-## 3. Stakeholder needs
+The reply should then offer operational scenarios.
+
+## 3. Define operational scenarios
 
 Type:
 
 ```
-Stakeholders: Gardener is a customer who interacts and needs the seedlings to stay at the temperature they set. Facilities is internal, does not interact, and needs the box to keep working overnight without a person present. That list is complete.
+One use is GrowSeedlings. The Gardener sets the temperature, then the GreenhouseBox holds the temperature. That is the whole use.
 ```
 
-After you confirm the list, the assistant writes:
+The assistant adds a use case with two steps, each in the lane of
+whoever does it, and then records the activity:
 
 | File | What it is |
 | --- | --- |
-| `process/stakeholders.yaml` | The list you confirmed |
-| `process/state.yaml` | `status: done` for stakeholder analysis |
-| `stakeholders.sysml` | Roles that have a stake |
-| `user_needs.sysml` | One requirement per need |
-| `views/stakeholders.json` | The Stakeholders view |
+| `NewProject.sysml` | Gains `use case def GrowSeedlings` |
+| `process/scenarios_state.yaml` | `status: done` |
+
+A use case is never written into a file that an activity generates
+(`stakeholders.sysml`, `context.sysml`), because the next apply would
+overwrite it. When a folder has only generated files, the use case goes
+to `scenarios.sysml`.
+
+Open the GrowSeedlings activity in the explorer: **Set Temperature** is
+in the Gardener lane and **Hold Temperature** in the GreenhouseBox lane.
+You can also draw or change the diagram by hand in the explorer. The
+activity is done when one use has steps, every step has somebody who
+does it, and every step is in order.
+
+The reply should then offer stakeholder needs.
+
+## 4. Define stakeholder needs
+
+Type:
+
+```
+Gardener needs the seedlings to stay at the temperature they set. Facilities needs the box to keep working overnight without a person present. Those needs are complete.
+```
+
+After you confirm the needs, the assistant writes:
+
+| File | What it is |
+| --- | --- |
+| `process/stakeholders.yaml` | The list, now with the needs |
+| `process/needs_state.yaml` | `status: done` |
+| `stakeholder_needs.sysml` | One requirement per need |
+| `views/stakeholders.json` | The Stakeholders view, now with the needs |
 
 The Stakeholders view shows **Gardener** and **Facilities** on the left,
 and **WarmSeedlings** (`NEED-1`) and **UnattendedNight** (`NEED-2`) on
-the right. Gardener was already a part def in `context.sysml`, so this
-step does not define Gardener again. Facilities is new.
+the right.
 
 A need is a `requirement` with a `stakeholder` line. It says why. It
-does not have to say "shall".
+does not have to say "shall". This activity does not add or remove a
+stakeholder. A need for someone who is not on the list is refused.
 
-The Context view is left as it was. Facilities is not added onto it.
+The reply should then offer system requirements.
 
-The reply should then offer system requirements: pick a need and write
-what the system shall do.
-
-## 4. System requirements
+## 5. Define system requirements
 
 Type:
 
@@ -157,10 +208,65 @@ The view shows each need beside the requirement derived from it:
 - `NEED-2` UnattendedNight → `REQ-2` KeepWorkingOvernight
 
 Each requirement is `The GreenhouseBox shall ...`. A `#derivation
-connection` records that the requirement comes from the need. The
-Stakeholders view does not gain the new requirements.
+connection` records that the requirement comes from the need.
 
-The reply should say the three activities are complete, and ask if you
+The reply should then offer the decomposition.
+
+## 6. Decompose the system
+
+Type:
+
+```
+Two chunks. Heater warms the air and covers REQ-1. Controller reads the temperature and switches the heater, and covers REQ-1 and REQ-2. Those chunks are complete.
+```
+
+After you confirm the chunks, the assistant writes:
+
+| File | What it is |
+| --- | --- |
+| `process/architecture.yaml` | The chunks you confirmed |
+| `process/decomposition_state.yaml` | `status: done` |
+| `architecture.sysml` | The chunks as parts of the system |
+| `views/decomposition.json` | The Decomposition view |
+
+In `architecture.sysml` each chunk is a `part def`. `part def
+GreenhouseBoxArchitecture` specializes GreenhouseBox and holds one part
+per chunk. The Decomposition view shows it above **Heater** and
+**Controller**.
+
+A decomposition has at least two chunks. A requirement that no chunk
+covers is a note. It does not keep the activity open.
+
+The reply should then offer the interfaces.
+
+## 7. Define the interfaces
+
+Type:
+
+```
+Controller sends the switching signal to Heater. The Gardener gives the target temperature to Controller, the WeatherStation gives the outside temperature to Controller, and Heater gives warm air to the PottingBench. Those interfaces are complete.
+```
+
+After you confirm the interfaces, the assistant writes:
+
+| File | What it is |
+| --- | --- |
+| `process/architecture.yaml` | The chunks, now with the interfaces |
+| `process/interfaces_state.yaml` | `status: done` |
+| `architecture.sysml` | Gains one connection per interface between chunks |
+| `views/interconnections.json` | The Interconnections view |
+
+The Interconnections view shows **Controller** and **Heater** with the
+line "Switching signal (signal)". An interface between two chunks is a
+`connection`. An interface to something outside the system (the
+gardener, the weather station, the potting bench) is written into the
+chunk's text and is not drawn as a connection: the outside thing
+belongs to the context, not to the system.
+
+The activity is done when every chunk has an interface and every
+interaction of the context is carried by a chunk.
+
+The reply should say the seven activities are complete, and ask if you
 want to review or change one. It should not start a later activity
 (tradespace, risk, verification). Those are not guided yet.
 
@@ -168,10 +274,29 @@ want to review or change one. It should not start a later activity
 
 | After you send | View that opens | Elements on it |
 | --- | --- | --- |
-| The system name and purpose | none yet | — |
+| The stakeholders, confirmed | Stakeholders | Gardener, Facilities |
 | The outside list, confirmed | Context | GreenhouseBox, Gardener, WeatherStation, PottingBench |
-| The stakeholders and needs, confirmed | Stakeholders | Gardener, Facilities, WarmSeedlings, UnattendedNight |
+| The use, confirmed | none (open the GrowSeedlings activity) | GrowSeedlings with two steps |
+| The needs, confirmed | Stakeholders | the two stakeholders, WarmSeedlings, UnattendedNight |
 | The shall-statements, confirmed | System requirements | the two needs and HoldSetTemperature, KeepWorkingOvernight |
+| The chunks, confirmed | Decomposition | GreenhouseBoxArchitecture, Heater, Controller |
+| The interfaces, confirmed | Interconnections | Heater, Controller |
 
 The page updates when the chat turn finishes. Reload model is still in
 the menu, and you do not need it for this conversation.
+
+## Where each activity comes from
+
+Each activity in `methodology/product-development.yaml` names the entry
+of the Reference Activity Repository it carries out, and each method
+names its source:
+
+| Activity | Repository entry | Source of the method |
+| --- | --- | --- |
+| Identify stakeholders | CA10 | INCOSE handbook, p. 110; Ulrich and Eppinger, p. 68 |
+| Define the system context | CA65 | the tool's own steps |
+| Define operational scenarios | CA11 | Ulrich and Eppinger, pp. 361-362; INCOSE handbook, p. 108 |
+| Define stakeholder needs | CA12 | the tool's own steps |
+| Define system requirements | CA14 | the tool's own steps (EARS) |
+| Decompose the system | CA22 | Ulrich and Eppinger, pp. 193-196 |
+| Define the interfaces | CA21 | Ulrich and Eppinger, p. 198 |

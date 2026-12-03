@@ -8,6 +8,9 @@ the build does today is in [FEATURES.md](FEATURES.md) and
 
 Citations are plain text. The thesis draft named sections with labels
 such as `sec:research-objectives`; those names are written out here.
+Sub-objectives use the thesis numbering of 30 November 2026 (SO1–SO7):
+SO5 is the model-based implementation, SO6 the medical-device example,
+and SO7 the expert review.
 
 ## Problem
 
@@ -48,15 +51,19 @@ Thesis Ch. 3–4).
 In this repository that framework is the lightweight MBSE toolkit. SysML
 v2 is the system model. System Explorer is the browser for purpose-built
 views, and it can edit the model. The AI assistant is embedded in that
-page and helps edit the model now. Help performing the Activities, and
-continuous links to other engineering tools, are the next layer. The
-thesis treats both as future work (Thesis Ch. 1, research approach, SO4).
+page. It helps edit the model, and it guides a team through seven
+Activities, from the stakeholder list to the interfaces
+([FEATURES.md](FEATURES.md)). The list is provisional until the
+selection in thesis Chapter 4 is made. Help with further Activities,
+and continuous links to other engineering tools, are the next layer. The
+thesis treats AI assistance for the Activities and continuous
+integration as future work (Thesis Ch. 1, research approach, SO5).
 
 ## Principles
 
 1. **One activity at a time.** Inputs come from the project or from an activity already introduced (R1). Each development problem names at least one starting activity (R2). The team does not tailor a large-organization standard (AB3).
 2. **Simple enough to start.** No MBSE license is required. The software is open source, and hosting and assistant costs are estimated (R8, AB9). A team member opens the model in a browser (R6, AB8). A reader who does not know SysML can follow the views (R7).
-3. **AI where it removes effort.** The assistant may help edit the model, and later may help perform Activities. Judgment stays with the team (Thesis Ch. 1, research approach). An output is used in later work or in the project (R5, AB2, AB5).
+3. **AI where it removes effort.** The assistant helps edit the model and guides seven Activities. Further Activities come later. Judgment stays with the team (Thesis Ch. 1, research approach). An output is used in later work or in the project (R5, AB2, AB5).
 4. **SysML v2 is the shared model.** Methods are model-based. Views and documentation links sit beside the text. Over time the model stays consistent with notes, email, CAD, and other artifacts (Thesis Ch. 1, research approach; a single source of truth for DP4). Connecting those tools is future work (AB6, AB7).
 
 ## How the tool is meant to help
@@ -73,5 +80,5 @@ thesis treats both as future work (Thesis Ch. 1, research approach, SO4).
 
 The thesis does not claim that the tool, by itself, improves development
 outcomes in the field. That evaluation is future work (Thesis Ch. 1,
-objectives SO5–SO6). Success is that inexperienced practitioners can apply
+objectives SO6–SO7). Success is that inexperienced practitioners can apply
 the approach on their own projects, and that the approach meets R1–R8.

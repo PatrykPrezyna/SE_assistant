@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "name": "Decomposition",
+  "description": "The system and the chunks it is split into.",
+  "elements": [
+    "Architecture::InfusionPumpArchitecture",
+    "Architecture::OperatorPanel",
+    "Architecture::Controller",
+    "Architecture::ThermalUnit",
+    "Architecture::FluidPath",
+    "Architecture::PowerUnit"
+  ],
+  "nodes": {
+    "Architecture::InfusionPumpArchitecture": {
+      "x": 580,
+      "y": 60
+    },
+    "Architecture::OperatorPanel": {
+      "x": 60,
+      "y": 380
+    },
+    "Architecture::Controller": {
+      "x": 320,
+      "y": 380
+    },
+    "Architecture::ThermalUnit": {
+      "x": 580,
+      "y": 380
+    },
+    "Architecture::FluidPath": {
+      "x": 840,
+      "y": 380
+    },
+    "Architecture::PowerUnit": {
+      "x": 1100,
+      "y": 380
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {
+    "edgeLabels": true
+  }
+}

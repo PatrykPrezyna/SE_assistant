@@ -6,11 +6,11 @@
     "Stakeholders::InfusionPump",
     "Stakeholders::Surgeon",
     "Stakeholders::Patient",
-    "Context::Nurse",
+    "Stakeholders::Nurse",
     "Context::PowerSupply",
     "Context::HospitalNetwork",
     "Context::OperatingRoom",
-    "Context::ServiceTechnician"
+    "Stakeholders::ServiceTechnician"
   ],
   "nodes": {
     "Stakeholders::InfusionPump": {
@@ -25,7 +25,7 @@
       "x": 806,
       "y": 160
     },
-    "Context::Nurse": {
+    "Stakeholders::Nurse": {
       "x": 871,
       "y": 448
     },
@@ -41,7 +41,7 @@
       "x": 209,
       "y": 448
     },
-    "Context::ServiceTechnician": {
+    "Stakeholders::ServiceTechnician": {
       "x": 274,
       "y": 160
     }

@@ -214,15 +214,16 @@ chat page, the methodology file, or the activity tools.
 The model asks, explains, and chooses the next question. It does not
 write `.sysml` itself. A turn runs like this:
 
-1. Load `process/state.yaml`. A new folder gets the opening question:
+1. Load the process state of each guided activity under `process/`. A new folder gets the opening question:
    what the project is, and whether the team already has documents or is
    at the beginning. A folder with an open activity continues that
    activity instead of greeting again.
 2. Send the methodology entry, the state, and the transcript to the
    provider.
 3. When the model asks for a tool, the server runs only the activity
-   tools named in the methodology file (`check` and `apply` for
-   stakeholder analysis). The model receives the tool's text report.
+   tools of the guided activities (`check` and `apply` for each of the
+   seven, listed in `src/assistant/activities.py`). The model receives
+   the tool's text report.
 4. `apply` writes the register, the SysML, and the state. The embedded
    panel reloads the diagram. The standalone assistant still links to
    the explorer.
@@ -283,13 +284,17 @@ confirmed, then the SysML. System requirements is the second activity
 4. **CI validation:** run parser + linter + consistency checks (unresolved
    refs, trace gaps, stale views) on every commit/PR.
 5. **Methodology Agent v1:** encode one methodology as a YAML checklist
-   with process state in the model folder. The first activity is
-   stakeholder analysis (`methodology/product-development.yaml`,
-   `methodology/stakeholder_analysis.py`): a register of stakeholders,
-   at least one user need each, with optional category tags, written out
-   as standard SysML v2. System requirements is the next activity
-   (`methodology/system_requirements.py`): one or more shall-statements
-   per stakeholder need, with a derive link back to that need. Later
+   with process state in the model folder. Seven activities exist, in
+   the order of the INCOSE handbook (`methodology/product-development.yaml`;
+   FEATURES.md, *Guided activities*). The first identifies the
+   stakeholders (`methodology/stakeholder_analysis.py`): a register of
+   stakeholders with optional tags, written out as standard SysML v2.
+   The context, one operational scenario, and the stakeholder needs
+   follow. System requirements (`methodology/system_requirements.py`)
+   writes one or more shall-statements per stakeholder need, with a
+   derive link back to that need. The decomposition and the interfaces
+   (`methodology/system_architecture.py`) come last. Each activity names
+   the source of its method. Later
    activities (tradespace runner, risk, verification) follow the same
    shape.
    The chatbot is the panel in the explorer; the plan and the provider

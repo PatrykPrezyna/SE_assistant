@@ -1,4 +1,4 @@
-// System requirements derived from the user needs.
+// System requirements derived from the stakeholder needs.
 // The explorer draws «satisfy». A requirement that comes from a need
 // satisfies that need, which is the trace this tool can show.
 package InsulinPumpRequirements {
@@ -6,7 +6,7 @@ package InsulinPumpRequirements {
 
     requirement def SystemRequirement {
         doc /*
-        A requirement on the pump, derived from one or more user needs.
+        A requirement on the pump, derived from one or more stakeholder needs.
         */
     }
 

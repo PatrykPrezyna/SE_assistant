@@ -26,7 +26,8 @@ import re
 import sys
 from pathlib import Path
 
-ACTIVITY_ID = "context-diagram"
+ACTIVITY_ID = "define-system-context"
+STAKEHOLDER_REGISTER = "process/stakeholders.yaml"
 DEFAULT_METHODOLOGY = Path(__file__).resolve().parent / "product-development.yaml"
 SYSTEM_DEFAULT = "SystemOfInterest"
 PACKAGE = "Context"
@@ -36,7 +37,7 @@ SYSTEM_ROLE = "system"
 
 IDENT = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 EXIT_IDS = ("has-system", "has-entity", "each-has-kind", "each-has-interaction")
-PROMPT_IDS = ("power-data-material", "place", "maintain-dispose")
+PROMPT_IDS = ("power-data-material", "place")
 DIRECTIONS = ("in", "out", "both")
 
 GENERATED_NOTE = (
@@ -129,6 +130,7 @@ def load_methodology(path):
             f"{path}: expected exactly one activity '{ACTIVITY_ID}'"
         )
     activity = matches[0]
+    activity["method"] = _sa().merged_method(activity, path)
     _require_activity(activity, path)
     return methodology_id, activity
 
@@ -242,8 +244,12 @@ def validate_register(register, methodology_path=None):
     return errors
 
 
-def execute(command, model_folder, methodology_path=None):
-    """Run `check` or `apply`. `apply` writes Result.files; `check` does not."""
+def execute(command, model_folder, methodology_path=None, method=None):
+    """Run `check` or `apply`. `apply` writes Result.files; `check` does not.
+
+    `method` picks one of the activity's methods; None keeps the recorded
+    one (spec 0027).
+    """
     if command not in ("check", "apply"):
         raise _sa().MethodologyError(f"unknown command '{command}'")
     methodology_path = Path(methodology_path or DEFAULT_METHODOLOGY)
@@ -252,6 +258,9 @@ def execute(command, model_folder, methodology_path=None):
         if not model_folder.is_dir():
             return Result(1, f"model folder does not exist: {model_folder}\n", [])
         methodology_id, activity = load_methodology(methodology_path)
+        _sa().choose_method(
+            activity, methodology_path, model_folder, method, EXIT_IDS
+        )
         result = _analyse(model_folder, methodology_id, activity, command)
     except (_sa().YamlError, _sa().MethodologyError) as exc:
         return Result(1, f"{exc}\n", [])
@@ -281,6 +290,7 @@ def _analyse(model_folder, methodology_id, activity, command):
     _mark_owners(entities, system, defined)
     rules = _exit_rules(activity, entities, system, purpose)
     status = "done" if all(rule["met"] for rule in rules) else "open"
+    notes = _people_notes(model_folder, entities)
     outputs = activity["outputs"]
     sysml_rel = _relative_path(outputs["context"], "outputs.context")
     view_rel = _relative_path(outputs["view"], "outputs.view")
@@ -290,10 +300,10 @@ def _analyse(model_folder, methodology_id, activity, command):
         (view_rel, _view_text(model_folder / view_rel, entities, system)),
         (state_rel, _state_text(_state(
             methodology_id, activity, status, system, purpose,
-            entities, rules, True,
+            entities, rules, True, notes,
         ))),
     ]
-    report = _report(activity, status, entities, rules, files, command)
+    report = _report(activity, status, entities, rules, files, command, notes=notes)
     code = 0 if status == "done" else 2
     return Result(code, report, files)
 
@@ -320,6 +330,38 @@ def _missing_register(methodology_id, activity, register_rel, command):
     ]
     report = _report(activity, "open", [], rules, files, command, missing=True)
     return Result(2, report, files)
+
+
+def _people_notes(model_folder, entities):
+    """People on the context who are not on the stakeholder list (spec 0025).
+
+    A person who interacts with the system is a stakeholder, so the context
+    takes its people from the stakeholder list. A person who is only here
+    is reported. The note never keeps the activity open. Returns None when
+    the context names no person.
+    """
+    people = [entity["name"] for entity in entities if entity["kind_id"] == "person"]
+    if not people:
+        return None
+    path = Path(model_folder) / STAKEHOLDER_REGISTER
+    listed = None
+    if path.is_file():
+        try:
+            data = load_yaml_file(path)
+        except _sa().YamlError:
+            data = None
+        rows = data.get("stakeholders") if isinstance(data, dict) else None
+        if isinstance(rows, list):
+            listed = {
+                row.get("name") for row in rows
+                if isinstance(row, dict) and isinstance(row.get("name"), str)
+            }
+    if listed is None:
+        return ["There is no stakeholder list yet. Identify stakeholders comes first."]
+    return [
+        f"{name} is on the context and not on the stakeholder list."
+        for name in people if name not in listed
+    ]
 
 
 def _defined_elsewhere(model_folder):
@@ -355,7 +397,7 @@ def _register_template(activity):
     kinds = ", ".join(item["id"] for item in activity["method"]["kinds"])
     directions = ", ".join(DIRECTIONS)
     return (
-        "# Context register for the context-diagram activity.\n"
+        "# Context register for Define the system context.\n"
         "# Edit this file, then run:\n"
         "#   python methodology/context_diagram.py apply <model-folder>\n"
         "#\n"
@@ -364,6 +406,7 @@ def _register_template(activity):
         "# name is UpperCamelCase (Surgeon, PowerSupply, OperatingRoom).\n"
         "# interaction is one short line about what crosses the boundary.\n"
         "# purpose is one line. A part def already in the model is reused.\n"
+        "# People come from the stakeholder list (process/stakeholders.yaml).\n"
         "\n"
         f"system: {SYSTEM_DEFAULT}\n"
         'purpose: ""\n'
@@ -740,10 +783,11 @@ def _point(value):
     return None
 
 
-def _state(methodology_id, activity, status, system, purpose, entities, rules, wrote_model):
+def _state(methodology_id, activity, status, system, purpose, entities, rules, wrote_model, notes=None):
     state = {
         "methodology": methodology_id,
         "activity": activity["id"],
+        "method": activity["method"]["chosen"],
         "status": status,
         "register": activity["register"],
     }
@@ -768,6 +812,8 @@ def _state(methodology_id, activity, status, system, purpose, entities, rules, w
                 row["definedIn"] = entity["defined_in"]
             rows.append(row)
         state["entities"] = rows
+    if notes:
+        state["hints"] = list(notes)
     state["exit"] = rules
     return state
 
@@ -780,16 +826,13 @@ def _state_text(state):
     )
 
 
-def _report(activity, status, entities, rules, files, command, missing=False):
+def _report(activity, status, entities, rules, files, command, missing=False, notes=None):
     lines = [f"{activity['name']} is {status}.", ""]
     summary = activity.get("summary")
     if isinstance(summary, str) and summary:
         lines.append(summary)
         lines.append("")
-    lines.append("Method:")
-    for number, step in enumerate(activity["method"]["steps"], 1):
-        lines.append(f"  {number}. {step['text']}")
-    lines.append("")
+    lines.extend(_sa().method_lines(activity, command))
     if entities:
         lines.append(f"Entities: {len(entities)}")
         for entity in entities:
@@ -814,6 +857,13 @@ def _report(activity, status, entities, rules, files, command, missing=False):
     for prompt in activity["method"]["prompts"]:
         lines.append(f"  - {prompt['text']}")
     lines.append("")
+    if notes is not None:
+        lines.append("People not on the stakeholder list (does not block done):")
+        if notes:
+            lines.extend(f"  - {note}" for note in notes)
+        else:
+            lines.append("  - none")
+        lines.append("")
     if files:
         written = ", ".join(relative.as_posix() for relative, _text in files)
         if command == "apply":
@@ -834,7 +884,7 @@ def _write(path, text):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Check or apply the context-diagram activity."
+        description="Check or apply Define the system context."
     )
     parser.add_argument("command", choices=("check", "apply"))
     parser.add_argument("model_folder", type=Path)
@@ -844,8 +894,13 @@ def main(argv=None):
         default=None,
         help="activities file (default: product-development.yaml beside this script)",
     )
+    parser.add_argument(
+        "--method",
+        default=None,
+        help="the activity's method to use; apply records it (default: the recorded one)",
+    )
     args = parser.parse_args(argv)
-    result = execute(args.command, args.model_folder, args.methodology)
+    result = execute(args.command, args.model_folder, args.methodology, args.method)
     sys.stdout.write(result.report)
     return result.code
 

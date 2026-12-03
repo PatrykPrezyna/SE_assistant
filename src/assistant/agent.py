@@ -1,214 +1,34 @@
 """Methodology agent: the greeting, the system prompt, and the tool loop."""
 
 import json
+import re
 from pathlib import Path
 
+from . import activities
+from .activities import ACTIVITIES
 from .provider import complete
-from .tools import activity_brief, folder_context, run_tool, stakeholder_module
-
-GREETING = (
-    "Hi, I am your SE assistant. A new project starts with the context diagram. "
-    "What is the system called, and what is it for, in one line?"
+from .config import default_methodology
+from .tools import (
+    activity_brief,
+    folder_context,
+    methods_of,
+    run_tool,
+    stakeholder_module,
 )
 
-MAX_TOOL_ROUNDS = 4
+GREETING = (
+    "Hi, I am your SE assistant. A new project starts with the stakeholders. "
+    "What is the system called, and who has a stake in it? "
+    "Start with the people who use it."
+)
 
-TOOLS = [
-    {
-        "type": "function",
-        "function": {
-            "name": "context_check",
-            "description": (
-                "Read the context register and report which exit rules are "
-                "still open. Also prints prompts about power, place, and "
-                "maintenance. Those prompts do not mean the activity is open. "
-                "Does not write files."
-            ),
-            "parameters": {"type": "object", "properties": {}},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "context_apply",
-            "description": (
-                "Write the confirmed context register and generate the SysML "
-                "context diagram plus the Context view. Call this only after "
-                "the team has confirmed the list. Omit the arguments to "
-                "regenerate from the register already saved in the model folder."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "system": {
-                        "type": "string",
-                        "description": "UpperCamelCase name of the system of interest.",
-                    },
-                    "purpose": {
-                        "type": "string",
-                        "description": "One line on what the system is for.",
-                    },
-                    "entities": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "name": {"type": "string"},
-                                "kind": {
-                                    "type": "string",
-                                    "enum": ["person", "system", "environment"],
-                                },
-                                "interaction": {
-                                    "type": "string",
-                                    "description": "One short line on what crosses the boundary.",
-                                },
-                                "direction": {
-                                    "type": "string",
-                                    "enum": ["in", "out", "both"],
-                                },
-                            },
-                            "required": ["name", "kind", "interaction"],
-                        },
-                    },
-                },
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "stakeholder_check",
-            "description": (
-                "Read the stakeholder register and report which exit rules "
-                "are still open. Also reports who might be missing and "
-                "need-wording notes; those notes do not mean the activity "
-                "is open. Does not write files."
-            ),
-            "parameters": {"type": "object", "properties": {}},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "stakeholder_apply",
-            "description": (
-                "Write the confirmed stakeholder register and generate the "
-                "SysML model. Call this only after the team has confirmed "
-                "the list. Omit the arguments to regenerate from the register "
-                "already saved in the model folder."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "system": {
-                        "type": "string",
-                        "description": "UpperCamelCase name of the system of interest.",
-                    },
-                    "stakeholders": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "name": {"type": "string"},
-                                "category": {
-                                    "type": "string",
-                                    "enum": ["customer", "internal", "regulatory", "other"],
-                                    "description": (
-                                        "Optional tag. Omit it when the team "
-                                        "has not chosen one."
-                                    ),
-                                },
-                                "interacts": {
-                                    "type": "boolean",
-                                    "description": (
-                                        "Optional. True when this stakeholder "
-                                        "interacts with the system (an actor; "
-                                        "not necessarily human). False when "
-                                        "they only have a stake."
-                                    ),
-                                },
-                                "description": {"type": "string"},
-                                "needs": {
-                                    "type": "array",
-                                    "items": {
-                                        "type": "object",
-                                        "properties": {
-                                            "id": {"type": "string"},
-                                            "name": {"type": "string"},
-                                            "text": {"type": "string"},
-                                        },
-                                        "required": ["id", "name", "text"],
-                                    },
-                                },
-                            },
-                            "required": ["name", "needs"],
-                        },
-                    },
-                },
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "system_requirements_check",
-            "description": (
-                "Read the system-requirements register and report which exit "
-                "rules are still open, plus quality hints. Does not write files. "
-                "Hints do not block a later apply."
-            ),
-            "parameters": {"type": "object", "properties": {}},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "system_requirements_apply",
-            "description": (
-                "Write the confirmed system-requirements register and generate "
-                "system_requirements.sysml. Call this only after the team has "
-                "confirmed the list. Omit the arguments to regenerate from the "
-                "register already saved in the model folder."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "system": {
-                        "type": "string",
-                        "description": "UpperCamelCase name of the system of interest. It is the subject of each requirement.",
-                    },
-                    "requirements": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "id": {"type": "string", "description": "Short id such as REQ-1."},
-                                "name": {"type": "string", "description": "UpperCamelCase name."},
-                                "need": {"type": "string", "description": "Need id from user_needs.sysml, such as NEED-1."},
-                                "text": {
-                                    "type": "string",
-                                    "description": "The <system> shall ... One EARS sentence. Singular, verifiable, no design.",
-                                },
-                            },
-                            "required": ["id", "name", "need", "text"],
-                        },
-                    },
-                    "deferred": {
-                        "type": "array",
-                        "description": "Needs that are explicitly not system requirements yet.",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "need": {"type": "string"},
-                                "reason": {"type": "string"},
-                            },
-                            "required": ["need", "reason"],
-                        },
-                    },
-                },
-            },
-        },
-    },
+# A scenario of six steps is about ten edits. The model batches several
+# calls per round, so eight rounds is room for one use case and its apply.
+MAX_TOOL_ROUNDS = 8
+
+# Tools that edit the model directly. The check and apply tools of the
+# guided activities are built from assistant/activities.py.
+_MODEL_TOOLS = [
     {
         "type": "function",
         "function": {
@@ -321,48 +141,74 @@ TOOLS = [
     },
 ]
 
+def _method_ids_by_activity(methodology_path):
+    return {
+        activity.id: [method["id"] for method in methods_of(activity.id, methodology_path)]
+        for activity in ACTIVITIES
+    }
+
+
+def tools_for(methodology_path=None):
+    """The tool list, with each activity's method ids from the methodology file."""
+    path = methodology_path or default_methodology()
+    return activities.tools(_method_ids_by_activity(path)) + _MODEL_TOOLS
+
+
+TOOLS = tools_for()
+
 _NOTES = {
-    "context_check": "Checked the context register.",
-    "context_apply": "Updated the model from the context register.",
-    "stakeholder_check": "Checked the stakeholder register.",
-    "stakeholder_apply": "Updated the model from the stakeholder register.",
-    "system_requirements_check": "Checked the system requirements register.",
-    "system_requirements_apply": "Updated the model from the system requirements register.",
     "add_model_element": "Added a new element to the model.",
     "edit_activity": "Updated the activity in the SysML model.",
 }
+for _activity in ACTIVITIES:
+    _NOTES[_activity.check_tool] = f"Checked: {_activity.name}."
+    _NOTES[_activity.apply_tool] = f"Updated the model: {_activity.name}."
 
 # View id the explorer should open after a tool that wrote that file.
 _VIEW_BY_TOOL = {
-    "context_apply": "context",
-    "stakeholder_apply": "stakeholders",
-    "system_requirements_apply": "system-requirements",
+    activity.apply_tool: activity.view_id
+    for activity in ACTIVITIES if activity.view_id
 }
 
-# marker, sentence, process file of the next activity (None when this is the last).
-# The sentence is added to the reply when the model did not already name the marker.
-_HANDOFF = {
-    "context_apply": (
-        "stakeholder analysis",
-        "Context diagram is complete. Next is stakeholder analysis: "
-        "who has a stake in the system, and at least one need each. "
-        "A person already on the boundary can be reused.",
-        "state.yaml",
-    ),
-    "stakeholder_apply": (
-        "system requirements",
-        "Stakeholder analysis is complete. Next is system requirements: "
-        "pick a stakeholder need and write what the system shall do.",
-        "system_requirements_state.yaml",
-    ),
-    "system_requirements_apply": (
-        "three activities",
-        "System requirements is complete. The three activities for this pass "
-        "are done: the context diagram, the stakeholder needs, and the system "
-        "requirements. Tell me if you want to review or change one.",
-        None,
-    ),
-}
+
+def _methods_sentence(activity, methodology_path=None):
+    """One sentence naming the methods, when the activity has more than one."""
+    methods = methods_of(activity.id, methodology_path or default_methodology())
+    if len(methods) < 2:
+        return ""
+    words = {2: "two", 3: "three", 4: "four"}
+    parts = [f" There are {words.get(len(methods), len(methods))} methods."]
+    for index, method in enumerate(methods):
+        label = f"{method['name']} (the default)" if index == 0 else method["name"]
+        choose = method["choose"].strip()
+        parts.append(f"{label}: {choose}" if choose else f"{label}.")
+    parts.append(
+        "We can start with the default and change later without losing anything."
+    )
+    return " ".join(parts)
+
+
+def _offer(activity, methodology_path=None):
+    """How the assistant offers an activity: its name, its question, its methods."""
+    return f"{activity.name}: {activity.offer}{_methods_sentence(activity, methodology_path)}"
+
+
+def _handoff_for(activity, methodology_path=None):
+    """(marker, sentence, next activity) said when `activity` is done."""
+    nxt = activities.following(activity)
+    if nxt is None:
+        count = activities.count_word()
+        return (
+            f"{count} activities",
+            f"{activity.name} is complete. The {count} activities for this pass "
+            "are done. Tell me if you want to review or change one.",
+            None,
+        )
+    return (
+        nxt.name.lower(),
+        f"{activity.name} is complete. Next is {_offer(nxt, methodology_path)}",
+        nxt,
+    )
 
 
 def _load_state(path):
@@ -378,9 +224,18 @@ def _load_state(path):
     return state
 
 
-def _continue(state):
-    activity = (state.get("activity") or "the current activity").replace("-", " ")
+def _continue(state, methodology_path=None):
+    activity_id = state.get("activity") or ""
+    activity = (activity_id or "the current activity").replace("-", " ")
     lines = [f"{activity} is still open."]
+    methods = methods_of(activity_id, methodology_path or default_methodology()) \
+        if activity_id else []
+    if len(methods) > 1:
+        in_use = state.get("method") or methods[0]["id"]
+        name = next(
+            (method["name"] for method in methods if method["id"] == in_use), in_use
+        )
+        lines[0] = f"{activity} is still open, with the method {name}."
     for rule in state.get("exit") or []:
         if isinstance(rule, dict) and not rule.get("met"):
             if rule.get("text"):
@@ -394,117 +249,266 @@ def _continue(state):
     return "\n".join(lines)
 
 
-def opening_text(model_folder):
-    """The first message. An open or finished activity replaces the greeting.
+def activity_state(model_folder, activity):
+    """The process state of one activity, or None when it has not started.
 
-    A folder with no activity state starts at the context diagram.
-    System requirements is the next step once stakeholder analysis
-    is finished and that activity has not started.
+    A project written before spec 0025 has one process/state.yaml for
+    stakeholders and needs together. It still counts: the list is done
+    when that file names a stakeholder, and the needs keep its status.
     """
     folder = Path(model_folder)
-    context = _load_state(folder / "process" / "context_state.yaml")
-    stakeholder = _load_state(folder / "process" / "state.yaml")
-    requirements = _load_state(folder / "process" / "system_requirements_state.yaml")
-    if context and context.get("status") == "open":
-        return _continue(context)
-    if requirements and requirements.get("status") == "open":
-        return _continue(requirements)
-    if requirements and requirements.get("status") == "done":
+    state = _load_state(folder / activity.state_file)
+    if state is not None or not activity.legacy_state_file:
+        return state
+    legacy = _load_state(folder / activity.legacy_state_file)
+    if legacy is None:
+        return None
+    legacy = dict(legacy)
+    legacy["activity"] = activity.id
+    if activity.id == "identify-stakeholders":
+        legacy["status"] = "done" if legacy.get("stakeholders") else "open"
+        legacy["exit"] = [
+            rule for rule in legacy.get("exit") or []
+            if isinstance(rule, dict) and rule.get("id") == "has-stakeholder"
+        ]
+    return legacy
+
+
+def _is_done(state):
+    return bool(state) and state.get("status") == "done"
+
+
+def current_activity(model_folder):
+    """(activity, state) of the first activity in order that is not done.
+
+    (None, None) when every activity is done.
+    """
+    for activity in ACTIVITIES:
+        state = activity_state(model_folder, activity)
+        if not _is_done(state):
+            return activity, state
+    return None, None
+
+
+def opening_text(model_folder, methodology_path=None):
+    """The first message. An open or finished activity replaces the greeting.
+
+    The activities are walked in order. The first one that is not done is
+    the current one: it continues when it has started, and it is offered
+    when it has not. A folder with no activity state gets the greeting.
+    """
+    activity, state = current_activity(model_folder)
+    if activity is None:
+        count = activities.count_word()
         return (
-            "System requirements is finished for this folder. "
-            "Tell me if you want to review a requirement or change one."
+            f"The {count} activities are finished for this folder. "
+            "Tell me if you want to review or change one."
         )
-    if stakeholder and stakeholder.get("status") == "open":
-        return _continue(stakeholder)
-    if context and context.get("status") == "done" and not stakeholder:
-        return (
-            "The context diagram is finished for this folder. "
-            "Next is stakeholder analysis: who has a stake, and at least one need each. "
-            "A person already on the boundary can be reused. "
-            "Tell me if you want to change the context first."
+    if state:
+        return _continue(state, methodology_path)
+    index = ACTIVITIES.index(activity)
+    if index == 0:
+        return GREETING + _methods_sentence(activity, methodology_path)
+    previous = ACTIVITIES[index - 1]
+    return (
+        f"{previous.name} is finished for this folder. "
+        f"Next is {_offer(activity, methodology_path)} "
+        f"Tell me if you want to change an earlier activity first."
+    )
+
+
+MAX_SUGGESTIONS = 3
+
+
+def _names(items, key="name"):
+    return [
+        item[key] for item in items or []
+        if isinstance(item, dict) and isinstance(item.get(key), str) and item[key]
+    ]
+
+
+def _project_system(model_folder):
+    for activity in ACTIVITIES:
+        state = activity_state(model_folder, activity)
+        if state and isinstance(state.get("system"), str) and state["system"]:
+            return state["system"]
+    return ""
+
+
+def suggestions(model_folder):
+    """Up to three things the team might say next, for the open project only.
+
+    Every name comes from that project's own process state. Where the
+    state has nothing to offer, the line names no stakeholder, need, or
+    system at all. Nothing here is taken from another project or from an
+    example.
+    """
+    activity, state = current_activity(model_folder)
+    lines = []
+    if activity is None:
+        system = _project_system(model_folder)
+        lines.append(
+            f"Review the requirements of {system}" if system
+            else "Review the requirements"
         )
-    if stakeholder and stakeholder.get("status") == "done":
-        return (
-            "Stakeholder analysis is finished for this folder. "
-            "The next activity is System requirements: pick a stakeholder need "
-            "and write what the system shall do. "
-            "Which need should we start with?"
+        lines += ["Which need does each requirement trace to?",
+                  "What is still open in this project?"]
+        return lines[:MAX_SUGGESTIONS]
+    if state and state.get("status") == "open" and activity.id != "identify-stakeholders":
+        lines.append("Which exit rules are still open?")
+    if activity.id == "identify-stakeholders":
+        lines += ["Who has a stake in the system?", "Who might be missing?"]
+        lines.append("That list is complete" if state else "What do you need to know first?")
+    elif activity.id == "define-system-context":
+        lines += ["Who or what is outside the system?", "What crosses the boundary?"]
+    elif activity.id == "define-operational-scenarios":
+        lines += ["Describe one use of the product", "Who does the first step?"]
+    elif activity.id == "define-stakeholder-needs":
+        without = [
+            person for person in (state or {}).get("stakeholders") or []
+            if isinstance(person, dict) and not person.get("needs")
+        ]
+        names = _names(without)
+        if names:
+            lines.insert(0, f"What does {names[0]} need?")
+        lines += ["Why does each stakeholder care?", "Those needs are complete"]
+    elif activity.id == "define-system-requirements":
+        untraced = [
+            need for need in (state or {}).get("needs") or []
+            if isinstance(need, dict) and not need.get("requirements")
+            and not need.get("deferred")
+        ]
+        ids = _names(untraced, "id")
+        if ids:
+            lines.insert(0, f"Write a system requirement for {ids[0]}")
+        elif not state:
+            lines.insert(0, "Write a system requirement for a stakeholder need")
+        lines += ["Which needs are still untraced?",
+                  "What should the shall-statement say?"]
+    elif activity.id == "decompose-the-system":
+        lines += ["Which elements does the system need?", "How do they group into chunks?"]
+    elif activity.id == "define-the-interfaces":
+        lines += ["Which chunks work together?", "Which chunk carries each outside interaction?"]
+    return lines[:MAX_SUGGESTIONS]
+
+
+def _one_project_rule(settings):
+    name = (getattr(settings, "project_name", "") or "").strip()
+    opened = f'The open project is "{name}". ' if name else ""
+    return (
+        opened
+        + "You work on this one project only. What you know about it is the "
+        "state, the files, and the activities listed below, plus what the team "
+        "says in this conversation. Do not bring in a system, a stakeholder, a "
+        "need, a requirement, or a step from any other project. The names used "
+        "in these instructions and in the tool descriptions (Nurse, Patient, "
+        "Assess Patient, and the like) only show the form of an answer. Do not "
+        "suggest them unless they are already in this project or the team said "
+        "them."
+    )
+
+
+STATE_LIMIT = 2500
+
+
+def _states_block(model_folder):
+    """Each activity with its process state, in order, for the prompt."""
+    blocks = []
+    for number, activity in enumerate(ACTIVITIES, 1):
+        path = Path(model_folder) / activity.state_file
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")[:STATE_LIMIT].rstrip()
+        else:
+            legacy = activity_state(model_folder, activity)
+            if legacy is None:
+                text = "(not started)"
+            else:
+                text = (
+                    f"(from a process state written before the activities were split)\n"
+                    f"status: {legacy.get('status')}"
+                )
+        blocks.append(
+            f"{number}. {activity.name} (tools {activity.check_tool}, {activity.apply_tool}):\n{text}"
         )
-    return GREETING
+    return "\n\n".join(blocks)
+
+
+def _rules_block():
+    blocks = []
+    for activity in ACTIVITIES:
+        blocks.append(f"{activity.name}:\n{activity.rules}")
+    return "\n\n".join(blocks)
 
 
 def system_message(settings):
     methodology = Path(settings.methodology).read_text(encoding="utf-8")
-    state_path = Path(settings.model_folder) / "process" / "state.yaml"
-    if state_path.is_file():
-        state = state_path.read_text(encoding="utf-8")[:4000]
+    documents = folder_context(
+        Path(settings.model_folder),
+        exclude=getattr(settings, "context_exclude", ()),
+    )
+    scenarios = activity_brief(Path(settings.model_folder))
+    current, _state = current_activity(settings.model_folder)
+    if current is None:
+        now = "Every activity is done. The team may review or change any of them."
     else:
-        state = "(no process state yet)"
-    context_state_path = Path(settings.model_folder) / "process" / "context_state.yaml"
-    if context_state_path.is_file():
-        context_state = context_state_path.read_text(encoding="utf-8")[:4000]
-    else:
-        context_state = "(context diagram has not started)"
-    req_state_path = Path(settings.model_folder) / "process" / "system_requirements_state.yaml"
-    if req_state_path.is_file():
-        req_state = req_state_path.read_text(encoding="utf-8")[:4000]
-    else:
-        req_state = "(system requirements have not started)"
-    documents = folder_context(Path(settings.model_folder))
-    activities = activity_brief(Path(settings.model_folder))
+        now = f"The current activity is {current.name}."
+    order = ", then ".join(activity.name for activity in ACTIVITIES)
+    count = activities.count_word()
     content = f"""You are the SE assistant for a small engineering team.
 Guide them through the product-development methodology. Ask one question at a time.
 The opening message is already in the transcript. Do not repeat it.
 
+{_one_project_rule(settings)}
+
 Methodology file:
 {methodology}
 
-Process state:
-{state}
+Activity states, in order:
+{_states_block(settings.model_folder)}
 
-Context diagram state:
-{context_state}
-
-System requirements state:
-{req_state}
+{now}
 
 Files in the model folder (quote a text file when you use it; PDFs are names only):
 {documents}
 
 Activities already in the model:
-{activities}
+{scenarios}
 
-Rules:
-- A new or empty project starts with the context diagram, before stakeholder needs.
-- Name the system of interest (UpperCamelCase) and one line of purpose.
-- List people (roles), external systems (devices, software, utilities), and
-  places or environments. Kind is person, system, or environment.
-- For each, one short line on what flows or happens across the boundary.
-  Direction is optional: in, out, or both.
-- Do not invent entities, interactions, or directions the team did not state.
-- These questions are prompts, not exit rules. Ask them once if the list does
-  not already answer them. They do not block apply:
-  who or what supplies power, data, or material?
-  where is it used, stored, or transported?
-  who maintains or disposes of it?
-- Use context_check to see which exit rules are still open.
-- Call context_apply only after the team has confirmed the list.
-- When context_apply reports Status: done, offer stakeholder analysis next.
-  Do not offer it while the context diagram is still open.
-- When stakeholder_apply reports Status: done, offer system requirements next.
-  Do not offer it while stakeholder analysis is still open.
-- When system_requirements_apply reports Status: done, say the three
-  activities are complete and ask if they want to review or change one.
-- A person already named on the context diagram is defined once. Stakeholder
-  analysis reuses that part def. Do not define it again.
-- Do not invent stakeholders, needs, categories, or interacts values the team did not state.
-- A category is an optional tag: customer, internal, regulatory, or other. Unset is fine.
-- interacts is optional. true means this stakeholder interacts with the system (an actor; not necessarily a person). false means they have a stake and do not interact.
-- System, stakeholder, and need names are UpperCamelCase. Need ids look like NEED-1.
-- Every stakeholder needs at least one user need before the activity is done.
-- A user need says why the stakeholder cares. Do not require the word shall, units, or EARS.
-- Who-might-be-missing notes and need-wording notes do not mean the activity is still open.
+Rules for all activities:
+- The order is: {order}.
+- A new or empty project starts with the stakeholders. Work on the current
+  activity. Offer the next one only when an apply reports Status: done, and
+  do not offer it while the current one is still open.
+- When the last apply reports Status: done, say the {count} activities are
+  complete and ask if they want to review or change one.
+- The team may go back to an earlier activity at any time. Use that
+  activity's tools.
+- Each activity in the methodology file has methods, and each method has a
+  source. Say which method you follow when the team asks where a step comes
+  from. Do not claim a source the methodology file does not give.
+- Choosing a method. When the current activity has more than one method and
+  its state shows no method yet, name each method in one line (its name and
+  its choose text) before the first apply, and say the first is the default.
+  Recommend the default unless the team wants more. Pass the team's choice
+  as method in that activity's apply. The state shows the method in use as
+  method:.
+- Changing a method. The team may switch to a more comprehensive method later
+  (one that extends the method in use). Call the check tool with that method
+  to show what it adds, ask the team for the missing data, then call the apply
+  tool with the method and the data. What the team already confirmed is kept
+  and the model is extended; nothing starts again. To switch without new data,
+  call the apply tool with only method. Do not invent the data a method
+  adds.
+- A check tool reads and reports. An apply tool writes. Call an apply tool
+  only after the team has confirmed what it writes.
+- An apply replaces the whole list it is given. Put in every entry, and for
+  each entry every detail the team gave anywhere in this conversation, not
+  only in the last message (a direction, a category, a description, an
+  item). Leaving a detail out drops it from the model.
 - Do not write SysML yourself.
+- Say that something was written, changed, or is now visible only when a tool
+  in this turn did it and reported it. When the team asks to see something
+  that is not there yet, call the tool that writes it, or say it is not there.
 - When the folder already has .sysml files and the team asks to add a person or
   another element, use add_model_element. Do not call stakeholder_apply for that,
   and do not start a new stakeholder register.
@@ -515,28 +519,6 @@ Rules:
   if the team has not yet said what the person does. Do not call the tool in
   that same turn. After they answer, call the tool. The description must use
   only their words.
-- Call stakeholder_apply only after the team has confirmed the list, and only
-  when they are building that register rather than editing a model that
-  already has .sysml files.
-- Use stakeholder_check to see which exit rules are still open.
-- A stakeholder need says why. A system requirement says what observable
-  property the system has. Do not prescribe a design.
-- System requirements come after stakeholder analysis. The needs are the
-  ones already in user_needs.sysml. Do not invent a need.
-- Each requirement has an id like REQ-1, an UpperCamelCase name, the need
-  id it derives from, and one sentence. The subject is the system.
-- Write 'The <system> shall ...'. EARS patterns are a guide:
-  When <trigger>, the <system> shall ...;
-  While <state>, the <system> shall ...;
-  If <unwanted>, then the <system> shall ...;
-  Where <feature>, the <system> shall ....
-  Keep each requirement singular and verifiable.
-- A need that is not a system requirement yet needs an explicit deferred
-  reason. Do not leave it untraced, and do not invent the reason.
-- Call system_requirements_apply only after the team has confirmed the list.
-- Use system_requirements_check to see open exit rules and hints. A hint
-  does not block apply.
-- Do not call stakeholder_apply while writing system requirements.
 - After a successful apply or add_model_element, tell the team the diagram
   updates on its own. The explorer is at {settings.explorer_url}
 - A process step, lane, decision, fork, or item flow is an activity edit.
@@ -556,6 +538,8 @@ Rules:
   name and a lane). The join is added for you.
 - op add-lane needs owner and name (the stakeholder, such as Nurse).
 - op add-flow needs owner, source, target, and optionally item.
+
+{_rules_block()}
 """
     return {"role": "system", "content": content}
 
@@ -571,17 +555,21 @@ def _focus_and_handoff(name, output, settings):
     view_id = _VIEW_BY_TOOL.get(name)
     if view_id and f"views/{view_id}.json" in (output or ""):
         focus = view_id
-    spec = _HANDOFF.get(name)
-    if not spec or "Status: done" not in (output or ""):
+    elif not view_id and name.endswith("_apply"):
+        # An activity without a fixed view (scenarios) names the view it
+        # wrote, such as the activity diagram of a new use case.
+        written = re.search(r"^Wrote .*?views/([a-z0-9-]+)\.json", output or "", re.M)
+        if written:
+            focus = written.group(1)
+    activity, command = activities.for_tool(name)
+    if activity is None or command != "apply" or "Status: done" not in (output or ""):
         return focus, None
     lowered = output.lower()
     if "was not written" in lowered or "was not applied" in lowered:
         return focus, None
-    marker, sentence, next_state = spec
-    if next_state:
-        state = _load_state(Path(settings.model_folder) / "process" / next_state)
-        if state and state.get("status") == "done":
-            return focus, None
+    marker, sentence, nxt = _handoff_for(activity, settings.methodology)
+    if nxt is not None and _is_done(activity_state(settings.model_folder, nxt)):
+        return focus, None
     return focus, (marker, sentence)
 
 
@@ -597,6 +585,52 @@ def _with_offer(text, handoff):
     return text.rstrip() + "\n\n" + sentence
 
 
+# A reply that says the model changed. Spec 0028: such a reply is only
+# allowed in a turn where a tool wrote something.
+_CLAIM = re.compile(
+    r"\b(?:is|are|was|were|has been|have been|now)\s+(?:recorded|saved|written|"
+    r"updated|applied|stored|added)\b"
+    r"|\bdiagram updates on its own\b"
+    r"|\bupdated the (?:model|activity|diagram)\b"
+    r"|\bthe activity is (?:now )?done\b",
+    re.IGNORECASE,
+)
+_NOT_WRITTEN = (
+    "Not written", "Rejected", "Register was not written",
+)
+NOTHING_WRITTEN = (
+    "(Note from the explorer: no tool wrote to the model in this turn. If you "
+    "asked me to record something, ask again.)"
+)
+_CORRECTION = (
+    "(Check before you answer: no tool wrote anything to the model in this "
+    "turn. If the team asked to record or change something, call the apply "
+    "or edit tool now with the confirmed data. If it was recorded in an "
+    "earlier turn, say that plainly. Do not say it was recorded in this "
+    "turn.)"
+)
+
+
+def _wrote(name, output):
+    """True when a tool call changed the model or a register."""
+    if not (name.endswith("_apply") or name in ("edit_activity", "add_model_element")):
+        return False
+    return not (output or "").lstrip().startswith(_NOT_WRITTEN)
+
+
+def _strip_forged_notes(text):
+    """Remove lines that copy a tool note. Notes are the chat's, not the model's.
+
+    The chat panel folds each note into the assistant turn it follows, in
+    brackets, so the model sees which tools ran. The model can copy that
+    line into a reply when no tool ran.
+    """
+    forged = {f"({note})" for note in _NOTES.values()}
+    forged.add("(Need a detail before changing the diagram.)")
+    kept = [line for line in (text or "").splitlines() if line.strip() not in forged]
+    return "\n".join(kept).strip()
+
+
 def run_turn(messages, settings, complete_fn=None):
     """Append the assistant's reply to `messages`.
 
@@ -607,6 +641,7 @@ def run_turn(messages, settings, complete_fn=None):
     if complete_fn is None:
         def complete_fn(msgs, tools):
             return complete(msgs, settings, tools)
+    tool_list = tools_for(settings.methodology)
 
     working = [system_message(settings)] + [
         {"role": item["role"], "content": item["content"]} for item in messages
@@ -614,11 +649,23 @@ def run_turn(messages, settings, complete_fn=None):
     notes = []
     focus = ""
     handoff = None
+    wrote = False
+    corrected = False
     for _ in range(MAX_TOOL_ROUNDS):
-        result = complete_fn(working, TOOLS)
+        result = complete_fn(working, tool_list)
         calls = result.get("tool_calls") or []
         if not calls:
-            text = _with_offer(result.get("content") or "", handoff)
+            text = _strip_forged_notes(result.get("content") or "")
+            if not wrote and _CLAIM.search(text):
+                if not corrected:
+                    # Once: tell the model nothing was written, and let it
+                    # call the tool or take the claim back.
+                    corrected = True
+                    working.append({"role": "assistant", "content": text})
+                    working.append({"role": "user", "content": _CORRECTION})
+                    continue
+                text = (text + "\n\n" + NOTHING_WRITTEN).strip()
+            text = _with_offer(text, handoff)
             return messages + [{"role": "assistant", "content": text}], notes, focus
         working.append({
             "role": "assistant",
@@ -637,6 +684,8 @@ def run_turn(messages, settings, complete_fn=None):
         })
         for call in calls:
             output = run_tool(call["name"], call["arguments"], settings)
+            if _wrote(call["name"], output):
+                wrote = True
             view_id, offer = _focus_and_handoff(call["name"], output, settings)
             if view_id:
                 focus = view_id
@@ -651,11 +700,35 @@ def run_turn(messages, settings, complete_fn=None):
                 "tool_call_id": call["id"],
                 "content": output,
             })
+    # Out of rounds. Ask once more with no tools, so the team gets a reply
+    # that says what was done, not a bare "I stopped".
+    text = ""
+    try:
+        result = complete_fn(working + [{
+            "role": "user",
+            "content": (
+                "(No more tool calls are possible in this turn. In two or "
+                "three sentences, tell the team what was changed and what is "
+                "still to do.)"
+            ),
+        # The tools stay in the request: a provider may refuse a history of
+        # tool calls without them. A tool call in this answer is ignored.
+        }], tool_list)
+        text = (result.get("content") or "").strip()
+    except Exception:  # a failed summary must not lose the work already done
+        text = ""
+    if not text:
+        done = sorted({
+            note.rstrip(".") for note in notes if not note.startswith("Rejected")
+        })
+        text = (
+            "I made these changes: " + "; ".join(done) + ". "
+            "Tell me how you want to continue."
+            if done else
+            "I stopped after several tool calls without a final answer. "
+            "Tell me how you want to continue."
+        )
     return messages + [{
         "role": "assistant",
-        "content": _with_offer(
-            "I stopped after several tool calls without a final answer. "
-            "Tell me how you want to continue.",
-            handoff,
-        ),
+        "content": _with_offer(text, handoff),
     }], notes, focus

@@ -26,14 +26,6 @@ never written into the repo.
 - **Requirements:** REQ-PARSE-019 (planned), REQ-VAL-003
 - **Source:** TODO.md; `app.py` `_parse_blocks`. Tests: none.
 
-### BUG-003 — Some write routes do not reject bad JSON
-
-- **Severity:** low
-- **Description:** `POST /api/projects`, `POST /api/chat`, `POST /api/model/edit`, and `POST /api/activity` answer 400 when the body is not JSON. `POST /api/layout`, `POST /api/views`, and `PUT /api/views` call `json.loads` without that handler, so a bad body becomes an unhandled exception and can write nothing useful. REQ-CLI-002 is partial.
-- **Workaround:** Send a JSON object. The viewer does.
-- **Requirements:** REQ-CLI-002
-- **Source:** TODO.md; `app.py` `do_POST` / `do_PUT`. Tests: none.
-
 ### BUG-004 — Dialect the official parser rejects
 
 - **Severity:** medium
@@ -98,9 +90,178 @@ never written into the repo.
 - **Description:** Nothing under `.github/workflows` runs `tests/test_system_explorer.py`. The suite is manual. A model push is not gated by the pilot parser or a convention linter.
 - **Workaround:** Run the suite locally before merging. Use `system-explorer <folder> --check` as a fast gate, and the official or JamieD check for grammar.
 - **Requirements:** REQ-VAL-005, REQ-VAL-007
-- **Source:** TODO.md; ARCHITECTURE.md, Next steps
+- **Source:** TODO.md; ARCHITECTURE.md, Next steps. Proposed fix: specs/0018.
+
+### BUG-024 — The assistant does not work after `pip install` from git
+
+- **Severity:** medium
+- **Description:** `methodology/` is outside `src/`, so it is not in the installed package. `assistant.config.repo_root` looks above the package, in `/app`, and in the current directory. Outside a checkout and outside the Docker image it finds nothing. The chat panel then reports "Methodology file not found", and the activity tools cannot be imported. The README recommends that install. `assistant.server.seed_model_folder` has the same gap and silently seeds nothing. `render.yaml` does not list `methodology/**` in its build filter, so a change there does not redeploy.
+- **Workaround:** Use an editable install (`pip install -e .`) from a checkout, or the Docker image.
+- **Requirements:** REQ-ASSIST-001, REQ-ASSIST-016 (planned)
+- **Source:** code review, 2026-12-01. Tests: none. Proposed fix: specs/0019.
+
+### BUG-025 — A failed hosted push is only written to the server log
+
+- **Severity:** medium
+- **Description:** A hosted save commits in the container and pushes about a second later. When that push fails twice, `GitSync._push_background` prints a warning to stderr. The page has already shown **All changes saved**. The commit is only on the container's disk, which Render drops on restart.
+- **Workaround:** Check the model repo's history after an important session.
+- **Requirements:** REQ-HOST-003, REQ-HOST-011 (planned)
+- **Source:** code review, 2026-12-01; `cloud.py`. Tests: none. Proposed fix: specs/0024.
+
+### BUG-026 — Saves are not atomic and not serialized with a pull
+
+- **Severity:** low
+- **Description:** View, layout, model, and register writes use `write_text` on the target file. A process that stops mid-write leaves a truncated file. The server handles requests on threads, and nothing serializes two writes to the same file. In hosted mode a `git pull --rebase --autostash` can run while another request is writing, because only the git commands hold the sync lock.
+- **Workaround:** None needed in normal use. Avoid two people editing the same view at the same moment.
+- **Requirements:** REQ-HOST-003, REQ-HOST-012 (planned)
+- **Source:** code review, 2026-12-01; `app.py`, `cloud.py`. Tests: none. Proposed fix: specs/0024.
+
+### BUG-027 — The chat adds elements by a second route
+
+- **Severity:** low
+- **Description:** `assistant/tools.py` `_add_model_element` and `system_explorer/model_edit.py` both add a stakeholder or a use case. They choose different files (`ModelElements.sysml` against `UseCases.sysml`), insert differently, and only the quick-add route rolls back a write that adds parser warnings. The tool's description offers `REQ-123` as a name, and its own check refuses any name that is not UpperCamelCase.
+- **Workaround:** Use quick-add for a use case. Give the chat an UpperCamelCase name.
+- **Requirements:** REQ-ASSIST-003, REQ-VIEW-011
+- **Source:** code review, 2026-12-01. Tests: none for the difference. Proposed fix: specs/0023.
+
+### BUG-028 — A second tab can save into the other project
+
+- **Severity:** medium
+- **Description:** The open project is one cookie per browser. If one tab shows project A and another tab opens project B, the first tab still shows A, and its next save is written into B: the cookie decides, and a save does not say which project it is for. A view with the same id is overwritten. The chat is guarded (a turn names its project and is refused with 409, REQ-ASSIST-018). View, layout, quick-add, and activity saves are not.
+- **Workaround:** Keep one explorer tab per browser. After opening another project in a second tab, reload the first before editing.
+- **Requirements:** REQ-PROJ-008
+- **Source:** specs/0022, Known limit. Tests: none. A fix has every request from the page name its project, including the saves that copy a packaged example mid-request.
+
+### BUG-031 — An interface to something outside the system is not drawn
+
+- **Severity:** low
+- **Description:** Define the interfaces writes a `connection` for an interface between two chunks. An interface between a chunk and a context entity (a person, an external system, an environment) is written into the chunk's `doc` and into `process/interfaces_state.yaml` only. The Interconnections view therefore shows no line to the outside. The model has no definition in which a chunk and a context entity are both parts.
+- **Workaround:** Read the "Outside the system" sentence in the chunk's text, or the state file. The Context view still shows each interaction at the level of the whole system.
+- **Requirements:** REQ-ACTV-009
+- **Source:** specs/0026, Implementation notes; `methodology/system_architecture.py`; `SystemArchitectureTests.test_example_parses_with_parts_and_labelled_connections`
+
+### BUG-032 — A hand-made view keeps the old need names after the rename
+
+- **Severity:** low
+- **Description:** The first apply after spec 0025 writes `stakeholder_needs.sysml` (package `StakeholderNeeds`) and removes `user_needs.sysml` (package `UserNeeds`). The Stakeholders and System requirements views are rewritten and keep their saved positions. A view the team made by hand, and `views/default.json`, still list `UserNeeds::...` ids, so the needs disappear from that view.
+- **Workaround:** Replace `UserNeeds::` with `StakeholderNeeds::` in that view file, or add the needs to the view again.
+- **Requirements:** REQ-ACTV-005
+- **Source:** specs/0025; FEATURES.md, Guided activities. Tests: none for hand-made views.
+
+### BUG-033 — The seven guided activities are a provisional list
+
+- **Severity:** low
+- **Description:** The list of guided activities was set for testing before the selection for thesis Chapter 4 was made. Three methods are the tool's own steps and have no source in the INCOSE handbook or in Ulrich and Eppinger (the context diagram, the stakeholder needs, and the EARS statements). The method for operational scenarios is one the textbook gives for services. The mapping of each activity to the Reference Activity Repository has not been reviewed by the author.
+- **Workaround:** None needed to use the tool. The `source` of each method in `methodology/product-development.yaml` says what it rests on.
+- **Requirements:** REQ-ACTV-001, REQ-STK-002
+- **Source:** specs/0025; specs/0026
 
 ## Fixed
+
+Found in the live run of spec 0029, then fixed there. They are not open bugs.
+
+### BUG-034 — The assistant claimed a write that did not happen
+
+- **Status:** fixed
+- **Description:** Asked to record the system requirements, the assistant replied that they were recorded and added the tool note "(Updated the model: Define system requirements.)" itself. No tool ran. The reply is now checked: a claimed write in a turn without one is sent back once, then marked, and a copied tool note is removed.
+- **Requirements:** REQ-ASSIST-021
+- **Source:** specs/0029
+
+### BUG-035 — The assistant said a view existed that did not
+
+- **Status:** fixed
+- **Description:** Asked to show the activity diagram, the assistant said it was in the explorer without calling a tool. A prompt rule and the check of BUG-034 now cover it.
+- **Requirements:** REQ-ASSIST-021, REQ-ASSIST-023
+- **Source:** specs/0029
+
+### BUG-036 — A long scenario ended with "I stopped"
+
+- **Status:** fixed
+- **Description:** Six steps took nine tool calls, more than the four rounds a turn had. The work was done and the reply said only that it had stopped. A turn has eight rounds, and one that runs out ends with a short answer from the model or a list of the changes.
+- **Requirements:** REQ-ASSIST-022
+- **Source:** specs/0029
+
+### BUG-037 — A new scenario had no view
+
+- **Status:** fixed
+- **Description:** The use case was written, but no activity view, so the explorer did not show it. `scenarios_apply` writes the view, the chat opens it, and hosted mode commits it.
+- **Requirements:** REQ-ACTV-016
+- **Source:** specs/0029
+
+### BUG-038 — Details said in an earlier message were left out of an apply
+
+- **Status:** fixed (prompt rule)
+- **Description:** The directions of the four people on the context were dropped, because the team gave them a message before the one that confirmed the list. The prompt now says an apply replaces the whole list and must carry every detail from the conversation. A model can still miss one; the check report shows each entity's direction.
+- **Requirements:** REQ-ASSIST-023
+- **Source:** specs/0029
+
+### BUG-039 — The register stored `category: null`
+
+- **Status:** fixed
+- **Description:** A stakeholder without a category was written with `category: null`. It is now left out.
+- **Requirements:** REQ-ACTV-004
+- **Source:** specs/0029
+
+### BUG-040 — Re-sending the stakeholder list dropped details
+
+- **Status:** fixed
+- **Description:** Adding one person by sending the list again removed the relation, category, description, and interacts the assistant left out for the others. A field left out now keeps the stored value, and a need keeps its primary need, importance, and statement.
+- **Requirements:** REQ-ACTV-015
+- **Source:** specs/0029
+
+
+Decided by the author on 2026-12-01, then fixed in spec 0022.
+
+### BUG-029 — Every sign-in and every local start created a project
+
+- **Status:** fixed
+- **Description:** Spec 0004 created an empty "New project" on each hosted sign-in and each start of a local workspace, and hosted mode committed it. A session lasts 7 days, so the model repo gained at least one empty project per person per week, and the project in use moved down the list. The tool now creates a project only when someone chooses **New project**. Sign-in opens the project that browser last had open, or shows the project list.
+- **Requirements:** REQ-PROJ-001, REQ-PROJ-008
+- **Source:** specs/0022
+
+### BUG-030 — The chat offered suggestions from other projects
+
+- **Status:** fixed
+- **Description:** The lines under the opening message were fixed in the page: a nurse, a gardener and seedlings, and temperature-controlled fluid during a procedure. They came from three different models and appeared in every project. With no project open, the chat used the workspace root as its folder. The server now builds the suggestions from the open project's own state, the prompt names that project and forbids borrowing from another, and there is no chat until a project is open.
+- **Requirements:** REQ-ASSIST-018, REQ-ASSIST-019
+- **Source:** specs/0022
+
+Found in a code review, then fixed in spec 0017. They are not open bugs.
+
+### BUG-020 — A locked project could be read from another project
+
+- **Status:** fixed
+- **Description:** In hosted mode, `GET /api/doc?path=../../<file>` from an unlocked project returned a file of a password-locked project, and `.git/config`. The route accepted any file inside the clone. The same reach existed from the root model into `projects/<id>/`, through `/api/doc`, `/api/browse`, and the files the chat reads. A lock now follows the file: a file inside a locked project is refused until this session has entered that project's password. `.git` is never served or listed. The chat skips `projects/` while the root model is open.
+- **Requirements:** REQ-HOST-010, REQ-ASSIST-015
+- **Source:** specs/0017
+
+### BUG-021 — The local server answered any caller
+
+- **Status:** fixed
+- **Description:** The local explorer has no sign-in and did not look at `Host` or `Origin`. A page on another site, open in the same browser, could `PUT` a view or `POST` a model edit. `GET /api/doc` served any absolute path on the disk, so a DNS name pointed at 127.0.0.1 could have read local files. The local explorer and the local assistant now refuse another host name and a write from another origin, and the documentation route serves only the model folder and files a documentation link names.
+- **Requirements:** REQ-CLI-003, REQ-CLI-004
+- **Source:** specs/0017
+
+### BUG-022 — A chat reply could add an attribute to the page
+
+- **Status:** fixed
+- **Description:** The chat panel escaped `<`, `>`, and `&` and then placed a link target inside `href="…"`. A target containing a quote closed the attribute, so `[notes](x" onmouseover="location=name)` became a live event handler. The reply is model output, and the model reads text files from the model folder. Quotes are now escaped and only `http(s)` targets become links.
+- **Requirements:** REQ-ASSIST-014
+- **Source:** specs/0017
+
+### BUG-023 — One test failed on Windows
+
+- **Status:** fixed
+- **Description:** `AssistantTests.test_se_data_dir_overrides_model_folder` compared a path string with `"/data/models"`, which is `\data\models` on Windows. The test compares paths now. The product code was right. Nothing ran the suite on Windows before a merge (BUG-012).
+- **Requirements:** none
+- **Source:** specs/0017
+
+### BUG-003 — Some write routes did not reject bad JSON
+
+- **Status:** fixed
+- **Description:** `POST /api/layout`, `POST /api/views`, and `PUT /api/views` parsed the body without a handler, so a body that was not JSON dropped the connection with a traceback. No route limited the body size. Every write route now reads its body through one function: 400 for a body that is not JSON or not an object where one is stored, 413 above 32 MB, and nothing is written first.
+- **Requirements:** REQ-CLI-002
+- **Source:** specs/0017
 
 Filed from the empty-project walk (spec 0016), then fixed. They are not
 open bugs.

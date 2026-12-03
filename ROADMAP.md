@@ -52,7 +52,7 @@ decision.
 - **Priority:** P1
 - **Traces:** AB1, AB2. R1, R3. REQ-STK-001, REQ-STK-003.
 - **Requirements:** REQ-ASSIST-007. Stakeholder analysis is REQ-ASSIST-005. System requirements is REQ-SYSREQ-001 through REQ-SYSREQ-005 (spec 0013). The context diagram is REQ-CTX-001 through REQ-CTX-006 (spec 0014).
-- **Rationale:** Three guided activities exist. The context diagram (spec 0014) is first and names the boundary. Stakeholder analysis records who has a stake. System requirements (spec 0013) reads the needs and writes observable shall-statements. Spec 0016 walks an empty project through those three, with the diagram updating and the next activity offered when the current one is done. The worked conversation is `docs/examples/e2e-walkthrough.md` (a greenhouse box). Still open: tradespace, risk, verification, and architecture for DP1–DP3. This replaces the earlier "further methodology steps" item.
+- **Rationale:** Seven guided activities exist, in the order of the INCOSE handbook (specs 0025 and 0026): identify stakeholders, define the system context, define operational scenarios, define stakeholder needs, define system requirements, decompose the system, and define the interfaces. Each names its entry in the Reference Activity Repository and the source of its method. The list is provisional until the selection in thesis Chapter 4 is made. An empty project is walked through all seven, with the diagram updating and the next activity offered when the current one is done. The worked conversation is `docs/examples/e2e-walkthrough.md` (a greenhouse box). Still open: tradespace, risk, and verification. Stakeholder requirements as an activity of their own, the five-step needs method of Ulrich and Eppinger, and the context as an input of the system requirements are open as well. This replaces the earlier "further methodology steps" item.
 
 ### FEAT-006 — Views a non-SysML reader can trust
 
@@ -94,7 +94,7 @@ decision.
 - **Priority:** P2
 - **Traces:** AB4. R4. REQ-STK-004.
 - **Requirements:** REQ-PROJ-004, REQ-PROJ-005 ship two smaller examples.
-- **Rationale:** The thesis evaluation still needs the start-to-finish medical-device project (SO5). The insulin pump and the Masterclass infusion pump are editable and packaged. Neither is that end-to-end example, and neither decomposes the product into mechanical, electronic, and software parts.
+- **Rationale:** The thesis evaluation still needs the start-to-finish medical-device project (SO6). The insulin pump and the Masterclass infusion pump are editable and packaged. Neither is that end-to-end example, and neither decomposes the product into mechanical, electronic, and software parts.
 
 ### FEAT-012 — Publish a running-cost estimate
 
@@ -129,7 +129,7 @@ decision.
 - **Priority:** P2 if the medical-device demonstration is in focus, otherwise P3
 - **Traces:** Activity X04. No REQ-STK. Thesis Ch. 4 notes X04 answers no DP1–DP7.
 - **Requirements:** none.
-- **Rationale:** Guide identification of regulatory obligations for the medical-device example. It is for SO5 credibility, not for DP1–DP7 as currently applied.
+- **Rationale:** Guide identification of regulatory obligations for the medical-device example. It is for SO6 credibility, not for DP1–DP7 as currently applied.
 
 ## Model fidelity
 
@@ -203,7 +203,67 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 - **Priority:** P2
 - **Traces:** AB9. R8. REQ-STK-008.
 - **Requirements:** REQ-VAL-005, REQ-VAL-007. Bug: BUG-012.
-- **Rationale:** The unittest suite, and later the pilot parser plus the linter, never run on a pull request.
+- **Spec:** specs/0018 (proposed) covers the suite and the packaged-model checks. The linter half stays FEAT-025.
+- **Rationale:** The unittest suite, and later the pilot parser plus the linter, never run on a pull request. On 2026-12-01 `main` had a test that failed only on Windows (BUG-023, fixed). The code review recommends doing this before the items under Tool foundations.
+
+## Tool foundations
+
+From a code review on 2026-12-01. These do not add a method for the
+team. They keep the tool installable, safe to host, and cheap to extend.
+Each has a proposed spec, written before the code. Suggested order:
+FEAT-026 (CI), then FEAT-039, FEAT-040, FEAT-043, FEAT-044, FEAT-041.
+FEAT-042 shipped on 2026-12-01 (spec 0022).
+
+### FEAT-039 — Ship the methodology inside the package
+
+- **Priority:** P1
+- **Traces:** AB9. R8 (a team runs the tool itself, without buying one). REQ-STK-008.
+- **Requirements:** REQ-ASSIST-016. Bug: BUG-024.
+- **Spec:** specs/0019 (proposed).
+- **Rationale:** `methodology/` is outside `src/`, so the assistant works from a checkout and from the Docker image, and not after the `pip install` the README recommends.
+
+### FEAT-040 — One place to register an activity
+
+- **Priority:** P1, before the next guided activity (FEAT-005)
+- **Traces:** AB1, AB2. R1, R3. REQ-STK-001, REQ-STK-003.
+- **Requirements:** REQ-ASSIST-007.
+- **Spec:** specs/0020 (proposed).
+- **Rationale:** A new activity is edited into eight places today, and the agent reads a tool's outcome by searching its text. FEAT-005 names four more activities.
+
+### FEAT-041 — Deployment names are configuration
+
+- **Priority:** P2
+- **Traces:** AB9. R8. REQ-STK-008.
+- **Requirements:** REQ-HOST-013. It rewords REQ-HOST-004 and REQ-HOST-008.
+- **Spec:** specs/0021 (proposed).
+- **Rationale:** "Cool Spine" and "PeritasAI" are in the package. Another team that hosts the tool gets both in its repo.
+
+### FEAT-043 — The chat and quick-add add elements the same way
+
+- **Priority:** P2
+- **Traces:** no thesis item of its own. Tool upkeep.
+- **Requirements:** REQ-ASSIST-017. Bug: BUG-027.
+- **Spec:** specs/0023 (proposed).
+- **Rationale:** Two writers put a use case in different files, and only one of them rolls back a write that adds parser warnings.
+
+### FEAT-044 — Saves that cannot be half-done or silently lost
+
+- **Priority:** P2
+- **Traces:** AB8. R6. REQ-STK-006.
+- **Requirements:** REQ-HOST-011, REQ-HOST-012, REQ-VAL-008. Bugs: BUG-025, BUG-026.
+- **Spec:** specs/0024 (proposed). Depends on FEAT-040.
+- **Rationale:** A write can be cut short, a pull can overlap a write, a failed push is only in the server log, and the chat commits without running the parser.
+
+### FEAT-045 — Housekeeping
+
+- **Priority:** P3
+- **Traces:** AB9. R8. REQ-STK-008.
+- **Requirements:** none. No spec; none of these adds behavior.
+- **Rationale:** Four small items.
+  - There is no `LICENSE` at the root, and `pyproject.toml` names no license, author, or URL. FEAT-012 calls the toolkit open source. The license is the author's choice.
+  - `app.py` holds the parser, the server, and the command line. Splitting it into three modules is a move with no behavior change, and CI (FEAT-026) should be in place first.
+  - `tests/test_system_explorer.py` is one file of about 10,000 lines, and the suite takes four and a half minutes. Splitting it by area lets a change run its own part. `AGENTS.md` names the single file, so it changes with it.
+  - `render-assistant.yaml` deploys the standalone chat. `ARCHITECTURE.md` says the team uses the chat inside the explorer. Either remove the blueprint or note that it is kept only for a provider check.
 
 ## Later, or waiting on a thesis decision
 
@@ -234,13 +294,6 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 - **Traces:** DP8. REQ-STK: none.
 - **Requirements:** none.
 - **Rationale:** Help a team show cost, scope, and promised features when a solution is sold before it is developed. Do not build this until the author decides whether the offer phase is inside the approach.
-
-### FEAT-031 — Reject bad JSON on every write
-
-- **Priority:** P3
-- **Traces:** AB8 (the browser tool has to stay usable). REQ-STK-006.
-- **Requirements:** REQ-CLI-002. Bug: BUG-003.
-- **Rationale:** Layout and view writes still let a non-JSON body escape. The other write routes return 400.
 
 ### FEAT-032 — Split the viewer script
 
@@ -299,9 +352,16 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 - **Unresolved-reference warning.** REQ-VAL-002. Skipped known constructs are still silent (FEAT-006, BUG-010).
 - **Sidecar views and documentation links.** REQ-VIEW-002, REQ-VIEW-008.
 - **Hosted browser.** REQ-HOST-001. The extension idea is FEAT-035.
-- **Guided activities.** The context diagram (spec 0014, REQ-CTX) is first. Stakeholder analysis, REQ-ASSIST-005, is second. System requirements (spec 0013) is third. Further activities are FEAT-005.
+- **Guided activities.** Seven, from the stakeholder list to the interfaces (specs 0025 and 0026, REQ-ACTV). Further activities are FEAT-005.
 - **Two packaged examples.** REQ-PROJ-004, REQ-PROJ-005. The thesis end-to-end example is FEAT-011.
 - **Chat transcript and prompt save.** Spec 0015. The conversation survives a reload (REQ-ASSIST-012, REQ-ASSIST-013). Diagram edits are written without a separate Save click. Pan, zoom, and fit are kept in the browser and committed at most once per 30 seconds, with the next edit, or on leave (REQ-VIEW-014). A hosted shutdown pushes a commit that was still waiting (REQ-HOST-009).
+
+- **Request hardening.** Spec 0017. A password lock follows the file, so a locked project cannot be read from another project (REQ-HOST-010, REQ-ASSIST-015). The local server refuses another host name and a write from another site (REQ-CLI-003), and the documentation route is not a file reader (REQ-CLI-004). A chat reply cannot add an attribute to the page (REQ-ASSIST-014). Every write route rejects a bad or oversize body before writing; this was FEAT-031 and BUG-003 (REQ-CLI-002).
+
+- **One project at a time.** Spec 0022, which replaces the sign-in rule of spec 0004; this was FEAT-042. The tool creates no project on its own, a browser has one project open, and with none open the page shows the project list (REQ-PROJ-001, REQ-PROJ-008). The assistant is told which project is open and works on that one only, its suggestions are built from that project's state, and a chat turn for another project is refused (REQ-ASSIST-018, REQ-ASSIST-019). Still open: a diagram save from a second tab that shows another project (BUG-028).
+
+- **Choosing and changing a method.** Spec 0027. The method in use is recorded per activity, its exit rules decide whether the activity is done, and a more comprehensive method extends a simpler one, so a switch keeps the artifact and adds to it. Identify stakeholders offers classify-and-rank, and Define stakeholder needs offers the five-step method of Ulrich and Eppinger, which writes primary needs and their refine links (REQ-ACTV-011 to REQ-ACTV-015). Other activities have one method each; adding a second is a methodology decision.
+- **A live run of the seven activities.** Spec 0029, with `docs/examples/vaccine-carrier-test-example.md`. Seven defects found and fixed, including claims of writes that did not happen (REQ-ASSIST-021) and a scenario without a view (REQ-ACTV-016).
 
 ## Former ids
 

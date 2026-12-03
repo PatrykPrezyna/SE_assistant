@@ -1,39 +1,53 @@
 # Written by stakeholder_analysis.py. Re-run the tool after editing the register.
 methodology: product-development
-activity: stakeholder-analysis
+activity: define-stakeholder-needs
+method: need-per-stakeholder
 status: done
 register: process/stakeholders.yaml
 system: InfusionPump
 outputs:
   - stakeholders.sysml
-  - user_needs.sysml
+  - stakeholder_needs.sysml
   - views/stakeholders.json
 stakeholders:
   - name: Surgeon
     category: customer
+    relation: affected
     interacts: true
     needs:
       - NEED-1
       - NEED-2
+  - name: Nurse
+    category: customer
+    relation: affected
+    interacts: true
+    needs:
+      - NEED-6
   - name: Patient
     category: customer
+    relation: affected
     interacts: true
     needs:
       - NEED-5
   - name: SystemsEngineer
     category: internal
+    relation: supports
     interacts: false
     needs:
       - NEED-3
   - name: NotifiedBody
     category: regulatory
+    relation: influences
     interacts: false
     needs:
       - NEED-4
+  - name: ServiceTechnician
+    category: other
+    relation: supports
+    interacts: true
+    needs:
+      - NEED-7
 exit:
-  - id: has-stakeholder
-    met: true
-    text: The list contains at least one stakeholder.
   - id: each-has-need
     met: true
-    text: Every stakeholder has at least one user need.
+    text: Every stakeholder has at least one stakeholder need.

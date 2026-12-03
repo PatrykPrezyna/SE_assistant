@@ -1,9 +1,9 @@
 {
   "version": 1,
   "name": "Needs",
-  "description": "User needs, the requirements derived from them, and one verification.",
+  "description": "Stakeholder needs, the requirements derived from them, and one verification.",
   "elements": [
-    "InsulinPumpNeeds::UserNeed",
+    "InsulinPumpNeeds::StakeholderNeed",
     "InsulinPumpNeeds::SteadyBasal",
     "InsulinPumpNeeds::MealBolus",
     "InsulinPumpNeeds::PrescribedRatio",

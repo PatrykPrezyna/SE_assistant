@@ -4,45 +4,38 @@ import importlib.util
 from pathlib import Path
 import re
 
+from . import activities
 from .config import repo_root
 
-_STAKEHOLDER = None
-_REQUIREMENTS = None
-_CONTEXT = None
+_MODULES = {}
 MAX_OUTPUT = 8000
 
 
-def stakeholder_module():
-    global _STAKEHOLDER
-    if _STAKEHOLDER is None:
-        path = repo_root() / "methodology" / "stakeholder_analysis.py"
-        spec = importlib.util.spec_from_file_location("stakeholder_analysis", path)
+def methodology_module(file_name):
+    """A script from methodology/, loaded once."""
+    if file_name not in _MODULES:
+        path = repo_root() / "methodology" / file_name
+        spec = importlib.util.spec_from_file_location(path.stem, path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        _STAKEHOLDER = module
-    return _STAKEHOLDER
+        _MODULES[file_name] = module
+    return _MODULES[file_name]
+
+
+def stakeholder_module():
+    return methodology_module("stakeholder_analysis.py")
 
 
 def context_module():
-    global _CONTEXT
-    if _CONTEXT is None:
-        path = repo_root() / "methodology" / "context_diagram.py"
-        spec = importlib.util.spec_from_file_location("context_diagram", path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        _CONTEXT = module
-    return _CONTEXT
+    return methodology_module("context_diagram.py")
 
 
 def requirements_module():
-    global _REQUIREMENTS
-    if _REQUIREMENTS is None:
-        path = repo_root() / "methodology" / "system_requirements.py"
-        spec = importlib.util.spec_from_file_location("system_requirements", path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        _REQUIREMENTS = module
-    return _REQUIREMENTS
+    return methodology_module("system_requirements.py")
+
+
+def architecture_module():
+    return methodology_module("system_architecture.py")
 
 
 def run_tool(name, arguments, settings):
@@ -50,47 +43,113 @@ def run_tool(name, arguments, settings):
     arguments = arguments or {}
     if not isinstance(arguments, dict):
         return "Rejected: tool arguments must be an object."
-    if name == "context_check":
-        return _report(context_module().execute(
-            "check", settings.model_folder, settings.methodology
-        ))
-    if name == "context_apply":
-        if arguments:
-            refusal = _write_context_register(arguments, settings)
+    activity, command = activities.for_tool(name)
+    if activity is not None:
+        # The method is a choice, not register data (spec 0027). An apply
+        # that passes only a method switches and regenerates from the
+        # register already saved.
+        arguments = dict(arguments)
+        method = arguments.pop("method", None)
+        if method is not None and not isinstance(method, str):
+            return "Rejected: method must be the id of one of the activity's methods."
+        if command == "apply" and arguments:
+            writer = _WRITERS.get(activity.id)
+            if writer is None:
+                return f"Rejected: {name} takes no arguments other than method."
+            refusal = _check_method(activity, method, settings)
             if refusal:
                 return refusal
-        return _report(context_module().execute(
-            "apply", settings.model_folder, settings.methodology
-        ))
-    if name == "stakeholder_check":
-        return _report(stakeholder_module().execute(
-            "check", settings.model_folder, settings.methodology
-        ))
-    if name == "stakeholder_apply":
-        if arguments:
-            refusal = _write_register(arguments, settings)
+            refusal = writer(arguments, settings)
             if refusal:
                 return refusal
-        return _report(stakeholder_module().execute(
-            "apply", settings.model_folder, settings.methodology
-        ))
-    if name == "system_requirements_check":
-        return _report(requirements_module().execute(
-            "check", settings.model_folder, settings.methodology
-        ))
-    if name == "system_requirements_apply":
-        if arguments:
-            refusal = _write_requirements_register(arguments, settings)
-            if refusal:
-                return refusal
-        return _report(requirements_module().execute(
-            "apply", settings.model_folder, settings.methodology
-        ))
+        return _report(_execute(activity, command, settings, method))
     if name == "add_model_element":
         return _add_model_element(arguments, settings)
     if name == "edit_activity":
         return _edit_activity(arguments, settings)
     return f"Rejected unknown tool '{name}'."
+
+
+def _execute(activity, command, settings, method=None):
+    module = methodology_module(activity.script)
+    if activity.script_activity:
+        return module.execute(
+            command, settings.model_folder, settings.methodology,
+            activity.script_activity, method,
+        )
+    return module.execute(
+        command, settings.model_folder, settings.methodology, method=method
+    )
+
+
+def methods_of(activity_id, methodology_path):
+    """[{id, name, choose, extends}] of an activity's methods, or [] when unreadable."""
+    module = stakeholder_module()
+    try:
+        data = module.load_yaml_file(Path(methodology_path))
+    except (OSError, module.YamlError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    for item in data.get("activities") or []:
+        if isinstance(item, dict) and item.get("id") == activity_id:
+            found = []
+            for method in item.get("methods") or []:
+                if isinstance(method, dict) and isinstance(method.get("id"), str):
+                    found.append({
+                        "id": method["id"],
+                        "name": method.get("name") or method["id"],
+                        "choose": method.get("choose") or "",
+                        "extends": method.get("extends") or "",
+                    })
+            return found
+    return []
+
+
+def method_ids(activity_id, methodology_path):
+    """The ids of an activity's methods, in order, or [] when unreadable."""
+    return [method["id"] for method in methods_of(activity_id, methodology_path)]
+
+
+def _check_method(activity, method, settings):
+    """A refusal when `method` is not one of the activity's, before any write."""
+    if method is None:
+        return ""
+    ids = method_ids(activity.id, settings.methodology)
+    if ids and method not in ids:
+        return (
+            f"Register was not written.\n- {activity.name} has no method "
+            f"'{method}'. Its methods are: {', '.join(ids)}."
+        )
+    return ""
+
+
+def _load_register(settings, relative):
+    """A register the team already confirmed, as a mapping, or None."""
+    module = stakeholder_module()
+    path = Path(settings.model_folder) / relative
+    if not path.is_file():
+        return None
+    try:
+        data = module.load_yaml_file(path)
+    except module.YamlError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _save_register(settings, relative, register):
+    text = (
+        "# Written by the SE assistant after the team confirmed the list.\n"
+        + stakeholder_module().dump_yaml(register)
+    )
+    path = Path(settings.model_folder) / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+def _refusal(errors):
+    return "Register was not written.\n" + "\n".join(f"- {error}" for error in errors)
 
 
 def _write_context_register(arguments, settings):
@@ -180,27 +239,197 @@ def _clean_direction(direction):
     return aliases.get(key, key)
 
 
+STAKEHOLDER_REGISTER = "process/stakeholders.yaml"
+ARCHITECTURE_REGISTER = "process/architecture.yaml"
+
+
 def _write_register(arguments, settings):
-    """Validate and write process/stakeholders.yaml. Return an error string, or ''."""
+    """Validate and write the stakeholder list. Return an error string, or ''.
+
+    Needs belong to the needs activity. A stakeholder passed without
+    needs keeps the needs already in the register.
+    """
     module = stakeholder_module()
+    existing = _load_register(settings, STAKEHOLDER_REGISTER) or {}
+    kept = {}
+    for person in existing.get("stakeholders") or []:
+        if isinstance(person, dict) and isinstance(person.get("name"), str):
+            kept[person["name"]] = person
     register = {
-        "system": arguments.get("system") or "SystemOfInterest",
-        "stakeholders": _clean_stakeholders(arguments.get("stakeholders")),
+        "system": arguments.get("system") or existing.get("system") or "SystemOfInterest",
+        "stakeholders": _clean_stakeholders(arguments.get("stakeholders"), kept),
     }
     try:
         errors = module.validate_register(register, settings.methodology)
     except module.MethodologyError as exc:
         return f"Register was not written.\n{exc}"
     if errors:
-        return "Register was not written.\n" + "\n".join(f"- {error}" for error in errors)
-    text = (
-        "# Written by the SE assistant after the team confirmed the list.\n"
-        + module.dump_yaml(register)
-    )
-    path = Path(settings.model_folder) / "process" / "stakeholders.yaml"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
+        return _refusal(errors)
+    _save_register(settings, STAKEHOLDER_REGISTER, register)
+    return ""
+
+
+def _write_needs_register(arguments, settings):
+    """Validate and write the stakeholder needs. Return an error string, or ''.
+
+    The stakeholder list is not changed here. A need for someone who is
+    not on the list is refused.
+    """
+    module = stakeholder_module()
+    existing = _load_register(settings, STAKEHOLDER_REGISTER)
+    people = [
+        person for person in (existing or {}).get("stakeholders") or []
+        if isinstance(person, dict) and isinstance(person.get("name"), str)
+    ]
+    if not people:
+        return _refusal([
+            "There is no stakeholder list yet. Finish Identify stakeholders first."
+        ])
+    raw = arguments.get("needs")
+    if not isinstance(raw, list):
+        return _refusal(["needs must be a list"])
+    by_name = {person["name"]: [] for person in people}
+    # Fields of the five-step method already recorded, by need id. A need
+    # sent again without them keeps them, so a later apply under either
+    # method does not drop what the team confirmed (spec 0027).
+    recorded = {}
+    for person in people:
+        for need in person.get("needs") or []:
+            if isinstance(need, dict) and isinstance(need.get("id"), str):
+                recorded[need["id"]] = need
+    errors = []
+    for index, item in enumerate(raw):
+        if not isinstance(item, dict):
+            errors.append(f"needs[{index}] must be a mapping")
+            continue
+        owner = item.get("stakeholder")
+        if not isinstance(owner, str) or owner not in by_name:
+            errors.append(
+                f"needs[{index}].stakeholder {owner!r} is not on the stakeholder list. "
+                "Add them in Identify stakeholders first."
+            )
+            continue
+        need = {
+            "id": item.get("id"),
+            "name": item.get("name"),
+            "text": item.get("text"),
+        }
+        before = recorded.get(item.get("id")) or {}
+        for key in ("primary", "importance", "statement"):
+            value = item.get(key)
+            if value in (None, ""):
+                value = before.get(key)
+            if value not in (None, ""):
+                need[key] = value
+        by_name[owner].append(need)
+    if errors:
+        return _refusal(errors)
+    register = dict(existing)
+    register["stakeholders"] = [
+        {**person, "needs": by_name[person["name"]]} for person in people
+    ]
+    try:
+        errors = module.validate_register(register, settings.methodology)
+    except module.MethodologyError as exc:
+        return f"Register was not written.\n{exc}"
+    if errors:
+        return _refusal(errors)
+    _save_register(settings, STAKEHOLDER_REGISTER, register)
+    return ""
+
+
+def _write_chunks(arguments, settings):
+    """Validate and write the chunks. Interfaces whose ends still exist are kept."""
+    module = architecture_module()
+    existing = _load_register(settings, ARCHITECTURE_REGISTER) or {}
+    raw = arguments.get("chunks")
+    chunks = []
+    if isinstance(raw, list):
+        for item in raw:
+            if not isinstance(item, dict):
+                chunks.append(item)
+                continue
+            chunk = {"name": item.get("name"), "description": item.get("description") or ""}
+            if item.get("elements"):
+                chunk["elements"] = item.get("elements")
+            if item.get("requirements"):
+                chunk["requirements"] = item.get("requirements")
+            chunks.append(chunk)
+    else:
+        chunks = raw
+    names = {
+        chunk.get("name") for chunk in chunks or []
+        if isinstance(chunk, dict)
+    } if isinstance(chunks, list) else set()
+    before = {
+        chunk.get("name") for chunk in existing.get("chunks") or []
+        if isinstance(chunk, dict)
+    }
+    interfaces = []
+    for interface in existing.get("interfaces") or []:
+        if not isinstance(interface, dict):
+            continue
+        # An end that was a chunk and is gone takes its interfaces with it.
+        gone = [
+            end for end in (interface.get("from"), interface.get("to"))
+            if end in before and end not in names
+        ]
+        if not gone:
+            interfaces.append(interface)
+    register = {"chunks": chunks if chunks is not None else [], "interfaces": interfaces}
+    system = arguments.get("system") or existing.get("system")
+    if isinstance(system, str) and system.strip():
+        register = {"system": system.strip(), **register}
+    return _validate_architecture(module, register, settings)
+
+
+def _write_interfaces(arguments, settings):
+    """Validate and write the interfaces. The chunks are kept as they are."""
+    module = architecture_module()
+    existing = _load_register(settings, ARCHITECTURE_REGISTER)
+    if not existing or not existing.get("chunks"):
+        return _refusal(["There are no chunks yet. Finish Decompose the system first."])
+    raw = arguments.get("interfaces")
+    interfaces = []
+    if isinstance(raw, list):
+        for item in raw:
+            if not isinstance(item, dict):
+                interfaces.append(item)
+                continue
+            interface = {
+                "from": item.get("from"),
+                "to": item.get("to"),
+                "item": item.get("item") or "",
+            }
+            if item.get("kind"):
+                interface["kind"] = item.get("kind")
+            if item.get("incidental") is True:
+                interface["incidental"] = True
+            interfaces.append(interface)
+    else:
+        interfaces = raw
+    register = dict(existing)
+    register["interfaces"] = interfaces if interfaces is not None else []
+    return _validate_architecture(module, register, settings)
+
+
+def _validate_architecture(module, register, settings):
+    try:
+        errors = module.validate_register(
+            register, settings.model_folder, settings.methodology
+        )
+    except Exception as exc:
+        if type(exc).__name__ not in ("MethodologyError", "YamlError"):
+            raise
+        return f"Register was not written.\n{exc}"
+    if errors:
+        return _refusal(errors)
+    if "system" not in register:
+        register = {
+            "system": module._system_fallback(Path(settings.model_folder)),
+            **register,
+        }
+    _save_register(settings, ARCHITECTURE_REGISTER, register)
     return ""
 
 
@@ -271,7 +500,15 @@ def _clean_deferred(raw):
     return rows
 
 
-def _clean_stakeholders(raw):
+def _clean_stakeholders(raw, kept=None):
+    """The stakeholder list to store.
+
+    `kept` maps a name to the stakeholder already in the register. A field
+    the new list leaves out (needs, category, relation, description,
+    interacts) keeps the stored value, so re-sending the list to add one
+    person does not drop what the team confirmed for the others.
+    """
+    kept = kept or {}
     if not isinstance(raw, list):
         return raw
     people = []
@@ -279,6 +516,13 @@ def _clean_stakeholders(raw):
         if not isinstance(item, dict):
             people.append(item)
             continue
+        before = kept.get(item.get("name"))
+        if not isinstance(before, dict):
+            before = {}
+        item = dict(item)
+        for key in ("category", "relation", "description", "interacts"):
+            if item.get(key) in (None, "") and before.get(key) not in (None, ""):
+                item[key] = before[key]
         category = item.get("category")
         if isinstance(category, str):
             category = (
@@ -293,11 +537,17 @@ def _clean_stakeholders(raw):
                 category = "customer"
             elif category == "other":
                 category = "other"
-        person = {
-            "name": item.get("name"),
-            "category": category,
-            "needs": item.get("needs") or [],
-        }
+        needs = item.get("needs")
+        if needs is None:
+            needs = before.get("needs") or []
+        person = {"name": item.get("name")}
+        # An unset category is left out, not written as null.
+        if category not in (None, ""):
+            person["category"] = category
+        person["needs"] = needs
+        relation = item.get("relation")
+        if isinstance(relation, str) and relation.strip():
+            person["relation"] = relation.strip().lower()
         description = item.get("description")
         if isinstance(description, str) and description.strip():
             person["description"] = description.strip()
@@ -305,6 +555,16 @@ def _clean_stakeholders(raw):
             person["interacts"] = item.get("interacts")
         people.append(person)
     return people
+
+
+_WRITERS = {
+    "identify-stakeholders": _write_register,
+    "define-system-context": _write_context_register,
+    "define-stakeholder-needs": _write_needs_register,
+    "define-system-requirements": _write_requirements_register,
+    "decompose-the-system": _write_chunks,
+    "define-the-interfaces": _write_interfaces,
+}
 
 
 def activity_brief(folder):
@@ -463,12 +723,16 @@ def _add_model_element(arguments, settings):
     return f"Added {sysml_keyword} '{name}' to {target_file.name}. The model will refresh automatically."
 
 
-def folder_context(folder, limit=12000):
+def folder_context(folder, limit=12000, exclude=()):
     """Names of files the team may have shared, plus the text of small text files.
 
     PDFs are listed and not parsed. Nothing outside `folder` is read.
+    A folder in `exclude` is neither listed nor read, with everything
+    under it. The explorer passes `projects/` while the workspace-root
+    model is open, so one project's chat does not see another project.
     """
     folder = folder.resolve()
+    excluded = [Path(item).resolve() for item in exclude or ()]
     lines = []
     used = 0
     text_suffixes = {".md", ".txt", ".csv"}
@@ -477,8 +741,11 @@ def folder_context(folder, limit=12000):
         if not path.is_file():
             continue
         try:
-            relative = path.resolve().relative_to(folder)
-        except ValueError:
+            resolved = path.resolve()
+            relative = resolved.relative_to(folder)
+        except (OSError, ValueError):
+            continue
+        if any(resolved.is_relative_to(item) for item in excluded):
             continue
         if any(part in skip_names or part == "__pycache__" for part in relative.parts):
             continue

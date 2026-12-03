@@ -2,8 +2,8 @@
 
 The activity is defined in product-development.yaml (steps, EARS patterns,
 exit rules, output paths). The team fills in process/system_requirements.yaml
-in a model folder. Need ids come from user_needs.sysml, written by
-stakeholder analysis. This script does not invent needs. It checks the
+in a model folder. Need ids come from stakeholder_needs.sysml, written by
+Define stakeholder needs. This script does not invent needs. It checks the
 register and, on `apply`, writes system requirements plus a view.
 
     python methodology/system_requirements.py check <model-folder>
@@ -21,7 +21,11 @@ import re
 import sys
 from pathlib import Path
 
-ACTIVITY_ID = "system-requirements"
+ACTIVITY_ID = "define-system-requirements"
+NEEDS_PACKAGE_DEFAULT = "StakeholderNeeds"
+# Names used before spec 0025. A project that still has them is read.
+LEGACY_NEEDS_FILE = "user_needs.sysml"
+LEGACY_NEEDS_PACKAGE = "UserNeeds"
 DEFAULT_METHODOLOGY = Path(__file__).resolve().parent / "product-development.yaml"
 SYSTEM_DEFAULT = "SystemOfInterest"
 REQ_DEF = "SystemRequirement"
@@ -138,6 +142,7 @@ def load_methodology(path):
             f"{path}: expected exactly one activity '{ACTIVITY_ID}'"
         )
     activity = matches[0]
+    activity["method"] = _stakeholder().merged_method(activity, path)
     _require_activity(activity, path)
     return methodology_id, activity
 
@@ -236,8 +241,12 @@ def validate_register(register, model_folder, methodology_path=None):
     return errors
 
 
-def execute(command, model_folder, methodology_path=None):
-    """Run `check` or `apply`. `apply` writes Result.files; `check` does not."""
+def execute(command, model_folder, methodology_path=None, method=None):
+    """Run `check` or `apply`. `apply` writes Result.files; `check` does not.
+
+    `method` picks one of the activity's methods; None keeps the recorded
+    one (spec 0027).
+    """
     if command not in ("check", "apply"):
         raise _stakeholder().MethodologyError(f"unknown command '{command}'")
     methodology_path = Path(methodology_path or DEFAULT_METHODOLOGY)
@@ -246,6 +255,9 @@ def execute(command, model_folder, methodology_path=None):
         if not model_folder.is_dir():
             return Result(1, f"model folder does not exist: {model_folder}\n", [])
         methodology_id, activity = load_methodology(methodology_path)
+        _stakeholder().choose_method(
+            activity, methodology_path, model_folder, method, EXIT_IDS
+        )
         result = _analyse(model_folder, methodology_id, activity, command)
     except (_stakeholder().YamlError, _stakeholder().MethodologyError) as exc:
         return Result(1, f"{exc}\n", [])
@@ -287,8 +299,9 @@ def _analyse(model_folder, methodology_id, activity, command):
     view_rel = _relative_path(outputs["view"], "outputs.view")
     state_rel = _relative_path(outputs["state"], "outputs.state")
     need_names = {need["id"]: need["name"] for need in needs}
+    needs_package = needs[0]["package"] if needs else NEEDS_PACKAGE_DEFAULT
     files = [
-        (sysml_rel, _requirements_sysml(system, requirements, need_names)),
+        (sysml_rel, _requirements_sysml(system, requirements, need_names, needs_package)),
         (view_rel, _view_text(model_folder / view_rel, needs, requirements)),
         (state_rel, _state_text(_state(
             methodology_id, activity, status, system, needs,
@@ -337,7 +350,13 @@ def _load_needs(model_folder, activity):
     rel = _relative_path(activity["inputs"]["needs"], "inputs.needs")
     path = Path(model_folder) / rel
     if not path.is_file():
-        return [], "missing"
+        legacy = Path(model_folder) / LEGACY_NEEDS_FILE
+        if not legacy.is_file():
+            return [], "missing"
+        # A project from before the rename. The next apply of the needs
+        # activity writes the new file and removes this one.
+        rel = Path(LEGACY_NEEDS_FILE)
+        path = legacy
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -431,7 +450,7 @@ def _read_requirements(raw, by_id, need_names, system):
             errors.append(f"{where}.name must be UpperCamelCase, got {name!r}")
             continue
         if not isinstance(need_id, str) or need_id not in by_id:
-            errors.append(f"{where}.need {need_id!r} is not a need in user_needs.sysml")
+            errors.append(f"{where}.need {need_id!r} is not a need in stakeholder_needs.sysml")
             continue
         if not isinstance(text, str) or not text.strip():
             errors.append(f"{where}.text must be a non-empty string")
@@ -476,7 +495,7 @@ def _read_deferred(raw, by_id):
         need_id = item.get("need")
         reason = item.get("reason")
         if not isinstance(need_id, str) or need_id not in by_id:
-            errors.append(f"{where}.need {need_id!r} is not a need in user_needs.sysml")
+            errors.append(f"{where}.need {need_id!r} is not a need in stakeholder_needs.sysml")
             continue
         if need_id in deferred:
             errors.append(f"duplicate deferred need '{need_id}'")
@@ -500,9 +519,9 @@ def _exit_rules(activity, needs, presence, requirements, deferred):
         addressed.add(item["need"])
     untraced = [need for need in needs if need["id"] not in addressed]
     if presence == "missing":
-        present_detail = ["user_needs.sysml is missing. Finish stakeholder analysis first."]
+        present_detail = ["stakeholder_needs.sysml is missing. Finish Define stakeholder needs first."]
     elif presence == "empty":
-        present_detail = ["user_needs.sysml lists no stakeholder needs."]
+        present_detail = ["stakeholder_needs.sysml lists no stakeholder needs."]
     else:
         present_detail = []
     if not needs:
@@ -551,13 +570,13 @@ def _hints(requirements, needs, deferred):
     return hints
 
 
-def _requirements_sysml(system, requirements, need_names):
+def _requirements_sysml(system, requirements, need_names, needs_package=NEEDS_PACKAGE_DEFAULT):
     subject = system or SYSTEM_DEFAULT
     lines = [
         f"// {GENERATED_NOTE}",
         f"package {PACKAGE} {{",
         "    private import Stakeholders::*;",
-        "    private import UserNeeds::*;",
+        f"    private import {needs_package}::*;",
         "",
         f"    requirement def {REQ_DEF} {{",
         "        doc /* An observable property of the system of interest, derived from a stakeholder need. */",
@@ -620,6 +639,9 @@ def _merge_view(existing, existed, elements, positions):
     merged = {}
     for element_id in elements:
         kept = _point(nodes.get(element_id))
+        if kept is None and element_id.startswith(NEEDS_PACKAGE_DEFAULT + "::"):
+            legacy_id = LEGACY_NEEDS_PACKAGE + element_id[len(NEEDS_PACKAGE_DEFAULT):]
+            kept = _point(nodes.get(legacy_id))
         merged[element_id] = kept if kept is not None else positions[element_id]
     name = current.get("name")
     if not isinstance(name, str) or not name.strip():
@@ -663,6 +685,7 @@ def _state(methodology_id, activity, status, system, needs, requirements, deferr
     state = {
         "methodology": methodology_id,
         "activity": activity["id"],
+        "method": activity["method"]["chosen"],
         "status": status,
         "register": activity["register"],
     }
@@ -713,7 +736,7 @@ def _register_template(system, needs):
         "#   python methodology/system_requirements.py apply <model-folder>",
         "#",
         "# Each requirement has an id (REQ-1), an UpperCamelCase name, a need id",
-        "# from user_needs.sysml, and a text. Guide for the text:",
+        "# from stakeholder_needs.sysml, and a text. Guide for the text:",
         "#   The <system> shall <response>.",
         "#   When <trigger>, the <system> shall <response>.",
         "#   While <state>, the <system> shall <response>.",
@@ -724,11 +747,11 @@ def _register_template(system, needs):
         "#",
     ]
     if needs:
-        lines.append("# Needs in user_needs.sysml:")
+        lines.append("# Needs in stakeholder_needs.sysml:")
         for need in needs:
             lines.append(f"#   {need['id']} {need['name']}")
     else:
-        lines.append("# No stakeholder needs were found. Finish stakeholder analysis first.")
+        lines.append("# No stakeholder needs were found. Finish Define stakeholder needs first.")
     lines.append("")
     lines.append(f"system: {system}")
     lines.append("requirements: []")
@@ -743,10 +766,7 @@ def _report(activity, status, needs, requirements, deferred, rules, hints, files
     if isinstance(summary, str) and summary:
         lines.append(summary)
         lines.append("")
-    lines.append("Method:")
-    for number, step in enumerate(activity["method"]["steps"], 1):
-        lines.append(f"  {number}. {step['text']}")
-    lines.append("")
+    lines.extend(_stakeholder().method_lines(activity, command))
     lines.append("Patterns:")
     for pattern in activity["method"]["patterns"]:
         lines.append(f"  {pattern['id']} — {pattern['text']}")
@@ -808,7 +828,7 @@ def _write(path, text):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Check or apply the system-requirements activity."
+        description="Check or apply Define system requirements."
     )
     parser.add_argument("command", choices=("check", "apply"))
     parser.add_argument("model_folder", type=Path)
@@ -818,8 +838,13 @@ def main(argv=None):
         default=None,
         help="activities file (default: product-development.yaml beside this script)",
     )
+    parser.add_argument(
+        "--method",
+        default=None,
+        help="the activity's method to use; apply records it (default: the recorded one)",
+    )
     args = parser.parse_args(argv)
-    result = execute(args.command, args.model_folder, args.methodology)
+    result = execute(args.command, args.model_folder, args.methodology, args.method)
     sys.stdout.write(result.report)
     return result.code
 
