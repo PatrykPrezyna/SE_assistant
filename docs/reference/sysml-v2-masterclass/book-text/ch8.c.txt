@@ -1,0 +1,2272 @@
+8
+Parts and Part Definitions 1: Features
+At the core of any system model is its structure: the parts that make up the system, how they are defined, and how they come together in real contexts. This
+chapter begins by establishing three complementary ways to view that structure:
+definition-based modeling, which captures reusable kinds of things; usage-based
+modeling, which shows how those things are arranged in context; and instancebased modeling, which represents specific, uniquely identifiable entities in the
+real or simulated world. It then examines how these perspectives work together
+to connect architecture, composition, and operational reality.
+
+With that foundation in place, the chapter turns to the concept of parts and the
+mechanisms used to define and use them. It explores part definitions, part usages,
+individual parts, and part occurrences. It then looks inside parts at their constituent features, including attributes, items, flows, actions, state-based behavior,
+constraints, and ports, and explains how these features support collaboration and
+interaction across the system.
+
+This chapter covers the following topics:
+
+        Definition-based, usage-based, and instance-based modeling
+        Defining and using parts
+        Features of parts (attributes, items, flows, actions, states, constraints)
+        Defining and using ports
+
+Definition-based, usage-based, and instance-based modeling
+SysML v2 provides three complementary perspectives on modeling real systems.
+Each perspective answers a different question about what exists and how it is
+used:
+
+  Perspective                Focus                     Purpose
+
+  Definition-
+                             What kinds of
+  based                                                Reusable architectural types
+                             things exist?
+  modeling
+
+  Usage-based                How are those
+                                                       Roles and composition structure
+  modeling                   things arranged?
+
+  Instance-based             What specifically         Unique, identifiable real-world
+  modeling                   exists?                   things
+
+Table 8.1 – Definition-, usage-, and instance-based modeling perspectives
+
+This aligns with the familiar Type → Role → Individual progression in systems
+engineering:
+
+    Definition           →     Usage      →    Individual
+      (kind)                   (role)           (unique instance)
+
+Let's look at an example. In the following model, Person , Car , and
+ShoppingTrip are definitions describing reusable structure. A specific real-world
+person and car are represented using individual part definitions, which guarantee
+unique identity.
+
+A specific trip then features these individuals, with each fulfilling their structural
+role:
+
+    package 'Shopping Trip Pkg' {
+        public import ScalarValues::*;
+        comment /* Type-level structure */
+        part def Person {
+            attribute name : String;
+            attribute hasLicense : Boolean;
+           }
+           part def Car {
+               attribute vin : String;
+           }
+           occurrence def ShoppingTrip {
+               part driver : Person;
+               part shopper : Person;
+                  part car : Car;
+           }
+           comment /* Unique individuals (real-world entities) */
+           individual part def Joyce :> Person {
+               :>> name = "Joyce";
+               :>> hasLicense = true;
+           }
+           individual part def JoycesCar :> Car {
+               :>> vin = "VIN-9Z123";
+           }
+           comment /* A context where individuals occupy roles */
+           individual occurrence def JoycesTrip :> ShoppingTrip;
+           individual JoyceShoppingTrip : JoycesTrip {
+               comment /* Same Joyce in two contextual roles */
+               individual part :>> driver : Joyce;
+                  individual part :>> shopper : Joyce;
+                  comment /* A specific car */
+                  individual part :>> car : JoycesCar;
+                  assert constraint {
+                      driver.hasLicense == true
+                  }
+           }
+           view 'Shopping Trip View' : DS_Views::SymbolicViews::gv;
+    }
+
+Graphically, this example is shown in Figure 8.1.
+
+Figure 8.1 – Shopping trip example showing how definitions, usages, and individuals
+relate within a single model– Shopping trip example showing how definitions, usages, and individuals relate within a single model
+
+Note that in this example, an occurrence definition is used to represent the situational context that contains the part usages. Part definitions are used to represent
+the structural elements whose parts are used in the situational context. Part usages are the roles that usages of the structural elements play in the situational
+context. Individuals represent the unique exemplars of those part definitions that
+exist in the real world or in simulations.
+
+Table 8.2 summarizes what this example demonstrates.
+
+  Model
+                       Represents             Analog in SysML v1               Notes
+  element
+
+                                                                               It is the base
+  Occurrence           Generic struc-                                          classifier for
+                                              Blocks
+  definition           tural types                                             both items
+                                                                               and parts.
+
+                                                                               It is a reus-
+                       Structural
+  Part                                                                         able architec-
+                       types or kinds         Blocks
+  definitions                                                                  tural
+                       of things
+                                                                               classifier.
+
+                       Structure roles                                         These are not
+  Part usages                                 Part properties
+                       to be filled                                            instances.
+
+                       Unique real-
+  Individual                                  InstanceSpecifications           Identity is
+                       world
+  definitions                                 (when intended)                  guaranteed.
+                       individuals
+
+                       Participation
+                                                                               Context estab-
+  Individual           of an individ-
+                                              Links to same instance           lishes
+  usages               ual in a spe-
+                                                                               actualization.
+                       cific context
+
+Table 8.2 – Model elements illustrated in the shopping trip example
+
+An important clarification rule in SysML v2 is that the modeling elements represent classifications, not physical instances:
+
+        Definition: Classifies the kinds of real-world or simulated things that may
+        exist.
+        Individual definition: Classifies exactly one real-world or simulated thing
+        (unique identity).
+        Usage: Classifies how something is used or appears in a context, that is, its
+        role.
+        Individual usage: Refers to that same unique individual in a specific context.
+
+In SysML v2 (and KerML), the term instance refers only to a real-world entity, an
+M0 element (see Figure 1.8). Instances never appear inside the model; the model
+consists only of definitions and usages that classify those real-world instances.
+Thus, individuals are not real-world exemplars; they are the model representation
+of real-world exemplars.
+
+Definition-based modeling
+
+Definition-based modeling (also known as type-based modeling) captures what
+something is (its properties, structure, and behavior) without yet specifying its
+context or existence. It defines reusable types that can appear in many systems. A
+definition is like a blueprint.
+
+This approach is characterized by the following:
+
+        A focus on type definitions ( part def )
+        An emphasis on reuse, consistency, and abstraction
+        Suitability for libraries, frameworks, and reference architectures
+
+This is an example of a pure definition-based model:
+
+    part def Engine {
+        attribute powerOutput : PowerValue;
+        attribute fuelFlowRate : MassFlowRateValue;
+    }
+    part def FuelTank {
+        attribute capacity : VolumeValue;
+        attribute currentLevel : VolumeValue;
+        assert constraint { currentLevel <= capacity }
+    }
+    part def Vehicle {
+        part engine : Engine;
+           part tank : FuelTank;
+    }
+
+In this example, Engine, FuelTank, and Vehicle are defined as simple, reusable
+part definitions. The model provides no context for their use and assigns no concrete values. It simply captures what could exist, without specifying where those
+elements appear or how they are used.
+
+Definition-based modeling is most effective when the architecture is stable and
+expected to be reused. It fits naturally in product-line and platform engineering,
+where common structures must be defined once and applied across many systems. It is also well suited to interface control and the development of model libraries, where consistency and reuse are primary concerns.
+
+Usage-based modeling
+
+Usage-based modeling focuses on structure in context (how system elements are
+used and related in a specific context) without creating separate definitions for
+each component. The modeler works directly with part usages, without introducing a part definition. A usage is a role that an instance fulfills in a context.
+
+This modeling perspective is characterized by the following:
+
+        Composed only of usages (part, attribute, connection).
+        Defines structure and relationships directly, without explicitly declaring
+        definitions.
+        Emphasizes simplicity, clarity, and speed of composition.
+
+Usage-based modeling is a common way to create structural models. An important difference from SysML v1 is that SysML v2 does not require you to declare a
+separate part definition for each part usage. You can construct a structural model
+entirely from part usages and introduce explicit part definitions later if and when
+reusable types become useful. In SysML v1, by contrast, a part property had to be
+typed by a Block.
+
+Consider this example of a pure usage-based model:
+
+    /* System described entirely in context */
+    part vehicle {
+        part engine {
+            attribute powerOutput : PowerValue;
+            attribute fuelFlowRate : MassFlowRateValue;
+        }
+        part tank {
+              attribute capacity : VolumeValue;
+              attribute currentLevel : VolumeValue;
+              assert constraint { currentLevel <= capacity }
+        }
+        connect tank to engine;
+    }
+
+In this case, there are no part def declarations—only direct part usages. The
+model describes a single, specific composition rather than a reusable pattern, and
+each element, such as the engine or tank , exists only within that context.
+
+This approach works well during early conceptual work or when exploring alternatives, where the goal is to shape the structure quickly and see how the pieces fit
+together without committing to a formal type hierarchy. It allows the modeler to
+focus on the system at hand, try out different arrangements, and evolve the structure as understanding improves. It is also useful for rapid structural prototyping
+or in situations where introducing reusable definitions would add unnecessary
+overhead.
+
+   NOTE
+                  Although connections are introduced in the example for completeness
+                  and will be used a bit in this chapter, they are more fully explored and ex-
+                  plained in Chapter 9.
+
+Instance-based modeling
+
+Instance-based modeling describes uniquely identifiable entities that exist in the
+operational world (or in a simulated operational scenario). Rather than describing what could exist (definitions) or how things might be arranged (usages), instance-based modeling describes what actually exists, with persistent identity and
+state over time.
+
+In SysML v2, unique real-world instances are represented via individual definitions, and their participation in structure is expressed through individual usages.
+This preserves identity across different contexts, roles, and time slices, something
+that SysML v1 struggled to represent clearly.
+
+The following are the characteristics of instance-based modeling:
+
+        Uses individual definitions to represent unique real-world assets.
+        Individual usages may appear in multiple contexts (same identity, different
+        roles).
+        Captures concrete values and measured state (VIN, tank level, serial num-
+        bers, configuration).
+        Supports as-built, runtime, and digital-twin style modeling.
+        Maintains identity continuity across time slices or snapshots (state over
+        time).
+
+The following example presents an as-built fuel system:
+
+    package AsBuiltFuelSystem {
+           private import ScalarValues::*;
+           private import ISQ::*;     // quantity kinds, like height
+           private import SI::*;      // units, like L and L/h
+           /* Type-level structure */
+           part def FuelSystem {
+               part tank   : Tank;
+               part engine : Engine;
+           }
+           part def Tank {
+               attribute capacity : VolumeValue;
+               attribute level     : VolumeValue;
+           }
+           part def Engine {
+               attribute fuelRate : VolumeFlowRateValue;
+           }
+           /* Unique individuals (actual installed equipment) */
+           individual part def Tank_A :> Tank {
+               redefines capacity = 60[L];
+               redefines level    = 25[L];
+           }
+           individual part def Engine_0042 :> Engine {
+               redefines fuelRate = 120[L/h];
+           }
+           /* As-built configuration (unique system entity) */
+           individual part def FuelInstallation_20251030 :> FuelSystem {
+               /* Same real tank and engine play roles in structure */
+               individual part redefines tank     : Tank_A;
+               individual part redefines engine : Engine_0042;
+               /* Realized operational constraint */
+               assert constraint {
+                   tank.level <= tank.capacity
+               }
+           }
+    }
+
+The example is graphically represented in Figure 8.2.
+
+Figure 8.2 – Example of instance-based modeling in a fuel system in a fuel system
+
+This example demonstrates instance-based modeling using SysML v2 individual
+part definitions to represent real-world equipment with unique identity. The
+Tank and Engine part definitions describe the generic structure of tanks and engines. The individual definitions Tank_A and Engine_0042 represent specific
+physical assets with concrete measured values such as fuel capacity, current level,
+and fuel consumption rate.
+
+The FuelInstallation_20251030 individual part definition represents a unique
+assembled fuel system. Inside this individual, the same unique tank and engine
+are reused in their structural roles by redefining tank and engine with individual
+definitions Tank_A and Engine_0042 . This shows that one physical object can appear in more than one part role or context while retaining its singular identity.
+
+The relationships among the elements are shown graphically in Figure 8.2, including the following:
+
+        Feature ownership, such as between FuelSystem and engine
+        Definition, such as between Tank and tank
+        Specialization, such as between Engine and Engine_0042
+        Redefinition, such as between Tank_A and tank
+
+These relations will be explored more fully in the next chapter.
+
+Finally, an instance-level constraint validates a runtime operational condition:
+
+        (tank.level <= tank.capacity)
+
+This constraint applies to this particular as-built configuration (something that
+may not be true of all tanks but must be true of this one).
+
+Instance-based modeling is particularly well suited to configuration and asset
+management, where the focus is on tracking specific, identifiable elements and
+their relationships. It allows the model to represent exactly what is installed or
+configured, rather than what could exist in general. This makes it equally valuable for representing fielded systems, where the concern is with the actual system
+as deployed, including its current structure and state.
+
+It also supports runtime monitoring and digital twin scenarios, in which the
+model reflects the evolving condition of real-world assets as they operate. In this
+context, the model is not static; it changes as new data becomes available. A related use is in test campaigns and measurement traceability, where individual test
+articles, configurations, and results must be tied together in a consistent and auditable way.
+
+Finally, instance-based modeling enables the representation of time-dependent
+operational state. By capturing snapshots or time slices, the model can show how
+a specific system evolves over time, preserving both identity and state across
+those changes.
+
+Summarizing the approaches
+
+Each of the three approaches to structural modeling serves a distinct purpose,
+and each brings its own strengths. Definition-based modeling provides the architectural backbone by establishing reusable types that promote consistency and
+long-term maintainability. Usage-based modeling complements this by allowing
+structure to be expressed directly in context, making it well suited for rapid exploration and evolving designs. Instance-based modeling completes the picture by
+representing what actually exists, capturing concrete configurations, identity, and
+state over time. Used together, these approaches enable models that are both architecturally sound and grounded in operational reality.
+
+Table 8.3 compares the three approaches.
+
+                       Definition-
+  Aspect                                        Usage-based           Instance-based
+                       based
+
+                                                How things are        What specifically
+  Focus                Kinds of things
+                                                arranged              exists
+
+                                                 part , attri‐         individual part
+  Primary              part def , at‐
+                                                bute , connec‐        def , individual
+  elements             tribute def
+                                                tion                  usage
+
+  Abstraction          Type-level               Contextual            Concrete
+
+                                                                      Unique and
+  Identity             Generic                  Role-based
+                                                                      persistent
+
+  Reusability          High                     Medium                None
+
+                       Libraries and ar-
+                                                System design         As-built or runtime
+  Purpose              chitecture
+                                                and composition       truth
+                       patterns
+
+  Typical              Engineering              Architecture and      Operations, logistics,
+  domain               design                   logical structure     and digital twin
+
+Table 8.3 – Comparison of definition-based, usage-based, and instance-based modeling in SysML v2
+
+The comparison makes the choice among the three approaches easier to frame:
+definitions emphasize reuse, usages emphasize context, and individuals emphasize identity. The next section examines the practical trade-offs behind those
+choices.
+
+Pros and cons of each approach
+
+Each approach has advantages and limitations. In my experience, definitionbased modeling is the most common, but usage-based and instance-based modeling are useful in different contexts.
+
+Definition-based modeling
+Definition-based modeling creates part definitions for the vast majority of part usages. It is well-supported in SysML v1 and continues to be a popular choice because it creates reusable type definitions for structural elements.
+
+Pros:
+
+        Promotes reuse and consistency across projects.
+        Enables library-based modeling and standardized architectures.
+        Supports formal verification and traceability to requirements.
+        Ideal for organizations maintaining a common modeling framework.
+
+Cons:
+
+        Requires up-front design effort and disciplined library management.
+        Can feel heavy or rigid in early conceptual stages.
+        Introduces overhead of defining types that may never be reused.
+
+Use this approach when system structure is stable or multiple systems share common elements (for example, product lines and platform-based designs).
+
+Usage-based modeling
+Usage-based modeling can be used when most parts are not defined by an explicit
+part definition. This tends to be a lighter-weight approach than definition-based
+modeling, although less rigorous and less reusable.
+
+Pros:
+
+        Lightweight and fast to develop—excellent for rapid iteration.
+        Avoids premature abstraction or library bloat.
+        Closer to how engineers naturally think about this system rather than all
+        systems.
+        Ideal for top-down concept exploration and trade studies.
+
+Cons:
+
+        Less convenient type-level reuse; repeated structures may require additional
+        modeling or refactoring.
+        Harder to manage consistency across multiple models.
+        Limited traceability: no distinct type-level abstraction.
+
+Use this approach when you are exploring or sketching a new system, validating
+architecture options, or working with transient or one-off configurations.
+
+Instance-based modeling
+Instance-based modeling means that you are primarily focused on creating individuals that represent entities that exist in the real world or in simulations and
+only secondarily define usages and definitions. This approach is good when you
+want to model as-is architectures of systems built from common parts, such as
+modeling the network architecture for a specific building made up from routers,
+servers, and end points.
+
+Pros:
+
+        Captures the truth of realization—what actually exists.
+        Enables integration with configuration management and digital twin data.
+        Suitable for simulations, test configurations, and operational state tracking.
+        Supports as-built or as-deployed documentation.
+
+Cons:
+
+        No generalization or reuse: each instance is unique.
+        Models can become large if many individuals are represented.
+        Not suitable for abstract reasoning about design structure.
+
+Use this approach when you are modeling concrete system instances (hardware,
+software, or simulated), need to reflect actual configurations, or track identity,
+performance, or test results.
+
+Integrating the three approaches
+
+A mature SysML v2 model rarely relies on only one of the three modeling perspectives. Each perspective captures a different aspect of system understanding,
+and their real power emerges when they are used together.
+
+Definition-based modeling excels at establishing clean, reusable architectural
+types, but on its own it can become rigid or burdensome when the system is still
+evolving. Usage-based modeling mitigates this by allowing modelers to experiment with structure quickly, trying out compositions and relationships before
+committing them to part definitions. In practice, it is common to begin by shaping
+a structure using pure usages, to let the form of the system emerge organically.
+Only the recurring or stable architectural patterns need to be promoted into part
+definitions as the understanding of the system matures.
+
+The relationship between usage-based and instance-based modeling is similarly
+complementary. A structural context composed entirely of usages is timeless and
+abstract: it represents how a system could be arranged but not what actually exists. Introducing individuals provides the grounding that a purely structural
+model cannot supply. Individual definitions attach persistent identity, measured
+values, lifecycle state, and configuration truth to the roles defined by usages. A
+single individual may appear in several usage contexts, allowing the model to express that the same physical component participates in multiple structural or behavioral scenarios. This is essential for digital twins, asset tracking, commissioning, and scenario analysis. By combining usages with individuals in the same
+model, usages can describe candidate architectures while individuals identify the
+specific assets that occupy those roles in a fielded configuration.
+
+Definition-based modeling and instance-based modeling also reinforce each other
+when used together. Definitions specify the architectural expectations that individuals must satisfy (attributes, constraints, features, and behaviors), while individuals provide the particular values, calibration data, identifiers, and runtime
+states that instantiate those expectations in reality. This pairing maintains consistency across all instances of a type while still acknowledging that each real-world
+asset may differ in configuration, state, or history. It prevents the drift that occurs
+when operational data is documented separately from design intent. By having individuals specialize their corresponding definitions, the model ties the abstract
+and the concrete together in a traceable, analyzable way.
+
+Using the three perspectives together also mitigates the limitations of each.
+Definitions establish reusable types, usages place those types in context, and individuals connect the model to specific assets or configurations. This supports incremental development: modelers can begin with exploratory usage-based compositions, identify patterns worth generalizing, introduce part definitions, and then
+connect those abstractions to fielded assets through individuals.
+
+This combined approach is particularly useful for cyber-physical systems, operational scenarios, digital twins, configurable products, and other systems that must
+connect design-time architecture with runtime configurations. It provides reusable architectural types, context-specific composition, and continuity of identity,
+configuration, and state for fielded assets, supporting reuse, operational analysis,
+and configuration management across the lifecycle.
+
+Here is an example that integrates the three approaches:
+
+    package IntegratedModel {
+        public import ScalarValues::*;
+        public import ISQ::*;
+        public import SI::*;
+        part def Engine {
+                  attribute powerOutput : PowerValue;
+                  attribute fuelFlowRate : MassFlowRateValue;
+           }
+           part def FuelTank {
+               attribute capacity : VolumeValue;
+               attribute currentLevel : VolumeValue;
+               assert constraint {
+                       currentLevel <= capacity
+                  }
+           }
+           connection def FuelLine {
+               end source : FuelTank;
+               end sink : Engine;
+           }
+           part def Vehicle {
+               part engine : Engine;
+               part tank : FuelTank;
+               comment /* Connection usage */
+               connection engineFuelLine : FuelLine connect tank to engine;
+           }
+           comment /* Actual physical assets */
+           individual part def Tank_A :> FuelTank {
+                  :>> capacity = 60 [L];
+                  :>> currentLevel = 25 [L];
+           }
+           individual part def Engine_0042 :> Engine {
+                  :>> powerOutput = 120 [kW];
+                  :>> fuelFlowRate = 9.5 [kg / h];
+           }
+           individual connection def Connection101 :> FuelLine;
+           comment /* Real-world vehicle instance */
+           individual part def Vehicle_101 :> Vehicle {
+               comment /* Same unique assets fill the Vehicle's roles */
+               individual part :>> tank : Tank_A;
+               individual part :>> engine : Engine_0042;
+                  comment /* Individual connection usage for this specific vehicle */
+                  individual connection :>> engineFuelLine : Connection101 connect tank to engine;
+                  comment /* Instance-level operational check */
+                  assert constraint {
+                      tank.currentLevel <= tank.capacity
+                  }
+           }
+           view 'IntegratedModel view' : DS_Views::SymbolicViews::gv;
+    }
+
+The example can be graphically represented as shown in Figure 8.3.
+
+Figure 8.3 – Model integrating definition-, usage-, and instance-based approaches
+
+The definition layer describes the types in a reusable architecture. The usage
+layer shows the roles that instances will play in the architecture. The individual
+layer shows the instances that actually exist.
+
+The same individual (for example, Tank_A ) may appear in multiple contexts or
+time slices, but it always represents one unique asset.
+
+Connections, bindings, and constraints flow downward:
+
+        From definitions → define allowable structure
+        Into usages → define allowable composition
+        Into individuals → validate as-built or as-operating configuration
+
+Choosing the right approach
+
+Table 8.4 provides a quick reference for selecting a modeling approach based on
+common modeling needs:
+
+                                                                       Recommended
+  Modeling need
+                                                                       approach
+
+  Establishing libraries, standards, or reference
+                                                                       Definition-Based
+  architectures
+
+  Early-phase conceptual or one-off modeling                           Usage-Based
+
+  Capturing as-built configurations or simulation runs                 Instance-Based
+
+  Lifecycle-spanning digital engineering (architecture                 Combined
+  → operation)                                                         Approach
+
+Table 8.4 – Selecting the appropriate modeling approach based on modeling needs
+
+A balanced SysML v2 practice typically begins usage-based, evolves into definition-based as the design matures, and extends into instance-based when tracking
+realized configurations or simulations. This layered progression mirrors the system lifecycle, from concept to design to realization, ensuring continuity and traceability throughout.
+
+Defining and using parts
+In SysML v2, parts represent the physical or logical elements that make up the
+system under design. These can include subsystems, devices, modules, processors,
+actuators, or any other element that contributes structurally to the system's architecture. The modeling of parts is foundational in systems engineering because it
+defines what the system is made of and how its components interact. The SysML
+v2 language supports this through a layered set of modeling constructs: part definitions, part usages, part individuals, and part occurrences.
+
+Part definitions
+
+A part definition ( part def ) declares the type of a component. It specifies the
+structure, features, and behavior that all instances of that part type will share.
+This is the modeling equivalent of a class in object-oriented programming. A part
+definition may include features such as these:
+
+        Attributes: Scalar values or references that describe part state or
+        configuration.
+        Items: Structured values or objects associated with the part.
+        Connections: Structural linkages to other structural elements.
+        Ports: Interfaces that define how the part interacts with other parts.
+        Constraints: Expressions that restrict or relate feature values.
+        Actions and behaviors: Internal logic defining how the part behaves.
+        State machines: Dynamic state-based behavior.
+
+A part definition forms the template from which actual part usages and instances
+are derived.
+
+Part usages
+
+A part usage ( part ) declares a specific use of a part definition within the context
+of another structure. While the part definition describes what something is, the
+part usage describes where and how it is used. Part usages establish the system's
+hierarchical structure by composing parts within parts, much like nesting.
+
+Consider this example:
+
+           private import ScalarValues::*;
+           private import ISQ::*;
+           comment /* information */
+           item def DriverLicense {
+               attribute licenseNumber : String;
+               attribute stateIssued : String;
+                  attribute isValid : Boolean;
+           }
+           comment /* Cars and drivers */
+           part def Driver {
+               attribute age : Positive;
+               ref item license : DriverLicense;
+           }
+           part driver : Driver;
+           part def Engine {
+               attribute maxRPM : AngularVelocityValue;
+               attribute rpm : AngularVelocityValue;
+           }
+           part def Car {
+               attribute milesDriven : Real default 0;
+                  attribute brand : String;
+                  attribute engineRPM : AngularVelocityValue = engine.rpm;
+                  part engine : Engine;
+                  ref part carDriver : Driver = driver;
+                  assert constraint canBeDriven {
+                      carDriver.license.isValid
+                  }
+           }
+
+Here, the Car definition owns a usage of Engine via the engine part, along with
+attributes such as milesDriven and brand . It references carDriver (the declaration binds it to the attribute usage driver ) and engineRPM from inside the
+contained engine .
+
+Part individuals
+
+In SysML v2, a part individual represents a specific, named instance of a part
+structure. This is useful when modeling concrete, uniquely identifiable entities
+within a system (such as a specific physical car, sensor, or person) rather than abstract or generic types.
+
+An individual part definition is a specialization of a part definition that defines a
+named instance of a part.
+
+Here is an example:
+
+           individual item def LicenseForDad :> DriverLicense{
+               :>> licenseNumber = "D123456789";
+               :>> stateIssued = "VA";
+               :>> isValid = true;}
+           individual part def Dad :> Driver {
+               :>> age = 58;
+               individual item :>> license : LicenseForDad;
+           }
+           individual part def 'Dads Car' :> Car {
+                  :>> milesDriven = 100000;
+                  ref part dad :>> carDriver : Dad;
+                  :>> brand = "Audi";
+           }
+           individual part dadsAudi : 'Dads Car';
+
+This set of individuals models specific real-world entities using the SysML v2 textual syntax and demonstrates how the :>> (redefines) operator is used to redefine or assign feature values in individual definitions and usages.
+
+The elements in this example can be understood as follows:
+
+        LicenseForDad is an instance of the DriverLicense item definition. It mod-
+        els a specific driver's license with assigned feature values: a license number
+        ( "D123456789" ), a state of issuance ( "VA" ), and a validity flag ( true ). The
+        :>> operator is used here to redefine the properties so that they can be
+        bound to the values specific to this individual.
+        Dad is an individual part definition that specializes Driver and provides
+        specific values to its inherited features via redefinition and binding. In this
+        case, Dad is given an age of 58 , and the license reference is bound to the
+        licenseForDad individual, associating a specific license instance with this
+        driver.
+        'Dads Car' is an individual part definition, meaning it defines a named defi-
+        nition identifying one specific car , which can be referenced in multiple
+        modeling contexts. It uses the :>> operator to assign the value 100000 to
+        the milesDriven attribute and to set the carDriver reference to the dad in-
+        dividual. This allows 'Dads Car' to represent a family-specific car configu-
+        ration that can be reused or further specialized.
+        dad is an individual usage that fulfills the carDriver role in 'Dads Car' .
+
+Graphically, this is shown in Figure 8.4.
+
+Figure 8.4 – Individual definitions and usages representing a driver and a specific
+car instance– Individual definitions and usages representing a driver and a specific
+car instance
+
+Think of individual part definitions as specifying the instances, while individual
+usages refer to those instances in different contexts.
+
+Thus, an individual part usage is a contextual reference to an instance (that is, an
+individual definition).
+
+Consider this example:
+
+    individual item def LicenseForDad :> DriverLicense {
+      :>> licenseNumber = "D123456789";
+      :>> stateIssued = "VA";
+      :>> isValid = true;
+    }
+    individual part def Dad :> Driver {
+      :>> age = 58;
+      individual item :>> license : LicenseForDad;
+    }
+
+This example creates an individual item usage named license within the Dad
+individual by redefining it from the license property inherited from Driver .
+That usage is (re)defined by the individual item definition LicenseForDad , which
+supplies bound concrete values for the DriverLicense properties through its
+own redefinition.
+
+Individual usages are references to individual definitions within a specific context, useful for scenarios, configurations, and simulations where specific named
+parts matter (for example, in test environments or asset tracking).
+
+Part occurrences
+
+While part definitions and part individuals describe the structural elements of a
+system, part occurrences describe the participation of parts in specific scenarios
+or executions. They allow modelers to capture transient configurations that arise
+during behaviors, interactions, or other temporal phenomena. Here, the term part
+occurrence refers to a situation or context in which parts play a major role; more
+generally, this is an occurrence. Chapter 10 discusses occurrences in more detail.
+
+Part occurrences maybe defined inside a behavioral occurrence definition, which
+can represent an interaction, a state activation, or any behavioral execution context. Within this context, part occurrences are used to specify the roles that various system parts play in the scenario. These part occurrences can then be bound
+to part individuals or other part usages to create a complete instance of a
+scenario.
+
+Let's now model a driving scenario with part occurrences, based on the Car and
+Driver example. You previously modeled a static structural configuration that establishes that Dad is the driver of 'Dads Car' , but it tells you nothing about
+what happens in any specific driving event. To model that, you use an occurrence
+definition.
+
+Suppose you want to model a typical morning commute. You define an occurrence that describes the roles and events involved in that scenario:
+
+    occurrence def CommuteToWork {
+        part driver : Driver {
+            event occurrence startEngineSent;
+            event occurrence driveToWorkSent;
+            event occurrence parkVehicleSent;
+        }
+        part vehicle : Car {
+            event occurrence startEngineReceived;
+            event occurrence driveToWorkReceived;
+            event occurrence parkVehicleReceived;
+        }
+        connection connect driver to vehicle;
+        message startEngine from driver.startEngineSent to vehicle.startEngineReceived;
+        message driveToWork from driver.driveToWorkSent to vehicle.driveToWorkReceived;
+        message parkVehicle from driver.parkVehicleSent to vehicle.parkVehicleReceived;
+    }
+
+In this example, the CommuteToWork occurrence defines a specific situational context in which roles and behavior are brought together. The part usages
+driver_occur and vehicle_occur establish the participants in that context,
+identifying who is acting and what is being acted upon. The event occurrences define the key moments in the scenario, starting the engine, driving, and parking,
+while the messages tie those events to interactions between the participants.
+Taken together, the occurrence captures not just the elements involved, but how
+they engage over time to realize the commute.
+
+This definition does not specify which specific driver or car is involved. It defines
+the interaction pattern.
+
+To create a concrete instance of this interaction, you can bind the part occurrences to specific individuals:
+
+    individual part def DaiilyCommute :> CommuteToWork;
+    individual occurrence mondayCommute : DaiilyCommute {
+      :>> vehicle_occur = dadsAudi;
+      :>> driver_occur = vehicle_occur.carDriver;
+        }
+
+This instantiation allows you to simulate, verify, or trace a specific interaction using concrete system parts, without embedding behavior directly into the
+structure.
+
+Part occurrences should be used in the following scenarios:
+
+        Modeling interactions, executions, or scenarios
+        Representing dynamic roles of parts over time
+        Binding specific parts to interaction participants in a behavioral context
+
+   NOTE
+                  Relationships between part definitions, usages, individuals, and
+                  occurrences
+
+                  These four concepts form a layered hierarchy of abstraction:
+
+                       A part definition defines what the part is.
+                       A part usage declares where a part is used in system structure.
+                       A part individual identifies a concrete, named instance of a part for
+                       use in modeling scenarios or configurations.
+                       A part occurrence describes how a part behaves or interacts within a
+                       specific situational context.
+
+We will discuss the relationships among parts in Chapter 9 and occurrences in
+more depth in Chapter 10.
+
+Collaborations and interconnection
+
+In a complete system model, parts rarely exist in isolation. They collaborate to fulfill system-level requirements and use cases. Collaboration is achieved through a
+combination of the following:
+
+        Connectors: Explicit connections between compatible ports, representing
+        communication, power flow, data exchange, or other interactions.
+        Shared items: Information objects (for example, messages or shared memory
+        regions) passed between parts.
+        Control dependencies: One part invoking actions on or influencing the state
+        behavior of another.
+
+By connecting part usages in various ways, modelers create assemblies, networks,
+or configurations of components that exhibit complex, emergent behaviors. These
+collaborations can also be used to define alternative configurations or variants
+(for example, swapping a gasoline engine part for an electric motor).
+
+When do I make something a part (vs an attribute or
+item)?
+
+Determining whether to model a system element as a part, attribute, item, occurrence, or another kind of modeling element in SysML v2 depends on the nature of
+the entity being represented and how it participates in the system's structure, behavior, or information architecture. A part is the most appropriate modeling element when the element represents a constituent physical or logical component of
+the system that has its own internal structure, lifecycle, or identity. Parts typically
+support collaboration and composition, can have ports, behaviors, and state machines, and are the fundamental building blocks of system structure. For example,
+in a vehicle system, subsystems such as an engine, a brake system, or a controller
+would be modeled as parts because they encapsulate structure and contribute directly to the system architecture.
+
+In contrast, an attribute is best used when the element represents a scalar value
+or simple property intrinsic to another element, such as temperature, speed, or
+status. Attributes are generally owned features of parts or items and are suitable
+for representing data values or physical quantities that do not have their own
+identity or structure. For instance, the maximum rpm of an engine or the age of a
+driver would be attributes rather than parts. Attributes may also be used for reference or configuration data, but unlike parts, they do not participate in system
+composition or collaboration directly.
+
+Items represent structured data or informational entities that are logically separable from the system's structural composition. Items are often used to represent
+messages, data records, sensor reports, or measurement packets. However, their
+applicability extends beyond digital or informational constructs.
+
+Physical entities that are manipulated or transferred within or between systems,
+such as fluids, gases, electrical current, or energy, should also be modeled as
+items. These physical flows typically exhibit structured properties (for example,
+pressure, temperature, flow rate, voltage) and are conveyed via physical connections or ports. Modeling such physical substances as items allows for consistent
+handling of structured information and enables the use of common modeling patterns, including constraints, metadata, and flows, regardless of whether the entity
+is digital or physical. This reinforces the idea that items are not just abstract informational entities; they can also embody tangible, measurable elements of physical
+processes that must be tracked and reasoned about in complex systems.
+
+In SysML v2, parts are specialized kinds of items: PartDefinition specializes
+ItemDefinition, and PartUsage specializes ItemUsage. Consequently, parts may
+also be used where items are appropriate, for example, as things that flow between parts.
+
+Role in system architecture and design
+
+In model-based systems engineering, parts are the principal elements used to construct the system's logical and physical architecture. They represent the distinct
+components that perform specific roles within a system: sensors, actuators, processors, software modules, human operators, or entire subsystems. These parts
+are connected through interactions and relationships (such as connectors or associations) to describe how they collaborate to achieve system-level behavior.
+
+In system architecture, part definitions encapsulate a range of structural and behavioral features that define a component:
+
+        Attributes: Define scalar properties such as mass, cost, or IP address. These
+        can be typed using quantity kinds for rigor.
+        Items: Represent structured or unstructured data, such as a message format,
+        flight plan, or configuration object.
+        Ports: Specify interaction points for communication or flow, allowing parts
+        to interface with one another.
+        Actions: Define executable behaviors, such as initialization routines or oper-
+        ational procedures.
+        State behaviors: Define discrete-state dynamics, such as modes or lifecycle
+        stages, using state machines.
+        Constraints: Express conditions that must hold over the part's attributes,
+        items, or behaviors.
+
+In general, features can be owned or referenced. An owned feature is an aspect of
+the part itself, similar to composition in SysML v1. It is common that a part usage
+is owned by another, such as a Car owning an Engine , which in turn owns a
+Carburetor . A referenced feature points to a usage defined in some other context. This is similar to an association in SysML v1.
+
+This modularity and compositionality support the construction of a system architecture as a network of collaborating parts, each responsible for a bounded subset
+of the system's functionality and structure.
+
+Features of parts
+Parts are composed of features that define their structure, behavior, configuration, and interfaces. In textual notation, declarations within a part definition are
+features of that definition. For example, in part def Car { part wheel: Wheel; attribute mass: MassValue; }, wheel is a part-usage feature and mass is an attribute
+feature of Car. Features may also include items, actions, states, ports, and other
+model elements.
+
+Owned versus reference features
+
+Features in SysML v2 can be declared as either owned or reference features. An
+owned feature is created and managed within the scope of the part that defines it,
+signifying strong ownership or composition. The lifetime of the owned features is
+a subset of the lifetime of the owning part. In contrast, a reference feature points
+to an externally defined element that exists elsewhere in the model. This distinc-
+
+tion echoes the composition versus association divide in SysML v1, with ref features serving to model looser couplings or externally provided elements (for example, a shared resource or a client-supplied configuration). The lifetime of a referenced feature must overlap with that of the owner, but their lifetimes need not
+be coincident.
+
+Closely related to this is the choice between defining a new element (using def )
+or referencing an existing one (as a usage) for a feature. When the purpose is to
+describe the internal structure and reusable blueprint of a component (for example, a wheel inside a vehicle), a feature usage typed by a previously defined part
+def is most appropriate. Here's an example:
+
+            part def Wheel;
+            part def Car {
+                 part     wheel [4]: Wheel;
+            }
+
+On the other hand, embedding a full definition inside another is best suited for local, non-reusable components or when tight cohesion between the parent and
+sub-feature is desired. It is most common for behavior definitions, particularly
+state machines, to be included inside part definitions. However, if the behavior is
+meant to be reusable in different contexts (parts), then the behavior definition
+will be outside the part definition. That said, deeply nested definitions can reduce
+reusability and increase model complexity, so usage-based structuring is generally favored for scalable and maintainable architectures. Here's an example:
+
+     part def SensorArray {
+            /* Inner part definition exists only for this SensorArray type */
+            part def CalibrationModule {
+                attribute offsetBias : Real = 0.0;
+                attribute noiseLevel : Real = 0.01;
+                attribute temperatureCompensation : Boolean = true;
+            }
+            /* Usages of the inner definition */
+            part cal : CalibrationModule;
+            part sensor1;
+            part sensor2;
+     }
+
+Here, the part def CalibrationModule only makes sense in the context of
+SensorArray , so it makes sense to put that definition inside the SensorArray .
+
+Feature multiplicity
+
+Every feature in SysML v2 (including part features) has an associated multiplicity,
+which defines how many instances of that feature can or must fulfill that role at
+runtime. Multiplicity constrains the number of elements fulfilling that role in a
+part, not how many total times it is used in the entire system.
+
+If multiplicity is omitted, it is implicitly 1, meaning exactly one instance of that
+feature must exist. For example, a car typically has one engine and one chassis, so
+their part features would each have multiplicity 1, even if the multiplicity is not
+stated. However, a hybrid car has two engines, so in that case, the multiplicity
+would be specified as 2.
+
+Multiplicity values can be expressed as specific numbers, open-ended ranges, or
+bounded ranges:
+
+         * or 0..* : zero or more; any number of instances is allowed.
+         0..1 : optional; there may be none or one instance.
+         1..* : at least one instance must exist, but there can be many.
+         2..4 : between two and four instances (inclusive).
+
+In notation, multiplicity is shown in square brackets following the type:
+
+     wheel: Wheel[4]; // or
+     wheel[4]: Wheel; // more common
+
+Multiplicity provides the modeler with fine-grained control over structural variability. This enables a single part definition to describe multiple potential
+configurations.
+
+Here is an example:
+
+     package MultiplicityExample {
+            public import ScalarValues::*;
+            part def Car {
+                 part engine : Engine; /* implicit multiplicity = 1                      */
+                 part wheel[4] : Wheel; /* exactly four */
+                 part seat[1..*]            /* one or more */
+                                         : Seat;
+                 part radio[0..1] : Radio; /* optional */
+                 part cupHolder[*] : CupHolder; /* zero or more */
+            }
+            part def Engine;
+            part def Wheel;
+            part def Seat;
+            part def Radio {
+                 attribute presetChannel[*] : Integer; /* zero or more */
+                 part button [2..8]; /* feature w/o definition */
+            }
+            part def CupHolder;
+     }
+
+In this example, the multiplicity of each feature is as follows:
+
+         Every Car has exactly one Engine .
+         It has four Wheel parts.
+         It has one or more Seat parts.
+         The Radio is optional.
+         The number of possible cup holders is unbounded, allowing any number of
+         cupholders in the car.
+
+Multiplicity provides both precision and flexibility in SysML v2 system modeling,
+enabling the same part definition to describe products that vary in configuration,
+capacity, or complexity while maintaining a consistent architectural structure.
+
+Part features
+
+Part features declare subcomponents within a part, enabling the hierarchical
+composition of systems. These are declared using the part keyword and may be
+prefixed with ref to indicate a reference to a part defined or owned elsewhere. A
+part feature may be typed by a part def, which provides the definition of the
+part's internal structure and behavior.
+
+This is an example:
+
+     part car {
+     part engine : Engine;
+     ref part driver : HumanOperator;
+     }
+
+Here, owned parts represent an internal aspect of the owning element, while the
+referenced part collaborates with the element.
+
+Owned part features are similar to SysML v1 compositions, meaning the part is
+considered a subordinate element whose lifecycle is managed by the owning part.
+In contrast, ref part features are conceptually closer to SysML v1 associations,
+representing relationships or dependencies with independently defined
+components.
+
+Part features support component-based modeling and modular design, enabling
+encapsulation and reuse. They can own or reference other kinds of features such
+as attributes, items, ports, actions, and state behaviors, and participate in connections to define collaborations or flows between components. The distinction between ownership and reference plays a critical role in the allocation of responsibilities, deployment modeling, and system integration.
+
+Attribute features
+
+Attributes represent scalar or structured values associated with a part. They define the local state or configuration of a part and are typically typed by quantity
+kinds, value types, or datatypes. Attributes are declared within part definitions
+and are among the most common structural features in SysML v2 models.
+
+In the standard [1], Section 7.7.1 states that "all attribute usages are referential,"
+meaning they are usages that reference an attribute definition or KerML
+datatype, not that they behave as external references in the sense of pointer semantics. At the same time, an attribute is fully contained and owned by the part
+that declares it. It stores its own value, which may be initialized via a default
+value or assigned during execution. Attributes are conceptually similar to value
+properties in SysML v1.
+
+Consider the following example:
+
+     part def Widget {
+         attribute weight : MassValue default := 90[kg];
+            attribute brand : String;
+     }
+
+Item features
+
+Items are structural features used to represent informational elements (see
+Chapter 7), such as documents, configurations, structured data collections, or
+physical matter (for example, fluids and energy). Items differ from attributes in
+that attributes represent values, whereas item usages represent things with identity and are typed by item definitions, which may include their own attributes
+and nested items.
+
+An owned item is declared using the item keyword within a part and is fully
+owned and instantiated as part of that enclosing part. Like parts, items can be
+deeply structured, and each owned item instance has a unique identity and lifecycle tied to its owning part.
+
+The following example shows an owned item defined within a part:
+
+     part def FuelTank {
+         item fuelSample : FuelSample;
+     }
+
+A reference item, declared using ref item, refers to an item that is defined elsewhere, typically in a ref part or an enclosing context. It provides access to external item data without creating or owning the item itself. This is especially useful
+when a part needs to interact with or report on an item maintained elsewhere in
+the system.
+
+The following example shows a reference item accessing data from another part:
+
+     part def FuelSystem {
+         ref part sourceTank : FuelTank;
+            ref item observedFuelSample : FuelSample = sourceTank.fuelSample;
+     }
+
+Owned and reference items can be differentiated as follows:
+
+         Owned items are used when the part is responsible for creating and manag-
+         ing the item's data (for example, a data logger that creates log entries).
+         Reference items are used when the part must interact with existing items
+         managed by another part (for example, a controller monitoring sensor data
+         stored in another component).
+
+This distinction is similar to that between owned and reference parts or between
+composition and association in SysML v1.
+
+Reference items are particularly valuable in architectures where shared information or materials must be observed or manipulated by multiple parts without duplicating state. Common scenarios include the following:
+
+         A user interface part that references a settings configuration item from a
+         configuration manager part
+         A diagnostic system that references error logs recorded by other parts
+         A control component that references a shared command queue item main-
+         tained by a coordinator part
+
+Reference items provide semantic clarity and traceability while supporting information flow without inappropriate ownership coupling.
+
+By explicitly modeling items, both owned and referenced, engineers can build expressive data structures that clarify system roles, improve modularity, and support reusable configurations and integrations.
+
+Here's a quick example:
+
+     package SensorConfigExample {
+         private import ScalarValues::*;
+     /* Reusable item definition for configuration data */
+            item def SensorConfig {
+                attribute sampleRateHz : Integer;
+                 attribute gain                  : Real;
+         }
+     /* Part def that owns the actual config item */
+            part def SensorModule {
+                item config : SensorConfig := {
+                         sampleRateHz default := 100;
+                         gain         default := 1.0;
+                 };
+         }
+     /* Part def that refers to the config held by a contained SensorModule */
+            part def ControlUnit {
+                part sensor : SensorModule;
+     /* ref item points to the same SensorConfig item inside sensor */
+             ref item sensorConfig : SensorConfig = sensor.config;
+             assert constraint {
+                 sensorConfig.sampleRateHz > 0
+             }
+         }
+     }
+
+The SensorModule owns the item usage config, and ControlUnit has a reference
+to it.
+
+Flow features
+
+A flow feature captures how something moves across a part boundary. That
+something might be material, energy, or information, and the movement may occur with or without ports. The feature establishes direction and defines what can
+pass into or out of the part, along with the expected type or amount. In this way,
+flows make interaction explicit. They show how parts engage through exchange,
+not just how they are connected or what data they hold.
+
+Where attributes describe a part's internal state, flow features describe its interaction with the environment or neighboring parts. In SysML v2, flows are owned
+by parts or ports and may carry data defined by data types or attribute definitions
+(for example, Real and PressureValue ) or items (for example, Fluid , Signal ,
+and DataPacket ).
+
+Flows are declared as directed features ( in , out , or inout ) inside a part def
+or port def .
+
+Each directed feature represents a quantity, signal, or item that crosses the part or
+port boundary. The flow keyword declares transfers between source and target
+features, with or without ports.
+
+This example shows flow features in a simple system:
+
+     package FlowExample {
+            private import ScalarValues::*;
+            private import SI::*;
+     /* Define the flowing medium */
+         item def Air {
+             attribute temperature : TemperatureValue;
+             attribute density     : Real;
+         }
+     /* Port definition with flow features */
+         port def AirFlowPort {
+             in flowRate : VolumeFlowRateValue; /* incoming airflow rate */
+             in pressure : PressureValue; /* static pressure at inlet */
+             out item air      : Air; /* outgoing air properties */
+         }
+     /* A simple intake component using the port */
+     part def AirIntake {
+         port inlet : AirFlowPort;
+         port outlet : ~AirFlowPort;
+         attribute efficiency : Real default 0.95;
+     /* Valid equality bindings */
+         binding bind outlet.flowRate = inlet.flowRate;
+         flow of Air
+           from inlet.air
+           to outlet.air;
+     /* Relationship expressed as a constraint */
+         assert constraint   { outlet.pressure == inlet.pressure * efficiency }
+     }
+     /* System context connecting two components */
+         part def EngineSystem {
+             part intake : AirIntake;
+             part sensor : PressureSensor;
+     /* Connect the intake outlet to the sensor inlet */
+             connection flowLink connect intake.outlet to sensor.inlet;
+         }
+         part def PressureSensor {
+             port inlet : ~AirFlowPort;
+         }
+     }
+
+The binding and flow statements in the preceding code have different semantics:
+
+     binding bind outlet.flowRate = inlet.flowRate;
+     and
+     flow of Air
+     from inlet.air
+     to outlet.air;
+
+The binding statement asserts that outlet.flowRate and inlet.flowRate have
+the same value; it does not represent movement or transfer.
+
+The flow statement declares the transfer of Air from inlet.air to outlet.air ,
+identifying a source and destination rather than asserting value equality.
+
+Action features
+
+Action features define executable behavior within a part. These behaviors include sequences of assignments, decisions, calls to other actions, or communication with other parts via events or messages. Action features support imperative
+logic and can manipulate the part's state and features. Use perform action when
+you want to invoke the behavior defined elsewhere rather than declare it locally.
+
+The following example illustrates action features and their use within a part:
+
+     action getSpeed { out value :> speed; }
+     part def Controller {
+            in targetSpeed :> speed;
+            out throttleCommand : Real;
+            attribute currentSpeed :> speed;
+            action controlSpeed {
+                 in tSpeed :> speed = targetSpeed;
+                 out cmd : Real = throttleCommand;
+                 perform action readSpeed :> getSpeed;
+                  action calculateCommand {
+                     action assign cmd := tSpeed - readSpeed.value;
+                 }
+                 action updateSpeed {
+                         action assign currentSpeed := readSpeed.value;
+                 }
+                 first start;
+                 then readSpeed;
+                  then calculateCommand;
+                 then updateSpeed;
+                 }
+            }
+
+Actions are discussed in detail in Chapter 11.
+
+State and state machine features
+
+State features in SysML v2 represent the discrete modes or conditions that a part
+can be in. These are used to model lifecycle stages, control modes, or operational
+phases of the system. A state is declared as a feature within a part using the
+state keyword and is typically typed by a state def that defines its transitions
+and associated behavior.
+
+States are one form of behavior that can be embedded directly inside a part definition when the behavior is unique to that part or tightly coupled to its structure.
+This pattern is common for encapsulated component behavior, such as the internal logic of an engine controller or the operational modes of a sensor.
+
+Note that it is very common for the definition of a state behavior to only make
+sense in the context of a part or part definition, so state machine definitions are
+often nested within them.
+
+Consider this example:
+
+     package 'State Example' {
+            item def keyTurned;
+            item def throttlePressed;
+            item def throttleReleased;
+            item def keyRemoved;
+            state def EngineStates {
+                entry ;
+                 then Off;
+                 state Off;
+                 accept keyTurned then Idle;
+                 state Idle;
+                 accept throttlePressed then Running;
+                 state Running;
+                 accept throttleReleased then Idle;
+                 accept keyRemoved then Off;
+            }
+                 part def EngineController {
+                         state currentState [1] : EngineStates;
+                 }
+     }
+
+In this example, the EngineController part includes a usage of the behavior
+through the state feature currentState , which references the state machine
+defined by EngineStates . The EngineStates definition itself is declared within
+the part definition, making it a state machine definition that types the part's cur‐
+rentState usage
+
+Figure 8.5 shows the engine controller and its own state machine usage.
+
+Figure 8.5 – EngineController shown as a part with a state feature and as a state
+machineEngineController shown as a part with a state feature and as a state
+machine
+
+A state definition may be declared directly within a part definition when the behavior is not reused elsewhere, using nested state def declarations. This supports high cohesion and strong encapsulation.
+
+The following example illustrates this:
+
+     part def Heater {
+            event occurrence turnOn;
+            event occurrence turnOff;
+            state def HeaterStates {
+                state Off;
+                 state Heating;
+                 entry ; then Off;
+                 transition T1
+                 first Off
+                 accept turnOn
+                 then Heating;
+                 transition first Heating accept turnOff then Off;
+            }
+            state currentState[1] : HeaterStates;
+     }
+
+In this example, the HeaterStates state machine is declared directly within the
+Heater part, keeping the behavior tightly coupled to the component that owns it.
+This makes the behavior local to the part rather than something intended for reuse. The structure is appropriate when the state logic is specific to that component and is not expected to be shared elsewhere, allowing the model to maintain
+cohesion while avoiding unnecessary abstraction.
+
+SysML v2 enables flexibility in how behavioral logic is structured: external definitions for reuse and internal definitions for encapsulation. Regardless of where the
+state def is declared, the state usage within the part binds to that definition and
+governs the dynamic behavior of the part during execution.
+
+Behavioral elements such as actions and state transitions may reference parameters, manipulate attributes, and invoke operations or events, enabling rich modeling of system dynamics alongside structural definitions.
+
+State machines are discussed in detail in Chapter 12.
+
+Constraint features
+
+Constraints in SysML v2 express conditions that must hold true in a valid model.
+They are Boolean-valued expressions that capture relationships among model elements, such as equations, inequalities, or logical conditions. Constraints help ensure that a system model remains consistent and follows physical laws and design
+limits.
+
+A constraint may define a general rule (for example, mass < limit) that may or
+may not hold in all contexts. When a constraint is asserted, however, the model
+requires that it always evaluates to true. Violating an asserted constraint renders
+the model inconsistent.
+
+Constraints help designers in several ways:
+
+         Capture engineering equations and physical invariants directly in the model.
+         Check consistency automatically using modeling tools.
+         Promote reusability by defining constraints once and applying them across
+         multiple contexts.
+         Support verification by explicitly defining what must always hold ( assert
+         constraints) or what may hold under certain conditions.
+
+Constraint definitions and usages
+A constraint definition ( constraint def ) establishes the general form of a constraint, including its input parameters and Boolean result. It is a specialized calculation that always returns a Boolean value.
+
+A constraint usage ( constraint ) applies a constraint definition in a specific context, such as within a part definition, to constrain that part's features or relationships. A constraint can have input parameters or can refer directly to features in
+its owning context. There is no need to declare a return value, as the return type
+is always Boolean. Lastly, the final expression in the constraint determines the return value, and this final expression may not end with a semicolon.
+
+Consider this example:
+
+     constraint def IsFull {
+            in tank : FuelTank;
+            tank.fuelLevel == tank.maxFuelLevel
+     }
+     part def FuelTank {
+            attribute fuelLevel: Real;
+            attribute maxFuelLevel: Real;
+     }
+     part def Vehicle {
+         part fuelTank : FuelTank;
+            assert constraint isFull : IsFull {
+                in tank = fuelTank;
+            }
+     }
+
+Here, the Vehicle part constrains its fuelTank part so that the tank is considered full when its fuelLevel equals its maxFuelLevel . Note the use of the double
+equals sign ( == ), which is a comparison operator, rather than the single equals
+sign, which indicates a binding, or := , which is used for assignments.
+
+An assert constraint usage goes further by asserting that its Boolean result must
+always evaluate to true, representing an invariant within the model. Violating an
+assert constraint identifies a logical inconsistency, similar to violating a physical
+law or design invariant.
+
+This example asserts that the vehicle's computed mass must never be negative:
+
+     part def Vehicle {
+            attribute computedMass : MassValue;
+            assert constraint { computedMass >= 0[kg] }
+            // Equivalent to:
+            assert not constraint { computedMass < 0[kg] }
+     }
+
+If a tool detects that the expression evaluates to false, the model is invalid.
+
+SysML v2 also supports negated assert constraints, allowing modelers to assert
+that a condition must never occur. This is expressed using the assert not constraint form, typically to exclude impossible or hazardous states.
+
+Using constraints in part definitions and
+usages
+Constraints can be owned directly by part definitions to define design rules that
+always apply, or by part usages to capture context-specific conditions. For example, a Vehicle definition might include a general MassConstraint , but a specific
+vehicle model could assert that the total mass must not exceed 2500 kg:
+
+     package PartConstraint{
+            private import SI::*;
+            private import RealFunctions::*;
+            constraint def MassConstraint {
+                 in attribute partMasses : MassValue[0..*];
+                 in attribute massLimit : MassValue;
+                 sum(partMasses) <= massLimit // from RealFunctions library
+                 }
+            part def VehiclePart {
+                attribute vpmass : MassValue;
+            }
+            part def Engine :> VehiclePart;
+            part def Transmission :> VehiclePart;
+            part def Vehicle {
+                 assert constraint massConstraint : MassConstraint {
+                     in attribute partMasses = (chassisMass, engine.vpmass, transmission.vpmass);
+                         in attribute massLimit = 2500[kg];
+                 }
+                 attribute chassisMass : MassValue;
+                 part engine : Engine;
+                 part transmission : Transmission;
+            }
+     }
+
+This constraint defines a mass budget check across multiple parts and ensures
+that the vehicle never exceeds its specified limit.
+
+Analytical and derivation constraints
+Constraints are often introduced as simple checks, limits on values or relationships that must hold, but their real power emerges when they are used to capture
+the governing relationships of the system. Analytical and derivation constraints allow the model to express how quantities are related, not just whether they fall
+within acceptable bounds. Instead of treating attributes as unrelated values, the
+model explicitly states the relationships among them.
+
+What matters here is not only correctness but also traceability of reasoning. The
+relationships among the quantities are encoded explicitly in the model, so they
+can be checked for consistency and, when supported by an analysis tool, used to
+solve for unknown values.
+
+The same constraint relationship may be used in different analysis contexts. It
+can be checked against independently supplied values, or an analysis tool may
+solve the relationship for one or more unknown values when it has sufficient information. The constraint itself specifies the relationship that must hold; it does
+not prescribe a calculation direction.
+
+In this way, constraints connect model attributes to the underlying physics or
+logic of the system and make those relationships available for analysis and
+validation.
+
+Consider the following example:
+
+     package MorePartConstraints {
+         private import ISQ::*;
+            private import SI::*;
+            /* enables +, *, /, ^ on quantities */
+            private import QuantityCalculations::*;
+            /* Motion segment under constant acceleration */
+            part def MotionSegment {
+            /* "Given" / independent quantities */
+                attribute v_i : SpeedValue; /* initial velocity */
+                attribute a    : AccelerationValue; /* constant acceleration */
+                attribute dt : TimeValue; /* time step */
+                attribute x_i : LengthValue; /* initial position */
+                attribute m    : MassValue; /* mass */
+                attribute f    : ForceValue; /* applied force */
+            /* "Derived" quantities we want to relate analytically */
+                attribute v_f : SpeedValue; /* final velocity */
+                attribute x_f : LengthValue; /* final position */
+            /* Final velocity under constant acceleration: v_f = v_i + a·dt */
+                assert constraint finalVelocity {
+                    v_f == v_i + a * dt
+                }
+            /* Position update: x_f = x_i + v_i·dt + 1/2 a·dt^2 */
+                assert constraint positionUpdate {
+                    x_f == x_i + v_i * dt + 0.5 * a * (dt ^ 2)
+                }
+            /* Force–mass–acceleration relation: a = F / m */
+                assert constraint accelerationFromForce {
+                    a == f / m
+                }
+            }
+     }
+
+In this example, the comments identify one possible analysis context in which v_i,
+a, dt, x_i, m, and f are treated as given quantities, while v_f and x_f are quantities
+of interest. This distinction reflects the intended analysis setup, not a calculation
+direction imposed by the constraints themselves.
+
+The finalVelocity constraint expresses the kinematic relationship among final velocity, initial velocity, acceleration, and time step. The positionUpdate constraint
+similarly relates final position to initial position, velocity, acceleration, and time.
+The accelerationFromForce constraint relates acceleration to force and mass according to Newtonian mechanics.
+
+These relationships are stated explicitly in the model rather than left implicit.
+They can therefore be checked for consistency and, when supported by the analysis tool, used to solve for unknown values. This allows the model to support quantitative reasoning without assigning a fixed calculation direction to the constraints themselves.
+
+The preceding features describe what a part contains and how it behaves internally. Ports provide the boundary through which a part exposes selected interactions to other parts.
+
+Ports
+Ports are named connection points that provide one of two fundamental ways to
+connect parts within a system context, the other being direct type-based connections. The main challenge is understanding the directionality of port features and
+how conjugation reverses those directions to support compatible interactions.
+Ports can then be used to define reusable interaction contracts between parts.
+
+Ports overview
+
+To properly understand ports, you must understand the concepts of connections,
+interface contracts, and the different ways to create collaborations. While parts
+can be connected directly without ports, a port is a named connection point on a
+part at which a connection may be established. A port is typed by a port definition, which serves as the interaction contract governing the kinds of exchanges
+permitted through that port.
+
+A collaboration is a collection of parts working together toward broader objectives, and there are two principal ways to construct such collaborations: typebased collaboration and interaction-contract-based collaboration. In type-based
+collaboration, parts of specifically identified types connect directly to transmit
+flows or invoke behaviors.
+
+In contrast, interaction-contract-based collaboration connects parts through their
+ports; any port whose definition conforms (possibly via conjugation) to the required interaction contract can participate, regardless of the owning part's actual
+type. Thus, while ports are optional features of a part definition, they provide a
+powerful mechanism for constructing flexible, interaction-compliant architectures. Their primary value lies in promoting interaction contract compliance and
+architectural flexibility, and in elevating interaction contracts (port definitions) to
+first-class citizens in the model.
+
+In SysML v1, interface blocks were introduced as a pragmatic workaround to extend UML's notion of interfaces so they could represent the kinds of physical and
+logical exchanges found in systems engineering. Because SysML v1 was defined as
+a UML profile, it was constrained by UML's metamodel, and interface blocks
+served as an overlay that added support for flows and value exchanges to an otherwise software-centric construct.
+
+In SysML v2, this workaround is no longer necessary. A port is a specialized kind
+of part that declares a named connection point through which interactions may
+occur, and a port definition is simply a specialized part definition that specifies
+the kinds of items, flows, or messages permitted across that boundary.
+
+By integrating ports as a specialization of parts rather than as an adjunct to
+blocks, SysML v2 embeds connection and interface semantics directly into the
+core structural model, making ports first-class citizens in the language rather than
+secondary constructs layered on top of UML.
+
+Example: type-based versus contract-based
+collaborations
+As discussed, modelers can construct collaborations among parts in two fundamentally different ways. The first, type-based collaboration, connects concrete
+parts directly, relying on compatibility of their part definitions. The second, contract-based collaboration, uses ports typed by reusable port definitions (interaction contracts). The two patterns yield equivalent connectivity but very different
+architectural flexibility.
+
+In type-based composition, each connection is formed explicitly between parts of
+known types. This style provides tight coupling between the participant definitions and is typical of low-level or implementation-oriented models.
+
+Here is an example:
+
+     package Computing_TypeBased {
+            private import ScalarValues::*;
+            /* Basic component types */
+            part def Computer;
+            part def Display;
+            part def Keyboard;
+            part def Mouse;
+            part def Terminal;
+            /* Collaboration context using direct type connections */
+            part def ComputingContext {
+                part computer : Computer;
+                part display : Display;
+                part keyboard : Keyboard;
+                part mouse     : Mouse;
+                part terminal : Terminal;
+                /* Connections are between specific part types */
+                connect computer to display;
+                connect computer to keyboard;
+                connect computer to mouse;
+                connect computer to terminal;
+            }
+     }
+
+This example is graphically presented in Figure 8.6.
+
+Figure 8.6 – Example illustrating type-based collaboration
+
+Here, Computer connects directly to Display , Keyboard , Mouse , and Terminal .
+Each connection references a specific part usage, so any change to those types requires corresponding updates to every dependent connection.
+
+In contract-based collaboration, each part connects not by type but by interaction
+contract: a port definition that specifies what interactions are possible at the
+boundary. This approach decouples internal part implementations from their external relationships.
+
+This example uses contract-based collaboration:
+
+     package Computing_ContractBased {
+         comment /* Port definitions act as the interaction contracts */
+            port def iComputer_Display;
+            port def iComputer_Keyboard;
+            port def iComputer_Mouse;
+            port def iComputer_Terminal;
+            comment /* Each participant exposes the contract it uses/offers */
+            part def Computer_WithPorts              {
+                 port pDisplay : iComputer_Display;
+                 port pKeyboard : iComputer_Keyboard;
+                 port pMouse : iComputer_Mouse;
+                 port pTerminal : iComputer_Terminal;
+            }
+            part def Display_WithPort            {
+                 port pComputer : ~iComputer_Display;
+            }
+            part def Keyboard_WithPort            {
+                 port pComputer : ~iComputer_Keyboard;
+            }
+            part def Mouse_WithPort {
+                port pComputer : ~iComputer_Mouse;
+            }
+            part def Terminal_WithPort {
+                 port pComputer : ~iComputer_Terminal;
+            }
+            comment /* Context connects by contract conformance (matching port defs) */
+            part def ComputingContext {
+                 part computer : Computer_WithPorts;
+                 part display : Display_WithPort;
+                 part keyboard : Keyboard_WithPort;
+                 part mouse : Mouse_WithPort;
+                 part terminal : Terminal_WithPort;
+                 comment /* Connections are between ports typed by the same contract */
+                 connection connect computer.pDisplay to display.pComputer;
+                 connection connect computer.pKeyboard to keyboard.pComputer;
+                 connection connect computer.pMouse to mouse.pComputer;
+                 connection connect computer.pTerminal to terminal.pComputer;
+            }
+     }
+
+This example is represented graphically in Figure 8.7.
+
+Figure 8.7 – Example illustrating contract-based collaboration
+
+Connections now occur between port usages typed by matching port definitions,
+not between the parts themselves. Any other element exposing a port that conforms to the same interaction contract can participate, regardless of its part
+definition.
+
+Comparison of type-based and contractbased collaborations
+Table 8.5 summarizes the key differences between type-based and contract-based
+collaborations.
+
+                         Type-based
+  Aspect                                                 Contract-based collaboration
+                         collaboration
+
+  Basis of               Concrete part                   Port definitions (interaction
+  connection             definitions                     contracts)
+
+                         Tight—each part must            Loose—parts connect through
+  Coupling
+                         know the other's type           shared contracts
+
+                         Limited to identical            High—any part with a conforming
+  Reusability
+                         types or subtypes               port can connect
+
+                                                         Somewhat higher due to the need
+  Complexity             Lower                           to define port definitions and port
+                                                         features
+
+  Architectural          Suitable for detailed
+                                                         Best for architectural abstraction
+  level                  design
+
+                                                         Low— components can be
+  Change                 High—structural edits
+                                                         swapped if they share the same
+  impact                 ripple through model
+                                                         contract
+
+Table 8.5 – Type-based versus contract-based collaborations
+
+In SysML v2, both collaboration styles are valid and may coexist within a model.
+
+I recommend you use type-based connections when working at detailed design
+levels where concrete components are known, and contract-based connections
+when modeling higher-level architectures that emphasize interaction contract
+compliance and replaceable parts.
+
+Port definitions as first-class features
+
+A port definition is a specialized kind of part definition that declares the kinds of
+interactions available through the port. Although a port is a kind of part, ports differ in important ways in both their rules and their use.
+
+A part definition models a modular unit of structure for systems and may include
+composite part usages (subparts) for structural decomposition. In contrast, a port
+definition is strictly a specialized kind of part definition that defines a named connection point intended to serve as an interaction contract. A core difference is
+structural: while parts permit composite features, a port usage and all non-port
+features declared within it are constrained to be referential (non-composite).
+
+Furthermore, unlike parts, ports are inherently directional in the sense that
+whenever a port is declared, an implicit port conjugate is also declared. The port
+conjugate is a logical mirror image of the port, reversing the directionality of all
+the port definition's directed features. Thus, an in parameter declared in the port
+definition results in an in parameter on the usage of that port, but the same parameter has the direction out in the implicit port conjugate. Port usages on different parts are compatible and may be connected when they are of the same
+type (or a specialized subtype) and have opposite conjugation.
+
+Here is an example:
+
+            private import ScalarValues::*;
+            item def CommandResult {
+                attribute status : String;
+                attribute msg : String;
+            }
+            item def TelemetryConfig {
+                attribute sampleRateHz : Integer;
+                attribute mode : String;
+            }
+            port def CommandInterface {
+                in attribute commandText : String;
+                out item result : CommandResult;
+            }
+            port def TelemetryInterface {
+                out attribute telemetryCode : String;
+                in item configUpdate : TelemetryConfig;
+            }
+
+The example begins by defining two structured items, CommandResult and
+TelemetryConfig , which provide the data payloads exchanged through the
+system's ports. CommandResult carries a status string and a message, while
+TelemetryConfig holds configuration parameters such as sampling rate and
+mode.
+
+These items are then used in two port definitions. CommandInterface models a
+request/response interaction, receiving a command as an attribute and returning
+a structured result item. TelemetryInterface models a telemetry-and-configuration exchange, sending telemetry data outward as an attribute while receiving
+structured configuration updates as an item. Together, these item and port definitions establish how parts in the system communicate.
+
+Here are some parts that use those ports as features. Note the use of conjugation
+to ensure compatibility for connected ports:
+
+            part def DeviceController {
+                port cmdPort : CommandInterface;
+                port telemPort : ~TelemetryInterface;
+            }
+            part def CommandClient {
+                port cmdClient : ~CommandInterface;
+            }
+            part def TelemetrySensor {
+                port telemPort : TelemetryInterface;
+            }
+            occurrence def SystemContext {
+                part controller : DeviceController;
+                part commandClient : CommandClient;
+                part telemetrySensor : TelemetrySensor;
+                connection connect commandClient.cmdClient to controller.cmdPort;
+                connection connect telemetrySensor.telemPort to controller.telemPort;
+            }
+
+The remaining portion of the example introduces three interacting parts and a
+contextual occurrence that ties them together.
+
+DeviceController uses the two interface definitions by declaring a normal port
+usage of CommandInterface and a conjugated usage of TelemetryInterface , giving it complementary directions for communication on each interface.
+
+Two additional parts provide compatible counterparts: CommandClient offers the
+conjugated side of the command interface, enabling it to issue commands and receive structured results, while TelemetrySensor supplies the non-conjugated
+telemetry interface, sending telemetry outward and accepting configuration updates. The SystemContext occurrence assembles these parts into a specific situation, binding port usages through explicit connections. In this context, the command client links to the controller's command port, and the telemetry sensor connects to the controller's conjugated telemetry port, completing the communication pathways defined by the port types.
+
+This is what the example looks like graphically (Figure 8.8):
+
+Figure 8.8 – Ports and conjugation showing complementary connections between
+parts– Ports and conjugation showing complementary connections between parts
+
+A port definition defines the type of a port usage and specifies the set of directed
+features that characterize the interactions that may occur through that port. These
+features, such as items, flows, messages, or attributes, may be declared with directions of in , out , or inout , always expressed from the perspective of the unconjugated port. When a port usage is conjugated (denoted by the ~ prefix), the directionality of all its contained features is automatically reversed: an out feature
+becomes in, an in feature becomes out , while inout features remain
+bidirectional.
+
+This conjugation mechanism enables two parts to connect complementary ports
+defined by the same port definition, ensuring that what one part provides the
+other consumes. Thus, for a connection between parts to be valid, one port must
+use the unconjugated definition and the other its conjugated counterpart. This
+rule applies to external connections between parts, but not necessarily to delegations of features across an encapsulation boundary.
+
+Ports provide several architectural and modeling advantages:
+
+         Architectural clarity and separation of concerns: By collecting the externally
+         visible features of a part in one place, ports make architectural boundaries
+         explicit. They define what is accessible from outside without exposing how
+         those features are implemented internally.
+         Interaction contract reusability: Port definitions are reusable assets. A given
+         port definition can be defined once (for example, EthernetPort ,
+         FuelLinePort , PowerBusPort ) and used consistently across the model. This
+         supports analysis (interface compatibility, signal balance) and reduces mod-
+         eling errors.
+         Compositional abstraction: Ports allow complex systems to be composed hi-
+         erarchically: subsystems expose ports that are connected together through
+         connections or flows. A higher-level assembly need not know the internals
+         of its subsystems, only their ports and interaction semantics.
+         Traceability to requirements: Because port definitions are first-class model el-
+         ements that declare the interaction contracts among elements, they can
+         carry documentation, requirements, or verification cases directly. For in-
+         stance, a DataBusPort can include a required latency < 1 ms or a constraint
+         on throughput.
+
+Naming ports
+
+Good naming practice can dramatically improve the readability and clarity of a
+model, and nowhere is this more true than with ports. Because ports often appear
+at the boundaries between parts, they become the first thing a reader sees when
+understanding a system's structure and interaction patterns. About 80 percent of
+the time, I recommend naming a port usage with "p" + the name of the part definition it connects to, as in pPower to connect to a Power part (the participant
+naming rule).
+
+When the connected part type is not fixed or the interface is domain-centric, it
+can be clearer to name the port for the information or resource being conveyed,
+such as pPatientInfo for patient data (the semantic information naming rule).
+
+For port definitions, a consistent pattern like "i" + unconjugated participant + "_" +
+conjugated participant works well (for example, iTargeting_Weapon to represent
+an interaction between a Targeting part (unconjugated side) and a Weapon part
+(conjugated side)). In this case, the Targeting part would own a port named
+pWeapon typed by iTargeting_Weapon , while the Weapon part would own a port
+named pTargeting typed by ~iTargeting_Weapon . This is another application of
+the participant naming rule.
+
+When the specific participants are not known, naming the port definition for the
+kind of content or capability being transferred, such as iPatientInfo , keeps the
+model clear and domain-focused. This is an example of the semantic information
+naming rule.
+
+The following example shows how both naming strategies are applied in practice:
+
+     package PortNamingExample_C4 {
+         private import ScalarValues::*;
+         item def TargetData;
+         item def WeaponCommand;
+         item def TargetingCommand;
+         port def iTargeting_Weapon {
+              out item targetData : TargetData;
+              in item command : WeaponCommand;
+         }
+         port def iTargetingCmds {
+              out item targetingCmd : TargetingCommand;
+              comment /* C&D → Targeting */
+         }
+         comment /* parts using ports */
+         part def CommandAndDecision {
+              port pTargetingCmd : iTargetingCmds;
+         }
+         part def Targeting {
+              port pWeapon : iTargeting_Weapon;
+              port pTargetingCmd : ~iTargetingCmds;
+         }
+         part def Weapon {
+              port pTargeting : ~iTargeting_Weapon;
+         }
+         comment
+          /* ----------------------------------------------------------------*
+           * System Assembly
+           * ---------- -----------------------------------------------------*/
+         part def C4System {
+
+                  part cAndD : CommandAndDecision;
+                  part targeting : Targeting;
+                  part weapon : Weapon;
+                  connection connect cAndD.pTargetingCmd to targeting.pTargetingCmd;
+                  connection connect targeting.pWeapon to weapon.pTargeting;
+            }
+     }
+
+The example is represented graphically in Figure 8.9.
+
+Figure 8.9 – Port naming illustrating participant-based and semantic naming
+strategies
+
+This example illustrates both naming strategies:
+
+         Participant naming rule: pWeapon and pTargeting have been named based
+         on the connected part definition, with iTargeting_Weapon as the corre-
+         sponding port definition.
+         Semantic information naming rule: pTargetingCmd has been named based
+         on the type of information conveyed, with iTargetingCmds as the corre-
+         sponding port definition.
+
+Using consistent naming conventions such as these reduces ambiguity about interaction roles and scales gracefully as systems grow in complexity.
+
+Declaring and connecting ports
+
+Ports are defined using the port def keyword and used as part features within a
+part definition. Connections between ports are created using the connect
+statement.
+
+The following example models a system with three parts: Motor , Controller ,
+and PowerSupply . The first part of the example presents the item, port, and flow
+declarations:
+
+     package MotorControl_SpecStyle {
+            private import ScalarValues::*;
+            private import ISQ::*;
+            item def ElectricFlow {
+                  attribute current : ElectricCurrentValue;
+                  attribute voltage : SourceVoltageValue;
+                  attribute frequency : FrequencyValue;
+            }
+            item def Enable;
+            item def Disable;
+            item def SetSpeed {
+                attribute speed : Real;
+            }
+            item def CurrentSpeed {
+                  attribute speed : Real;
+            }
+            comment /* Power path: supply → motor (item flow) */
+            port def iPower_Client {
+                  out item power : ElectricFlow;
+                  comment /* provided by the source */
+            }
+            port def iController_Motor {
+                  out item enable: Enable;
+                  out item disable: Disable;
+                  out item setSpeed: SetSpeed;
+                  in item currentSpeed: CurrentSpeed;
+            }
+            /* ---- parts ---- */
+            part def PowerSupply {
+                port pPowerClient : iPower_Client;
+                comment /* provides ElectricFlow */
+            }
+            part def Motor {
+                port pPower : ~iPower_Client;
+                comment /* consumes ElectricFlow */
+                port pController : ~iController_Motor;
+                comment /* receives commands, sends status */
+                attribute speed : Real = 0.0;
+                comment /* §7.17.8 accept ... via <port> */
+                action serve {
+                    in part fromPart : Controller;
+                    comment /* enable */
+                    action accept Enable via pController;
+                    action assign speed := 1000.0;
+                    action send new CurrentSpeed(CurrentSpeed::speed) via pController
+                        to fromPart;
+                    comment /* set speed */
+                    action speedCmd accept cmd : SetSpeed via pController;
+                    action assign speed := speedCmd.cmd.speed;
+                    action send new CurrentSpeed(CurrentSpeed::speed) via pController
+                        to fromPart;
+                    comment /* disable */
+                    action accept Disable via pController;
+                    action assign speed := 0.0;
+                    action send new CurrentSpeed(CurrentSpeed::speed) via pController
+                        to fromPart;
+                }
+            }
+            part def Controller {
+                port pMotor : iController_Motor;
+                action operate {
+                    in part motor : Motor;
+                    action send new Enable() via pMotor to motor;
+                    action send new SetSpeed(2500.0) via pMotor to motor;
+                    action accept msg : CurrentSpeed via pMotor;
+                    action accept CurrentSpeed via pMotor;
+                    action send new Disable() via pMotor to motor;
+                }
+            }
+            comment /* ---- System assembly ---- */
+            part def MotorSystem {
+                part theSupply : PowerSupply;
+                part theMotor : Motor;
+                part theController : Controller;
+                connection connect theSupply.pPowerClient to theMotor.pPower;
+                connection connect theController.pMotor to theMotor.pController;
+                action run {
+                    perform theController.operate {
+                        motor = theMotor;
+                    }
+                    perform theMotor.serve {
+                        ctrl = theController;
+                    }
+                }
+            }
+
+Figure 8.10 shows this example graphically.
+
+Figure 8.10 – Example showing energy flow and control message exchange between
+parts using conjugated ports– Example showing energy flow and control message
+exchange between parts using conjugated ports
+
+This example illustrates how ports typed by reusable interaction contracts can
+support both continuous flows (power) and discrete communication (control messages) in a single model.
+
+Three parts— PowerSupply , Motor , and Controller —collaborate through two
+distinct kinds of connections: a flow connection that transfers electrical energy
+and a message-based control connection that coordinates motor behavior.
+
+The PowerSupply provides an ElectricFlow item, which bundles the quantitative properties of an electrical interface— current , voltage , and frequency .
+The Motor consumes this flow through conjugated ports ( iPower_Client ↔
+~iPower_Client ). This represents the physical power connection from the supply
+to the motor.
+
+Control commands and status updates are modeled as item flows between the
+parts. The Controller sends enable , disable , and setSpeed flows to the
+Motor , which in turn responds with currentSpeed . Both parts use the same port
+definition ( iController_Motor ↔ ~iController_Motor ), so the direction of
+each flow is automatically reversed by conjugation.
+
+This demonstrates a clear separation between energy transfer and information
+exchange.
+
+Behavioral interaction is defined through actions within each part, using the
+send and accept statements of the SysML specification.
+
+The Controller 's operate action uses send and accept statements in its action flow to issue commands and to receive feedback:
+
+                  action operate{
+                       action startIt { send enable via pMotor;}
+                       action initializeIt { send new SetSpeed(2500.0) to pMotor;}
+                       action waitForIt { accept csm : CurrentSpeed via pMotor; }
+                       first start then startIt;
+                       first startIt then initializeIt;
+                       first initializeIt then waitForIt;
+                  }
+
+The Motor 's serve action executes the complementary pattern:
+
+                  action serve {
+                       action readyGo { accept enable via pController; }
+                       action init { accept sCmd : SetSpeed via pController; }
+                       action sendIt {      send new CurrentSpeed(cSpeed = speed); }
+                       first start then readyGo;
+                       first readyGo then init;
+                       first init then sendIt;
+                  }
+
+This explicit pairing of send and accept via named ports makes message exchange semantics unambiguous and tool-checkable.
+
+At the system-composition level, MotorSystem assembles the three parts:
+theSupply.pPowerClient is connected to theMotor.pPower (power interface),
+and theController.pMotor is connected to theMotor.pController (control
+interface).
+
+The run action then performs both theController.operate and
+theMotor.serve , initiating bidirectional event exchange over the connected
+ports.
+
+This model demonstrates the following:
+
+         How flow and event interactions can coexist in SysML v2
+         How conjugated ports invert flow direction and message polarity
+         How send and accept actions formalize event communication across ports
+         How using explicit port definitions separates structural wiring from behav-
+         ioral logic
+
+Together, these features make port-based collaborations both physically realistic
+(for continuous energy transfer) and behaviorally expressive (for discrete command and feedback).
+
+Using ports effectively
+
+Ports are most valuable when they delineate architectural boundaries and crossdisciplinary interfaces. Table 8.6 summarizes practical guidelines for using them
+effectively:
+
+  Principle               Description
+
+  Define once,            Define port definitions in libraries (for example,
+  use many                iHydraulic_Valve , iCANBus ) for consistent reuse.
+
+  Keep internals          Ports should expose only what external entities must know
+  internal                —avoid exposing internal signals directly.
+
+                          Use clear naming conventions for ports and their defini-
+  Name for
+                          tions, such as the participant naming rule or the semantic
+  clarity
+                          information naming rule.
+
+  Group cohe-
+                          Don't create a separate port for every signal—aggregate log-
+  sive
+                          ically related items.
+  interactions
+
+  Document                Use doc /* … */ to describe assumptions, protocols, or
+  rigorously              timing requirements.
+
+Table 8.6 – Practical guidelines for using ports effectively
+
+When to use ports and when not to
+
+Ports provide one way of developing collaborations linked together with connectors. They have both pros and cons, so here is some guidance.
+
+Ports can be used in the following scenarios:
+
+         Architectural modeling: When defining system-level or subsystem-level inter-
+         faces between major components. Ports make boundaries explicit and
+         traceable.
+         Multi-domain integration: When mechanical, electrical, software, or human
+         interfaces must be described together.
+         Reusable components: When the same part definition is reused in different
+         systems or contexts.
+         Contract-based design: When specifying what a component provides and re-
+         quires without exposing implementation.
+
+Do not use ports in these scenarios:
+
+         Detailed internal design: Within a finely detailed subsystem, port declara-
+         tions may clutter the model without adding clarity. Direct connect state-
+         ments between internal parts may be simpler.
+         Purely computational functions: When parts interact through shared data or
+         action invocations rather than physical or message-based links, ports add lit-
+         tle value.
+         Transient or local interactions: Actions internal to a state machine or within
+         a tightly coupled behavior can omit explicit ports.
+
+A common modeling pattern is to define architectural ports at the upper levels
+(system, subsystem) but to replace them with direct part connections at lower levels of realization. This provides traceability from high-level interfaces down to
+their detailed implementations while keeping the low-level model uncluttered.
+
+Use ports to maintain encapsulation
+
+Encapsulation (sometimes called information hiding) is one of the most important principles of robust system architecture. In essence, it means that a part (or
+module) exposes only the externally visible interaction points and hides away its
+internal structure and components. By doing this, clients of the part rely only on
+the invariant behavior of the exposed boundary and become less sensitive to
+changes inside the part's implementation.
+
+In the context of ports in SysML v2, encapsulation is realized by having a part expose its port usages while the actual implementation resides in internal sub-parts.
+External clients connect to the owning part's ports rather than directly to internal
+parts. Internally, the owning part delegates its external ports to one or more internal ports and connects the internal sub-parts. This prevents connections that expose internal structure (for example, when clients bypass the part boundary and
+connect directly to internal sub-parts) and preserves the information-hiding principle described by Parnas' 1972 landmark paper [2]. As long as the public ports
+and their interaction contracts remain stable, the internal structure can evolve
+without requiring corresponding changes to external clients.
+
+Consider an example of an encapsulated drive module with delegation. The first
+part of this example defines the items and ports:
+
+     private import ScalarValues::*;
+     item def ElectricFlow {
+            attribute current : Real;
+            attribute voltage : Real;
+     }
+     item def Torque {
+            attribute value : Real;
+     }
+     item def Enable;
+     item def Disable;
+     item def SetSpeed {
+            attribute rpm : Real;
+     }
+     item def CurrentSpeed {
+         attribute rpm : Real;
+     }
+     comment /* Ports */
+     port def iPower {
+            in item power : ElectricFlow;
+     }
+     port def iController_Motor {
+            in item enable : Enable;
+            in item disable : Disable;
+            in item setSpeed : SetSpeed;
+            out item currentSpeed : CurrentSpeed;
+     }
+     port def iCommandStatus {
+            in item enable : Enable;
+            in item disable : Disable;
+            in item setSpeed : SetSpeed;
+            out item currentSpeed : CurrentSpeed;
+     }
+     port def iTorque {
+         out item torque : Torque;
+     }
+
+The second part declares the parts that use these definitions.
+
+     /* structural element definitions */
+     part def PowerConverter {
+         port pIn : iPower;
+         port pOut : ~iPower;
+     }
+     part def Motor {
+         port pPower : iPower;
+         port pController : ~iController_Motor;
+         port pTorque : iTorque;
+     }
+     part def Controller {
+         port pExternal : iCommandStatus;
+         port pMotor : iController_Motor;
+     }
+     part def DriveModule {
+         port pPower : iPower;
+         port pCommandStatus : iCommandStatus;
+         port pTorque : iTorque;
+         part conv : PowerConverter;
+         part motor : Motor;
+         part ctrl : Controller;
+         comment /* for external connections */
+         connection connect pPower to conv.pIn;
+         connection connect pCommandStatus to ctrl.pExternal;
+         connection connect pTorque to motor.pTorque;
+         comment /* Internal wiring */
+         connection connect conv.pOut to motor.pPower;
+         connection connect ctrl.pMotor to motor.pController;
+     }
+
+Figure 8.11 shows the nesting and delegation graphically.
+
+Figure 8.11 – Example showing encapsulation using ports– Example showing encapsulation using ports
+
+The structure and behavior of DriveModule are best understood by looking first
+at its boundary. The module presents three external interaction points: pPower
+for electrical input, pCommandStatus for command and monitoring, and pTorque
+for mechanical output. These ports define everything the outside world can see.
+Each is then delegated inward to the part responsible for handling it: pPower is
+routed to the converter's input, pCommandStatus to the controller's external interface, and pTorque to the motor. This delegation makes the boundary explicit
+while keeping the internal structure hidden.
+
+Inside the module, the flow of power and control follows a clear pattern. The
+PowerConverter conditions the incoming electrical power before passing it along
+to the Motor , while the Controller interacts with the motor through a paired
+set of ports. These ports share the same interaction contract
+( iController_Motor ), with conjugation used on one side so the directions align.
+The result is a clean separation: power flows along one path, control along another, and the coordination between them remains localized within the module.
+
+Naming reinforces this structure. Some ports are named for what they connect to
+(for example, the controller's connection to the motor), while others are named
+for what they carry, such as pPower and pTorque . The port definitions themselves (such as iCommandStatus and iController_Motor ) capture the interaction contracts, and conjugation ensures that connected ports remain compatible
+without exposing internal details.
+
+The model therefore encapsulates its implementation behind a small external interface: delegated ports route external interactions, while the converter, controller, and motor remain internal to the module.
+
+Summary
+This chapter introduced the structural foundations of SysML v2 and the different
+perspectives used to represent system structure. Definition-based modeling describes reusable kinds of things, usage-based modeling describes how those
+things are arranged in a particular context, and instance-based modeling represents uniquely identifiable assets and configurations. These perspectives can be
+used independently, but they are often most effective when combined so that reusable architecture, contextual composition, and operational reality remain
+connected.
+
+The chapter then examined parts and the related concepts of part definitions,
+part usages, individuals, and occurrences. Part definitions provide reusable structural types, usages place parts into context, individuals preserve the identity of
+specific assets, and occurrences place parts into particular situations or executions. Together, these concepts provide a layered way to represent both general
+system structure and specific realizations.
+
+You also looked at the features that make up parts, including attributes, items,
+nested parts, actions, states, constraints, and multiplicities. These features allow a
+part to capture not only its composition and configuration, but also behavior and
+engineering relationships associated with that structure. Actions and state machines provide behavioral capabilities, while constraints express conditions and
+relationships that must hold in the model.
+
+Finally, the chapter introduced ports as named interaction points between parts.
+Port definitions provide reusable interaction contracts, directed features describe
+the permitted interactions, and conjugation supports complementary directions
+between connected ports. Ports also support encapsulation by allowing a part to
+expose a stable external boundary while hiding and delegating to its internal
+structure.
+
+With the basic concepts of parts and their features established, the next chapter
+turns to relationships among parts (the mechanisms used to connect, relate, and
+organize structural elements within the larger system architecture).
+
+References
+1.       OMG Systems Modeling Language Version 2.0 Object Management Group
+         https://www.omg.org/spec/SysML
+
+2.       Parnas, David L. (1972). "On the Criteria To Be Used in Decomposing Systems
+         into Modules". Communications of the ACM. 15 (12): 1053–58. doi:
+         10.1145/361598.361623. S2CID 53856438.

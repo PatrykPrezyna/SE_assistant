@@ -1,0 +1,1841 @@
+9
+          Parts and Part Definitions 2: Relations
+          In systems modeling, relations capture how parts are connected (conceptually,
+          structurally, or behaviorally). While composition defines what a part owns, and
+          typing defines what a part is, relations describe how parts and their definitions in-
+          teract with one another and with the rest of the system model. SysML v2 defines a
+          rich set of relationships that parts and their definitions can participate in. These
+          relations express inheritance, refinement, constraint, and traceability among
+          model elements, enabling complex but well-structured systems to be captured
+          precisely.
+
+          This chapter discusses the most important relations applicable to part definitions
+          and part usages:
+
+                     Specialization
+                     Redefinition
+                     Subsetting
+                     Satisfaction
+                     Dependency
+                     Allocation
+                     Connection
+                     Interface
+                     Composite interface
+
+          Each section explains the relation's intent and semantics, distinguishes it from re-
+          lated concepts, and illustrates it with a systems engineering example.
+
+          Specialization
+          Specialization captures generalization (one part definition being a more specific
+          kind of another). It conveys an is-a-special-kind-of relationship, indicating that the
+          specialized part inherits all the features, constraints, and behaviors of its general-
+          ization but may extend or restrict them, as well as add completely new features.
+
+          Specialization has two more specific forms: redefinition and subsetting. These
+          will be discussed in their own sections.
+
+          The specializes keyword can be used only between definitions, but the special-
+          ization operator, :> , can be used between either usages or definitions. The actual
+          definition used depends on what the operator is applied to: if the participants are
+          definitions, then specialization is performed, and if the participants are usages,
+          then subsetting is done. Subsetting applies only between usages.
+
+          Purpose
+
+          Specialization supports hierarchical modeling and reuse:
+
+                     Enables a base architecture to define common features (for example, all ve-
+                     hicles have an engine, weight, and cost).
+                     Allows specialized systems (for example, cars, trucks, and unmanned aerial
+                     vehicles (UAVs)) to add specific properties or behaviors.
+
+          A taxonomy is a set of elements related via specialization. It is common to create
+          taxonomies of definitions in which the more specialized forms inherit their par-
+          ents' properties and add or refine features for specific purposes.
+
+          Usage
+
+          Specialization is a modeling strategy that enables design by difference. In this ap-
+          proach, engineers define a general type once and then create specialized variants
+          by describing only what differs from the parent. This minimizes duplication, im-
+          proves maintainability, and clarifies architectural intent.
+
+          For example, a generic Vehicle part definition might specify attributes such as
+          mass and parts such as engine . Specialized definitions such as
+          ElectricVehicle , HybridVehicle , and UAV can then focus exclusively on what
+          distinguishes them (battery capacity, fuel system type, or flight control compo-
+          nents) while inheriting all common features automatically. This design by differ-
+          ence pattern is central to large-scale systems modeling: base architectures provide
+          a stable, reusable core, and variations are captured through controlled specializa-
+          tion rather than divergent copies of similar designs.
+
+          Generalization also supports substitutability, as expressed in the Liskov
+          Substitution Principle (LSP) [1]: an occurrence of a specialized type should be
+          usable wherever its more general type is expected without violating structural or
+          behavioral expectations. In SysML terms, an ElectricVehicle occurrence can
+          stand in for a Vehicle wherever that role appears because it still satisfies the
+          parent type's constraints and provides its required features.
+
+          It is important to distinguish between substitutability and polymorphism. UML
+          and SysML v1 supported behavioral polymorphism, allowing subclasses to change
+          the implementation of inherited operations through dynamic dispatch at runtime
+          —that is, the behavior that executes depends on the actual kind of object in-
+          volved. SysML v2 deliberately omits this implicit behavior substitution. Instead, it
+          provides explicit redefinition and specialization mechanisms for both structural
+          and behavioral features. Redefinition is a declarative mechanism; modelers must
+          specify when and how a feature changes, ensuring traceability and analyzability.
+          Thus, while SysML v2 continues to support the structural and type hierarchy as-
+          pects of generalization, it replaces the implicit behavioral polymorphism of UML
+          with an explicit, model-checkable form of refinement.
+
+          Specialization is expressed in textual notation by :> or the keyword special‐
+          izes :
+
+                 private import ScalarValues::*;
+                 private import ISQ::*;
+                 private import SI::*;
+                 part def Engine;
+                 part def BatteryPack{
+                     attribute energyCapacity: EnergyValue;
+                 }
+                  part def Vehicle {
+                    attribute mass : MassValue;
+                    part engine : Engine;
+                 }
+                 part def ElectricVehicle :> Vehicle {
+                    part battery : BatteryPack;
+                    assert constraint { battery.energyCapacity > 0['W⋅h'] }
+                 }
+
+          Here, ElectricVehiclespecializesVehicle , inheriting mass and engine , and
+          adding battery . ElectricVehicle is a subtype of Vehicle, so its occurrences can be
+          used wherever a Vehicle is expected.
+
+          It is common to create taxonomies where many variants with their own special
+          features and uses are prevalent. Here is a quick example of a Vehicle taxonomy:
+
+                 package VehicleTaxonomy {
+                     private import ScalarValues::*;
+                     private import ISQ::*;
+                     comment /* Base vehicle type */
+                     part def Vehicle {
+                         attribute name : String;
+                         attribute distanceTraveled : Real;
+                         attribute dateOfPurchase : Time::DateTime;
+                     }
+                     comment /* First-level specializations */
+                     part def GroundVehicle :> Vehicle;
+                     part def AirVehicle :> Vehicle {
+                         attribute ceiling :> height;
+                     }
+                     part def SeaVehicle :> Vehicle;
+                     comment /* Ground vehicles */
+                     part def Car :> GroundVehicle;
+                     part def Truck :> GroundVehicle;
+                     part def Bicycle :> GroundVehicle;
+                     comment /* Air vehicles */
+                     part def FixedWing :> AirVehicle;
+                     part def RotaryWing :> AirVehicle;
+                     part def Dirigible :> AirVehicle;
+                     comment /* Sea vehicles */
+                     part def Boat :> SeaVehicle;
+                     part def Submarine :> SeaVehicle {
+                         attribute crushDepth :> height;
+                     }
+                     part def Canoe :> SeaVehicle;
+
+          The taxonomy is easier to grasp when shown in a graphical view (see Figure 9.1).
+
+          Figure 9.1 – Vehicle specialization taxonomy– Vehicle specialization taxonomy
+
+          Note that all specialized forms of Vehicle inherit the features of Vehicle . In
+          graphical views, it is common to omit inherited features from specialized ele-
+          ments for clarity and show only the feature in the element where it is declared. If
+          the features are shown, they are prefixed with a caret (" ^ ") to indicate that they
+          are inherited properties. You can choose to expose inherited features if desired.
+
+          In Figure 9.1, most specialized types do not show additional features, but
+          AirVehicle and Submarine do. In addition, AirVehicle also exposes its inher-
+          ited features.
+
+          Redefinition
+          Redefinition replaces or customizes a feature in a specialized or contextual
+          model. Where specialization defines new features, redefinition modifies existing
+          inherited ones.
+
+          Purpose
+
+          Redefinition enables modelers to adapt inherited features from a generalized def-
+          inition to a specific design context in a precise, traceable, and semantically consis-
+          tent way. It supports contextual variation by altering parts, attributes, ports, or be-
+          haviors within a derived definition while maintaining their structural and behav-
+          ioral lineage to the base architecture. This capability allows designers to evolve a
+          model incrementally and systematically.
+
+          A key value of redefinition lies in transitioning from a reference architecture to a
+          specific architecture.
+
+          A reference architecture defines the canonical structure and behavior for a
+          class or archetype of systems (an abstract blueprint that captures common fea-
+          tures, relationships, and constraints across a family of systems). It is not itself
+          buildable but serves as the conceptual framework or template for developing
+          structures that are.
+
+          Through a combination of specialization and redefinition, this reference architec-
+          ture can be specialized into a specific architecture (a concrete configuration tai-
+          lored for an actual system that can be designed, implemented, and verified). Each
+          redefinition step refines abstract roles and generic features into realizable com-
+          ponents, narrowing types, binding parameters, and adjusting multiplicities or
+          constraints to produce an implementable design.
+
+          Beyond enabling the specialization of reference architectures, redefinition sup-
+          ports several core modeling and design purposes:
+
+                     Behavioral specialization: Redefinition allows a derived part definition to
+                     substitute a more detailed or domain-specific implementation for an inher-
+                     ited one, providing explicit behavioral polymorphism. For example, a generic
+                     Controller may define a computeControl() action, while a
+                     DigitalController redefines that action with a discrete-time algorithm
+                     suited for digital implementation. The interface contract remains intact, but
+                     the behavior becomes more specific.
+                     Structural refinement: Redefinition allows inherited parts to be replaced
+                     with more specific subtypes, enabling progressive elaboration of structure.
+                     For instance, an Aircraft might define a part wing : Wing , whereas a
+                     HighPerformanceAircraft redefines that part as part :>> wing :
+                     TwelveControlSurfaceWing . This keeps the architecture consistent while in-
+                     corporating specialized or higher-fidelity components appropriate to the
+                     new system.
+                     Multiplicity and configuration variation: Redefinition can change the number
+                     or configuration of parts without altering the reference structure. A base
+                     Aircraft with a part rudder : Rudder may redefine it as part :>>
+                     rudder[2] : Rudder in a TwinTailAircraft specialization. This allows
+                     variant modeling (different configurations derived from a single reference
+                     model) without fragmenting the architecture.
+                     Parametric and constraint refinement: In quantitative or analytical models,
+                     redefinition can tighten parameter ranges, change default values, or add
+                     new relationships. A Motor might define attribute maxTorque :
+                     TorqueValue default 50['N·m'] , while a HighTorqueMotor redefines that
+                     attribute with default 200['N·m'] and introduces a new constraint linking
+                     torque to current. This ensures numerical fidelity while preserving model
+                     inheritance.
+                     Contextual customization of references: In system-of-systems and integration
+                     modeling, redefinition allows reference parts (for example, ref part pow‐
+                     erSource : PowerBus ) to be overridden in a specific configuration so they
+                     reference different systems or resources. This enables flexible adaptation of
+                     shared components in different architectural contexts.
+
+          Redefinition supports controlled variation while preserving traceability to the
+          more general model, which is important for compliance verification, variant
+          analysis, and product-line engineering.
+
+          Usage
+
+          Redefinition is used within a specialized part definition to adjust inherited struc-
+          ture or behavior to fit a more specific design context. It appears in textual nota-
+          tion using the :>> operator (pronounced "redefines") following the name of the
+          feature being redefined.
+
+          When a part definition specializes another, any feature of the parent (such as at-
+          tributes, parts, ports, or actions) can be selectively redefined to alter its type, be-
+          havior, or cardinality. This allows the designer to tailor a base architecture for a
+          particular system variant without breaking inheritance or duplicating structure.
+          Redefinition is particularly effective when moving from a generic reference
+          model to a buildable system model.
+
+          Inherited parts can be retyped to a more specialized subtype, behaviors can be re-
+          fined to more concrete algorithms, and multiplicity can be adjusted to reflect con-
+          figuration differences. The following example demonstrates the redefinition of
+          behavior, part type, and multiplicity:
+
+                 package RedefinitionExample {
+                    private import ScalarValues::*;
+                   private import SI::*;
+                   private import ISQ::*;
+                 /* --- Base (reference) architecture --- */
+                       part def Aircraft {
+                          part wing : Wing;
+                      part rudder[1 *] : Rudder;
+                      abstract action controlSurfaceAdjustment {
+                 /* Abstract behavior */
+                                   doc /* Placeholder for flight control logic */
+                              }
+                    }
+                  /* Generic components */
+                    part def Wing {
+                       attribute span : LengthValue;
+                    }
+                    part def Rudder {
+                       attribute deflection : AngularMeasureValue;
+                    }
+                  /* Specialized subtypes */
+                    part def TwelveControlSurfaceWing :> Wing {
+                       attribute controlSurfaceCount : Integer default 12;
+                    }
+                    part def TwinRudder :> Rudder {
+                       attribute count : Integer default 2;
+                    }
+                  /* --- Specialized (specific) architecture --- */
+                    part def HighPerformanceAircraft :> Aircraft {
+                  /* (1) Redefine part type to a specialized subtype */
+                       part :>> wing : TwelveControlSurfaceWing;
+                  /* (2) Redefine behavior with a specific implementation */
+                       action :>> controlSurfaceAdjustment {
+                          doc /* Implements advanced control laws for multiple surfaces */
+                          assert constraint { wing.controlSurfaceCount >= 12 }
+                       }
+                  /* (3) Redefine multiplicity to represent two rudders */
+                       part :>> rudder[2] : TwinRudder;
+                    }
+                  /* Example occurrence of the specialized aircraft */
+                    occurrence FalconX : HighPerformanceAircraft;
+                 }
+
+          Figure 9.2 shows this example with notes identifying the redefinition
+          relationships.
+
+          Figure 9.2 – Aircraft redefinition example– Aircraft redefinition example
+
+          The example can be explained as follows:
+
+                     Behavioral redefinition: The inherited controlSurfaceAdjustment action
+                     is redefined with a new implementation appropriate to the specialized air-
+                     craft. This provides explicit behavioral refinement, replacing a generic place-
+                     holder with concrete control logic.
+                     Type redefinition: The wing part, originally typed by Wing , is redefined as
+                     a TwelveControlSurfaceWing , a more specific subtype. This narrows the
+                     structural feature while preserving its role in the overall architecture.
+                     Multiplicity redefinition: The single rudder part is redefined with a multi-
+                     plicity of [2] , reflecting the twin-tail configuration typical of certain high-
+                     performance aircraft designs.
+
+          These redefinitions preserve traceability to the reference design while expressing
+          the structural and behavioral differences of the specialized aircraft.
+
+          Subsetting
+          Subsetting is a form of feature specialization that narrows, rather than replaces,
+          the membership of another feature. When one feature subsets another, it states
+          that the values of the subsetting feature are always a subset of the values permit-
+          ted by the broader, subsetted feature. In other words, the subsetting feature does
+          not introduce new elements; it constrains and refines what the superset feature
+          already allows. This relationship preserves the original feature while adding a
+          stricter boundary around what may appear within it, making subsetting a valu-
+          able tool for expressing structural refinement without redefining the underlying
+          feature.
+
+          SysML v2 defines two closely related mechanisms: subsetting and reference sub-
+          setting. Semantically, they are the same; both assert that every value of the nar-
+          rower feature is also a value of the broader feature on each instance of the own-
+          ing part. Both are forms of specialization, and both preserve the meaning of the
+          subsetted feature. The distinction between them is syntactic and organizational,
+          not conceptual: reference subsetting is a marked, specialized form used to empha-
+          size a particular subsetting relationship in contexts where clarity matters.
+
+          Subsetting uses the keyword subsets or the symbol :> to denote the specializa-
+          tion between two usages. Reference subsetting uses the keyword references or
+          the symbol ::> , which serve as explicit markers indicating that this subsetting
+          relationship plays a distinct structural role (most commonly in the definition of
+          connectors and their related features). Because reference subsetting highlights a
+          single, distinguished subsetted feature, SysML restricts it to at most one reference-
+          subsetting relationship per feature. Regular subsetting has no such restriction; a
+          feature may subset multiple other features when appropriate.
+
+          Reference subsetting is thus a constrained form of subsetting used to identify one
+          particular feature as the referenced feature.
+
+          The differences between general subsetting and reference subsetting are summa-
+          rized in Table 9.1.
+
+            Feature                   Subsetting (General)        Reference Subsetting
+
+            Notation                  subsets or :>                references or ::>
+
+                                      Used generally to con-      Used to syntactically distinguish
+                                      strain the values, types,   the referenced feature, usually in-
+            Purpose                   and multiplicity of one     dicating that it has a special pur-
+                                      feature relative to an-     pose relative to the referencing
+                                      other inherited feature.    feature.
+
+                                                                  Primarily used to identify the re-
+                                      It defines local con-
+                                                                  lated features of a connector (usage
+                                      straints on inherited us-
+            Common                                                or definition). It links a connector-
+                                      age properties (for ex-
+            context                                               end feature (the referencing fea-
+                                      ample, in part usage
+                                                                  ture) to an external feature that it
+                                      hierarchies).
+                                                                  relates to in the model.
+
+                                      A feature is allowed to     A feature is allowed to have at
+            Multiplicity              have multiple owned         most one owned subsetting rela-
+            constraint                subsetting                  tionship that is a reference
+                                      relationships.              subsetting.
+
+          Table 9.1 – Comparison of subsetting and reference subsetting
+
+          Here is an example showing subsetting and reference subsetting:
+
+                 package SubsettingExample {
+                     part def Bumper;
+                     part def Trailer;
+                        connection def GeneralLink {
+                            end part mount : Bumper;
+                                  end part trailer : Trailer;
+                        }
+                        connection def HitchLink :> GeneralLink;
+                        part def Vehicle {
+                            abstract connection allConnections [*] : GeneralLink;
+                        }
+                        part def HeavyDutyTruck :> Vehicle {
+                            part trailerPlate : Bumper;
+                                  part towedUnit : Trailer;
+                                  abstract connection heavyDutyLinks [*] : HitchLink :> allConnections;
+                                  connection trailerHitch : HitchLink :> heavyDutyLinks {
+                                      end part mount ::> trailerPlate;
+                                      end part trailer ::> towedUnit;
+                                  }
+                        }
+                 }
+
+          This example illustrates how subsetting and reference subsetting work together to
+          refine structural relationships among connections. The base part Vehicle de-
+          clares a general connection feature allConnections , typed by GeneralLink , rep-
+          resenting any link a vehicle may possess. In HeavyDutyTruck , a more specialized
+          part, the feature heavyDutyLinks is introduced and declared to subset allCon‐
+          nections . This is ordinary subsetting: every value of heavyDutyLinks must also
+          be one of the truck's allConnections, thereby constraining that subset to
+          HitchLink connections, which is a specialization of GeneralLink .
+
+          The example then introduces a specific connection, trailerHitch , which further
+          refines the structure. Inside trailerHitch , each end uses reference subsetting
+          ( ::> ) to identify exactly which part usages it connects ( trailerPlate on one
+          side and towedUnit on the other). Reference subsetting serves here as a syntactic
+          marker that this connection end is explicitly bound to those features.
+
+          Finally, the declaration subsets heavyDutyLinks requires the trailerHitch
+          connection itself to be one of the values permitted by heavyDutyLinks , complet-
+          ing the refinement from a general connection category to a specific connected
+          element.
+
+          Purpose
+
+          Subsetting serves as a semantic constraint that clarifies structural or membership
+          relationships between related features. It is especially useful when one feature
+          represents a general collection, and another identifies a meaningful subset of that
+          collection (such as officers being a subset of crew or payload sensors being a
+          subset of all sensors ). This provides clarity, prevents duplication, and enforces
+          consistency: an element that appears in the subset must also appear in the
+          superset.
+
+          From a design perspective, subsetting complements specialization and redefini-
+          tion by adding a constraint dimension rather than an evolutionary or replacement
+          one. While redefinition alters the type, behavior, or multiplicity of an inherited
+          feature to make it more specific, subsetting refines how features are related
+          within a single level of definition. Redefinition answers "what replaces or changes
+          this feature in a derived definition?" Subsetting answers "which portion of this ex-
+          isting feature does this one represent?"
+
+          Subsetting thus contributes to architectural clarity by explicitly modeling the in-
+          clusion hierarchy of features within a system. It provides a means to define spe-
+          cialized groupings or classifications of components, roles, or resources, while en-
+          suring that these always remain consistent with the overall structure.
+
+          Formally, subsetting is a kind of specialization. Both express that one element's in-
+          stances form a subset of another's, differing only in what kinds of elements they
+          relate:
+
+                     Specialization applies between definitions (types or classifiers).
+                     Subsetting applies between features (usages or members within a definition).
+
+          Because the semantics are the same (the left-hand side denotes a more specific sub-
+          set of the right-hand side), SysML v2 (via KerML) uses the same shorthand nota-
+          tion :> for both. This unifies the conceptual model of refinement and makes the
+          language more coherent: whether applied to part definitions or features, the
+          meaning is consistent. For clarity, the keyword subsets can be used explicitly
+          when referring to features, making the relationship clear to both readers and
+          tools.
+
+          Usage
+
+          Subsetting is used to define a constrained relationship between features that
+          share a common context. In textual notation, it is expressed using either the
+          shorthand :> or the keyword subsets following the feature declaration.
+
+          A subsetting feature inherits the type of the superset (or a subtype thereof) and
+          represents a restricted portion of its values or instances.
+
+          Subsetting is most often used for the following purposes:
+
+                     To identify specialized groupings within a general collection (for example,
+                     officers subset crew )
+                     To define typed subsets of a redefined or generalized feature (e.g., gasoli‐
+                     neEngine and electricEngine subset engine )
+                     To constrain membership when part multiplicity has been redefined or ex-
+                     panded, ensuring that specialized members remain consistent with the
+                     broader feature's semantics
+
+          The following example shows engine subsetting in a hybrid car model. It contrasts
+          redefinition and subsetting in a single, coherent model fragment:
+
+                 package 'SubsettingExample Pkg'{
+                    private import ScalarValues::*;
+                    private import SI::*;
+                    private import ISQ::*;
+                  /* --- Generic definitions --- */
+                    part def Engine {
+                       attribute powerOutput : PowerValue;
+                    }
+                    part def GasolineEngine :> Engine {
+                       attribute fuelType : String = "Gasoline";
+                    }
+                    part def ElectricEngine :> Engine {
+                       attribute voltage : SourceVoltageValue;
+                    }
+                  /* --- Reference architecture --- */
+                    part def Car {
+                       part engine [1..*] : Engine;
+                    }
+                  /* --- Specialized (specific) architecture --- */
+                    part def HybridCar :> Car {
+                  /* Redefine the base engine to exactly two engines */
+                       part :>> engine[2] : Engine;
+                  /* Define subsets to identify the types of each engine */
+                       part electricEngine : ElectricEngine subsets engine;
+                       part gasolineEngine : GasolineEngine subsets engine;
+                       assert constraint {
+                          electricEngine.voltage > 0[V] and
+                          gasolineEngine.fuelType == "Gasoline"
+                       }
+                       doc /* A HybridCar has two engines—a gasoline engine and an electric motor—both of which subset the general engine collection inherited from Car
+                    }
+                  /* Example occurrence */
+                    occurrence MyHybrid : HybridCar;
+                 }
+
+          This example is shown graphically in Figure 9.3.
+
+          Figure 9.3 – Engine subsetting in a hybrid car model
+
+          The base architecture defines a generic Car with one or more engines. Two spe-
+          cialized engine types ( ElectricEngine and GasolineEngine ) specialize the base
+          Engine . A HybridCar then specializes Car , redefines the inherited engine fea-
+          ture to allow two engines, and constrains their composition using subsetting to in-
+          dicate that one engine is electric and the other is gasoline.
+
+          Subsetting is therefore a form of feature specialization: it narrows the permitted
+          membership of a feature without replacing the broader feature. The shared :>
+          notation connects it conceptually with specialization, while the subsets keyword
+          can make the relationship explicit.
+
+          Satisfy
+          In SysML v2, satisfaction is expressed through a satisfy requirement usage,
+          which identifies a model feature (such as a part, parameter, or behavior) as sat‐
+          isfy ing a requirement. It answers the traceability question: "What in the design
+          satisfies this requirement?"
+
+          Purpose
+
+          Satisfaction is central to requirements traceability. It connects stakeholder intent
+          to the technical elements intended to fulfill it. Through satisfaction, each require-
+          ment can be explicitly tied to one or more model elements, helping engineers,
+          managers, and auditors assess whether the requirements are appropriately ad-
+          dressed in the design. Satisfaction links can also support verification and certifica-
+          tion workflows by connecting requirements with design elements and related
+          verification evidence.
+
+          This supports regulatory audits, design reviews, and safety or mission assurance
+          processes, where evidence of traceability is required.
+
+          In practice, satisfy supports:
+
+                     Requirements coverage analysis, identifying which requirements are imple-
+                     mented and which remain unaddressed
+                     Impact analysis, showing which design elements are affected by changes to a
+                     requirement
+                     Bidirectional traceability, linking requirements to parts, behaviors, inter-
+                     faces, and constraints that demonstrate satisfaction
+
+          In this way, satisfy requirement usages connect requirements with the design
+          elements intended to fulfill them.
+
+          Usage
+
+          Use a satisfy requirement usage to identify a model element that fulfills a re-
+          quirement. The satisfy ing element can be a part, behavior, or constraint. In tex-
+          tual notation, the keyword satisfy is followed by the requirement being
+          addressed.
+
+          A design element may satisfy multiple requirements, and a requirement may be
+          satisfied by several elements. Satisfy requirement usages can be applied at dif-
+          ferent levels of abstraction, from system architecture to component-level
+          implementation.
+
+          In practice, although satisfy requirement usages are declared directly within
+          design elements (typically alongside part, behavior, or constraint definitions), the
+          usages themselves are managed and analyzed primarily in tabular or matrix
+          form. Most modeling tools present satisfaction links within a design × require-
+          ments matrix, where the rows represent requirements and the columns represent
+          design elements that may satisfy them. The presence (or absence) of a mark or
+          symbol in a cell indicates a corresponding satisfy requirement usage exists.
+
+          This matrix view provides a powerful visual means of assessing coverage and
+          compliance. Empty rows immediately highlight unsatisfied requirements, while
+          empty columns indicate design elements with no associated requirements, possi-
+          bly pointing to unnecessary or undocumented features. The same structure also
+          supports impact analysis: when a requirement changes, you can quickly identify
+          which design elements are linked through satisfaction links and therefore must
+          be re-examined to ensure continued compliance.
+
+          Because of its clarity and analytic utility, the design × requirements matrix is of-
+          ten a central artifact in system reviews and certification packages, serving as both
+          a traceability map and a compliance dashboard. It transforms the individual sat‐
+          isfy declarations embedded in the model into a coherent, verifiable picture of
+          requirement coverage across the entire system.
+
+          For example, a Vehicle part may satisfy a MassLimit requirement, while an
+          ElectricDriveSubsystem might satisfy an EfficiencyRequirement or
+          RangeRequirement . Each of these links provides a verifiable declaration of design
+          intent, allowing requirement compliance to be analyzed automatically within a
+          model-based workflow.
+
+          As of this writing, Cameo Systems Modeler for SysML v2 does not support matri-
+          ces, but it can, with some effort, create a table that exposes the parts and require-
+          ments they satisfy. Creating the view is somewhat involved, so a full explanation
+          is beyond the scope of this book. The following textual notation fragment creates
+          a view usage that generates a satisfaction table in Cameo:
+
+                 view 'Satisfaction Table' : DS_Views::TabularViews::gt{
+                         expose VehicleDesign::**;
+                                  filter @SysML::PartUsage or @SysML::PartDefinition;
+                                  filter KerML::Element::isLibraryElement == false;
+                                  render rendering :>> asTable {
+                                      // remove columns you don't want with [0] multiplicity
+                                      view :>> 'Declared Name';
+                                      view :>> 'Declared Short Name' [0];
+                                      view :>> Documentation [0];
+                                      view SatisfiedRequirements : DS_Views::CoreViews::ColumnByExpressionView :> column {
+                                          render rendering : DS_Views::CoreViews::ElementCellRendering :>> asTableCell {
+                                              calc :>> getValue {
+                                                  in rowElement : KerML::Element;
+                                                       (rowElement as SysML::Usage).nestedRequirement
+                                                         as SysML::SatisfyRequirementUsage ??
+                                                       (rowElement as SysML::Definition).ownedRequirement
+                                                         as SysML::SatisfyRequirementUsage
+                                                }
+                                           }
+                                      }
+                                  }
+                        }
+
+          The preceding example is not part of the system model itself. It defines a Cameo-
+          specific view that presents requirement satisfaction in tabular form. Parts 1 and 2
+          create the model.
+
+          In Part 1, a set of six simple requirements is defined for a generic vehicle system.
+          Each requirement includes a formal require constraint that can later be bound
+          to design attributes. Together, they define the key performance and operational
+          requirements of a mid-sized passenger vehicle:
+
+                 package VehicleContext {
+                     private import ScalarValues::*;
+                        private import ISQ::*;
+                        abstract part def Vehicle {
+                            attribute vehicleMass : MassValue;
+                            attribute fuelEfficiency : Real;
+                            attribute range : LengthValue;
+                                  attribute timeTo100 : TimeValue;
+                                  attribute brakingDistance : LengthValue;
+                                  attribute cargoVolume : VolumeValue;
+                        }
+                 }
+                 package VehicleRequirements {
+                     private import ScalarValues::*;
+                     private import ISQ::*;
+                     private import SI::*;
+                     private import MeasurementReferences::*;
+                        private import VehicleContext::*;
+                        comment /* --- Functional and performance requirements --- */
+                        attribute def CarEfficiencyUnit :> DerivedUnit;
+                        attribute <'km/L'> kilometrePerLiter : CarEfficiencyUnit;
+                        requirement <R1> MassLimit {
+                                  subject vehicle : Vehicle;
+                                  require constraint {
+                                      vehicle.vehicleMass <= 2500 [kg]
+                                  }
+                                  doc /* The vehicle shall not exceed a total mass of 2500 kg. */
+                        }
+                        requirement <R2> FuelEfficiency {
+                            subject vehicle : Vehicle;
+                            require constraint {
+                                vehicle.fuelEfficiency >= 20 ['km/L']
+                                  }
+                                  doc /* The vehicle shall achieve at least 20 km per liter of fuel. */
+                        }
+                        requirement <R3> Range {
+                            subject vehicle : Vehicle;
+                            require constraint {
+                                      vehicle.range >= 400 [km]
+                                  }
+                                  doc /* The vehicle shall have a driving range of at least 400 km. */
+                        }
+                        requirement         <R4> Acceleration {
+                                  subject vehicle : Vehicle;
+                                  require constraint {
+                                      vehicle.timeTo100 <= 9 [s]
+                                  }
+                                  doc /* The vehicle shall accelerate from 0 to 100 km/h in 9 seconds or less. */
+                        }
+                        requirement <R5> BrakingDistance {
+                            subject vehicle : Vehicle;
+                            require constraint {
+                                vehicle.brakingDistance <= 40 [m]
+                                  }
+                                  doc /* The vehicle shall stop from 100 km/h in 40 meters or less. */
+                        }
+                        requirement <R6> CargoCapacity {
+                            subject vehicle : Vehicle;
+                                  require constraint {
+                                      vehicle.cargoVolume >= 450 [L]
+                                  }
+                                  doc /* The vehicle shall provide at least 450 liters of cargo space. */
+                        }
+                 }
+
+          Each requirement here expresses a single verifiable property of the system. In a
+          real model, these could be grouped into categories (performance, safety, comfort)
+          or linked hierarchically as part of a requirements package.
+
+          Part 2 defines the design elements that satisfy these requirements. The following
+          package defines the PassengerVehicle part definition and its specialized vari-
+          ant, HybridVehicle , both of which satisfy some or all of the preceding require-
+          ments. The satisfy requirement usages are declared within the design elements
+          themselves, directly linking them to the requirements they fulfill:
+
+                 package VehicleDesign {
+                     private import VehicleContext::*;
+                        public import VehicleRequirements::*;
+                        //attribute <'kWh'> kilometrePerLiter : EnergyUnit;
+                        comment /* --- Base vehicle design --- */
+                        part def PassengerVehicle :> Vehicle {
+                            attribute vehicleMass : MassValue = 2300 [kg];
+                            attribute fuelEfficiency : ScalarValue = 22 ['km/L'];
+                                  attribute range : LengthValue default = 450 [km];
+                                  attribute timeTo100 : TimeValue = 8.5 [s];
+                                  attribute brakingDistance : LengthValue = 38 [m];
+                                  attribute cargoVolume : VolumeValue = 470 [L];
+                                  comment /* Declare satisfaction of requirements */
+                                  satisfy MassLimit;
+                                  satisfy FuelEfficiency;
+                                  satisfy Range;
+                                  satisfy Acceleration;
+                                  satisfy BrakingDistance;
+                                  satisfy CargoCapacity;
+                        }
+                        comment /* --- Specialized variant: Hybrid vehicle --- */
+                        part def HybridVehicle :> PassengerVehicle {
+                            attribute batteryCapacity : EnergyValue = 12000 ['W h'];
+                                  attribute electricRange : LengthValue = 60 [km];
+                                  attribute :>> range = 450[km] + electricalRange;
+                                  assert constraint { range >= 450 [km];
+                                  assert constraint {
+                                      range == 450 [km] + electricRange
+                                  }
+                                  comment /* Inherits satisfaction of base requirements */
+                                  comment /* Optionally add new requirement satisfaction, e.g., emission or fuel-saving */
+                        }
+                        comment /* --- Example occurrence representing a specific design --- */
+                        occurrence def VehicleProject {
+                            part sedan : PassengerVehicle;
+                            part hybrid : HybridVehicle;
+                        }
+                 }
+
+          This example is shown graphically in Figure 9.4.
+
+          Figure 9.4 – Requirement satisfaction in the vehicle model– Requirement satisfaction
+          in the vehicle model
+
+          Figure 9.5 shows the satisfaction table discussed earlier.
+
+          Figure 9.5 – Vehicle requirements satisfaction table– Vehicle requirements satisfac-
+          tion table
+
+          The table turns individual satisfy declarations into a coverage view, making gaps
+          visible across requirements and design elements. When a relationship needs to
+          record influence or reliance rather than requirement fulfillment, however, a de-
+          pendency is the more appropriate construct.
+
+          Dependency
+          A dependency expresses that one model element relies on or is affected by an-
+          other, without specifying a particular semantic mechanism such as flow, alloca-
+          tion, or satisfaction. It conveys a trace or influence relationship: if the supplier ele-
+          ment changes, the dependent (client) element may require review or modifica-
+          tion. Dependencies provide a general-purpose relationship for expressing re-
+          liance or influence.
+
+          Purpose
+
+          Dependencies provide a foundation for traceability, change impact analysis, and
+          architectural understanding. They link elements across domains, disciplines, or
+          abstraction levels that influence one another but are not connected by structural,
+          behavioral, or requirement-based semantics.
+
+          In SysML v1, this role was served by the trace relationship. SysML v2 eliminates
+          trace in favor of the more general dependency, unifying the language and avoid-
+          ing redundant constructs. Thus, a dependency in SysML v2 can be used to express
+          trace-like relationships, maintaining flexible and bidirectional traceability with-
+          out implying causality or flow.
+
+          Typical uses include the following:
+
+                     Impact analysis: Identifying which components or specifications must be
+                     revisited when a related element changes.
+                     Cross-domain traceability: Linking model elements to external artifacts
+                     such as interface specifications, standards, or documents.
+                     Inter-system dependencies: Capturing relationships between separately de-
+                     veloped systems or subsystems (such as avionics and propulsion).
+                     Documented influence: Showing that a particular design, test, or analysis
+                     depends on the validity or existence of another model element.
+
+          Dependencies are non-assertive: they do not enforce behavioral rules or flow se-
+          mantics. Their purpose is to make implicit relationships explicit, improving trans-
+          parency, maintainability, and coordination across complex systems.
+
+          Usage
+
+          Dependencies are declared using the dependency from ... to ... syntax in
+          textual SysML v2 notation. The from clause identifies the client (dependent ele-
+          ment), and the to clause identifies the supplier (the element being depended
+          upon). This directional relationship is read as "the element on the left depends on
+          the element on the right."
+
+          Dependencies can relate any kinds of elements (parts, behaviors, requirements,
+          or documents), making them ideal for cross-cutting traceability across diverse
+          model layers.
+
+          This example presents binary dependency, which involves two participants:
+
+                 package FlightSystemDependencies {
+                        private import ScalarValues::*;
+                        private import SI::*;
+                        part def NavigationProcessor {
+                            attribute positionAccuracy : Real; /* meters */
+                            doc /* Provides navigation and position data to other subsystems. */
+                        }
+                        part def FlightControlComputer {
+                            attribute updateRate : FrequencyValue;
+                            doc /* Executes flight-control laws based on navigation data. */
+                        }
+                        /* Binary dependency */
+                        dependency from FlightControlComputer to NavigationProcessor {
+                            doc /* FlightControlComputer depends on NavigationProcessor for position updates. */
+                        }
+                 }
+
+          Here, the FlightControlComputer (client) depends on the NavigationProcessor
+          (supplier). Changes to the processor's interface, data rate, or accuracy could re-
+          quire re-validation of the flight control algorithms. This explicit dependency sup-
+          ports impact analysis and traceability in reviews.
+
+          The next example presents an n-ary dependency:
+
+                 package MissionSystemDependencies {
+                    private import ScalarValues::*;
+                    private import SI::*;
+                       part def MissionComputer {
+                          attribute computationalLoad : Real;
+                          doc /* Central computing unit performing mission management and sensor fusion. */
+                       }
+                       part def PowerSubsystem {
+                          attribute outputVoltage : SourceVoltageValue;
+                       }
+                       part def FlightSoftware {
+                          attribute versionID : String;
+                       }
+                       part def SensorNetwork {
+                          attribute dataRate : Real;
+                       }
+                       /* N-ary dependency: one client, multiple suppliers */
+                       dependency MissionComputerDependencies
+                              from MissionComputer
+                              to PowerSubsystem, FlightSoftware, SensorNetwork {
+                                 doc /* MissionComputer depends on power, software, and sensor data availability. */
+                              }
+                 }
+
+          This dependency captures a multi-supplier relationship: the MissionComputer re-
+          lies on the three listed elements for successful operation. Any changes in power,
+          software version, or data interfaces could affect its function or performance,
+          which can be revealed easily in impact-analysis reports. The examples are pre-
+          sented graphically in Figure 9.6.
+
+          Figure 9.6 – Binary and n-ary dependency relationships
+
+          Best practices:
+
+                     Use dependency as the weakest valid link: When no stronger relation applies
+                     ( allocate , satisfy , connection , and so on), dependency provides a neu-
+                     tral way to document relationships without implying semantics that do not
+                     exist.
+                     Employ for impact and trace analysis: When a supplier changes, dependency
+                     graphs highlight which clients require review or regression testing.
+                     Apply across abstraction layers: Dependencies can connect elements from
+                     different model levels, linking requirements, designs, analyses, documents,
+                     or verification artifacts.
+                     Name complex dependencies meaningfully: Use descriptive names (such as
+                     ThermalModelDependsOnStructure ) to make cross-references intelligible in
+                     diagrams and tables.
+                     Avoid overuse: Because dependency carries no semantics beyond being af-
+                     fected by, it should not replace more specific relationships.
+
+          Dependencies in SysML v2 are lightweight, general-purpose relationships that
+          capture influence, reliance, or trace connections between model elements. They
+          replace the trace relation from SysML v1 and serve as the universal link for
+          cross-domain, non-semantic, or documentation relationships. Because they are se-
+          mantically neutral yet explicitly directional, dependencies are indispensable for
+          change management, model traceability, and system impact analysis, providing
+          the connective tissue that ensures no important relationship remains hidden
+          within the model.
+
+          Dependencies make influence visible without assigning responsibility for realiza-
+          tion. When the model must show which element performs, hosts, or realizes an-
+          other, the relationship becomes more specific: an allocation.
+
+          Allocation
+          An allocation represents the assignment or mapping of responsibility from one us-
+          age to another, typically across different domains or abstraction levels. It captures
+          how functional, behavioral, or analytical model elements are realized by structural
+          or physical elements within a system.
+
+          Allocations answer questions such as the following:
+
+                     Which component performs this function?
+                     Where is this behavior executed?
+                     On what hardware is this software deployed?
+
+          In SysML v2, an allocation is formally defined as a specialization of a connection,
+          linking two features of parts to indicate a mapping of execution, performance, or
+          responsibility between them. This differs from SysML v1, where allocation was a
+          specialization of abstraction.
+
+          Purpose
+
+          Allocations play a central role in systems engineering by connecting abstract in-
+          tent to concrete realization. They make explicit the relationships between what
+          the system must do (functions, behaviors, or capabilities) and what performs it
+          (components, subsystems, or resources). Without allocation, these relationships
+          often remain implicit or undocumented, leading to gaps in traceability, unclear
+          responsibilities, and design inconsistencies.
+
+          Allocations support the following modeling intentions:
+
+                     Bridging abstraction levels: They connect system functions, behaviors, or
+                     analysis models with the physical architecture that performs or hosts them
+                     Supporting trade studies: Allocation enables engineers to evaluate alterna-
+                     tive deployment mappings (for example, which processor runs which func-
+                     tion) without changing the functional or structural models themselves
+                     Ensuring completeness and traceability: Every function can be shown to have
+                     an assigned performer, and every component can be traced back to its as-
+                     signed purpose
+                     Facilitating verification and integration: Allocations form the foundation for
+                     verifying that all required functions are implemented and that their perfor-
+                     mance constraints are achievable in their assigned context
+
+          Usage
+
+          In textual notation, an allocation is written with the allocate keyword, mapping
+          a source feature to a target feature. Semantically, each allocate statement cre-
+          ates an instance of the built-in Allocation (from SysML::Allocations ).
+
+          It is important to note that both ends must ultimately be usages, not definitions
+          (that is, part usages or their features).
+
+          This example demonstrates how software functions can be allocated to hardware
+          resources in an avionics system:
+
+                 package AllocationExample {
+                     private import ScalarValues::*;
+                     private import SI::*;
+                     comment /* Behavior definition (type) and usage (feature) */
+                        action faultMonitor {
+                            in period : TimeValue;
+                            action logFault;
+                            action scheduleNextTest;
+                        }
+                        comment /* Structure */
+                        part def DataLogger {
+                            attribute capacity : Real;
+                        }
+                        part def FlightComputer {
+                                  attribute cores : Integer;
+                        }
+                        part def AvionicsSystem {
+                            part logger : DataLogger;
+                            part computer : FlightComputer;
+                        }
+                        part avionics : AvionicsSystem;
+                        comment /* Quick generic allocation (host): OK */
+                        comment /* Explicit kinds: specialize Allocation with typed ends */
+                        allocation def HostAllocation {
+                                  end behavior : Actions::Action;
+                                  end host : Parts::Part;
+                        }
+                        allocation def ResourceAllocation {
+                            end behavior : Actions::Action;
+                            end resource : Parts::Part;
+                        }
+                        comment /* Use the single-statement style for allocation usages */
+                        allocation allocate faultMonitor.scheduleNextTest to avionics.computer;
+                        allocation FaultMonExecOnCPU : AllocationExample::HostAllocation allocate AllocationExample::faultMonitor to AllocationExample::avionics.computer
+                        allocation FaultMonUsesLogger : AllocationExample::ResourceAllocation allocate AllocationExample::faultMonitor.logFault to AllocationExample::avio
+                 }
+
+          Figure 9.7 shows these allocation usages graphically, illustrating how the behav-
+          iors are allocated to the corresponding avionics parts.
+
+          Figure 9.7 – Generic and typed allocations in an avionics system
+
+          This example demonstrates two styles of allocation, typed and untyped.
+
+                     Style A (generic allocation usage): allocation allocate
+                     faultMonitor.scheduleNextTest to avionics.computer; uses the built-in
+                     Allocation directly. It is concise and perfectly fine when you do not need
+                     extra typing or categorization.
+                     Style B (typed allocation usage): Custom allocation kinds such as
+                     HostAllocation and ResourceAllocation are defined with typed ends
+                     ( behavior : Actions::Action , host/resource : Parts::Part ), and spe-
+                     cific allocation usages are then typed by those definitions. This approach
+                     provides several benefits:
+                              Adds self-documenting intent ( host versus resource ).
+                              Enables validation (tools can check end types).
+                              Improves querying/filtering (such as "show all HostAllocation
+                              usages").
+
+          It is good to know that these allocations are valid because both ends are usages
+          and participate in a usage ownership chain whose highest-level owner is a part
+          usage. The following points explain why these allocations are valid:
+
+                     faultMonitor.scheduleNextTest and faultMonitor.logFault are action
+                     features owned under faultMonitor
+                     avionics.computer and avionics.logger are part features of the part us-
+                     age avionics : AvionicsSystem .
+                     Because both ends are features of occurrences, the allocator can form a valid
+                     connection.
+
+          Beyond mapping behaviors to their performers, allocation can also describe a
+          system's deployment architecture: the assignment of domain-specific elements
+          (software, electronic, mechanical, chemical, nuclear, or multimodal) to their phys-
+          ical or logical hosting contexts.
+
+          Here, deployment architecture describes where different engineering disciplines
+          contribute to the system design. This book uses the term facet for a discipline-spe-
+          cific contribution, such as a software, electronic, or mechanical facet. Facet is
+          used only as a teaching term here; it is not a SysML v2 term. The remainder of this
+          subsection uses standard SysML v2 constructs (metadata and allocation) to repre-
+          sent discipline-specific contributions to the model, which this book refers to as
+          facets.
+
+          Where the system architecture defines what exists, the deployment architecture
+          defines the mapping of system properties to engineering facets.
+
+          Facets are identified in a model through metadata that records the engineering
+          discipline associated with a part or other model element. This metadata can be ap-
+          plied to any classifier or usage to mark its disciplinary origin.
+
+          A reusable package, DisciplinesLibrary , provides the necessary enumeration
+          and metadata definition:
+
+                 library package DisciplinesLibrary {
+                     comment
+                     /* ------------------------------------------------------------------ *
+                      * Enumeration of engineering disciplines
+                      * ------------------------------------------------------------------ */
+                     enum def DisciplineKind {
+                         Multimodal;
+                         Software;
+                         Electronics;
+                                  Mechanical;
+                                  Chemical;
+                                  Nuclear;
+                        }
+                        comment
+                        /* ------------------------------------------------------------------ *
+                         * Metadata definition for applying discipline facets
+                         * ------------------------------------------------------------------ */
+                        metadata def facet {
+                           discipline : DisciplineKind;
+                        }
+                 }
+
+          The DisciplinesLibrary package can be imported into any model that wishes to
+          annotate its parts or structures with discipline information. Having a standard-
+          ized discipline metadata definition promotes consistency across models and
+          toolchains.
+
+          Each part or component can then be annotated with its corresponding discipline
+          facet using the @facet tag, as shown:
+
+                        private import DisciplinesLibrary::*;
+                        part def Processor {
+                            @facet {     :>> discipline = DisciplineKind::Electronics;
+                            }
+                        comment /* -------- Faceted physical parts -------- */
+                        part flightSoftware {
+                            @facet { :>> discipline = DisciplineKind::Software; }
+                            }
+                        }
+
+          The @facet annotation makes the participation of each engineering domain ex-
+          plicit. This supports discipline-specific viewpoints and facet-based filtering, allow-
+          ing a model to be visualized from mechanical, electronic, or software perspectives
+          as needed.
+
+          Once facets have been identified, allocation can be used to express deployment
+          architecture (how different facets are combined, hosted, and executed across do-
+          mains). These allocations reveal how software executes on electronics, how elec-
+          tronics are integrated into mechanical structures, and how physical and logical
+          systems cooperate. The following example shows how metadata and allocations
+          work together to connect logical system properties to their physical realizations
+          while distinguishing the engineering disciplines involved in each facet of the
+          design:
+
+                 package DeploymentArchitecture {
+                        private import Allocations::*;
+                        private import DisciplinesLibrary::*;
+                        private import ScalarValues::*;
+                        private import ISQ::*;
+                        comment /* -------- Logical spacecraft: system (non-facet) properties -------- */
+                        part def Spacecraft_Logical {
+                            attribute powerBudget : PowerValue;
+                            attribute computeBudget : Real;
+                            attribute massBudget : MassValue;
+                            action navigate;
+                        }
+                        part def Processor {
+                            @ facet {   :>> discipline = DisciplineKind::Electronics; }
+                            comment /* -------- Faceted physical parts -------- */
+                            part flightSoftware {
+                                @ facet {   :>> discipline = DisciplineKind::Software; }
+                            }
+                        }
+                        part def PowerSupply {
+                            @ facet {   :>> discipline = DisciplineKind::Electronics; }
+                        }
+                        part def AvionicsRack {
+                            @ facet {   :>> discipline = DisciplineKind::Mechanical; }
+                            part cpuBoard : Processor {
+                                @ facet {   :>> discipline = DisciplineKind::Electronics; }
+                            }
+                            part powerUnit : PowerSupply {
+                                @ facet {   :>> discipline = DisciplineKind::Electronics; }
+                            }
+                        }
+                        comment /* -------- Physical spacecraft: owns assembly -------- */
+                        part def Spacecraft_Physical {
+                            @ facet { discipline = DisciplineKind::Multimodal; }
+                            part rack : AvionicsRack {
+                                @ facet {   :>> discipline = DisciplineKind::Mechanical; }
+                            }
+                        }
+                        comment /* Allocation usages of the built-in Allocation, no custom defs needed */
+                        dependency from Spacecraft_Physical to Spacecraft_Logical;
+                        part spacecraft_physical : Spacecraft_Physical {@ facet { discipline = DisciplineKind::Multimodal; } }
+                        part spacecraft_logical : Spacecraft_Logical;
+                        allocation allocate spacecraft_logical.powerBudget to spacecraft_physical.rack.powerUnit;
+                        allocation allocate spacecraft_logical.massBudget to spacecraft_physical;
+                        allocation allocate spacecraft_logical.computeBudget to spacecraft_physical.rack.cpuBoard;
+                        allocation allocate spacecraft_logical.navigate to spacecraft_physical.rack.cpuBoard.flightSoftware;
+                 }
+
+          The example is represented graphically in Figure 9.8.
+
+Figure 9.8 – Allocation of system properties to engineering facets
+
+The model defines a metadata definition, facet (from the DisciplinesLibrary ),
+which is used to tag each physical part with a discipline value from the
+DisciplineKind enumeration. This metadata identifies which engineering domain— Mechanical , Electronics , Software , or Multimodal —is responsible for
+each part's realization.
+
+For instance, the AvionicsRack and its powerUnit are marked Mechanical and
+Electronics , respectively, while the flightSoftware inside the Processor is
+explicitly identified as Software . The Spacecraft_Physical itself is tagged
+Multimodal to indicate that it integrates contributions from multiple engineering
+disciplines.
+
+Logical system-level properties such as powerBudget , computeBudget , massBud‐
+get , and the navigate action are defined in the Spacecraft_Logical part definition. These represent abstract system needs and behaviors without reference to
+any implementation technology.
+
+The allocations at the end of the model formally map these logical features to the
+physical components that realize them:
+
+           powerBudget → powerUnit : PowerSupply ( Electronics )
+           massBudget → spacecraft_physical : Spacecraft_Physical
+           ( Multimodal )
+           computeBudget → cpuBoard : Processor ( Electronics )
+           navigate → flightSoftware ( Software )
+
+Together, the use of facet metadata and allocation relations provides a clean,
+traceable bridge from system-level intent to cross-disciplinary implementation.
+This pattern supports deployment architecture modeling by showing how different engineering domains collectively realize a logical system design through their
+respective physical facets.
+
+Connection
+A connection establishes a structural link between features of parts. It expresses
+that two (or more) features are structurally related in a way that allows association, flow, or value binding between them.
+
+Connections represent static structural relationships, not behavioral invocations
+or interactions. In SysML v2, behaviors (such as actions invoking subactions or
+messages) use references to parts or ports directly rather than connections. Thus,
+connections are not a mechanism for behavior execution; they are a modeling
+construct for structure and continuity within a system's composition.
+
+Purpose
+
+Connections exist to show physical or logical continuity between parts. They are
+the "wires," "pipes," or "links" that enable parts to exchange material, energy, or
+information or (in the case of binding connections) to share identical property
+values.
+
+Connections serve three main purposes in systems modeling:
+
+           Supporting flows: Connections provide the structural path for flow properties
+           and flow connections, establishing where things move or are exchanged (be
+           they signals, fluids, electrical power, or data).
+           Establishing continuity: A connection asserts that two features of parts are
+           joined in a system context. For example, two hydraulic components may be
+           connected via their fluid ports, or two electrical subsystems by their power
+           terminals.
+           Value equality and binding (binding connections): A binding connection en-
+           forces equality of values between properties. For instance, the pressure attri-
+           bute at one end must equal the pressure attribute at the other, ensuring con-
+           sistency between related subsystems or analytical models.
+
+Connections are thus essential for flow modeling, continuity modeling, and value
+consistency, but not for message-based collaboration or invocation semantics.
+Regular connections are associative; they link features through which flow or association occurs. Binding connections are constraining; they tie features together
+by requiring that their values remain equal.
+
+Connections may occur directly between parts or part definitions, or between the
+ports of parts. While most connections represent structural or flow continuity,
+there is a specialized form of connection called an interface that occurs specifically between ports. Interface connections extend the basic connection semantics
+to define the behavioral contracts governing interactions between parts.
+Interfaces are discussed in the next section.
+
+Usage
+
+Connections are defined using the connection def construct and instantiated
+within part definitions or system contexts using connect statements. SysML v2
+supports two major kinds:
+
+           Regular connections represent physical or logical links that can carry flow or
+           association.
+           Binding connections represent value equality relationships between features.
+
+The following example illustrates both types within a single, coherent system
+model:
+
+       package 'Connection Example Pkg' {
+              private import Parts::*;
+              private import Ports::*;
+              private import Connections::*;
+              private import ScalarValues::*;
+              private import SI::*;
+              comment /* Define a simple pressure port */
+              port def PressurePort {
+                  out attribute pressure : PressureValue;
+              }
+              comment /* Component parts */
+              part def Pump {
+                  attribute outletPressure : PressureValue;
+                  port outlet : PressurePort;
+                  port backupOutlet : PressurePort;
+              }
+              part def Valve {
+                  attribute inletPressure : PressureValue;
+                  port inlet : ~PressurePort;
+                  port backupInlet : ~PressurePort;
+              }
+              part def Sensor {
+                     attribute measuredPressure : PressureValue;
+              }
+              comment /* Regular connection type: fluid link between parts */
+              connection def FluidConnection {
+                  end source : PressurePort;
+                  end sink : PressurePort;
+              }
+              comment /* Regular connection type: link between ports */
+              comment /* System assembly */
+              part def HydraulicSystem {
+                     part pump : Pump;
+                     part valve : Valve;
+                     part sensor : Sensor;
+                     comment /* 1) Regular connection (parts): pump → sensor */
+                     connection connect pump to sensor;
+                     comment /* 2) Binding connection (values): valve.inletPressure == sensor.measuredPressure */
+                     binding bind valve.inletPressure = sensor.measuredPressure;
+                     comment /* 3) Regular connection (ports): pump.outlet ↔ valve.inlet */
+                     connection connect pump.outlet to valve.inlet;
+                     connection pl : FluidConnection connect pump.backupOutlet to valve.backupInlet;
+              }
+       }
+
+Connectors in this example are shown graphically in Figure 9.9.
+
+Figure 9.9 – Connection mechanisms in a hydraulic system– Connection mechanisms
+in a hydraulic system
+
+The example uses three connection mechanisms: an untyped connection for simple topological linkage, a binding connection for value equality, and a typed
+FluidConnection for a reusable connection with explicit end types. The model
+begins with the definition of a simple PressurePort , which provides an outgoing
+flow of pressure values. Its conjugate form (declared with the tilde ~ operator)
+reverses flow direction, allowing compatible inlet and outlet ports to connect
+correctly.
+
+The system's key components— Pump , Valve , and Sensor —are defined next:
+
+           The Pump produces pressure through two outlets: a primary and a backup.
+           The Valve receives pressure through corresponding conjugate ports.
+           The Sensor monitors pressure by binding to the Valve 's inletPressure
+           value.
+
+The FluidConnection definition follows. This regular connection between ports
+represents generic physical linkage (for instance, a hydraulic hose).
+
+The HydraulicSystem then assembles these parts and demonstrates four
+connections:
+
+           Regular part-to-part connection ( pump to sensor ): This lightweight declara-
+           tion expresses structural continuity without introducing a typed connection
+           element. It is suitable for simple topological linkage that the tool can render
+           as a line between parts.
+           Binding connection ( valve.inletPressure to sensor.measuredPressure ):
+           This enforces value equality between the Valve 's inlet pressure and the
+           Sensor 's measurement, ensuring consistency across the model. The binding
+           implicitly instantiates a BindingConnection , making the two attributes se-
+           mantically identical.
+           Regular port connection ( pump.outlet to valve.inlet ): This statement cre-
+           ates a connection directly between ports, representing the primary hy-
+           draulic flow path. It is implicit and lightweight, suitable for straightforward
+           topological connections.
+           Typed connection (using the FluidConnection definition to type the connec-
+           tor between pump.backupOutlet and valve.backupInlet ): Here, the
+           backup ports are connected using a typed connection ( FluidConnection ).
+           This form introduces a named, typed connection usage ( pl ) in the model, ef-
+           fectively making the connector a first-class structural feature. It can later be
+           extended with attributes such as diameter, material, or flow capacity or used
+           for traceability and analysis purposes.
+
+The examples move from simple linkage to progressively more constrained connection mechanisms:
+
+           Use simple connect statements for lightweight, topological relationships.
+           Use bind for equality of values or parameters.
+           Use typed connection usages when a connector itself has engineering signifi-
+           cance or needs to participate in allocation, failure analysis, or trade studies.
+
+This approach unifies structural, parametric, and flow semantics under a single
+modeling concept, allowing modelers to move fluidly from conceptual linkage to
+fully specified, typed interconnections. Again, connections are not needed to support behavioral invocations between model elements but instead represent structural or logical relations between those elements.
+
+Flows over connections
+A flow usage represents the transfer of some payload from a source to a target. It
+defines the direction and continuity of movement (of material, energy, or information) across a connection between two parts or ports. While a connection alone
+only establishes topological linkage, a connection flow adds behavioral semantics
+by specifying what flows and in which direction. This bridges the gap between
+static structure and dynamic interaction.
+
+In SysML v2, a connection flow is expressed using the flow statement within a
+connection definition or connection usage , typically in this form:
+
+       flow from source.feature to sink.feature;
+
+This documents or enforces continuity and directionality across the connection
+ends.
+
+Purpose
+
+Connection flows serve several important purposes in system architecture
+models:
+
+           Clarifying flow direction: Explicitly defining which way material, energy, or
+           information travels.
+           Establishing continuity: Ensuring that corresponding features on connected
+           parts (such as pressure , temperature , or signalValue ) are properly
+           matched.
+           Documenting intended system behavior: Even without full simulation, the
+           flow declarations make the model self-descriptive and analyzable.
+           Bridging part-level features with system-level interactions: Showing how local
+           flow features relate across part boundaries.
+           Supporting transition to interfaces: A well-defined connection flow can later
+           be generalized into an interface definition for reuse.
+
+A connection identifies what is linked; a connection flow additionally identifies
+what is transferred and in which direction.
+
+Usage
+
+Connection flows are defined inside connection def or connection blocks to
+indicate how features relate directionally. A connection flow does not create new
+features; it references existing ones declared in the connected parts or ports. The
+flow statement may be accompanied by binding statements to enforce equality
+for shared properties.
+
+This example demonstrates a hydraulic link with flow semantics:
+
+       package ConnectionFlowExample {
+           private import ScalarValues::*;
+           private import SI::*;
+           /* Port definition with flow-related features */
+              port def FluidPort {
+                  out attribute flowRate : VolumeFlowRateValue;
+                  in attribute pressure : PressureValue;
+              }
+              /* Connection type representing a hydraulic line */
+              connection def HydraulicLine {
+                  end source : FluidPort;
+                  end sink   : ~FluidPort;
+                  /* Define flow direction and continuity */
+                  flow from source.flowRate to sink.flowRate;
+                     binding bind source.pressure = sink.pressure;
+              }
+              /* Components using the ports */
+              part def Pump {
+                  port outlet : FluidPort;
+              }
+              part def Valve {
+                  port inlet : ~FluidPort;
+              }
+              /* System connecting pump to valve */
+              part def HydraulicSystem {
+                  part pump : Pump;
+                  part valve : Valve;
+                  connection mainLine : HydraulicLine
+                      connect pump.outlet to valve.inlet;
+              }
+       }
+
+The elements in this model are shown in Figure 9.10.
+
+Figure 9.10 – Hydraulic line connection flowsHydraulic line connection flows
+
+The example can be explained as follows:
+
+           FluidPort defines directional flow properties: flowRate leaves the part
+           and pressure enters it.
+           The HydraulicLine connection definition introduces flow semantics
+           through two declarations:
+                    flow from source.flowRate to sink.flowRate; establishes direc-
+                  tionality of volumetric flow rate value.
+                    binding bind source.pressure = sink.pressure; ensures shared
+                  pressure at both ends.
+           HydraulicSystem connects two compatible ports ( pump.outlet and
+           valve.inlet ) using the HydraulicLine definition, giving a clear, analyz-
+           able description of both structure and flow.
+
+Note that something seems a bit odd with the HydraulicLine connection definition. The flow between the two ends is both labeled out (so the flow goes from an
+out feature to another out feature), and the binding is between two in features. How can this be? The reason is that one end is conjugated (notice the ~
+character); this implies that feature directions, as stated, are reversed.
+
+Flows versus bindings: What can flow?
+
+A flow in SysML v2 represents directional transference of a payload between features of connected parts or ports. Contrary to common assumption, flows are not
+limited to items such as fluids, electrical current, or data packets; they can also
+apply to attributes, provided those attributes have an in , out , or inout
+direction.
+
+The differences between flows and bindings are summarized in the following
+table:
+
+  Aspect                Flows                                                         Bindings
+
+                        Express directional transfer or propagation from one          Express continuity or equality of values between con-
+  Intent
+                        feature to another                                            nected features
+
+  Typical
+                        For mass, energy, or signal transfer                          For shared parameters or physical balance
+  usage
+
+  Applicable            Any directed feature ( in , out , inout ), such as an item,
+                                                                                      Any valued feature
+  to                    attribute, or even an action parameter
+
+  Semantics             Implies a notion of cause or directionality                   Implies constraint-based equivalence
+
+  Example                   flow from source.flowRate to sink.flowRate;                  binding bind source.pressure = sink.pressure;
+
+Table 9.2 – Key differences between flows and bindings
+
+Flows and bindings can coexist within the same connection or interface:
+
+       flow from source.fluid to sink.fluid;        /* material transfer */
+       binding bind source.pressure = sink.pressure; /* pressure continuity */
+
+This pairing captures the full physical meaning:
+
+           Something moves (flow of an item or signal), and
+           Certain properties remain equal (binding of attributes).
+
+Use flows for directional transfer or causality, and bindings for equality or conservation. The distinction matters because the two constructs express different semantics rather than interchangeable ways of connecting features.
+
+Connection flows are optional but valuable wherever a connection conveys physical or logical exchange rather than static association. They let you capture how
+things move through the system without requiring full behavioral definitions or
+simulation models.
+
+While connections describe what is linked, connection flows describe what travels
+along that link. At larger scales, these patterns can be formalized into interfaces
+for reuse, a natural progression from ad hoc system wiring to standardized interaction contracts.
+
+Interface
+An interface is a specialized kind of connection that relates only ports and formally defines the conditions under which those ports are compatible. Whereas a
+regular connection simply asserts that two features (parts or ports) are linked, an
+interface encapsulates a standardized connectivity pattern between ports of specific types.
+
+In SysML v2, an interface def is a specialization of a connection def whose
+ends are restricted to ports. This specialization allows interfaces to define reusable, typed rules for how ports may interconnect, including any flow relations,
+binding constraints, and type restrictions. Conceptually, a connection states "these
+ports are linked"; an interface states "these ports are linked in a specific, formally
+defined way."
+
+Purpose
+
+Interfaces ensure semantic compatibility between connected ports beyond what a
+generic connection provides. While a standard connection checks only that the
+ports have compatible directions and types, an interface definition can enforce the
+following constraints and relationships:
+
+           Consistent matching of port types (such as FuelOutPort to FuelInPort )
+           Directional complementarity via port conjugation
+           Flow and binding relationships across the ports (such as pressure, flow rate,
+           and voltage)
+           Conservation or equality constraints between port properties
+
+This capability provides reusable connection semantics across the model: once an
+interface is defined, it can be applied consistently wherever compatible port types
+appear. This promotes design correctness and reduces errors by embedding connection logic into a formally typed construct, rather than relying on ad hoc con‐
+nect statements.
+
+In short, interfaces unify connection reuse, type compatibility, and constraint enforcement under a single mechanism.
+
+Usage
+
+Interfaces are defined using the interface def construct, which declares the
+ports to be connected and any constraints or flow relationships that must hold between them. Interface usages connect compatible ports, ensuring all interface-defined rules are applied automatically.
+
+This example demonstrates how an interface can enforce bidirectional compatibility and reusable flow semantics between connected hydraulic ports:
+
+       package InterfaceExample {
+           private import ScalarValues::*;
+           private import SI::*;
+           comment /* The flowing medium */
+           item def Fluid {
+               attribute density : Real;
+               attribute temperature : TemperatureValue;
+           }
+              comment /* Ports keep quantitative features and add a directed carrier feature */
+              port def FluidPort {
+                  out fluid : Fluid;
+                  out flowRate : VolumeFlowRateValue;
+                  in pressure : PressureValue;
+              }
+              comment /* Interface: ports only; define how the carrier and quantities relate */
+              interface def FluidInterface {
+                  end source : FluidPort;
+                  end sink : ~FluidPort;
+                     comment /* Carrier and quantity relations across the interface */
+                     flow from source.fluid to sink.fluid;
+                     binding bind source.flowRate = sink.flowRate;
+                     binding bind source.pressure = sink.pressure;
+              }
+              part def Pump {
+                  attribute outletPressure : PressureValue;
+                  attribute outletFlowRate : VolumeFlowRateValue;
+                  port outlet : FluidPort;
+                  binding bind outletPressure = outlet.pressure;
+                     binding bind outletFlowRate = outlet.flowRate;
+              }
+              part def Valve {
+                  attribute inletPressure : PressureValue;
+                  attribute inletFlowRate : VolumeFlowRateValue;
+                  port inlet : ~FluidPort;
+                  binding bind inletPressure = inlet.pressure;
+                  binding bind inletFlowRate = inlet.flowRate;
+              }
+              part def HydraulicSystem {
+                     part pump : Pump;
+                     part valve : Valve;
+                     connection mainFlow : FluidInterface connect pump.outlet to valve.inlet;
+              }
+       }
+
+Graphically, these elements are shown in simplified form in Figure 9.11.
+
+Figure 9.11 – Fluid-flow interface example (simplified)– Fluid-flow interface example
+(simplified)
+
+The elements are shown in a more elaborated form in Figure 9.12.
+
+Figure 9.12 – Fluid-flow interface example (elaborated)– Fluid-flow interface example (elaborated)
+
+This fluid-flow interface combines the carrier that moves through the connection
+with quantitative features such as rate and pressure. The interface therefore does
+more than connect two ports: it constrains compatibility and the physical relationships between their features.
+
+The Fluid item defines the carrier medium, a physical entity that moves through
+the system and possesses intrinsic properties such as density and temperature.
+The FluidPort exposes three features:
+
+           fluid : The actual medium flowing outward.
+           flowRate : The volumetric rate of flow (outward).
+           pressure: An inward value representing the resisting or back- pressure at
+           the port boundary.
+
+The FluidInterface specializes a connection between two compatible ports, a
+source and a sink. It defines how flow and pressure are related across the
+interface:
+
+           The carrier ( fluid ) moves from the source port to the sink port.
+           The quantitative features ( flowRate and pressure ) are bound so that val-
+           ues remain consistent between both ends, reflecting conservation and conti-
+           nuity conditions.
+
+The Pump and Valve parts introduce internal attributes ( outletPressure , in‐
+letPressure , and so on) that are bound to their corresponding port features.
+These bindings ensure that each part's internal state is consistent with the external interface behavior.
+
+Finally, the HydraulicSystem assembles the two components and links their
+ports with the typed FluidInterface . This connection represents both the structural linkage and the physical semantics of fluid flow: what moves, in which direction, and under what boundary conditions.
+
+This approach creates a unified model in which structure, flow, and semantics are
+captured together, providing traceable, analyzable, and reusable interaction patterns that go far beyond a simple untyped connection between parts.
+
+Composite interface
+A composite interface aggregates multiple sub-interfaces into one reusable connection pattern. Rather than placing every flow and constraint in a single flat interface, the model can compose smaller domain-focused interfaces, such as hydraulic and electrical interfaces, and bind them through the composite
+connection.
+
+Purpose
+
+Composite interfaces are valuable because they provide the following benefits:
+
+           Modularizing multi-domain interactions: Each aspect (fluid, electrical,
+           thermal, and control) remains clean and independently reusable.
+           Enforcing compatibility consistently: Sub-interfaces carry their own
+           type/direction rules and constraints; composing them applies those rules
+           together.
+           Scaling cleanly: Complex links (such as power and hydraulics) are ex-
+           pressed as one interface, avoiding duplicated connect and bind statements
+           scattered around the model.
+           Enabling coordination constraints across domains: For example, "if volt-
+           age is present, then flow rate must be > 0".
+
+Usage
+
+Define focused port types and their interfaces, and then create a composite port to
+house the sub-ports and a composite interface that contains the sub-interfaces,
+binds them to the composite's ends, and adds any cross-domain constraints.
+
+This example presents a composite electro-hydraulic interface:
+
+       package DecomposedInterfaceExample {
+              private import ScalarValues::*;
+              private import SI::*;
+              // specify the attribute quantity kind
+              attribute <'L/s'> litersPerSec :> volumeFlowRate;
+              /* -----------------------------------------
+               * 1. Domain-specific subports and interfaces
+               * -----------------------------------------*/
+              port def FluidPort {
+                  out flowRate : VolumeFlowRateValue;
+                  in pressure : PressureValue;
+              }
+              interface def FluidInterface {
+                  end source : FluidPort;
+                  end sink : ~FluidPort;
+                  binding bind source.flowRate = sink.flowRate;
+                  binding bind source.pressure = sink.pressure;
+              }
+              port def PowerPort {
+                  out voltage : SourceVoltageValue;
+                  out current : ElectricCurrentValue;
+              }
+              interface def ElectricalInterface {
+                  end source : PowerPort;
+                  end sink : ~PowerPort;
+                  binding bind source.voltage = sink.voltage;
+                  binding bind source.current = sink.current;
+              }
+              comment
+              /* -----------------------------------------
+               * 2. Composite port and decomposed interface
+               * -----------------------------------------*/
+              port def ElectroHydraulicPort {
+                  port fluid : FluidPort;
+                  port power : PowerPort;
+              }
+              interface def ElectroHydraulicInterface {
+                  end source : ElectroHydraulicPort;
+                  end sink : ~ElectroHydraulicPort;
+                  comment /* Decompose into subinterfaces */
+                  interface fluidLink : FluidInterface connect source.fluid to sink.fluid;
+                  interface powerLink : ElectricalInterface connect source.power to sink.power;
+                  connection connect source.fluid to sink.fluid;
+                  connection connect source.power to sink.power;
+                  comment /* Coordinate the subinterfaces */
+                  binding bind source.fluid = fluidLink.source;
+                  binding bind sink.fluid = fluidLink.sink;
+                  binding bind source.power = powerLink.source;
+                  binding bind sink.power = powerLink.sink;
+                  comment /* Optional cross-domain constraint */
+                  assert constraint {
+                      powerLink.source.voltage > 0 [V] implies fluidLink.source.flowRate > 0 ['L/s']
+                  }
+              }
+              comment
+              /* -----------------------------------------
+               * 3. Parts using the composite port
+               * -----------------------------------------*/
+              part def Actuator {
+                  port supply : ~ElectroHydraulicPort;
+              }
+              part def ControlModule {
+                  port output : ElectroHydraulicPort;
+              }
+              part def System {
+                  part controller : ControlModule;
+                  part actuator : Actuator;
+                          interface electrohydraulic : ElectroHydraulicInterface connect controller.output to actuator.supply;
+              }
+       }
+
+Graphically, this model is shown in Figure 9.13 for the definition of the interfaces.
+
+Figure 9.13 – Composite interface definition for an electro-hydraulic system–
+Composite interface definition for an electro-hydraulic system
+
+Usages are shown in Figure 9.14.
+
+Figure 9.14 – Composite interface usage in the system model– Composite interface
+usage in the system model
+
+The example has three key elements:
+
+           Sub-interfaces FluidInterface and ElectricalInterface each handle
+           one domain and enforce equality of boundary quantities ( flowRate , pres‐
+           sure , voltage , current ) via binding.
+           Composite port ElectroHydraulicPort groups fluid and power sub-ports so
+           parts can expose both domains through one port.
+           Composite interface ElectroHydraulicInterface contains the two sub-in-
+           terfaces ( FluidInterface and ElectricalInterface ), explicitly connects
+           the corresponding sub-ports on its ends, and binds each composite end
+           ( source.* , sink.* ) to the right sub-interface ends. The optional cross-do-
+           main constraint ties the domains together (voltage presence implies positive
+           flow).
+
+Single versus multiple connections: You can either use a single connection typed
+by the composite interface to represent a unified multi-domain coupling (for example, an integrated electrohydraulic harness), or use individual connections for
+each nested port ( power , fluid ) if those physical or logical links are routed,
+maintained, or analyzed independently. The single-connection approach provides
+a higher level of abstraction and automatically enforces all sub-interface constraints; multiple connections give finer control and visibility when domains are
+separable.
+
+In the System part definition, one side uses the port and the other uses its conjugate, with a single connection between them. Within
+ElectroHydraulicInterface , the nested connections between the corresponding
+power and fluid subports show how the two domains are decomposed and connected through the composite structure.
+
+Composite interfaces let you express one conceptual link that bundles multiple
+domain-specific interaction rules. The same semantics can also be expressed
+through individual interfaces and explicit connections, but the composite form
+lets you work at different levels of abstraction: as a single unified interface when
+appropriate, or as constituent domain interfaces when detailed analysis or refinement is needed.
+
+This flexibility is useful in multi-domain systems engineering, where both the integrated interaction and its domain-specific aspects may need to be examined.
+
+Summary
+Part relations in SysML v2 provide the connective structure that turns isolated
+part definitions into coherent architectures. They do this by expressing how parts
+inherit from one another, how inherited features are adapted and constrained,
+how design elements are mapped to requirements and resources, and how all of
+these pieces are tied together for traceability and analysis. These relations form a
+coordinated semantic system: generalization and refinement within the part hierarchy, membership constraints within a definition, and cross-cutting relations between parts, requirements, and allocations.
+
+Specialization provides the core type-level relation, capturing the idea that one
+part definition is a more specific kind of another. A specialized part inherits all of
+the features, constraints, and behaviors of its more general parent and may add
+new features, tighten constraints, or refine behavior. This enables design by difference. Across large models, this pattern supports taxonomies that inherit core
+properties while layering on domain-specific features. Specialization also underpins substitutability in the sense of the Liskov Substitution Principle: an occurrence of ElectricVehicle can stand wherever a Vehicle is expected, provided
+its added constraints are consistent with the parent type. SysML v2 preserves this
+structural hierarchy while avoiding implicit behavioral polymorphism; behavioral refinement is made explicit through redefinition rather than hidden
+dispatch.
+
+Redefinition is the mechanism for adapting inherited features to more specific designs or contexts. Where specialization inherits existing features, redefinition
+changes them to be more appropriate for the subclass. Redefinition can alter
+types, multiplicities, default values, or behaviors. This is key when moving from a
+reference architecture to a specific architecture. A reference architecture expresses
+the canonical structure for a family of systems. Each redefinition remains traceably linked to its parent feature, so the model clearly shows how the specific architecture evolves from the reference architecture and must remain consistent
+with it. This explicit, declarative refinement replaces the implicit polymorphism
+of earlier languages with something that is both analyzable and tool-checkable.
+
+Subsetting narrows the membership of a feature within a single definition, rather
+than altering the definition itself. When one feature subsets another, every
+value of the subsetting feature is also a value of the broader feature on each instance of the context. The superset remains unchanged; the subset adds a membership constraint. This is particularly useful when a definition owns a collection
+of related elements and some meaningful subgroup needs explicit representation.
+The model thereby captures both the general collection ("this car has engines")
+and the refined roles ("one of these is an electric machine; the other is gasolinepowered") without duplicating structure.
+
+Reference subsetting shares the same semantics as subsetting but is distinguished syntactically to mark one particular subsetting relationship as structurally special. It appears most clearly in connectors, where an end feature uses
+references or ::> to identify the external feature it is tied to. Reference subsetting is restricted to a single owned instance per feature, which keeps its role as
+the distinguished structural binding clear, while regular subsetting remains available for additional membership constraints.
+
+Together, specialization, redefinition, subsetting, and reference subsetting form a
+layered refinement system. Specialization operates between definitions, establishing taxonomies and enabling design by difference. Redefinition adjusts inherited
+features as architectures become more specific. Subsetting constrains collections
+of features within a definition, distinguishing meaningful subgroups. Reference
+subsetting highlights particular structural bindings, especially for connectors,
+without changing the underlying semantics. SysML v2 deliberately reuses the :>
+symbol for both type-level specialization and feature-level subsetting to emphasize this shared idea of "being a more constrained subset," with keywords such as
+specializes and subsets available when additional clarity is useful.
+
+Beyond structural refinement, satisfaction connects design elements with the requirements they are intended to fulfill. In SysML v2, this is modeled with satisfy
+requirement usages . Tools can aggregate these declarations into coverage views,
+such as a design × requirements matrix, to support requirements analysis and
+review.
+
+Dependency provides a more neutral relation for traceability and change impact
+when no stronger semantics, such as allocation, satisfaction, or connection, apply.
+A dependency simply states that one element depends on another: if the supplier
+changes, the client may need to be revisited. Unlike flows or allocations, dependencies do not assert behavior or structural mapping; they record influence.
+Dependencies are declared using dependency from … to … and can be analyzed
+as a graph to see which elements will be affected when an interface, performance
+parameter, or external standard changes. SysML v2 replaces the SysML v1 trace
+relation with this generalized dependency, consolidating trace-like links into a
+single, semantically neutral construct.
+
+Allocation connects different domains by stating where functions, behaviors, or
+analyses are realized. An allocation is a specialized connection between usages
+that answers questions such as "Which component executes this behavior?" or "On
+which processor does this software run?" Rather than modifying the functional or
+structural models themselves, allocations overlay a mapping that ties, for example, an action to a processor, a function to a hardware unit, or a logical flow to a
+network resource. By treating allocation as a specialized form of connection,
+SysML v2 can use the same basic relational mechanisms while making the deployment semantics explicit. Allocations bridge abstraction levels, support trade studies over alternative deployment mappings, and provide the foundation for checking that every required behavior has a responsible performer.
+
+Taken together, these relations let the model express how part definitions or part
+usages are refined, how requirements are satisfied, how dependencies are traced,
+and how elements are allocated or connected. The result is a model that captures
+not only the parts themselves but also the relationships that give the architecture
+its structure and traceability.
+
+The next chapter will build directly on this foundation by introducing individuals, occurrences, and 4D modeling. There we will extend the notion of structure
+into the temporal dimension, showing how time-sliced representations and snapshots link physical configuration to behavioral evolution. Where this chapter defined the what and how of system composition, the next will explore the when,
+connecting structure to time and behavior to realization.
+
+References
+ 1.        Barbara Liskov and Jeannette M. Wing. "A Behavioral Notion of Subtyping."
+           ACM Transactions on Programming Languages and Systems (TOPLAS), Vol.
+           16, No. 6, Nov. 1994, pp. 1811-1841.
+ 2.        OMG Systems Modeling Language Version 2.0. Object Management Group.
+           https://www.omg.org/spec/SysML.
+
+ 3.        Parnas, David L. (1972). "On the Criteria To Be Used in Decomposing Systems
+           into Modules". Communications of the ACM. 15 (12): 1053–58.
+           doi:10.1145/361598.361623. S2CID 53856438.

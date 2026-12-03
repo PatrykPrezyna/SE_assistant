@@ -1,0 +1,2192 @@
+7
+Data and Information
+At the heart of any system is the information it represents, processes, generates, and
+exchanges. A model cannot be precise if that information is vague. A value such as
+42 is not very useful unless you know what it represents and, where appropriate,
+what units apply. The same issue arises with information that is not numerical.
+The model needs enough meaning attached to the information that engineers and
+the tools they use interpret it consistently.
+
+SysML v2 offers a rich set of modeling constructs to describe data semantics, structure, and constraints. In this chapter, you will explore how those constructs are
+used to model information rather than merely store values in model elements.
+You will use the standard libraries where they apply, define additional information when the model needs it, and see how related information can be organized
+into reusable data schemas. Later in the chapter, you will also look at how SysML
+v2 represents collections of information.
+
+This chapter covers the following topics:
+
+          Datatypes
+          Quantity kinds
+          Units
+          Metadata
+          Constructing data schemas
+          Visualizing data schemas
+          Sequences and collections
+
+Datatypes
+A datatype in SysML v2 defines the characteristics and constraints for values that
+model elements can possess. It specifies the form and permissible range of data
+that can be stored or exchanged within a system model. Datatypes establish the
+fundamental semantic rules for interpreting information consistently across all
+components of a model, thereby ensuring clear communication and precise representation of system data. Examples of datatypes include primitive scalars such
+as integers, real numbers, and strings, as well as user-defined types, enumerations, and complex structured types.
+
+Datatypes are defined in KerML and are classifiers with no temporal extent. They
+do not represent occurrences and do not exist over time. Instead, they represent
+pure values. Primitive datatypes such as Real , Boolean , and String are defined
+in the ScalarValues library and can be used to type attributes in SysML models.
+This means:
+
+          Datatypes are modeled as kerML classifiers with fixed value semantics.
+          They do not inherit from occurrence.
+          They cannot have lifetimes, snapshots, or variable features.
+          They are not structural or behavioral entities.
+
+In other words, any classifier that meets the criteria for these value semantics may
+be used as a datatype. Except for enumerations, you may not define your own
+datatypes in your SysML models, as that is a KerML and not a SysML concept, but
+you can create attribute definitions, which serve the same purpose.
+
+Datatypes provide a semantic foundation for data precision and consistency. By
+specifying datatypes explicitly, modelers constrain the values that can be assigned
+to model elements and allow incompatible values to be detected during model
+verification.
+
+Datatypes define the extent of the values that may be held within an attribute as
+well as several formal constraints on its usage. In SysML v2, an attribute represents a named property owned by a model element, and the datatype defines the
+form of the value that property may take. Once the datatype is declared, the
+model no longer treats the value as an arbitrary string of characters; it understands the kind of value the attribute is intended to represent. An attribute typed
+as Integer , for example, can only hold whole-number values. This prevents inconsistent interpretations and keeps the model semantically coherent.
+
+This typing does more than improve readability. Type safety means that values assigned to a model element must conform to the datatype declared for that element. In practice, this prevents incompatible or semantically incorrect values
+from being used (for example, assigning a fractional value to an attribute typed as
+Integer ), so the model can detect errors early and maintain consistent interpretation of its data.
+
+In SysML v2, the predefined ScalarValues library offers a comprehensive set of
+standardized scalar datatypes. These predefined datatypes simplify the modeling
+effort by providing ready-made definitions that reflect common engineering practice and international standards. This facilitates reuse and collaboration across
+modeling domains and teams.
+
+ScalarValues library
+
+The ScalarValues library in SysML v2 is a predefined standard library that provides a hierarchy of datatypes representing common scalar values frequently
+used across system models. At the root of this hierarchy is the abstract datatype
+ScalarValue , which serves as a generalized classification for all scalar datatypes.
+This abstraction ensures that each scalar type maintains consistent foundational
+semantics and facilitates easy extension and specialization of scalar concepts
+within user-defined models.
+
+The library defines specific concrete datatypes such as Boolean and String ,
+which cater respectively to logical true/false conditions and textual data. It also
+offers a structured hierarchy of numerical datatypes beginning from the abstract
+NumericalValue , extending down to the abstract datatype Number , which encompasses numerical data suitable for mathematical computation. Specializations
+under Number include Complex (to represent complex numbers), Real (to denote real numbers), and Rational (to capture numbers expressible as ratios of
+integers). Further refinements include Integer (to denote whole numbers without fractional parts), Natural (to encompass non-negative integers, including
+zero), and Positive (to represent strictly positive integers).
+
+It is not an exaggeration to say that every model should import this library with a
+statement like this:
+
+      private import ScalarValues::*;
+
+Table 7.1 shows the contents of the ScalarValues library.
+
+  Datatype                       Basic type                Abstract/Concrete
+
+  ScalarValue                     Value                    Abstract
+
+  Boolean                         ScalarValue              Concrete
+
+  String                          ScalarValue              Concrete
+
+  NumericalValue                  ScalarValue              Abstract
+
+  Number                          NumericalValue           Abstract
+
+  Complex                         Number                   Concrete
+
+  Real                            Complex                  Concrete
+
+  Rational                        Real                     Concrete
+
+  Integer                         Rational                 Concrete
+
+  Natural                         Integer                  Concrete
+
+  Positive                        Natural                  Concrete
+
+Table 7.1 – ScalarValues library elements
+
+      NOTE
+                     Abstract datatypes may not be instantiated directly, but concrete
+                     datatypes may be instantiated.
+
+Enumerations
+
+An enumeration in SysML v2 is a user-defined datatype used to define a specific,
+finite set of clearly named, discrete values, known as enumeration literals.
+Enumerations greatly enhance the clarity of a model by constraining allowable
+values to a fixed set, improving readability.
+
+Using enumerations allows system engineers and stakeholders to express model
+properties with precise and domain-specific terminology, thereby ensuring clarity
+in intent and interpretation. Enumerations also promote type safety and allow
+modeling tools to identify invalid assignments, which helps ensure correctness
+throughout the system design lifecycle.
+
+Declaration of enumerations
+Enumerations are declared using the enum def keyword to explicitly specify all
+permissible enumerated literals:
+
+      // Enumeration defining different types of propulsion systems
+      enum def PropulsionType {
+        enum electric;
+        enum hybrid;
+        enum combustion;
+      }
+
+In an enum definition, the inclusion of the enum keyword for the enumeration literals is optional.
+
+Using enumerations
+Enumerations can be used as datatypes for attributes or other model elements, effectively restricting possible assignments:
+
+      // Using the PropulsionType enumeration in a Vehicle part definition
+      part def Vehicle {
+          attribute propulsion : PropulsionType;
+      }
+      part def GasolineVehicle :> Vehicle {
+          redefines propulsion = PropulsionType::combustion;
+      }
+
+Here, the propulsion attribute can only take the values electric , hybrid , or
+combustion . This clearly specifies valid propulsion systems for vehicles. Note
+that the enum definition is a namespace, so referring to a specific enum literal requires the use of the scope dereference operator :: .
+
+Binding enumeration literals to specific
+values
+Enumeration literals can also be bound to specific structured or primitive values
+to add further semantic clarity and enable structured relationships.
+
+In a simple case, consider the enumeration definition for letter grades, with the
+enumeration literals bound ( = ) to a numeric value. In this case, note that
+GradePoint specializes the datatype Real :
+
+      enum def GradePoint :> Real {
+      A = 4.0;
+      B = 3.0;
+      C = 2.0;
+      D = 1.0;
+      F = 0.0;
+      }
+
+For a more complex example, each of the enumerations can be of a structured
+type, such as an attribute definition. In this particular case, the specific values are
+bound within each enumeration literal by redefinition ( :>> ) of the nested
+attributes:
+
+      // Enumeration for specifying network security levels with explicit codes
+      attribute def SecurityLevel {
+        attribute code : Integer;
+        attribute description : String;
+      }
+      enum def NetworkSecurity specializes SecurityLevel {
+        low {
+          :>> code = 1;
+          :>> description = "Minimal security measures";
+        }
+        medium {
+          :>> code = 2;
+          :>> description = "Standard security measures";
+        }
+        high {
+          redefines code = 3; // use the keyword instead of the operator
+          redefines description = "Enhanced security measures";
+        }
+      }
+
+In this example, each enumerated value ( low , medium , and high ) explicitly
+binds additional descriptive properties, enhancing model clarity and facilitating
+meaningful analysis.
+
+Enumerations for error conditions
+Enumerations are particularly effective for modeling error conditions because
+their names are clearer than numeric error codes. Numeric codes such as 67 or
+75 are not intuitively interpretable and typically require referencing external
+documentation to decode their meaning. In contrast, enumerations explicitly
+name errors and therefore significantly simplify interpretation and improve
+communication:
+
+      // Enumeration defining system error conditions
+      enum def SystemErrorCondition {
+        enum HydraulicsFail;
+        enum CommFail;
+        enum MotorFault;
+        enum SensorMalfunction;
+      }
+      // Using the enumeration in a DiagnosticSystem part definition
+      part def DiagnosticSystem {
+        attribute currentError : SystemErrorCondition;
+        action updateError {
+          in errCode: SystemErrorCondition;
+          assign currentError := errCode;
+        }
+      }
+
+With enumerations, error conditions can be interpreted directly from their
+names rather than through external numeric-code mappings.
+
+Practical value
+Enumerations provide significant modeling benefits, particularly in scenarios
+involving:
+
+          Finite, enumerable states (such as power modes and safety levels)
+          Categorical assignments (such as classification levels and component types)
+          Controlled user interactions (such as selections, toggles, and predefined
+          responses)
+          Error conditions and diagnostics
+
+Quantity kinds
+Quantities in SysML v2 represent measurable characteristics of physical or conceptual system elements, such as mass, length, speed, or cost. Unlike primitive
+datatypes such as Real or Integer , quantities carry specific semantic meaning
+that helps you clearly and consistently define the nature of values used in the system. A quantity defines what is being measured, not how it is measured (which is
+the role of a unit).
+
+      NOTE
+                     For values that have a physical interpretation or possible units, it is al-
+                     ways better to define an attribute usage with an appropriate quantity
+                     kind rather than a primitive data type.
+
+SysML v2 supports different types of quantities: scalar, vector, and tensor. Scalar
+quantities represent single magnitudes (such as temperature, length, width, or
+mass). Vector quantities incorporate both magnitude and direction (such as velocity and force), and tensor quantities describe more complex, multidimensional relationships (such as stress or inertia tensors). While the language accommodates
+all three, this chapter focuses on scalar quantities, which are the most commonly
+encountered in system models.
+
+Modelers sometimes make the mistake of typing attributes with primitive
+datatypes, such as Real , which conveys no semantic information beyond its numeric representation. Here is an example:
+
+      part def Payload1 {
+        attribute weight : Real; // lacks semantic context
+      }
+
+Although syntactically valid, this approach omits the critical information that
+weight refers to a mass quantity. This can lead to confusion, errors, or improper
+unit assignment. A more semantically rigorous and correct approach uses quantity kinds:
+
+      private import ISQ::*; // import the quantities library
+      part def Payload2 {
+           attribute weight : MassValue; // uses a quantity value type as an attribute definition
+      }
+
+Here, MassValue is a specialized kind of ScalarQuantityValue in the ISQ library (defined from [2] and elaborated in [3]). Quantities are represented in this
+library as attribute definitions so they can be used to define attribute usages, such
+as weight in the example.
+
+Alternatively, the attribute weight can specialize the predefined attribute usage
+mass from the library:
+
+      part def Payload3 {
+           attribute weight :> mass; // uses a quantity kind
+      }
+
+Graphically, this can be shown in a General View as in Figure 7.1.
+
+Figure 7.1 – Alternative approaches for defining quantity-based attributes
+
+This diagram illustrates several ways an attribute usage can be defined and related to attribute definitions in a library. Rectangular boxes represent definitions,
+while rounded rectangles represent usages. The rectangular elements on the left
+are part definitions ( Payload1 , Payload2 , and Payload3 ). Each part owns an attribute usage named weight , shown as a rounded rectangle connected to the part
+by an owned reference. This relationship indicates that the attribute is a feature
+belonging to the part.
+
+The three examples show different approaches to declaring an attribute. In the
+first, weight: Real is typed directly by a datatype. In the second, weight :
+MassValue is typed by an attribute definition that resides in the ISQBase library
+package (the library package is shown explicitly to indicate where the definition
+is located within the model). Inside that package, the rectangular element
+MassValue :> ScalarQuantityValue indicates that MassValue specializes
+ScalarQuantityValue .
+
+The third case illustrates reuse through subsetting of an existing attribute usage.
+The attribute weight :> mass specializes the library attribute usage mass :
+MassValue , which is also defined within the ISQBase package. Note that the different arrow styles denote different relations. The simple closed arrowhead denotes specialization, while the arrowhead with the dots represents definition.
+
+In terms of the textual syntax, the key distinction between typing an attribute
+with : and specializing an attribute usage with :> is as follows:
+
+          : refers to typing the attribute directly with an attribute definition, such as
+          MassValue .
+          :> declares the attribute as a specialization of another attribute usage, such
+          as mass , allowing further customization (for example, domain-specific
+          naming).
+
+For example, a vehicle component that measures speed might be defined like this:
+
+      part def WheelEncoder {
+        attribute velocityReading : SpeedValue; // attribute definition
+      }
+
+Or alternatively, like this:
+
+      attribute encoderSpeed specializes speed;
+      part def WheelEncoder {
+        attribute velocityReading :> encoderSpeed; // attribute usage specialization
+      }
+
+Using quantity kinds makes the model easier to understand and maintain, enables tool-based validation, and provides a foundation for correct unit application
+and dimensional analysis. You can use the ISQ library for standard quantities or
+define your own using the quantity subclassing mechanism. This capability is
+foundational to interpretable, analyzable system models.
+
+ISQ library
+
+The ISQ (International System of Quantities) library in SysML v2 provides a
+comprehensive and standardized set of quantity-related definitions for modeling
+measurable properties. Unlike the SI (International System of Units) library,
+which provides standard unit definitions such as kilogram and metre (British
+spelling is used), the ISQ library focuses instead on quantity-related attribute definitions, such as MassValue , SpeedValue , and ForceValue , along with associated generic units such as MassUnit , SpeedUnit , or ForceUnit . The SI units are
+largely defined by these generic units. These enable precise typing and contextual
+clarity when modeling physical properties.
+
+The ISQ library is built around three elements:
+
+          Attribute definitions: These define types for quantity values, such as
+          MassValue , which specialize more abstract concepts like
+          ScalarQuantityValue .
+          Attribute usages: These reference the attribute definitions and are given
+          common quantity names (such as mass , speed ) for direct use in models.
+          Generic unit definitions: These represent valid units associated with a
+          given quantity (such as MassUnit ), not as SI standard units such as
+          SI::kilogram (a usage in the SI library, which is defined by
+          ISQ::MassUnit ), but as containers that support and organize applicable
+          units for the corresponding quantity kind. You will generally want to use SI
+          units unless you need to define your own.
+
+ISQ follows a strict naming convention:
+
+          Attribute definitions for quantities begin with an uppercase letter and end in
+          Value , such as MassValue , LengthValue , and SpeedValue .
+          Quantity usages are lowercase and match the physical concept, such as
+          mass , length , or speed .
+          Unit groupings in the ISQ library follow the same naming convention as
+          quantity definitions but end in Unit , such as MassUnit , ForceUnit ,
+          MassFlowUnit , and so on.
+
+To illustrate usage, consider the following example:
+
+      private import ISQ::*;
+      part def Motor {
+        attribute load : MassValue; // types attribute with quantity definition
+        attribute inertia :> momentOfInertia; // defines domain-specific usage of ISQ momentOfInertia
+      }
+
+This example demonstrates both direct typing ( : ) with a quantity represented as
+an attribute definition, and specialization of an attribute usage ( :> ), supporting
+flexibility and semantic clarity.
+
+Referring to Figure 7.1, where you saw different ways to define the weight attribute, you may be wondering how the relevant library elements are themselves related. Figure 7.2 shows the taxonomy of types related to the MassValue quantity
+and the mass attribute definition used to define the weight attribute usage in
+that example. Note that Number , Complex , and Real are in the ScalarValues library rather than the ISQ library.
+
+Figure 7.2 – Quantity kind taxonomy for the weight attribute
+
+Figure 7.2 illustrates the taxonomic structure underlying the weight-related quantity example from the previous section, rooted in the type system defined by the
+ScalarValues library and extended by the ISQ library.
+
+The hierarchy begins with DataValue , which generalizes all value types.
+ScalarValue extends this to numerical and other scalar types. The path from
+ScalarValue through NumericalValue , Number , Complex , and finally Real outlines the structure of numeric datatypes defined in the ScalarValues library.
+
+The ISQ attribute definitions are layered on top of this foundation. For instance:
+
+          ScalarQuantityValue is an abstract attribute definition that inherits from
+          both NumericalValue and VectorQuantityValue . It serves as the base for
+          scalar quantities.
+          MassValue is an attribute definition that specializes ScalarQuantityValue .
+          It represents the formal quantity value type used for attributes like mass .
+          The usage mass is declared as mass[*]: MassValue :> scalarQuantities ,
+          where scalarQuantities is a grouping of available scalar quantity usages.
+
+On the right-hand side of the diagram, vector and tensor value paths show how
+more complex structures (such as arrays of values or directional vectors) are handled. VectorQuantityValue and TensorQuantityValue abstract over these
+more complex numerical constructs, enabling the modeling of multi-dimensional
+physical quantities.
+
+This diagram shows how ScalarValues datatypes and ISQ quantity definitions are
+layered and related. Understanding this taxonomy helps when selecting or specializing quantity kinds.
+
+In most models, you will work primarily with the most derived elements, such as
+MassValue and mass. ScalarQuantityValue becomes relevant when you need to
+define a custom quantity kind.
+
+ISQ library content
+
+The ISQ library is quite large, and the following statement imports all of it:
+
+      private import ISQ::*;
+
+The library itself is structured into different libraries, which can be separately imported if you do not want to import all of the ISQ elements. However, it is most
+common to import the entire library.
+
+Table 7.2 presents a list of libraries within the ISQ library, along with descriptions and examples.
+
+  Library                                    Description                                             Example
+
+                                             This is the high-level model library. Importing
+  ISQ                                        this library imports all the other ISQ
+                                             libraries.
+
+                                             International System of Quantities and Units
+                                             Generated on 2022-08-07T14:44:27Z from
+                                             standard ISO-80000-8:2020 "Acoustics"                   LogarithmicFrequencyRangeValue
+  ISQAcoustics
+                                             See also                                                logarithmicFrequencyRange
+                                             https://www.iso.org/obp/ui/#iso:std:iso:80000:-8:ed-
+
+                                             2:v1:en
+
+                                             International System of Quantities and Units
+                                             Generated on 2022-08-07T14:44:27Z from
+                                             standard ISO-80000-10:2019 "Atomic and nu-
+                                                                                                     GyromagneticRatioValue
+  ISQAtomicNuclear                           clear physics"
+                                                                                                     atomicNumber
+                                             See also
+                                             https://www.iso.org/obp/ui/#iso:std:iso:80000:-10:ed-
+
+                                             2:v1:en
+
+                                             The base library, used by other libraries.
+                                             International System of Quantities and Units            LengthValue
+  ISQBase
+                                             Generated on 2022-08-07T14:44:27Z from                  length
+                                             standard ISO/IEC 80000
+
+                                             International System of Quantities and Units
+                                             Generated on 2022-08-07T19:40:39Z from
+                                             standard ISO-80000-11:2019 "Characteristic
+                                                                                                     ReynoldsNumberValue
+  ISQCharacteristicNumbers                   numbers"
+                                                                                                     eulerNumber
+                                             See also
+                                             https://www.iso.org/obp/ui/#iso:std:iso:80000:-11:ed-
+
+                                             2:v1:en
+
+                                             International System of Quantities and Units
+                                             Generated on 2022-08-07T14:44:27Z from
+                                             standard ISO-80000-9:2019 "Physical chem-
+                                                                                                     RelativeAtomicMassValue
+  ISQChemistryMolecular                      istry and molecular physics"
+                                                                                                     molarMass
+                                             See also
+                                             https://www.iso.org/obp/ui/#iso:std:iso:80000:-9:ed-
+
+                                             2:v1:en
+
+                                             International System of Quantities and Units
+                                             Generated on 2022-08-07T14:44:27Z from
+                                             standard ISO-80000-12:2019 "Condensed mat-
+                                                                                                     Cartesian3dDisplacementVector
+  ISQCondensedMatter                         ter physics"
+                                                                                                     debyeWallerFactor
+                                             See also
+                                             https://www.iso.org/obp/ui/#iso:std:iso:80000:-12:ed-
+
+                                             2:v1:en
+
+                                             International System of Quantities and Units
+                                             Generated on 2022-08-07T14:44:27Z from
+                                             standard IEC-80000-6:2008
+                                                                                                     ElectricChargeValue
+  ISQElectromagnetism                        "Electromagnetism"
+                                                                                                     surfaceDensityOfElectricCharge
+                                             see also
+                                             https://www.iso.org/obp/ui/#iso:std:iec:80000:-6:ed-
+
+                                             1:v1:en,fr
+
+                                             International System of Quantities and Units
+                                             Generated on 2022-08-07T14:44:27Z from
+                                             standard IEC-80000-13:2008 "Information sci-
+                                                                                                     MeanQueueLengthValue
+  ISQInformation                             ence and technology"
+                                                                                                     lossProbability
+                                             See also
+                                             https://www.iso.org/obp/ui/#iso:std:iec:80000:-13:ed-
+
+                                             1:v1:en
+
+                                             International System of Quantities and Units
+                                             Generated on 2022-08-07T14:44:27Z from
+                                             standard ISO-80000-7:2019 "Light"                       RefractiveIndexValue
+  ISQLight
+                                             See also                                                radiantEnergy
+                                             https://www.iso.org/obp/ui/#iso:std:iso:80000:-7:ed-
+
+                                             2:v1:en
+
+                                             International System of Quantities and Units
+                                             Generated on 2022-08-07T14:44:27Z from
+                                             standard ISO-80000-4:2019 "Mechanics"                   LinearMassDensityValue
+  ISQMechanics
+                                             See also                                                massDensity
+                                             https://www.iso.org/obp/ui/#iso:std:iso:80000:-4:ed-
+
+                                             2:v1:en
+
+                                             International System of Quantities and Units
+                                             Generated on 2022-08-07T14:44:27Z from
+                                             standard ISO-80000-3:2019 "Space and Time"              Spatial3dCoordinateFrame
+  ISQSpaceTime
+                                             see also                                                planetaryPosition3dVector
+                                             https://www.iso.org/obp/ui/#iso:std:iso:80000:-3:ed-
+
+                                             2:v1:en
+
+                                             International System of Quantities and Units
+                                             Generated on 2022-08-07T14:44:27Z from
+                                             standard ISO-80000-5:2019
+                                                                                                     RelativePressureCoefficientUnit
+  ISQThermodynamics                          "Thermodynamics"
+                                                                                                     isothermalCompressibility
+                                             See also
+                                             https://www.iso.org/obp/ui/#iso:std:iso:80000:-5:ed-
+
+                                             2:v1:en
+
+Table 7.2 – ISQ libraries
+
+The libraries are far too large to show their complete contents here. You can, if desired, create your own tables of library contents like this:
+
+      /* tables to view contents of ISQBase model library */
+      view 'ISQ Quantity Definitions' : 'SysML Standard Diagrams'::gt {
+          expose ISQBase::**;
+          filter istype SysML::Systems::AttributeDefinition;
+      }
+      view 'ISQ Quantity Usages' : 'SysML Standard Diagrams'::gt {
+          expose ISQBase::**;
+          filter istype SysML::Systems::AttributeUsage;
+      }
+
+This code defines two views that present tabular summaries of elements contained in the ISQBase library. Each view specializes the standard table view provided by 'SysML Standard Diagrams'::gt , which renders model elements in a
+grid format. The expose statement makes the contents of ISQBase visible to the
+view by importing all elements in that package and its nested packages.
+
+The first view, 'ISQ Quantity Definitions' , filters the exposed elements to
+show only those that are attribute definitions. These correspond to the quantity
+types defined by the ISQ library, such as MassValue, LengthValue, or ForceValue.
+The second view, 'ISQ Quantity Usages' , instead filters for attribute usages, displaying the library's predefined quantity features that can be referenced or specialized in user models. Together, the two views provide a convenient way to inspect the quantity definitions provided by the ISQ library and the standard usages derived from them.
+
+Defining your own quantity kinds
+
+While the ISQ library covers a broad range of commonly used physical quantities, there are situations where a model requires a domain-specific quantity not
+found in the standard library. In such cases, SysML v2 allows you to define custom quantities by specializing existing attribute definitions that are as semantically close as possible to the intended meaning. This ensures compatibility with
+the language's quantity framework while maintaining clarity and traceability.
+
+The best practice is to select an existing attribute definition (such as MassValue ,
+SpeedValue , or VolumeFlowRateValue ) that closely aligns with your intended
+measurement. If no close match exists, you can directly specialize the more general ScalarQuantityValue to create a new quantity definition tailored to your
+domain.
+
+Consider the example of a SmartBikeTrainer part that includes an attribute
+vO2Max , representing the rider's maximum oxygen uptake. VO2 max is the maximum rate of oxygen your body can consume and utilize during intense exercise
+and is a widely used indicator of cardiovascular fitness. This value is commonly
+normalized by time and the athlete's body weight (most commonly expressed as
+cc O2/minute/kg body weight). Such a quantity kind is not included in the ISQ library. The ISQ library provides VolumeFlowRateValue for quantities such as liters
+per second, but VO₂ max normalized by body mass has different dimensionality.
+Therefore, we'll specialize the more general ScalarQuantityValue :
+
+      private import ISQ::*;
+      attribute def ScaledFlowByWeight specializes ScalarQuantityValue;
+      attribute def EnjoymentValue specializes ScalarQuantityValue;
+      part def SmartBikeTrainer {
+          attribute vO2Max : ScaledFlowByWeight;
+          attribute enjoyment : EnjoymentValue;
+      }
+
+In this example, the following definitions show how specialization is applied:
+
+          ScaledFlowByWeight is a domain-specific attribute definition representing
+          oxygen volume consumed relative to time and body mass. Because this
+          quantity has a different dimensionality from VolumeFlowRateValue, it spe-
+          cializes the more general ScalarQuantityValue rather than
+          VolumeFlowRateValue.
+          EnjoymentValue is a subjective metric that has no physical analog in the
+          ISQ library. It is defined by specializing ScalarQuantityValue , providing a
+          semantically valid yet flexible way to represent abstract scalar concepts.
+
+By following this approach, modelers can maintain semantic clarity and consistency while extending the language for domain-specific needs. The goal is not to
+avoid the standard libraries but to use them as a foundation. When standard
+quantities apply, they should be reused directly. When they do not, custom definitions should be introduced by specializing existing quantity kinds. This practice
+ensures that the model remains expressive, can be analyzed, and is meaningful to
+both human stakeholders and automated tools.
+
+It is important to clarify that while quantity kinds define the type and meaning of
+a measurement (such as length, mass, or speed), they do not imply that values of
+those kinds can be directly compared unless they are expressed using the same
+scale. For instance, a distance measured in miles cannot be compared numerically with a distance in kilometers without first converting one to the other's unit
+system. Such scales are provided by units, the topic of the next section.
+
+Units
+Just as quantity kinds define what is being measured, units in SysML v2 define
+the scale of those measurements. While values assigned to attributes may share
+the same quantity kind, they are not inherently comparable unless they are expressed using a common unit or can be converted between units. For instance, a
+value expressed in kilograms ( kg ) cannot be directly compared to one in pounds
+( lb ) without conversion, even though both represent mass.
+
+In SysML v2, units are modeled as attribute definitions (just like quantities), but to
+be used in a value assignment, they must be instantiated as attribute usages. This
+allows a modeler to attach a specific unit to a value in a context-sensitive and
+typed manner.
+
+SysML v2 provides several unit libraries. The SI library includes standard metric
+units such as Kilogram , Metre , and Second , while the USCU library provides US
+customary units such as Pound and Foot . These unit definitions follow a clean
+inheritance hierarchy: for example, MassUnit (defined in the ISQ library) specializes SimpleUnit , which in turn specializes the general MeasurementUnit .
+Many more complex or composite units (such as Newton or KilowattHour ) are
+defined as specializations of DerivedUnit , which also inherits from
+MeasurementUnit .
+
+Here is a simple example illustrating how unit-specific values can be assigned to
+attributes typed with quantity kinds. Each Payload instance has a weight attribute typed in different ways: as Real , as a MassValue , or specializing the quantity usage mass . Units from different libraries are applied using the bracket notation ( [unit] ) to define the measurement scale of the value:
+
+      private import ScalarValues::*;
+      private import ISQ::*;
+      private import SI::*;
+      private import USCU::*;
+      part def Payload1 {
+              attribute weight : Real default 1.0 [kg];
+                }
+                part def Payload2 {
+                    attribute weight : MassValue default 2.0 [kg];
+                }
+                part def Payload3 {
+                    attribute weight :> mass default 3.5 [lb];
+                }
+
+In this example:
+
+          kg refers to the Kilogram unit defined in the SI library.
+          lb refers to the Pound unit from the USCU library.
+          weight is typed as mass , which is a quantity usage based on the ISQ quan-
+          tity kind MassValue .
+          The values are explicitly annotated with unit usages, which are bound to cor-
+          responding unit definitions via their type.
+
+Note that the unit is shown inside square brackets qualifying the value being assigned. This looks similar to the square brackets used to define multiplicity, but its
+usage is different. Consider the example of an IRSensor that collects many measurements and is typed by distance (a usage of LengthValue also from the ISQ
+library), and each is assigned a default value of 0.0 in metres ( m is the short
+name). The example also shows an attribute thresholdDistance that is bound to
+the value 10.0metres using the standard name for the unit:
+
+      part def IRSensor {
+          attribute sensedDistance[*] :> distance default 0.0 [m];
+          attribute thresholdDistance :> distance = 10.0 [metre];
+      }
+
+The multiplicity appears next to the type of the attribute and the units next to the
+value being assigned.
+
+Units make the scale of assigned values explicit. When a numeric value is assigned to a quantity kind, specify an appropriate unit.
+
+SI and USCU libraries
+
+The SI and USCU libraries provide an extensive set of units ready for use in your
+model. Each library contains both the definitions of the units (specified as attribute definitions) and usages of the units (specified as attribute usages). Only the
+attribute usages may be used to specify the units for values.
+
+As with the ISQ library, attribute definitions begin in uppercase, while attribute
+usage names appear in lowercase. Many of the attribute usages have short names,
+based on how the units typically appear in actual use: m for meter, °C for degrees Celsius, nm for nanometre, N⋅m for newton meter, and so on.
+
+Figure 7.3 shows the taxonomy of unit definitions for kilogram and pound units.
+
+Figure 7.3 – Unit taxonomy
+
+The figure also includes newton metre to demonstrate that some units are derived from SimpleUnit while others are derived from DerivedUnit . In virtually
+all your modeling, you will only need to concern yourself with the unit you want
+to use directly and need not consider where it sits in the taxonomy.
+
+SI and USCU library content
+
+The SI library contains international units based on the International System of
+Units (SI), Système International d'Unités (SI), as defined in ISO/IEC 80000 [2]. The
+USCU library is based on NIST SP811 Appendix B [3]. These libraries are not as extensive as the ISQ library, but most of the units you will need are defined in these
+libraries.
+
+Consider the following example:
+
+      package 'Radiator Example Pkg' {
+          private import ISQ::*;
+          private import SI::*;
+          private import USCU::*;
+          private import MeasurementReferences::DerivedUnit;
+          private import ScalarValues::*;
+          /* structural elements */
+          part def RadiatorPanel {
+              attribute surfaceTemp :> thermodynamicTemperature = 75.0 ['°F'];
+              attribute flowRate :> volumeFlowRate = 2.0 ['gal/min'];
+              attribute efficiency : Real = 0.85;
+          }
+          /* define a new unit not in the SI library */
+          attribute <'L/min'> LitresPerMin : VolumeFlowRateUnit;
+          attribute def EnergyTransferEfficiencyUnit :> DerivedUnit;
+          attribute <'W·min/L·K'> Watt_MinPerLitreDegreeK : EnergyTransferEfficiencyUnit;
+          part radiatorA : RadiatorPanel {
+              surfaceTemp default 295.15 [K];
+              flowRate default 7.57 ['L/min'];
+          }
+          calc def HeatTransferPower {
+              in t :> thermodynamicTemperature;
+              in f :> volumeFlowRate;
+              in e : Real;
+              in rho : MassDensityValue;
+              in cp : SpecificHeatCapacityValue;
+              result : PowerValue;
+              e * rho * cp * f * (t - 273.15 [K])
+          }
+          action def UpdateFlow {
+              in p : RadiatorPanel;
+              action {
+                  assign p.flowRate := 3.2 ['gal/min'];
+              }
+          }
+          constraint def MaxSafeTemp {
+              in t :> thermodynamicTemperature;
+              constraint {
+                  t < 350.0 [K]
+              }
+          }
+          part def CoolantControlSystem {
+              part radiator : RadiatorPanel;
+              constraint overheatProtects {
+                  MaxSafeTemp(radiator.surfaceTemp)
+              }
+          }
+      }
+
+This example models a simplified thermal control subsystem using SysML v2,
+with careful attention to the correct application of units drawn from both the SI
+and USCU libraries. It demonstrates unit-aware modeling in default values, initial
+bindings, runtime assignments, calculations, and constraints.
+
+Here, the RadiatorPanel part definition contains three attributes:
+
+          surfaceTemp is typed as a thermodynamicTemperature quantity usage. It is
+          initialized with a default value of 75.0 ['°F'] , using the USCU unit for
+          Fahrenheit. Note the use of single quotes around the unit short name due to
+          the special character.
+          flowRate is typed as a volumeFlowRate and given a default value of 2.0
+          ['gal/min'] , representing US gallons per minute.
+          efficiency is a unitless scaling factor, expressed using the primitive type
+          Real instead of a quantity kind.
+
+A usage of RadiatorPanel , named radiatorA , demonstrates initial values using
+units from the SI library:
+
+          surfaceTemp defaults to 295.15 [K] , the temperature in Kelvin, using an
+          SI unit.
+          flowRate defaults to 7.57 ['L/min'] , representing liters per minute,
+          which is not provided by the SI library but defined immediately before
+          RadiatorA .
+
+These bindings show how the same quantity kind (such as thermodynamicTem‐
+perature or volumeFlowRate ) can be assigned different values expressed in
+compatible units, provided they share the same dimensional semantics.
+
+The HeatTransferPower calculation definition demonstrates the use of units in
+arithmetic expressions. The inputs t (temperature), f (volumetric flow rate), e
+(efficiency factor), rho (coolant density), and cp (specific heat capacity) are used
+to compute the result, which is typed as a power quantity. The density and specific heat capacity provide the dimensional relationship needed to calculate thermal power from volumetric flow rate and temperature difference.
+
+The UpdateFlow action assigns a new value 3.2 ['gal/min'] to the flowRate
+attribute of a passed-in RadiatorPanel part. This demonstrates the runtime use
+of unit-qualified values within procedural behavior.
+
+A unit-aware constraint, MaxSafeTemp , ensures that any provided thermodynam‐
+icTemperature input is below 350.0 [K] . This shows how constraints can compare values with explicit units, ensuring semantic correctness and enabling safe
+model analysis.
+
+This composite part, CoolantControlSystem , includes a radiator of type
+RadiatorPanel and applies the MaxSafeTemp constraint to the
+radiator.surfaceTemp attribute. This constraint effectively enforces temperature safety conditions in a physically meaningful way.
+
+Dimensional consistency with quantity kinds and units
+
+Let's drill down into quantity kinds and units a bit more. Quantity kinds in SysML
+v2 go far beyond ordinary datatypes. A quantity kind such as MassValue is not
+simply a specialization of Real ; rather, it carries dimensional metadata that allows tools to detect differing units, such as pounds and kilograms, and, where
+supported, automatically apply appropriate unit conversions. This dimensional
+information forms the basis for physically meaningful computations, though the
+extent to which unit checking and conversion are enforced is determined by the
+tool implementation.
+
+When engineers talk about quantities, they usually mean more than just numbers; they mean numbers with physical meaning. SysML v2 handles this carefully
+by relying on the ISQ and SI libraries, which provide a consistent way to represent physical quantities without tying them to a particular unit of measure. The
+key idea is to separate the dimension of a quantity from the unit used to express it.
+A model can therefore reason about mass, length, or temperature in a mathematically consistent way, while still allowing those quantities to be expressed in different units. This separation is implemented through the quantity value structures
+and measurement references defined in the libraries.
+
+All physical quantities in SysML v2, including ScalarQuantityValue ,
+VectorQuantityValue , and TensorQuantityValue , are represented as a two-part
+tuple:
+
+          num: The numerical magnitude of the quantity.
+          mRef: The measurement reference that determines how the numerical mag-
+          nitude should be interpreted (for example, meters, feet, seconds, watts).
+
+This structure separates the mathematical value of a quantity from its physical interpretation. For example, both 1.5 watts and 1500 milliwatts instantiate the same
+quantity kind ( PowerValue ) but differ in their measurement reference. The underlying quantity neither knows nor cares which scaling prefix is used; the mRef
+provides that information.
+
+This decoupling is a major conceptual leap over conventional type systems, allowing the modeler to define the nature of the quantity (its physical dimension) without committing to a specific measurement system, unit family, or scaling factor.
+The measurement reference is the mechanism that binds a numerical magnitude
+to its semantic meaning. For scalar quantities, the measurement reference is always a ScalarMeasurementReference , which must carry a QuantityDimension .
+
+A quantity dimension formalizes the physical nature of the quantity by expressing
+it as a product of integer powers of base quantities, typically defined according to
+ISQ . For example:
+
+          Length → (L)
+          Time → (T)
+          Energy → (L2 • M • T-2)
+
+In SysML v2:
+
+          Every measurement reference must have an associated quantity dimension.
+          Every quantity kind (for example, MassValue , EnergyValue ) also has an in-
+          trinsic quantity dimension.
+          The mRef used with a quantity must be dimensionally compatible with that
+          quantity kind.
+
+This rule provides semantic correctness independent of unit selection. Although a
+quantity may be represented in joules, kilojoules, or electronvolts, the dimensional compatibility remains guaranteed.
+
+Ensuring dimensional correctness in
+models
+SysML v2's enforcement of dimensional consistency operates at several levels:
+
+ 1.       Feature typing: The quantity and measurement-reference definitions pro-
+          vide the information needed to check dimensional compatibility. Tools that
+          implement dimensional validation can use this information to detect incom-
+          patible assignments during model analysis.
+ 2.       Operation validation: Arithmetic operations defined within the quantity cal-
+          culation packages respect physical constraints:
+           1.     Addition and subtraction are only valid when all operands share the
+                  same quantity dimension.
+           2.     Multiplication and division yield new dimensions derived from the ex-
+                  ponent algebra of the operands.
+           3.     Comparison operators are similarly constrained to dimensionally com-
+                  patible quantities.
+          If operands differ in their measurement reference (such as meters versus
+          millimeters), the model remains valid so long as the dimensions match. The
+          tool may convert or normalize values internally using the measurement
+          metadata stored in mRef .
+ 3.       Preservation of physical meaning: By binding every numerical magnitude to
+          its measurement reference, the model ensures that quantities do not drift
+          into dimensionless or misinterpreted states. The explicit pairing of num and
+          mRef guarantees the following:
+           1.     Physically meaningful constraints
+           2.     Safely typed mathematical operations
+           3.     Correct inference in derived quantity expressions
+           4.     Robust interchange across modeling tools and engineering domains
+          Although the modeler may choose units from the SI, customary units, or do-
+          main-specific measurement families, units do not define the quantity kind.
+          Instead:
+           1.     Quantity kinds define what the quantity represents (such as power,
+                  mass, or acceleration).
+           2.     Units define how the magnitude is expressed.
+           3.     Measurement references are the bridge that keeps them compatible.
+
+Thus, a PowerValue is always a quantity with the ISQ dimension (L2 • M • T-3).
+Whether that value is given in watts, horsepower, or BTU/hr does not alter its
+kind or dimension; it only affects its interpretation through the measurement
+reference.
+
+Unit conversion in SysML v2
+Although the SysML v2 standard does not mandate that tools perform automatic
+conversions, the standard libraries provide robust mechanisms to enable them.
+Conversions are performed by explicitly invoking calculation definitions (such as
+ConvertQuantity ) that reinterpret a quantity's numerical value according to a
+target measurement reference. This ensures that quantities of the same kind but
+expressed in different units can be combined safely and meaningfully.
+
+Unit conversion is always dimension-preserving: only quantities sharing the same
+QuantityDimension (such as Length , Mass , or Time ) may be converted.
+Because the dimension is carried by the quantity kind and the unit is carried by
+the measurement reference, the conversion process is guaranteed to maintain
+physical correctness.
+
+The following example illustrates how to convert between US customary units
+and SI units in the context of a simple distance calculation:
+
+      package DistanceCalculations {
+          // Import necessary quantity types and libraries
+          private import ISQ::*;                // Provides fundamental types like LengthValue
+          private import SI::*;                 // Provides standard SI units, e.g., m (metre)
+          private import USCustomaryUnits::*;   // Provides US customary units, e.g., mi (mile)
+          private import QuantityCalculations::*; // Provides ConvertQuantity calculation
+          calc def CalculateTotalDistance {
+              in d_miles : LengthValue = 100.0 [mi];
+
+                   in d_meters : LengthValue = 5000.0 [m];
+                   return totalDistance : LengthValue;
+                   // Add the two quantities. Since both are now numerically consistent (in meters),
+                   // the '+' operator performs the calculation correctly,
+                   // yielding the result in meters.
+                   ConvertQuantity(d_miles, SI::m) + d_meters
+            }
+    }
+
+In this example, d_miles is initially expressed in miles , a US customary unit.
+Before it can be added to d_meters , which is expressed in SI metres , it must be
+converted to an SI-compatible measurement reference. The ConvertQuantity
+calculation takes two inputs: the original quantity ( d_miles ) and the target measurement reference ( SI::m ).
+
+The conversion operation returns a new LengthValue whose numerical component reflects the magnitude expressed in metres , while preserving the underlying length dimension. Once both quantities share the same measurement reference, the built-in + operator can combine them safely, enforcing both dimensional and numerical consistency.
+
+This pattern applies to quantity kinds and units for which compatible dimensions
+and appropriate conversion relationships have been defined. By making these
+conversions explicit and dimensionally validated, SysML v2 supports mathematically coherent modeling while giving tools the flexibility to automate unit reasoning where appropriate.
+
+Dimensionless values
+The MeasurementReferences library includes a dimensionless unit called
+DimensionOneUnit. Use it when the model should state explicitly that a value is
+dimensionless. For example:
+
+    package DimensionlessCalculations {
+            // Import essential measurement components
+            private import Quantities::*;
+            private import MeasurementReferences::*;
+            private import ISQ::*; // For base quantity MassValue
+            // 1. Define a specific dimensionless quantity type
+            attribute def MassFractionValue :> ScalarQuantityValue {
+                // Explicitly constrain the measurement reference to the dimensionless unit
+                attribute redefines mRef : DimensionOneUnit;
+            }
+            // 2. Define a calculation that produces a dimensionless result
+            calc def CalculateMassFraction {
+                in partMass : MassValue;
+                in totalMass : MassValue;
+                // The result must conform to the dimensionless type
+                return fraction : MassFractionValue;
+                // The calculation uses division, which mathematically cancels the
+                   mass dimensions
+                partMass / totalMass
+            }
+    }
+
+This example shows why it pays to treat quantities and units as first-class concepts in the model. By typing values with the appropriate quantity definitions, the
+model preserves the physical meaning of the calculation rather than reducing everything to anonymous numbers. In this case, dividing two masses produces a dimensionless result, and the model captures that fact explicitly by returning a
+MassFractionValue .
+
+Defining your own units
+
+The standard unit libraries cover common engineering measurements, but some
+domains require units that are not predefined. The following section explains
+when a custom unit is needed before showing how to define one.
+
+Limitations of the standard libraries
+The SI library includes standard units such as Watt , Kilogram , and Metre ,
+which are ideal for general engineering contexts. The USCU library provides alternatives in imperial and customary units such as pound (avoirdupois ) , gal‐
+lon (US), or °F . However, neither library contains units for composite, nonstandard metrics such as power-to-weight ratio or oxygen consumption rate per kilogram of body weight, metrics critical in fields such as sports science, aerospace
+physiology, or power efficiency analysis.
+
+To address this gap, SysML v2 allows modelers to define new units by specializing
+either SimpleUnit or DerivedUnit , both of which inherit from
+MeasurementUnit . These units can then be used in combination with new or existing quantity kinds to provide value annotations that are interpretable, traceable, and verifiable.
+
+Example: Custom units for a smart exercise
+bicycle
+A SmartBikeTrainer part is used to monitor and analyze athletic performance.
+The trainer tracks the following key metrics: FTP in watts; power-to-weight ratio
+(FTP/body weight) in watts per kilogram; VO₂ max in cc O₂ per minute per kilogram of body weight.
+
+The following example demonstrates how SysML v2 allows modelers to define
+new quantity kinds and new units beyond those supplied by the standard ISQ and
+SI libraries:
+
+    package SmartBikePkg {
+        private import Quantities::*;
+            private import ScalarValues::*;
+            private import SI::*;
+            private import MeasurementReferences::DerivedUnit;
+            /* user-defined quantities */
+            attribute def ScaledPowerByWeightValue :> ScalarQuantityValue;
+            attribute def OxygenUptakeRateValue :> ScalarQuantityValue;
+            /* user-defined units */
+            attribute def WattPerKg :> DerivedUnit;
+            attribute def CCPerMinPerKg :> DerivedUnit;
+            attribute w_per_kg : WattPerKg;
+            attribute ccO2_per_min_kg : CCPerMinPerKg;
+            /* usage of quantities and units */
+            part def Cyclist {
+                attribute ftp :> power default 250.0 [W];
+                attribute riderWeight : MassValue := 90 [kg];
+                attribute powerToWeight : ScaledPowerByWeightValue default := ftp / riderWeight;
+                attribute vO2Max : OxygenUptakeRateValue default := 61.5 [ccO2_per_min_kg];
+            }
+    }
+
+In many engineering and human-performance contexts, the most meaningful attributes are ratios, indices, or derived physiological metrics that do not exist as
+predefined ISQ quantity kinds. Examples include power-to-weight ratio (W/kg),
+oxygen uptake rate per unit body mass (cc O₂ / min/kg), normalized torque efficiency, and aerodynamic drag coefficients.
+
+These values are not simply numbers; they carry specific physical meaning tied to
+measurable performance characteristics. By defining
+ScaledPowerByWeightValue and OxygenUptakeRateValue , you create domainspecific quantity kinds that:
+
+        Convey intent and semantics: Tools and readers can immediately see that
+         powerToWeight is not just a real number; it is a physically meaningful met-
+        ric with defined dimensions.
+        Support dimensional checking: Domain-specific quantity and unit definitions
+        provide the foundation for dimensional analysis. To enable reliable checking
+        and conversion, however, the custom units must also have appropriate di-
+        mensional definitions and conversion relationships
+        Permit derived units to be cleanly defined: Defining these as quantity kinds al-
+        lows new derived units (W/kg, ccO₂/min/kg) to be tied directly to them.
+
+The example defines two new DerivedUnit types: WattPerKg and
+CCPerMinPerKg . These custom units give modelers the ability to:
+
+        Express measurements in units meaningful to the domain: Cyclists and sports
+        physiologists routinely use W/kg and VO₂ (cc/min per kg). These are not SI-
+        provided units but are essential in performance analysis.
+        Bind physical interpretations to numerical values: For example: attribute
+        vO2Max : OxygenUptakeRateValue default := 61.5 [ccO2_per_min_kg]. This
+        ensures that 61.5 is not a plain number but a quantified physiological
+        measure.
+        Support conversions or normalization: Should other units be introduced
+        (L/min, mL/kg/min), conversion rules can map between them.
+        Help prevent accidental misuse: Properly defined quantity kinds and units al-
+        low tools to identify incompatible measurements, such as assigning a power
+        measurement to a power-per-mass attribute.
+
+Why define custom units?
+Custom units can provide the following benefits:
+
+        Domain fidelity: Accurately model domain-specific measurements with ap-
+        propriate dimensional semantics.
+        Model clarity: Replace ambiguous numeric values (such as 3.2 ) with values
+        explicitly annotated with meaningful units.
+        Consistency: Support constraint checking, simulation, and tool-based valida-
+        tion of dimensional correctness.
+        Reusability: Create reusable libraries of quantities and units for specific ap-
+        plication domains (such as sports tech, health monitoring).
+
+By combining custom quantity kinds with specialized unit definitions, models can
+express both a value and its scale and dimensional meaning.
+
+With the type and scale of information established, you can now look at metadata,
+which adds contextual information to model elements without changing their
+core structure.
+
+Metadata
+In model-based systems engineering (MBSE), metamodeling refers to information about model elements, while modeling represents the elements themselves.
+Lightweight metamodeling is done by creating metadata, literally data about data
+that annotates model elements in a useful way. Full metamodeling creates new
+metaclasses in the KerML M2 layer and is outside the scope of this book.
+
+While attributes and items represent the primary data of a system (its properties,
+structure, and behavior), metadata provides additional semantic context that
+qualifies or describes those data elements. This distinction is critical: attributes
+and items describe what the system is and what it does, whereas metadata describes how you should interpret, analyze, or use that information.
+
+Why metadata is valuable
+
+Metadata adds contextual information that can support traceability, validation,
+documentation, and analysis.
+
+For example, metadata can indicate the precision of a measured value, the origin
+of a data source, whether a property is required or optional, or whether a particular value is confidential or safety-critical.
+
+In data schemas specifically, metadata preserves contextual information about
+scalar values and other fine-grained details. Without it, the model may accurately
+represent structure and flow but fail to convey the quality or intent of its contents, leading to ambiguity or misinterpretation.
+
+Defining and applying metadata
+
+In SysML v2, metadata is declared using the metadata def keyword, which defines a reusable metadata classifier, a structured set of qualifying properties that
+can be applied to other model elements. Metadata definitions are distinct from
+structural or behavioral elements: they are used to annotate model elements with
+additional semantics rather than define the core system itself.
+
+There are two primary mechanisms for applying metadata in the textual syntax:
+
+        The @ operator is used to apply metadata directly to a model element usage.
+        This form enables explicit assignment of metadata attribute values at the
+        point of application. It is most often used when different usages of the same
+        element need unique metadata configuration.
+        Here is an example:
+
+                   /* metadata usage */
+                   attribute altitude :> height {
+                       @QuantifiedValue {
+                           :>> digitsOfPrecision = 6;
+                           :>> accuracy = 0.1;
+                       }
+                   }
+
+        The # operator is used to apply a predefined metadata usage (typically de-
+        fined by a metadata definition). This is convenient when the same metadata
+        settings are reused across multiple elements. In effect, the # operator ap-
+        plies a preconfigured metadata instance.
+        The following example shows how a predefined metadata usage can be ap-
+        plied using the # operator:
+
+             #StandardQV attribute altitude :> height;
+
+Both forms may be used with attributes, items, parts, and other usage elements.
+The @ operator allows inline metadata configuration, while the # operator references predefined, reusable metadata definitions, supporting both flexibility and
+reusability in metadata modeling.
+
+Example 1: QuantifiedValue metadata
+
+The QuantifiedValue metadata definition qualifies scalar values with information such as precision, accuracy, and whether the value is measured or estimated.
+It supports consistent numerical modeling and provides semantic fidelity when
+interpreting floating-point values:
+
+            metadata def QuantifiedValue {
+                   :>> annotatedElement : SysML::Systems::Usage;
+                   attribute digitsOfPrecision : Natural [0..1];
+                   attribute accuracy : Real [0..1];
+                   attribute isMeasured : Boolean default false;
+            }
+            metadata def StandardQV :> QuantifiedValue {
+                :>> digitsOfPrecision : Natural [1] = 6;
+                   :>> accuracy : Real [1] = 0.1;
+            }
+
+These definitions introduce metadata that captures how reliable or precise a
+value is, which is information engineers frequently need but rarely encode directly in the model.
+
+The metadata definition QuantifiedValue can be applied to any Usage element,
+as indicated by the redefinition of annotatedElement . In practice, this means it
+can annotate attributes, parameters, item usages, or other value-bearing features.
+The metadata then records additional quantitative context about that value. dig‐
+itsOfPrecision specifies how many digits of precision the value supports, accu‐
+racy captures the expected measurement or representation error, and isMea‐
+sured distinguishes between values obtained from measurement and those that
+are calculated or commanded. None of these properties change the structure of
+the system; they provide engineering context about how trustworthy the value is.
+
+The second definition, StandardQV , specializes QuantifiedValue and supplies
+typical defaults. It fixes the precision to six digits and assumes an accuracy of 0.1
+unless another value is provided. This allows a modeler to apply StandardQV
+when a conventional level of measurement quality is acceptable, rather than
+specifying the metadata values repeatedly.
+
+Metadata like this becomes useful once the model grows beyond simple examples.
+Engineers can query the model to determine which values come from measurement versus analysis, identify parameters with insufficient precision for a particular calculation, or flag requirements and simulations that rely on low-accuracy
+inputs. In other words, the metadata provides traceable information about the
+quality of the numbers used in the model, which supports analysis credibility and
+review.
+
+Usage example:
+
+    #StandardQV attribute altitude :> height;
+        assert constraint altitudeExtent {
+                   altitude >= -1000 [m] and altitude <= 100000 [m]
+            }
+
+This annotation indicates that the altitude attribute should be interpreted with
+six digits of precision and 0.1 meters of accuracy.
+
+Example 2: Confidentiality metadata with enumeration
+
+To annotate data sensitivity levels in a structured and interpretable way, you define an enumeration to represent allowed confidentiality levels. This enumeration
+can then be used as a type within a metadata definition. You begin by defining
+SecurityLevelEnum to represent the allowed confidentiality levels:
+
+            enum def SecurityLevelEnum {
+                   Low;
+                   Medium;
+                   High;
+            }
+
+Next, you define a metadata classifier that uses the enumeration as the type of
+one of its attributes:
+
+    metadata def ConfidentialityLevel {
+            attribute isSensitive : Boolean;
+            attribute securityLevel : SecurityLevelEnum [0..1];
+    }
+
+You can now annotate an attribute in the model with this metadata to express its
+confidentiality properties:
+
+            attribute emailAddress : String {
+                @ConfidentialityLevel {
+                       isSensitive = true;
+                       securityLevel = SecurityLevelEnum::High;
+                   }
+            }
+
+In this example:
+
+         SecurityLevelEnum defines a fixed set of possible sensitivity levels.
+        The ConfidentialityLevel metadata definition uses this enum to type its
+         securityLevel attribute.
+        The emailAddress attribute is annotated with the metadata, specifying that
+        the value is sensitive and considered to be of High confidentiality.
+
+This structure promotes consistency and semantic precision, enabling policies or
+tools to enforce confidentiality rules systematically.
+
+Example 3: Data provenance metadata with
+enumeration
+
+In system models that rely on mixed sources of data, it is often important to
+record the origin of individual values, whether they come from simulation, measurements, estimates, or manual entry. You can express this using a metadata pattern, beginning with an enumeration to define the allowed provenance methods:
+
+            enum def AcquisitionMethodEnum {
+                Simulated;
+                   Measured;
+                   Estimated;
+                   Manual;
+            }
+
+Next, you define a metadata classifier that incorporates this enumeration:
+
+    metadata def DataProvenance {
+        attribute source : String;
+            attribute acquisitionMethod[1] : AcquisitionMethodEnum;
+    }
+
+You can then apply this metadata to a model attribute to clarify the origin of its
+value:
+
+            attribute ambientTemperature :> thermodynamicTemperature {
+                   @DataProvenance {
+                       source = "Sensor_47A";
+                       acquisitionMethod = AcquisitionLevelEnum::Measured;
+                   }
+            }
+
+In this example:
+
+        The AcquisitionMethodEnum defines the accepted methods of data
+        acquisition.
+        The DataProvenance metadata definition uses this enumeration as the type
+        of its acquisitionMethod attribute.
+        The ambientTemperature attribute is annotated with this metadata, indicat-
+        ing both the data source ( Sensor_47A ) and the method ( Measured ).
+
+This use of metadata enhances model traceability, allows quality filtering of data
+sources, and supports engineering review, verification, and auditability.
+
+Metadata adds context to individual model elements without becoming part of the
+system's data structure; data schemas organize those elements into larger information structures.
+
+Constructing data schemas
+A data schema defines the structure and semantics of the data used within a system. In SysML v2, modeling the data schema helps connect the conceptual design
+of a system with its concrete realization. A well-formed schema makes the model
+easier to understand and use by clarifying how information should be interpreted
+across teams and how it relates to the requirements and model elements that use
+it. Because those semantics are explicit, the same schema can support validation,
+verification, and engineering analysis.
+
+Data schemas can be expressed at multiple levels of abstraction. At the logical
+level, the focus is on the relationships, types, and structure of data (what the data
+means and how it is related). This level defines what kinds of information are
+needed without necessarily committing to implementation specifics such as storage format or data exchange protocols. At the physical level, the schema may be
+elaborated to include concrete implementation constraints, such as datatypes
+aligned to specific programming environments, representation formats, serialization rules, or database schema details.
+
+Early in system modeling, it is usually better to keep the data schema logical
+rather than tied to a particular representation. At that stage the goal is to capture
+what information exists and how it relates to other information in the system, not
+how that information will be encoded or transmitted. If representational details
+(message formats, field packing, byte ordering, or protocol conventions) are introduced too early, they can obscure the underlying meaning of the data and make
+the model harder to reuse or evolve.
+
+As the design matures, however, the model must eventually support real implementation work. Subsystem teams need precise interface definitions so they can
+build software, electronics, and communication links that interoperate correctly.
+At that point the model shifts from a logical schema to a physical one, where the
+information is expressed in concrete terms such as data structures, message definitions, or interface specifications. The logical schema preserves the semantic intent of the information, while the physical schema defines exactly how that information is represented and exchanged between subsystems. Keeping those two
+concerns separate allows the model to remain clear early in development while
+still providing the precision needed for downstream engineering.
+
+Modeling data at the logical level allows early verification of system consistency,
+completeness, and accuracy. It also enables the creation of meaningful constraints, metadata annotations, and typing relationships that can be reused across
+the system.
+
+Structuring system models with data schemas
+
+Once defined, a data schema can be integrated into the structural model of a system via part, item, and attribute usage. A part might reference a data schema to
+describe the form of information it manages or produces, while attribute and
+item usages can embed the schema directly within the structure of a part.
+
+For instance, an AirVehicle part might include an item flightPlan typed by
+the item definition FlightPlan . The FlightPlan item itself could aggregate
+structured data such as Position , Velocity , Attitude , and Acceleration ,
+each of which is composed of typed attributes (such as latitude, longitude, altitude, yaw, roll, and pitch). This compositional structure captures how the data is
+organized and also preserves the meaning associated with each element, allowing
+the modeler to reason about those values appropriately during analysis and
+validation.
+
+Choosing between items and attributes
+
+One of the most important structural choices in defining a data schema in SysML
+v2 is deciding whether to use items or attributes as the organizing mechanism.
+Both are considered structural features, but they differ in usage, semantics, and
+suitability for different modeling purposes.
+
+Table 7.3 compares attributes and items across several key modeling
+characteristics:
+
+  Characteristic           Attribute                    Item
+
+                           Best for scalar or
+  Granularity                                           Best for complex, structured data
+                           simple data
+
+                           Subset of the owning         Independent of the occurrence
+  Lifecycle
+                           occurrence                   owning the usage
+
+                           Describes a property
+  Semantics                of the owning                Represents a nested data object
+                           context
+
+                                                        Elements that flow and have exis-
+                                                        tence beyond their ownership by
+                           Scalar values such as
+                                                        other occurrences such as parts or
+                           measurements, com-
+                                                        items, including physical things
+  Best used for            manded values, and
+                                                        that flow (e.g., energy or fluids) as
+                           quantitative proper-
+                                                        well an informational things such
+                           ties of occurrences
+                                                        a patient records and sensor
+                                                        tracks
+
+                           Represents a charac-
+                           teristic of its owner,       Can be referenced by other parts
+  Traceability
+                           which provides a             or item but has its own lifetime
+                           context for the value
+
+                           Less reusable as in-         Ideal for modular, reusable data
+  Reusability
+                           dependent concept            constructs
+
+                           Typed by attribute
+                           definitions, quantity
+  Type-ability                                          Typed by item definitions
+                           kinds, or primitive
+                           types
+
+Table 7.3 – Comparison of attributes and items in SysML v2
+
+Example: Air vehicle flight plan
+
+This example models an air vehicle with an associated flight plan, capturing both
+the intended and actual flight paths over time. The flight plan is represented as a
+structured item, FlightPlan , which contains sequences of FlightPropertySet
+values. Each FlightPropertySet describes a single waypoint or state snapshot
+and includes positional, kinematic, and orientation data: position ( latitude ,
+longitude , altitude ), velocity and acceleration (in three dimensions), and
+attitude ( roll , pitch , yaw ). These properties are further enriched with accuracy and measurement metadata. This modeling approach uses items to represent
+structured, transferable data and attributes for scalar values, enabling semantically clear and analyzable system representations.
+
+Metadata common package
+The MetaDataCommonPkg package provides foundational metadata structures
+used to qualify and annotate scalar values throughout the model:
+
+    package MetaDataCommonPkg {
+        public import ScalarValues::*;
+            public import ISQ::*;
+            public import SI::*;
+            metadata def QuantifiedValue {
+                   :>> annotatedElement : SysML::Systems::Usage;
+                   attribute digitsOfPrecision : Natural [0..1];
+                   attribute accuracy : Real [0..1];
+                   attribute isMeasured : Boolean default false;
+            }
+            metadata def StandardQV :> QuantifiedValue {
+                   :>> digitsOfPrecision : Natural [1] = 6;
+                   :>> accuracy : Real [1] = 0.1;
+            }
+    }
+
+At its core is the QuantifiedValue metadata definition, which can be applied to
+any usage to specify its digits of precision, accuracy, and whether the value was
+measured or not. A specialization, StandardQV , defines a default precision of six
+digits and accuracy of 0.1 , which serves as a reusable baseline for commonly
+modeled quantities.
+
+Figure 7.4 presents a graphical representation of the contents of this package.
+
+Figure 7.4 – Metadata view
+
+Flight data package
+The FlightDataPkg package defines a comprehensive data schema for representing the dynamic flight characteristics of an air vehicle over time:
+
+    package MetaDataCommonPkg {
+            public import ScalarValues::*;
+            public import ISQ::*;
+            public import SI::*;
+            metadata def QuantifiedValue {
+                   :>> annotatedElement : SysML::Systems::Usage;
+                   attribute digitsOfPrecision : Natural [0..1];
+                   attribute accuracy : Real [0..1];
+                   attribute isMeasured : Boolean default false;
+            }
+            metadata def StandardQV :> QuantifiedValue {
+                :>> digitsOfPrecision : Natural [1] = 6;
+                   :>> accuracy : Real [1] = 0.1;
+            }
+    }
+    package FlightDataPkg {
+        public import MetaDataCommonPkg::*;
+            item def FlightPlan {
+                   item commandedFlightPath : FlightPropertySet [*];
+                   item actualFlightPath : FlightPropertySet [*];
+            }
+            item def FlightPropertySet {
+                   attribute isWaypoint : Boolean default false;
+                   attribute whenMeasured : Time::DateTime;
+                   item attitude : Attitude;
+                   item attitudinalVelocity : AttitudinalVelocity;
+                   item position : Position;
+                   item velocity : Velocity;
+                   item acceleration : Acceleration;
+            }
+            constraint def AttitudeAngleExtent {
+                   in angle : AngularMeasureValue;
+                   angle >= -180['°'] and angle <= 180['°']
+            }
+            item def Attitude {
+                #StandardQV attribute roll : AngularMeasureValue;
+                   #StandardQV attribute pitch : AngularMeasureValue;
+                   #StandardQV attribute yaw : AngularMeasureValue;
+                   assert constraint rollExtent : AttitudeAngleExtent {
+                       in angle = roll;
+                   }
+                   assert constraint pitchExtent : AttitudeAngleExtent {
+                       in angle = pitch;
+                   }
+                   assert constraint yawExtent : AttitudeAngleExtent {
+                       in angle = yaw;
+                   }
+            }
+            item def AttitudinalVelocity {
+                attribute dRoll : AngularVelocityValue;
+                   attribute dPitch : AngularVelocityValue;
+                   attribute dYaw : AngularVelocityValue;
+            }
+            item def Position {
+                   attribute latitude : AngularMeasureValue {
+                       @QuantifiedValue {
+                             :>> digitsOfPrecision = 8;
+                             :>> accuracy = 0.001;
+                       }
+                   }
+                   attribute longitude : AngularMeasureValue {
+                       @QuantifiedValue {
+                             :>> digitsOfPrecision = 8;
+                             :>> accuracy = 0.001;
+                       }
+                   }
+                   #StandardQV attribute altitude :> height;
+                   assert constraint latitudeExtent {
+                       latitude >= -90 ['°'] and latitude <= 90 ['°']
+                   }
+                   assert constraint longitudeExtent {
+                       longitude >= -180 ['°'] and longitude <= 180 ['°']
+                   }
+                   assert constraint altitudeExtent {
+                       altitude >= -1000 [m] and altitude <= 100000 [m]
+                   }
+            }
+            item def Velocity {
+                   attribute dLatitude : AngularVelocityValue;
+                   attribute dLongitude : AngularVelocityValue;
+                   attribute dAltitude :> speed;
+            }
+            item def Acceleration {
+                   attribute d2Latitude : AngularAccelerationValue;
+                   attribute d2Longitude : AngularAccelerationValue;
+                   attribute d2Altitude :> acceleration;
+            }
+            package AircraftPkg {
+                   public import FlightDataPkg::*;
+                   part def AirVehicle {
+                       attribute flightplan : FlightPlan;
+                   }
+            }
+            view 'Metadata view' : DS_Views::SymbolicViews::gv {
+                doc
+            /* this diagram shows the metadata applied to numerically quantifiable values */
+            }
+            view 'DataSchame View' : DS_Views::SymbolicViews::gv {
+                   doc /* This diagram view shows the data schema for the Flight Plan. */
+            }
+            view 'Data Schema Table View' : DS_Views::TabularViews::gt {
+                   expose FlightDataPkg::*;
+                   filter istype SysML::Systems::ItemDefinition
+                   or istype SysML::Systems::ItemUsage
+                   or istype SysML::Systems::AttributeDefinition
+                   or istype SysML::Systems::AttributeUsage;
+            }
+    }
+
+At its core is the FlightPlan item, which contains two collections of
+FlightPropertySet items, one for the commanded flight path and another for
+the actual flight path, allowing comparison between intended and actual performance. Each FlightPropertySet encapsulates the vehicle's state at a given moment, including its position, velocity, acceleration, attitude, and attitudinal velocity. These are modeled using nested item definitions to organize related scalar attributes such as latitude, longitude, altitude, and rotational angles. Constraints
+and metadata (for example, from StandardQV ) ensure semantic precision and
+validate physical limits, such as permissible ranges for angles and positions.
+
+This explicit structure makes the time-varying flight data and its relationships visible in the model.
+
+Figure 7.5 shows this information graphically in a General View, making the
+datatypes, values, and relationships easier to inspect.
+
+Figure 7.5 – Data schema view
+
+It is difficult to visualize and understand the data relations from the SysML textual representation alone. Figure 7.5 exposes the data elements, relations, and
+properties visually. This General View shows the data schema for a FlightPlan
+by illustrating how items and attributes are composed and related. Rectangular
+boxes labeled item def represent item definitions, while rounded boxes labeled
+item represent item usages that reference those definitions. The top element,
+FlightPlan , contains two item usages ( actualFlightPath and commanded‐
+FlightPath ), each typed by the FlightPropertySet item definition. This indicates that both the commanded and measured flight trajectories share the same
+internal structure.
+
+The FlightPropertySet item aggregates several other items that describe the
+state of the vehicle along the path. These include position , velocity , acceler‐
+ation , attitude , and attitudinalVelocity . The filled diamond symbols on the
+connections indicate composition, meaning the contained elements are part of the
+parent item's structure. Each referenced item definition, such as Position ,
+Velocity , or Attitude , expands the schema further by declaring its own attributes (for example, latitude, longitude, and altitude for Position , or roll, pitch,
+and yaw for Attitude ).
+
+Attribute usages appear as rounded rectangular elements labeled attribute .
+These specify the scalar properties that make up the structured items and show
+their datatypes. Some attributes include metadata compartments that annotate
+measurement quality properties such as digitsOfPrecision , accuracy , and
+whether the value is measured. Constraints may also appear alongside attributes;
+for instance, the AttitudeAngleExtent constraint limits allowable angle values.
+Reading the diagram from top to bottom therefore reveals how the FlightPlan
+item is built from nested data structures, with each level refining the information
+needed to describe the aircraft's commanded and actual flight state.
+
+Aircraft package
+The AircraftPkg package integrates the flight data schema into the structural
+model of an air vehicle:
+
+            package AircraftPkg {
+                   private import FlightDataPkg::*;
+                   part def AirVehicle {
+                       item flightplan : FlightPlan;
+                   }
+            }
+
+It defines a part named AirVehicle , which includes an item usage named
+flightplan typed by the FlightPlan item from the FlightDataPkg . This establishes a clear separation between the system's physical structure (represented by
+the AirVehicle part) and its operational data (represented by the FlightPlan
+item).
+
+This structure separates the information managed by the system from the
+system's composite structure while still allowing the two concerns to be related
+explicitly.
+
+Once a data schema has been defined, views can help you inspect both its relationships and its detailed properties.
+
+Visualizing data schemas
+Although the textual notation defines the schema precisely, views make its information easier to inspect. This section uses a General View and a table (Grid View).
+
+General view
+
+A General View for data schemas is very similar to an entity relationship diagram (ERD), a notation popular in the 1980s. Indeed, ERDs evolved to become
+class diagrams in UML and block definition diagrams in SysML v1. Figure 7.5
+shows the data schema for the flight data example discussed earlier in this chapter. The notation is relatively simple, but there are several graphical idioms to
+note. First, square boxes indicate definitions and rounded boxes indicate usages.
+The lines indicate relations of some kind. The lines have graphical adornments
+with specific meanings.
+
+Figure 7.6 shows another example of the graphical notation used in a General
+View:
+
+Figure 7.6 – Graphical notation used in General Views
+
+Table 7.4 summarizes the graphical line annotations used in the diagram, along
+with their visual appearance and meaning.
+
+  Line
+                 Arrowhead/Decoration               Meaning               Example in diagram
+  style
+
+  Solid                                             Owned                 volume: volume owned
+                 Empty closed diamond
+  line                                              attribute             by MeasuredSample
+
+  Dashed         Unadorned closed                                         LabeledChemicalSample:>
+                                                    Specialization
+  line           arrow                                                    ChemicalSample
+
+  Solid          Closed arrowhead with                                    :>> concentration in
+                                                    Redefinition
+  line           bar ( :>> )                                              MeasuredSample
+
+  Solid                                             Owned item            tubeB: MeasuredSample
+                 Filled diamond
+  line                                              or part               in LabBench
+
+                                                    Definition
+  Dashed         Closed arrowhead with                                    tubeA: TestTube refers
+                                                    (i.e., usage to
+  line           2 dots ( : def )                                         to TestTube
+                                                    definition)
+
+Table 7.4– Line styles and their meanings in General Views
+
+Tabular View
+
+Graphical views provide a map of how schema elements relate, but complex
+schemas can become difficult to read as diagrams grow. Relations are often easier
+to understand diagrammatically, while properties may be easier to inspect in a table. Figure 7.7 shows part of the data-schema table for the example in Figure 7.5.
+
+Figure 7.7 – Data schema table
+
+To generate the table, you can add the following view usage in the textual
+notation:
+
+            view 'DataSchema Table' : 'SysML Standard Diagrams'::gt {
+                expose FlightDataPkg::*;
+                filter istype SysML::Systems::ItemDefinition or istype
+                  SysML::Systems::ItemUsage or istype
+                  SysML::Systems::AttributeDefinition or istype
+                  SysML::Systems::AttributeUsage;
+            }
+
+The expose statement specifies the model elements from which the data for the
+table will be drawn. The filter statement specifies which data from that source
+will be exposed. In this case, it is all item definitions, item usages, attribute definitions, and attribute usages.
+
+The examples so far have focused on the structure of individual data elements.
+The next section considers how SysML v2 represents multiple values through sequences and collection datatypes.
+
+Sequences and collections
+When you declare a non-unary multiplicity of values, such as in the following example, you are declaring a sequence of values, each typed by the item definition
+Record :
+
+            item def Record;
+            item def FileCabinent {
+                item record[100] : Record;
+            }
+
+SysML v2 supports both value sequences and structured types known as collections.
+
+SysML v2 makes a clear distinction between sequences of values (which are evaluation results, not first-class values) and collections (values of datatypes such as
+Array , Set , OrderedSet , and general Collection ). Collections are defined as a
+formal datatype (array, set, and so on), and their instances are considered to be
+values. In contrast, sequences are inherently flat, transient structures, and sequences themselves are not considered values (although they contain values).
+
+The following example illustrates the fundamental distinction in SysML v2 between collections as datatypes (such as Array ) and sequences as multi-valued features. The distinction is subtle but essential: a collection is a single value whose internal structure holds multiple elements, while a sequence is not a type, but rather
+a multi-valued result produced by an expression or a feature with multiplicity * :
+
+    package SequencesAndCollectionsPkg {
+        private import ScalarValues::*;
+        private import Collections::*;
+        private import BaseFunctions::*;
+        attribute def IntegerArray1D :> Array {
+            attribute redefines dimensions : Positive = 1;
+        }
+        calc def StructureAccessDemo {
+            attribute my_array : IntegerArray1D = new IntegerArray1D (
+                elements = (100, 200, 300)
+            );
+            attribute my_sequence[*] : Integer = (1, 2, 3);
+            attribute seq_value : Integer = my_sequence # (3);
+            attribute array_value: Integer = my_array    # (1);
+            return total_value : Integer = seq_value + array_value;
+        }
+    }
+
+Consider the following declaration:
+
+    attribute my_array : IntegerArray1D = new IntegerArray1D(...)
+
+It means:
+
+         my_array has a multiplicity of 1 (like all attributes unless otherwise stated).
+        Its type, however, is IntegerArray1D , which is a specialization of the
+         Array datatype.
+        An Array value holds multiple elements internally through its elements
+        feature.
+        Therefore, my_array is a single value that happens to contain many
+        numbers.
+
+This is analogous to how a Matrix or Quaternion is a single value with internal
+structure.
+
+The Array type defines its dimensionality:
+
+    attribute redefines dimensions : Positive = 1;
+
+This makes IntegerArray1D a one-dimensional array. Its internal multivalued
+structure does not change the multiplicity of my_array itself. Indeed, my_array
+has multiplicity 1 , but the Array type it instantiates is itself multivalued. One
+way to construct the required Array value is to use a new expression that initializes its elements:
+
+    attribute my_array : new IntegerArray1D(elements = (100, 200, 300));
+
+The need for new follows directly from how SysML v2 distinguishes values from
+types. The attribute my_array has multiplicity 1 , which means the model expects
+exactly one value of type IntegerArray1D . However, IntegerArray1D is not a
+primitive datatype whose value can be written directly as a literal. It is a structured datatype derived from Array , and the array stores its numbers internally
+through the elements feature. In other words, the numbers ( 100 , 200 , 300 ) are
+not themselves the value of my_array ; they are values of a feature inside the array object.
+
+Because of that structure, the model must first create an instance of the
+IntegerArray1D datatype and then initialize its internal features. The new expression performs that construction step. It tells the model to create a new value
+of type IntegerArray1D and populate its elements feature with the provided sequence. Without this explicit construction, the expression (100, 200, 300)
+would simply denote a sequence of integers rather than a single array value, and
+the type system would have no way to interpret it as an IntegerArray1D
+instance.
+
+Arrays are first-class structured datatypes, not sequences.
+
+In contrast, sequences are not datatypes; they are multi-valued features. The declaration shows the opposite situation:
+
+    attribute my_sequence[*] : Integer = (1, 2, 3);
+
+Here:
+
+         my_sequence is an attribute typed by the scalar type Integer .
+        The multiplicity [*] means the feature itself is multivalued.
+        The expression (1, 2, 3) is a sequence expression, an evaluation con-
+        struct, not a persistent data structure.
+
+Thus:
+
+        The type is Integer , not a sequence type.
+        The feature multiplicity is what allows multiple elements.
+        There is no datatype called Sequence; sequences are produced by the se-
+        quence concatenation operator ',' .
+
+A sequence is a multi-valued feature of a scalar type, not a structured data value.
+This is why my_sequence does not use new ; it is not instantiating a datatype; it is
+holding multiple instances of Integer .
+
+SysML v2 uses the # (indexing) operator for element access. Its behavior is determined by the operand type. It originates in the BaseFunctions library and is
+appropriately specialized in the SequenceFunctions and CollectionFunctions
+libraries.
+
+Accessing an element in a sequence with the # operator is straightforward:
+
+    attribute seq_value : Integer = my_sequence # (3);
+
+Because my_sequence is a multi-valued feature of type Integer , the operation
+dispatches to SequenceFunctions::'#' .
+
+This is syntactically similar to what happens when you access an element in an
+array:
+
+    attribute array_value : Integer = my_array # (1);
+
+Because my_array is a single value of type Array , the operation dispatches to
+CollectionFunctions::'array#' .
+
+The semantics differ, but the effect is similar:
+
+        A sequence's 3rd value refers to the 3rd value of the feature.
+        An array's element at index 1 refers to an indexed lookup within the Array
+        value.
+
+Let's begin with sequence expressions.
+
+Sequence expressions
+
+A sequence expression is a comma-separated list of expressions enclosed in
+parentheses:
+
+    (1, 3, 5, 7, 11, 13)
+    (temperatureSensor, windSensor, precipitationSensor)
+
+Syntactically, this is mapped to repeated invocations of the comma function ','
+from the BaseFunctions library, with its default behavior given by
+SequenceFunctions::',' , which concatenates the results into a single ordered
+sequence.
+
+Key properties of sequence expressions are:
+
+        Sequences are flat: nested sequences collapse into a single sequence.
+        The empty sequence () is equivalent to a null expression, not a sequence of
+        length zero.
+        Sequences are not themselves values; they are a way of representing multi-
+        ple result values of an expression.
+
+When you need a first-class, nestable data value that can be passed as a single
+value and whose elements can be accessed individually, use a collection datatype
+such as Array
+
+Collections and the Collections library
+
+The Collections package in the Kernel Data Type Library defines the main
+collection datatypes used in SysML v2.
+
+These types primarily vary along two dimensions:
+
+        Ordering: Whether element position matters.
+        Uniqueness: Whether duplicates are allowed.
+
+The Collections package defines structured datatypes such as Array , List ,
+Set , and OrderedSet , each representing a single value whose internal structure
+organizes multiple elements according to rules such as ordering or uniqueness.
+
+Table 7.5 summarizes the main collection types and their characteristics.
+
+                                                                             Key
+                                                                  Fixed                    Typical
+  Collection type                  Ordered?      Unique?                     character-
+                                                                  size?                    usage
+                                                                             istics
+
+                                                                             Root of all   Generic algo-
+  Collection (ab-
+                                   No            No               N/A        collection    rithms over
+  stract)
+                                                                             types         collections
+
+                                                                             Elements
+                                                                                           Base for se-
+  OrderedCollection                                                          have a
+                                   Yes           No               N/A                      quence-like
+  (abstract)                                                                 well-de-
+                                                                                           types
+                                                                             fined order
+
+                                                                         Key
+                                                              Fixed                    Typical
+  Collection type                 Ordered?      Unique?                  character-
+                                                              size?                    usage
+                                                                         istics
+
+                                                                         No dupli-
+  UniqueCollection                                                       cate ele-     Base for set-
+                                  No            Yes           N/A
+  (abstract)                                                             ments         like types
+                                                                         allowed
+
+                                                                         Multi-di-
+                                                                                       Matrices, ten-
+                                                                         mensional,
+                                                                                       sors, fixed
+  Array                           Yes           No            Yes        fixed-size
+                                                                                       grids, in-
+                                                                         structured
+                                                                                       dexed data
+                                                                         datatype
+
+                                                                         Variable
+                                                                         size, or-     Logs, time se-
+  List                            Yes           No            No         dered du-     ries, flexible
+                                                                         plicates      sequences
+                                                                         allowed
+
+                                                                                       Mathematical
+                                                                         Unordered,
+                                                                                       sets, unique-
+  Set                             No            Yes           No         unique
+                                                                                       ness
+                                                                         elements
+                                                                                       constraints
+
+                                                                                       Multisets, tal-
+                                                                         Unordered,    lies, collec-
+  Bag                             No            No            No         duplicates    tions where
+                                                                         allowed       counts
+                                                                                       matter
+
+                                                                                       Deduplicated
+                                                                         Ordered,
+                                                                                       sequences
+  OrderedSet                      Yes           Yes           No         unique
+                                                                                       with pre-
+                                                                         elements
+                                                                                       served order
+
+                                  No (un-                                Key–value     Configuration
+                                                Keys
+  Map                             ordered                     No         associa-      mappings,
+                                                unique
+                                  pairs)                                 tions         symbol tables
+
+                                                                                       Priority-or-
+                                                                         Ordered
+                                                Keys                                   dered rules,
+  OrderedMap                      Yes                         No         key–value
+                                                unique                                 deterministic
+                                                                         pairs
+                                                                                       lookup order
+
+                                                                         Struct con-   Building
+  KeyValuePair (ab-
+                                  N/A           N/A           N/A        taining key   block for
+  stract)
+                                                                         and val       Map types
+
+Table 7.5 – Collection datatypes defined in the Collections package
+
+The following descriptions briefly explain the purpose of each collection type
+listed in Table 7.5:
+
+          Collection (abstract): The foundational abstraction representing a group
+          of zero or more elements. Useful when writing generic collection-handling
+          logic.
+          OrderedCollection (abstract): Adds ordering and permits duplicates.
+          Forms the basis for lists, arrays, and ordered sets.
+          UniqueCollection (abstract): Adds uniqueness while leaving ordering un-
+          specified. Forms the basis for set semantics.
+          Array : A fixed-size, multi-dimensional datatype with internal structure.
+          Because it is a datatype, a feature typed by Array has multiplicity 1, even
+          though the Array value itself contains many elements internally. Ideal for
+          matrices, tensors, and structured numerical data.
+          List : Resizable, ordered, and able to contain duplicates. Best for sequences
+          where insertion order matters.
+          Set : A unique, unordered collection. Best when membership matters but
+          order does not.
+          Bag : Unordered, with duplicates allowed. Useful when counts matter more
+          than position.
+          OrderedSet : Unique and ordered. Ensures no duplicates while retaining in-
+          sertion order or positional meaning.
+          Map : An associative collection that has unique keys with associated values.
+          Order is not preserved.
+          OrderedMap : Like Map , but preserves entry order. Useful when retrieval or-
+          der is meaningful.
+          KeyValuePair : The internal structural element of Maps .
+
+To demonstrate the difference between a sequence and a collection, consider a bicycle drivetrain. The rear gearing can be represented either as a sequence of
+gears or as a cassette that contains several gears:
+
+      private import CollectionFunctions::*;
+           action doStuff {
+               attribute rearGears : Integer [*] = (10, 11, 14, 15, 18, 20, 22, 24, 26, 28);
+               attribute cassette : Array = new Array(dimensions = 1, elements = (10, 11, 14, 15, 18, 20, 22, 24, 26, 28));
+               action assign rearGears := rearGears->SequenceFunctions::includingAt(14, 3);
+               action assign cassette := cassette->includingAt(14, 3);
+           }
+
+Collections become particularly useful when combined with the
+CollectionFunctions library, which provides operations such as size , con‐
+tains , head , tail , and a collection-specific specialization of the # indexing
+function.
+
+The # indexing operator
+
+The # operator is the standard way to access elements of both sequences and collections in SysML v2 textual notation. It is defined as a primary expression that
+maps to specialized library functions for '#' defined in different packages:
+
+          SequenceFunctions::'#' : for general sequences of values.
+          CollectionFunctions::'#' : for ordered collections.
+          CollectionFunctions::'array#' : for Array values with multidimensional
+          indices.
+
+By default, indexing is 1-based using Natural or Positive indices. For example:
+
+      attribute thirdRearGear : Integer = rearGears#(3);
+
+Here, rearGears#(3) invokes the appropriate '#' function:
+
+          For a generic sequence: SequenceFunctions::'#' .
+          For an ordered collection (including most arrays of gears):
+          CollectionFunctions::'#' .
+
+Note that the index operator cannot be used as a target for assignment; this is
+illegal:
+
+      rearGears#(3) = 12; // illegal
+
+To individually set a value in a sequence, you will need to use another means,
+such as the includingAt function:
+
+Updating collections
+
+SysML v2 does not treat an indexing expression like rearGears#(3) as a direct
+lvalue , as many programming languages do. Instead, collection updates are expressed by creating modified collections using functions such as includingAt
+and then assigning the entire updated collection back to the same feature.
+
+Replacing an element with includingAt
+The basic idiom is as follows:
+
+      part def RearWheel {
+               attribute rearGears[10] : Integer default (10, 11, 14, 15, 18, 20, 22, 24, 26, 28);
+               action changeGear {
+                     assign rearGears := rearGears->SequenceFunctions::includingAt(13, 3);
+               }
+      }
+
+This creates a new sequence based on the original, with the third value now set to
+13 . The rearGears feature holds an ordered sequence of gear tooth counts. The
+includingAt operation produces a modified sequence, replacing the value at the
+specified index while leaving the other values unchanged.
+
+A concrete example using a rear wheel's gear cluster:
+
+      private import ScalarValues::*;
+      private import SequenceFunctions::*;
+      part def RearWheel {
+               // Initial gear cluster (all zeros to start)
+               attribute gear[4] : ScalarValues::Integer default := (0, 0, 0, 0);
+               action setGears {
+                   // Set the third gear to 11 teeth
+                   assign gear := gear->includingAt(11, 3);
+               }
+      }
+
+An alternative way to update sequences is by using addAt . The
+SequenceFunctions library includes the addAt behavior. This behavior has
+three parameters:
+
+          inout ref feature seq : This is the sequence to work on.
+          in values : This is the value(s) to set.
+          in index : This is the index into the sequence.
+
+The preceding example could be performed using addAt as well:
+
+      part def RearWheel {
+               // Initial gear cluster (all zeros to start)
+               attribute gear[4] : ScalarValues::Integer default := (0, 0, 0, 0);
+               action setGears {
+                   action : addAt {
+                       inout seq = gear;
+                       in values = 11;
+                       in index = 3;
+                   }
+               }
+               action setGears2 {
+                   action :addAt {inout seq = gear; in values = 11; in index = 3; }
+               }
+      }
+
+Both forms rely on SequenceFunctions::addAt , which mutates the sequence parameter in place. This works because the seq parameter has the direction in‐
+out .
+
+Choose the syntax that best fits the modeling context.
+
+Whole-collection assignment and iterative updates
+
+The previous section details how to assign individual elements within sequences
+and collections. It is also possible to assign an entire sequence or collection at
+once. There are many cases in which that is the simplest approach.
+
+The following BicycleDrivetrain example uses the concepts we have discussed
+so far and uses an action to set the gear values:
+
+      package BicycleGearsPkg {
+          private import CollectionFunctions::*;
+               private import ScalarValues::*;
+               private import SequenceFunctions::*;
+               action def InitializeCluster {
+                     inout gears : Integer [*];
+                     comment /* Assign entire collection at once */
+                     action assign gears := (11, 13, 15, 17, 19, 21, 23, 25, 27, 29);
+               }
+               action def IterativelySetGears {
+                   inout gears : Integer [*];
+                     comment /* Assign individually using # and .self */
+                     attribute n : Natural = SequenceFunctions::size(gears);
+                     action for j in 1..n {
+                         action assign gears := gears->SequenceFunctions::includingAt(9 + j * 2, j);
+                     }
+               }
+               part def BicycleDrivetrain {
+                     attribute rearGears : Integer [*];
+                     attribute frontGears : Integer [*] = (34, 54);
+                     action initializeCluster : InitializeCluster { inout gears : Integer [*] = rearGears; }
+                     action iterativelySetGears : IterativelySetGears { inout gears = rearGears; }
+               }
+      }
+
+A few important points from this example:
+
+          Whole-collection assignment uses a sequence expression (11, 13, …) on
+          the right-hand side.
+          The size(gears) function comes from CollectionFunctions and returns
+          the number of elements.
+          Inside the for loop, the expression (gears#(j)).self is used as the assign-
+          ment target. The expression gears#(j) retrieves the j-th element of the se-
+          quence, but by itself that expression is only a value, not something you can
+          assign to. In SysML v2 today, there is no direct indexed lvalue notation (for
+          example, you cannot simply write gears#(j) := ... ). To update an ele-
+          ment, you must instead reference the feature that holds the value. The .self
+          suffix provides that reference: it identifies the writable feature associated
+          with the selected element. By writing assign (gears#(j)).self := ... ,
+          the model tells the execution semantics to update the element stored at that
+          position in the sequence. Internally, this operation delegates the actual write
+          behavior to the underlying feature-update mechanisms defined in the lan-
+          guage libraries.
+
+Summary
+Information is a first-class concern in system models because systems ultimately
+operate on data: measurements, commands, state variables, configuration parameters, and exchanged messages. SysML v2 provides a structured type system that
+allows this information to be modeled with precise semantics, enabling correct interpretation, analysis, and validation across the system lifecycle.
+
+The foundation of this information model begins with datatypes, which define
+value semantics for attributes and other model features. Standard scalar
+datatypes such as Integer , Real , Boolean , and String come from the
+ScalarValues library and provide consistent mathematical and logical representations of values used throughout a system model. Enumerations extend this concept by defining controlled vocabularies of allowable values, improving model
+clarity and enabling tools to detect invalid assignments.
+
+For quantities representing physical properties, SysML v2 distinguishes between
+numeric representation and physical meaning. Quantity kinds, such as MassValue ,
+SpeedValue , or ForceValue , define what is being measured, while units specify
+the scale of the expression value. Quantity kinds are provided primarily through
+the ISQ library, and units through libraries such as SI and USCU . This separation allows models to maintain dimensional correctness while supporting multiple measurement systems and conversions.
+
+Underlying this mechanism is a dimensionally rigorous framework in which each
+quantity value pairs a numerical magnitude with a measurement reference. The
+quantity kind determines the physical dimension, while the measurement reference determines the unit scale. This structure allows tools to verify dimensional
+compatibility, detect invalid operations (such as adding incompatible quantities),
+and support safe unit conversion.
+
+SysML v2 also supports extensibility of the quantity system. When domain-specific
+measurements are required (such as physiological metrics or engineering performance ratios), modelers can define new quantity kinds and units by specializing
+existing ones. This preserves dimensional semantics while enabling domain-appropriate representations of real-world measurements.
+
+Beyond the representation of values, SysML v2 provides mechanisms for adding
+semantic qualifiers to model elements through metadata. Metadata definitions describe information about model elements, such as measurement accuracy, confidentiality, or data provenance, without altering the structural or behavioral
+model itself. This allows models to capture quality attributes, governance constraints, and analysis assumptions in a structured and reusable way.
+
+When information becomes more complex than individual scalar values, SysML
+v2 organizes it through data schemas composed of attributes and items. Attributes
+represent properties of system elements, typically scalar measurements or parameters. Items represent structured information objects that may exist independently and be exchanged between parts, such as messages, records, or sensor
+tracks. This distinction supports modular, reusable information models that separate system structure from the data it produces or consumes.
+
+Structured schemas can be composed hierarchically to represent complex data
+sets. This allows operational information to be organized into nested, typed structures rather than a flat collection of unrelated values. By making the relationships
+and meanings of the data explicit, the schema supports validation of the model
+and preserves traceability across the system architecture.
+
+Systems often need to represent groups of values rather than single scalars.
+SysML v2 distinguishes between sequences and collections when representing
+multiple values. Sequences arise as evaluation results or multi-valued features
+and are not themselves persistent values. Collections, such as arrays, lists, sets,
+and ordered sets, are structured datatypes that hold multiple elements within a
+single value. This distinction clarifies how multi-valued data is stored, accessed,
+and manipulated in calculations and actions.
+
+Together, these mechanisms enable SysML v2 models to represent data with precise semantics, physical correctness, and domain-appropriate structure. By explicitly modeling datatypes, quantities, units, metadata, and data schemas, engineers
+create information models that are analyzable, interoperable, and resilient to
+change, an essential foundation for rigorous model-based systems engineering.
+
+The next chapters will move from information processed by the system to representing the system itself. This is done with the notion of parts. Parts are such a
+rich semantic construct that Chapter 8 will focus on parts themselves, while
+Chapter 9 will concentrate on part relations. Following that, Chapter 10 drills
+into the overarching concepts of occurrences in much more detail.
+
+References
+ 1.       OMG Systems Modeling Language Version 2.0 Object Management Group
+          https://www.omg.org/spec/SysML.
+
+ 2.       ISO/IEC 80000 (Series). Quantities and units. International Organization for
+          Standardization. https://www.iso.org/committee/45802/x/catalogue/.
+ 3.       Thompson, A., & Taylor, B. N. Guide for the Use of the International System
+          of Units (SI), NIST Special Publication 811, Appendix B. National Institute of
+          Standards and Technology. https://doi.org/10.6028/NIST.SP.811.
