@@ -1,0 +1,26 @@
+# Written by the SE assistant after the team confirmed the list.
+requirements:
+  - id: REQ-1
+    name: StoreTargetTemperature
+    need: NEED-1
+    text: When the surgeon chooses a target temperature, the InfusionPump shall store that temperature.
+  - id: REQ-2
+    name: MaintainTemperatureAccuracy
+    need: NEED-2
+    text: While a procedure is underway, the InfusionPump shall keep the delivered temperature within 1 degree Celsius of the set value.
+  - id: REQ-3
+    name: StopFlowFast
+    need: NEED-3
+    text: When the nurse commands a stop, the InfusionPump shall stop the flow within 2 seconds.
+  - id: REQ-4
+    name: StopOnUnsafeTemperature
+    need: NEED-4
+    text: If the fluid temperature leaves the safe range, then the InfusionPump shall stop the flow.
+  - id: REQ-5
+    name: RecordDeliveredTemperature
+    need: NEED-6
+    text: The InfusionPump shall record the delivered temperature during each procedure.
+deferred:
+  - need: NEED-5
+    reason: Access for maintenance is settled with the mechanical design.
+system: InfusionPump

@@ -1,0 +1,45 @@
+# Written by the SE assistant after the team confirmed the list.
+system: InfusionPump
+chunks:
+  - name: OperatorPanel
+    description: Takes the commands of the surgeon and the nurse and shows the state of the pump.
+    elements:
+      - TemperatureSetting
+      - StartStopControl
+      - Display
+    requirements:
+      - REQ-1
+      - REQ-3
+  - name: Controller
+    description: Stores the set temperature, runs the control loop, and keeps the records.
+    elements:
+      - ControlLoop
+      - RecordStore
+    requirements:
+      - REQ-1
+      - REQ-2
+      - REQ-3
+      - REQ-4
+      - REQ-5
+  - name: ThermalUnit
+    description: Brings the fluid to the set temperature and measures it.
+    elements:
+      - HeatExchanger
+      - TemperatureSensor
+    requirements:
+      - REQ-2
+      - REQ-4
+  - name: FluidPath
+    description: Holds the fluid and moves it to the patient.
+    elements:
+      - Reservoir
+      - Pump
+      - Tubing
+    requirements:
+      - REQ-3
+      - REQ-4
+  - name: PowerUnit
+    description: Takes mains power and supplies the other chunks.
+    elements:
+      - PowerConverter
+interfaces: []

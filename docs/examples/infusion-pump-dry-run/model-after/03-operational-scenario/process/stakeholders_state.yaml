@@ -1,0 +1,35 @@
+# Written by stakeholder_analysis.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: identify-stakeholders
+method: guiding-questions
+status: done
+register: process/stakeholders.yaml
+system: InfusionPump
+outputs:
+  - stakeholders.sysml
+  - views/stakeholders.json
+stakeholders:
+  - name: Surgeon
+    category: customer
+    interacts: true
+    needs: []
+  - name: Nurse
+    category: customer
+    interacts: true
+    needs: []
+  - name: Patient
+    category: customer
+    interacts: true
+    needs: []
+  - name: ServiceTechnician
+    category: unset
+    interacts: true
+    needs: []
+  - name: Regulator
+    category: regulatory
+    interacts: false
+    needs: []
+exit:
+  - id: has-stakeholder
+    met: true
+    text: The list contains at least one stakeholder.

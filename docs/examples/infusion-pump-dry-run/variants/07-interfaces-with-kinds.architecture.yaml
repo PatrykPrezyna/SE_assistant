@@ -1,0 +1,103 @@
+# Written by the SE assistant after the team confirmed the list.
+system: InfusionPump
+chunks:
+  - name: OperatorPanel
+    description: Takes the commands of the surgeon and the nurse and shows the state of the pump.
+    elements:
+      - TemperatureSetting
+      - StartStopControl
+      - Display
+    requirements:
+      - REQ-1
+      - REQ-3
+  - name: Controller
+    description: Stores the set temperature, runs the control loop, and keeps the records.
+    elements:
+      - ControlLoop
+      - RecordStore
+    requirements:
+      - REQ-1
+      - REQ-2
+      - REQ-3
+      - REQ-4
+      - REQ-5
+  - name: ThermalUnit
+    description: Brings the fluid to the set temperature and measures it.
+    elements:
+      - HeatExchanger
+      - TemperatureSensor
+    requirements:
+      - REQ-2
+      - REQ-4
+  - name: FluidPath
+    description: Holds the fluid and moves it to the patient.
+    elements:
+      - Reservoir
+      - Pump
+      - Tubing
+    requirements:
+      - REQ-3
+      - REQ-4
+  - name: PowerUnit
+    description: Takes mains power and supplies the other chunks.
+    elements:
+      - PowerConverter
+interfaces:
+  - from: OperatorPanel
+    to: Controller
+    item: target temperature and start/stop commands
+    kind: signal
+  - from: Controller
+    to: ThermalUnit
+    item: heating command
+    kind: signal
+  - from: ThermalUnit
+    to: Controller
+    item: measured fluid temperature
+    kind: signal
+  - from: Controller
+    to: FluidPath
+    item: pump speed command
+    kind: signal
+  - from: FluidPath
+    to: ThermalUnit
+    item: fluid
+    kind: material
+  - from: PowerUnit
+    to: Controller
+    item: electrical power
+    kind: energy
+  - from: Surgeon
+    to: OperatorPanel
+    item: target temperature
+    kind: signal
+  - from: Nurse
+    to: OperatorPanel
+    item: start and stop commands
+    kind: signal
+  - from: FluidPath
+    to: Patient
+    item: temperature-controlled fluid
+    kind: material
+  - from: PowerSupply
+    to: PowerUnit
+    item: mains power
+    kind: energy
+  - from: Controller
+    to: HospitalNetwork
+    item: procedure record
+    kind: signal
+  - from: OperatingRoom
+    to: ThermalUnit
+    item: ambient heat
+    kind: energy
+    incidental: true
+  - from: ServiceTechnician
+    to: FluidPath
+    item: replacement parts
+    kind: material
+  - from: ThermalUnit
+    to: OperatorPanel
+    item: heat from heat exchanger
+    kind: energy
+    incidental: true

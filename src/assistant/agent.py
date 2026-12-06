@@ -371,6 +371,9 @@ def suggestions(model_folder):
         if names:
             lines.insert(0, f"What does {names[0]} need?")
         lines += ["Why does each stakeholder care?", "Those needs are complete"]
+    elif activity.id == "benchmark-competitive-products":
+        lines += ["Which products do we compete with?",
+                  "How well does each one satisfy our needs?"]
     elif activity.id == "define-system-requirements":
         untraced = [
             need for need in (state or {}).get("needs") or []

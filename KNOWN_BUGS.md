@@ -156,7 +156,67 @@ never written into the repo.
 - **Requirements:** REQ-ACTV-001, REQ-STK-002
 - **Source:** specs/0025; specs/0026
 
+### BUG-041 — The methodology example no longer matches its tests
+
+- **Severity:** medium
+- **Description:** 15 tests fail on `main` because `methodology/example` was changed by working in it. The stakeholder register lost the regulator and NEED-3 and NEED-4 (and its header comments), but `system_requirements.sysml` still derives REQ-3 and REQ-4 from them, so the explorer shows two "unresolved derive target" warnings. The activities carry test steps and lanes (`test7`, `Patryk`, `test1`, `sterp1`), and the Context view lists the abstract `ExternalEntity` as a member. Among the failing tests are `StakeholderAnalysisTests.test_example_parses_without_warnings`, every `test_apply_reproduces_the_example`, and the `test_check_example_is_done_and_does_not_write` tests.
+- **Workaround:** Restore the example files from before the change, keeping the spec 0040 change (`views/traceability.json` in place of `views/default.json`), or run the activities again on the example and update the expected values.
+- **Requirements:** REQ-STK-004, REQ-PROJ-005
+- **Source:** specs/0041, Found, not changed.
+
+### BUG-042 — A regenerated view is saved over with the explorer's copy of its members
+
+- **Severity:** low
+- **Description:** After **Add external entity** or a Stakeholders view edit, the server runs the method tool, which rewrites the view file with the members the method gives it. The explorer then adds the new element to its own copy of the view and saves that copy, so a member the tool dropped stays in the view (the example's Context view keeps `ExternalEntity` this way).
+- **Workaround:** Remove the stray id from `views/<id>.json` by hand, or reload the page before the next edit.
+- **Requirements:** REQ-VIEW-019, REQ-CTX-008
+- **Source:** specs/0041, Found, not changed. Tests: none.
+
 ## Fixed
+
+Found by the exploratory test of spec 0041, and fixed there.
+
+### BUG-043 — Deleting a lane's only step left a perform of it in the file
+
+- **Status:** fixed
+- **Description:** The old `actor { perform 'Step'; }` statement was kept as it was: a perform of a deleted step, at column 0, ahead of the other actors, which swapped the lanes.
+- **Requirements:** REQ-ACT-006
+- **Source:** specs/0041
+
+### BUG-044 — A step in a new lane defined the person twice
+
+- **Status:** fixed
+- **Description:** `add-action` with a lane nobody had yet wrote `part def <Name>;` twice.
+- **Requirements:** REQ-ACT-006
+- **Source:** specs/0041
+
+### BUG-045 — An apostrophe in a step name changed the name without saying so
+
+- **Status:** fixed
+- **Description:** The file was written without the apostrophe, but the edit checked and reported the name as typed, and a later edit that used that name failed.
+- **Requirements:** REQ-ACT-006
+- **Source:** specs/0041
+
+### BUG-046 — The edit bars and the warnings banner covered the element tree
+
+- **Status:** fixed
+- **Description:** The activity and context bars sat over the tree and the legend; the warnings banner hid the tree's search box and kind chips, and Esc did not close it.
+- **Requirements:** REQ-VIEW-021
+- **Source:** specs/0041
+
+### BUG-047 — A refused dialog lost what was typed
+
+- **Status:** fixed
+- **Description:** **Add need** focused the stakeholder list, so typing went nowhere; a missing field closed the dialog and the error showed on the bar. New view and Rename view used `prompt()` and took a name another view had.
+- **Requirements:** REQ-VIEW-022
+- **Source:** specs/0041
+
+### BUG-048 — A view opened cut off, and a new entity landed out of sight
+
+- **Status:** fixed
+- **Description:** A camera saved in a wider window, or with the tree closed, opened with elements behind the tree or off the edge. A new external entity was placed far left of the arranged view, by the bar and by the context tool.
+- **Requirements:** REQ-VIEW-023, REQ-CTX-009
+- **Source:** specs/0041
 
 Found in the live run of spec 0029, then fixed there. They are not open bugs.
 

@@ -1,0 +1,10 @@
+[
+ {
+  "role": "user",
+  "content": "In DeliverInfusion, add a decision after HoldTemperature: if stable, the InfusionPump delivers the fluid, else the InfusionPump raises an alarm."
+ },
+ {
+  "role": "assistant",
+  "content": "Perfect. The decision has been added to DeliverInfusion. The scenario now has 6 steps, including the new decision point. The diagram updates on its own. The explorer is at http://127.0.0.1:8202/\n(Updated the activity in the SysML model.)\n(Updated the model: Define operational scenarios.)"
+ }
+]

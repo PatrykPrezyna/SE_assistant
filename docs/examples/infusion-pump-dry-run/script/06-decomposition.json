@@ -1,0 +1,4 @@
+[
+ "Five chunks. OperatorPanel takes the commands of the surgeon and the nurse and shows the state of the pump; its elements are the temperature setting, the start and stop control, and the display. Controller stores the set temperature, runs the control loop, and keeps the records; its elements are the control loop and the record store. ThermalUnit brings the fluid to the set temperature and measures it; its elements are the heat exchanger and the temperature sensor. FluidPath holds the fluid and moves it to the patient; its elements are the reservoir, the pump, and the tubing. PowerUnit takes mains power and supplies the other chunks; its element is the power converter.",
+ "OperatorPanel covers REQ-1 and REQ-3. Controller covers REQ-1, REQ-2, REQ-3, REQ-4 and REQ-5. ThermalUnit covers REQ-2 and REQ-4. FluidPath covers REQ-3 and REQ-4. PowerUnit covers none. Those chunks are complete."
+]

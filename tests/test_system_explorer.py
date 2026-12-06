@@ -1113,6 +1113,50 @@ class ActivityDirectEditTests(unittest.TestCase):
         self.assertIn(("decide1", "TreatPatient", "stable"), edges)
         self.assertEqual(model["activities"][0]["flows"][0]["from"], "Examine")
 
+    def test_delete_last_step_of_a_lane_keeps_the_lane(self):
+        # Spec 0041: deleting a stakeholder's only step left the old
+        # `actor { perform ... }` block in the file (a perform of a step
+        # that no longer exists), at column 0 and ahead of the other actors.
+        _folder, _before, text, model, _results = self.edit(self.LINEAR, {
+            "op": "delete", "owner": "Treat", "name": "Assess",
+        })
+        self.assertNotIn("Assess", text)
+        self.assertIn("        actor surgeon : Surgeon;", text)
+        self.assertLess(text.index("actor nurse"), text.index("actor surgeon"))
+        self.assertIn("            perform Prepare;", self.actor_body(text, "nurse"))
+        self.assertIn("        doc /* A visit */", text)
+        self.assertEqual(self.edges(model), {
+            ("start", "Prepare", ""), ("Prepare", "done", ""),
+        })
+        roles = [lane["role"] for lane in model["activities"][0]["lanes"]]
+        self.assertEqual(roles[:2], ["nurse", "surgeon"])
+
+    def test_step_in_a_new_lane_defines_the_person_once(self):
+        # Spec 0041: a step added to a lane nobody had yet wrote
+        # `part def Visitor;` twice.
+        _folder, _before, text, model, _results = self.edit(self.LINEAR, {
+            "op": "add-action", "owner": "Treat", "name": "Wave",
+            "lane": "Visitor", "after": "Assess",
+        })
+        self.assertEqual(text.count("part def Visitor;"), 1, text)
+        self.assertEqual(model["warnings"], [], model["warnings"])
+
+    def test_apostrophe_in_a_step_name_is_dropped_consistently(self):
+        # q() cannot write an apostrophe inside a quoted name; the name
+        # checked and reported is now the one written, so a later edit that
+        # uses the name as typed finds the step.
+        _folder, _before, text, model, _results = self.edit(self.LINEAR, {
+            "op": "rename", "owner": "Treat",
+            "name": "Assess", "newName": "Surgeon's check",
+        }, {
+            "op": "add-action", "owner": "Treat", "name": "Close",
+            "lane": "Surgeon", "after": "Surgeon's check",
+        })
+        self.assertIn("action 'Surgeons check';", text)
+        self.assertIn("first 'Surgeons check' then Close;", text)
+        names = [a["name"] for a in model["activities"][0]["actions"]]
+        self.assertIn("Surgeons check", names)
+
     def test_add_flow_is_refused(self):
         # Spec 0031: item flows are not offered. The op is unknown and the
         # file is left as it was; the flow already in the model stays.
@@ -3641,6 +3685,265 @@ class DetailSheetTests(unittest.TestCase):
         self.assertIn("motor.pdf", got["link"])
         self.assertTrue(any(r.startswith("Fast") for r in got["reqs"]))
 
+    def test_sheet_shows_short_id_stakeholder_and_derivation(self):
+        # Spec 0041: the short id is shown plainly, not as a stereotype, and
+        # the sheet follows the thread: who states a need, and what a
+        # requirement derives from.
+        js = viewer_js(
+            "// ------------------------------------------------------- detail sheet",
+            "// ------------------------------------------------------- detail sheet end")
+        dom = self.SHEET_DOM.replace(
+            "<h3 id=\"reqHead\">",
+            '<h3 id="stkHead"></h3><ul id="stkList"></ul>'
+            '<h3 id="statedHead"></h3><ul id="statedList"></ul>'
+            '<h3 id="derivedFromHead"></h3><ul id="derivedFromList"></ul>'
+            '<h3 id="derivedHead"></h3><ul id="derivedList"></ul>'
+            '<h3 id="reqHead">')
+        rows = lambda list_id: (
+            f"[...document.querySelectorAll('#{list_id} button')]"
+            ".map(b => b.firstChild.textContent)")
+        setup = "\n".join([
+            'document.body.insertAdjacentHTML("beforeend", ' + json.dumps(dom) + ");",
+            "let model = " + json.dumps({
+                "nodes": [
+                    {"id": "S::Nurse", "name": "Nurse", "kind": "part def"},
+                    {"id": "N::QuickStop", "name": "QuickStop", "kind": "requirement",
+                     "shortName": "NEED-2"},
+                    {"id": "R::StopOnCommand", "name": "StopOnCommand",
+                     "kind": "requirement", "shortName": "REQ-2"},
+                ],
+                "edges": [
+                    {"kind": "stakeholder", "from": "N::QuickStop", "to": "S::Nurse"},
+                    {"kind": "derive", "from": "R::StopOnCommand", "to": "N::QuickStop"},
+                ],
+            }) + ";",
+            "let layout = { docs: {} };",
+            "let nodes = {};",
+            "function selectNode() {}",
+            "function centerOn() {}",
+            js,
+            "showSheet('N::QuickStop');",
+            f"const need = {{ kind: document.getElementById('sheetKind').textContent,"
+            f" stk: {rows('stkList')}, derived: {rows('derivedList')},"
+            f" from: {rows('derivedFromList')},"
+            " fromHidden: document.getElementById('derivedFromHead').classList.contains('hidden') };",
+            "showSheet('R::StopOnCommand');",
+            f"const req = {{ from: {rows('derivedFromList')} }};",
+            "showSheet('S::Nurse');",
+            f"const person = {{ stated: {rows('statedList')} }};",
+        ])
+        got = run_js(setup, "({ need, req, person })")
+        self.assertEqual(got["need"]["kind"], "NEED-2  ·  «requirement»")
+        self.assertEqual(got["need"]["stk"], ["Nurse"])
+        self.assertEqual(got["need"]["derived"], ["StopOnCommand"])
+        self.assertEqual(got["need"]["from"], [])
+        self.assertTrue(got["need"]["fromHidden"])
+        self.assertEqual(got["req"]["from"], ["QuickStop"])
+        self.assertEqual(got["person"]["stated"], ["QuickStop"])
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ExploratoryFixesTests(unittest.TestCase):
+    """Spec 0041: usability fixes found by exploratory testing. Each piece
+    of viewer code runs standalone against stubs."""
+
+    MODAL_DOM = (
+        '<div id="modalOverlay" class="hidden"><div id="modalBox">'
+        '<div id="modalHead"></div><div id="modalBody"></div>'
+        '<div id="modalFoot"></div></div></div>'
+    )
+
+    def modal_setup(self, fields, validate="null"):
+        js = viewer_js("function formModal(", "// One text field. Used for a project name")
+        return "\n".join([
+            'document.body.insertAdjacentHTML("beforeend", ' + json.dumps(self.MODAL_DOM) + ");",
+            "const modalOverlay = document.getElementById('modalOverlay');",
+            "const modalHead = document.getElementById('modalHead');",
+            "const modalBody = document.getElementById('modalBody');",
+            "const modalFoot = document.getElementById('modalFoot');",
+            "function closeModal() { modalOverlay.classList.add('hidden'); }",
+            "function escapeHtml(s) { return String(s).replace(/&/g,'&amp;')"
+            ".replace(/</g,'&lt;').replace(/\"/g,'&quot;'); }",
+            "let submitted = null;",
+            js,
+            f"formModal('T', {fields}, v => {{ submitted = v; }}, {validate});",
+            "const focused = document.activeElement.id;",
+            "const open = () => !modalOverlay.classList.contains('hidden');",
+            "const err = () => document.getElementById('formError').textContent;",
+        ])
+
+    def test_form_focuses_the_first_empty_text_field(self):
+        setup = self.modal_setup(
+            "[{id: 'who', label: 'Who', value: 'Nurse', options: [{value: 'Nurse', label: 'Nurse'}]},"
+            " {id: 'text', label: 'Need', required: 'Write the need.'}]")
+        got = run_js(setup, "({ focused })")
+        self.assertEqual(got["focused"], "fld-text")
+
+    def test_form_refuses_an_empty_required_field_and_stays_open(self):
+        setup = self.modal_setup(
+            "[{id: 'name', label: 'Name', required: 'Type a name.'},"
+            " {id: 'note', label: 'Note'}]") + "\n" + "\n".join([
+            "document.getElementById('fld-note').value = 'kept';",
+            "document.getElementById('formOk').click();",
+            "const first = { open: open(), err: err(), submitted,",
+            "  note: document.getElementById('fld-note').value,",
+            "  focus: document.activeElement.id };",
+            "document.getElementById('fld-name').value = 'Pharmacy';",
+            "document.getElementById('formOk').click();",
+            "const second = { open: open(), submitted };",
+        ])
+        got = run_js(setup, "({ first, second })")
+        self.assertTrue(got["first"]["open"])
+        self.assertEqual(got["first"]["err"], "Type a name.")
+        self.assertIsNone(got["first"]["submitted"])
+        self.assertEqual(got["first"]["note"], "kept")
+        self.assertEqual(got["first"]["focus"], "fld-name")
+        self.assertFalse(got["second"]["open"])
+        self.assertEqual(got["second"]["submitted"], {"name": "Pharmacy", "note": "kept"})
+
+    def test_form_validate_message_keeps_the_dialog_open(self):
+        setup = self.modal_setup(
+            "[{id: 'name', label: 'Name', required: 'Type a name.'}]",
+            "v => v.name === 'Context' ? {field: 'name', message: 'Taken.'} : null",
+        ) + "\n" + "\n".join([
+            "document.getElementById('fld-name').value = 'Context';",
+            "document.getElementById('formOk').click();",
+            "const r = { open: open(), err: err(), submitted };",
+        ])
+        got = run_js(setup, "r")
+        self.assertEqual(got, {"open": True, "err": "Taken.", "submitted": None})
+
+    def test_view_names_are_compared_without_case_or_spaces(self):
+        js = viewer_js("function viewNameTaken(", "// The in-page dialog, like every other one")
+        setup = ("let views = [{id: 'context', name: 'Context'}, {id: 'mine', name: 'Mine'}];\n"
+                 + js)
+        got = run_js(setup, "[viewNameTaken(' context '), viewNameTaken('Other'),"
+                            " viewNameTaken('Mine', 'mine')]")
+        self.assertEqual(got, [True, False, False])
+
+    CAMERA_STUBS = "\n".join([
+        "const svg = { clientWidth: 1400, clientHeight: 900 };",
+        "const TREE_WIDTH = 260;",
+        "function treeVisible() { return true; }",
+        "function chromeTop() { return 50; }",
+        "let view = { tx: 0, ty: 0, s: 1 };",
+        "let fitted = 0, centred = null, remembered = 0;",
+        "function applyView() {}",
+        "function fitView() { fitted += 1; }",
+        "function centerOn(id) { centred = id; }",
+        "function rememberCamera() { remembered += 1; }",
+    ])
+
+    def camera(self, nodes, cam, call):
+        js = viewer_js("function visibleArea()", "function centerOn(id)")
+        setup = "\n".join([
+            self.CAMERA_STUBS,
+            "let nodes = " + json.dumps(nodes) + ";",
+            js,
+            f"view = {json.dumps(cam)};",
+            call,
+        ])
+        return run_js(setup, "({ view, fitted, centred, remembered })")
+
+    # Two 200x100 boxes, 600 apart: 800 wide. The area right of the tree,
+    # below the header, and left of the zoom buttons is 1076 x 850.
+    PAIR = {"a": {"x": 0, "y": 0, "w": 200, "h": 100},
+            "b": {"x": 600, "y": 0, "w": 200, "h": 100}}
+
+    def test_a_camera_that_hides_a_fitting_diagram_is_recentred(self):
+        got = self.camera(self.PAIR, {"tx": 0, "ty": 0, "s": 1}, "recenterIfClipped();")
+        self.assertEqual(got["view"]["s"], 1)
+        self.assertAlmostEqual(got["view"]["tx"], 260 + (1076 - 800) / 2)
+        self.assertAlmostEqual(got["view"]["ty"], 50 + (850 - 100) / 2)
+        self.assertEqual(got["fitted"], 0)
+
+    def test_a_camera_that_shows_everything_stays(self):
+        cam = {"tx": 400, "ty": 200, "s": 1}
+        got = self.camera(self.PAIR, cam, "recenterIfClipped();")
+        self.assertEqual(got["view"], cam)
+
+    def test_a_nearly_fitting_overview_is_fitted(self):
+        # 800 * 1.4 = 1120 > 1076, and 1.4 is within a quarter of the fit zoom
+        got = self.camera(self.PAIR, {"tx": 0, "ty": 0, "s": 1.4}, "recenterIfClipped();")
+        self.assertEqual(got["fitted"], 1)
+
+    def test_a_deliberate_zoom_is_left_alone(self):
+        cam = {"tx": -500, "ty": 0, "s": 3}
+        got = self.camera(self.PAIR, cam, "recenterIfClipped();")
+        self.assertEqual(got["view"], cam)
+        self.assertEqual(got["fitted"], 0)
+
+    def test_reveal_pans_only_to_a_hidden_node(self):
+        hidden = self.camera(self.PAIR, {"tx": 0, "ty": 0, "s": 1}, "revealNode('a');")
+        self.assertEqual(hidden["centred"], "a")
+        self.assertEqual(hidden["remembered"], 1)
+        shown = self.camera(self.PAIR, {"tx": 400, "ty": 200, "s": 1}, "revealNode('a');")
+        self.assertIsNone(shown["centred"])
+
+    def test_a_new_node_is_placed_on_screen_beside_the_others(self):
+        # A member far off to the left used to pull the new node off screen.
+        js = viewer_js("function placeNewNode(id)", "// The Traceability view (spec 0040)")
+        el = "{ setAttribute() {} }"
+        setup = "\n".join([
+            "let view = { tx: 400, ty: 200, s: 1 };",
+            "function visibleArea() { return { left: 260, top: 50, right: 1336, bottom: 900 }; }",
+            "const positions = {};",
+            "function posMap() { return positions; }",
+            "function updateAllEdges() {}",
+            "let nodes = {",
+            f" far: {{ x: -900, y: 0, w: 200, h: 100, el: {el} }},",
+            f" sys: {{ x: 100, y: 100, w: 200, h: 100, el: {el} }},",
+            f" fresh: {{ x: 0, y: 0, w: 150, h: 60, el: {el} }} }};",
+            js,
+            "placeNewNode('fresh');",
+        ])
+        got = run_js(setup, "({ x: nodes.fresh.x, y: nodes.fresh.y, saved: positions.fresh })")
+        sx, sy = got["x"] + 400, got["y"] + 200
+        self.assertGreaterEqual(sx, 260)
+        self.assertLessEqual(sx + 150, 1336)
+        self.assertGreaterEqual(sy, 50)
+        self.assertLessEqual(sy + 60, 900)
+        self.assertEqual(got["saved"], {"x": got["x"], "y": got["y"]})
+
+    def test_edit_bars_and_banner_sit_right_of_the_tree(self):
+        js = viewer_js("function layoutChrome()", "function setTreeOpen(")
+        dom = ('<div id="legend" style="position:fixed"></div>'
+               '<div id="activityBar" style="position:fixed;height:40px"></div>'
+               '<div id="contextBar" style="display:none"></div>'
+               '<div id="warnings"></div>')
+        setup = "\n".join([
+            'document.body.insertAdjacentHTML("beforeend", ' + json.dumps(dom) + ");",
+            "const TREE_WIDTH = 260;",
+            "let open = true;",
+            "function treeVisible() { return open; }",
+            js,
+            "layoutChrome();",
+            "const s = id => document.getElementById(id).style;",
+            "const withTree = { bar: s('activityBar').left, ctx: s('contextBar').left,"
+            " legend: s('legend').left, lift: s('legend').bottom, banner: s('warnings').left };",
+            "open = false; layoutChrome();",
+            "const without = { bar: s('activityBar').left, banner: s('warnings').left };",
+        ])
+        got = run_js(setup, "({ withTree, without })")
+        self.assertEqual(got["withTree"]["bar"], "272px")
+        self.assertEqual(got["withTree"]["ctx"], "272px")
+        self.assertEqual(got["withTree"]["legend"], "272px")
+        self.assertEqual(got["withTree"]["banner"], "260px")
+        self.assertEqual(got["withTree"]["lift"], f"{16 + 40 + 8}px")
+        self.assertEqual(got["without"], {"bar": "12px", "banner": "0px"})
+
+    def test_an_empty_project_says_where_to_start(self):
+        views = {"traceability": {"name": "Traceability", "kind": "traceability",
+                                  "elements": [], "nodes": {}}}
+        srv = ServerFixture(text="package NewProject {\n}\n", views=views)
+        self.addCleanup(srv.close)
+        srv.layout_path.write_text(json.dumps({"activeView": "traceability"}),
+                                   encoding="utf-8")
+        dom = dump_dom(srv.url)
+        self.assertRegex(
+            dom, r'<div id="emptyHint"(?! class="hidden")[^>]*>This project is empty\. '
+                 r'Open Chat to start with the stakeholders\.</div>')
+
 
 # ----------------------------------------------------------------------
 # Hosted (cloud) mode
@@ -4541,7 +4844,7 @@ class StakeholderAnalysisTests(unittest.TestCase):
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "identify-stakeholders")
         self.assertEqual(activity["order"], 1)
-        self.assertEqual(activity["reference"]["activity"], "CA10")
+        self.assertEqual(activity["reference"]["activity"], "CA04")
         methods = activity["methods"]
         self.assertEqual(
             [method["id"] for method in methods],
@@ -4578,7 +4881,7 @@ class StakeholderAnalysisTests(unittest.TestCase):
         )
         _, needs = self.tool.load_methodology(self.methodology, self.NEEDS)
         self.assertEqual(needs["id"], "define-stakeholder-needs")
-        self.assertEqual(needs["reference"]["activity"], "CA12")
+        self.assertEqual(needs["reference"]["activity"], "CA06")
         self.assertGreater(needs["order"], activity["order"])
         self.assertEqual(needs["register"], activity["register"])
         self.assertEqual(
@@ -5452,8 +5755,8 @@ class SystemRequirementsTests(unittest.TestCase):
         methodology_id, activity = self.tool.load_methodology(self.methodology)
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "define-system-requirements")
-        self.assertEqual(activity["order"], 5)
-        self.assertEqual(activity["reference"]["activity"], "CA14")
+        self.assertEqual(activity["order"], 6)
+        self.assertEqual(activity["reference"]["activity"], "CA08")
         self.assertEqual(activity["inputs"]["needs"], "stakeholder_needs.sysml")
         self.assertIn("neither the handbook nor Ulrich and Eppinger", activity["methods"][0]["source"])
         self.assertEqual(
@@ -5810,7 +6113,7 @@ class ContextDiagramTests(unittest.TestCase):
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "define-system-context")
         self.assertEqual(activity["order"], 2)
-        self.assertEqual(activity["reference"]["activity"], "CA65")
+        self.assertEqual(activity["reference"]["activity"], "CA37")
         self.assertEqual(
             activity["reference"]["tasks"],
             ["INCOSE-025", "INCOSE-027", "INCOSE-066", "INCOSE-071"],
@@ -6079,6 +6382,44 @@ class ContextDiagramTests(unittest.TestCase):
             self.assertEqual(view["view"], {"x": 3, "y": 4, "k": 2})
             self.assertEqual(view["options"], {"edgeLabels": False})
 
+    def test_new_entity_follows_a_moved_system(self):
+        # Spec 0041: when the team has moved the system, a new entity goes
+        # on the circle around where the system is now.
+        register = {
+            "system": "InfusionPump",
+            "purpose": "Delivers fluid.",
+            "entities": [
+                {"name": "PowerSupply", "kind": "system", "direction": "in",
+                 "interaction": "supplies power"},
+                {"name": "Pharmacy", "kind": "system", "direction": "in",
+                 "interaction": "sends the orders"},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            fresh = Path(tmp)
+            self._register(fresh, register)
+            self.assertEqual(self.tool.execute("apply", fresh, self.methodology).code, 0)
+            default = json.loads((fresh / "views" / "context.json").read_text(
+                encoding="utf-8"))["nodes"]
+        system_id = "Context::InfusionPump"
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "views").mkdir(parents=True)
+            moved = {"x": default[system_id]["x"] + 300, "y": default[system_id]["y"] - 40}
+            (folder / "views" / "context.json").write_text(json.dumps({
+                "version": 1, "name": "Context", "elements": [],
+                "nodes": {system_id: moved, "Context::PowerSupply": {"x": 5, "y": 9}},
+            }), encoding="utf-8")
+            self._register(folder, register)
+            self.assertEqual(self.tool.execute("apply", folder, self.methodology).code, 0)
+            view = json.loads((folder / "views" / "context.json").read_text(encoding="utf-8"))
+        self.assertEqual(view["nodes"][system_id], moved)
+        self.assertEqual(view["nodes"]["Context::PowerSupply"], {"x": 5, "y": 9})
+        self.assertEqual(view["nodes"]["Context::Pharmacy"], {
+            "x": default["Context::Pharmacy"]["x"] + 300,
+            "y": default["Context::Pharmacy"]["y"] - 40,
+        })
+
     def test_stakeholder_apply_reuses_names_from_the_context_diagram(self):
         stakeholder = _load_stakeholder_tool()
         with tempfile.TemporaryDirectory() as tmp:
@@ -6182,7 +6523,7 @@ class OperationalScenariosTests(unittest.TestCase):
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "define-operational-scenarios")
         self.assertEqual(activity["order"], 3)
-        self.assertEqual(activity["reference"]["activity"], "CA11")
+        self.assertEqual(activity["reference"]["activity"], "CA05")
         self.assertEqual(activity["reference"]["tasks"], ["INCOSE-024", "INCOSE-026"])
         self.assertIn("pp. 361-362", activity["methods"][0]["source"])
         self.assertIn("given there for services", activity["methods"][0]["source"])
@@ -6322,6 +6663,192 @@ class OperationalScenariosTests(unittest.TestCase):
             self.assertEqual(kept["files"], ["Model.sysml"])
 
 
+class CompetitiveBenchmarkingTests(unittest.TestCase):
+    """Benchmark competitive products (spec 0042): needs in, rated products out."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(__file__).resolve().parents[1]
+        cls.tool = _load_methodology_tool("competitive_benchmarking.py")
+        cls.example = cls.root / "methodology" / "example"
+        cls.methodology = cls.root / "methodology" / "product-development.yaml"
+
+    def _folder(self, tmp):
+        """A model folder with the stakeholders and needs of the worked example."""
+        folder = Path(tmp)
+        (folder / "process").mkdir()
+        for name in ("stakeholders.sysml", "stakeholder_needs.sysml"):
+            shutil.copy(self.example / name, folder / name)
+        shutil.copy(self.example / "process" / "stakeholders.yaml",
+                    folder / "process" / "stakeholders.yaml")
+        return folder
+
+    def _register(self, folder, text):
+        (folder / "process" / "benchmark.yaml").write_text(text, encoding="utf-8")
+
+    def test_methodology_declares_the_activity_between_needs_and_requirements(self):
+        methodology_id, activity = self.tool.load_methodology(self.methodology)
+        self.assertEqual(methodology_id, "product-development")
+        self.assertEqual(activity["id"], "benchmark-competitive-products")
+        self.assertEqual(activity["order"], 5)
+        self.assertEqual(activity["reference"]["activity"], "CA03")
+        self.assertEqual(activity["reference"]["supporting_steps"], ["PDD6-047"])
+        self.assertIn("p. 99", activity["methods"][0]["source"])
+        self.assertEqual(
+            [step["id"] for step in activity["method"]["steps"]], ["list", "rate", "learn"]
+        )
+        self.assertEqual(
+            [rule["id"] for rule in activity["method"]["exit"]],
+            ["has-product", "each-product-described", "each-need-rated",
+             "each-product-has-lesson"],
+        )
+        self.assertEqual(
+            [item["value"] for item in activity["method"]["satisfaction"]], [1, 2, 3, 4, 5]
+        )
+
+    def test_check_example_is_done_and_does_not_write(self):
+        watched = [
+            self.example / "process" / "benchmark.yaml",
+            self.example / "process" / "benchmark_state.yaml",
+            self.example / "benchmark.sysml",
+            self.example / "views" / "benchmark.json",
+        ]
+        before = {path: path.read_bytes() for path in watched}
+        result = self.tool.execute("check", self.example, self.methodology)
+        self.assertEqual(result.code, 0, result.report)
+        self.assertIn("Status: done", result.report)
+        self.assertEqual({path: path.read_bytes() for path in watched}, before)
+
+    def test_apply_reproduces_the_example(self):
+        result = self.tool.execute("check", self.example, self.methodology)
+        for relative, text in result.files:
+            expected = (self.example / relative).read_text(encoding="utf-8")
+            self.assertEqual(text, expected, relative.as_posix())
+
+    def test_example_benchmark_parses_without_warnings(self):
+        names = ["stakeholders.sysml", "stakeholder_needs.sysml", "benchmark.sysml"]
+        model = parse_models(
+            [(self.example / name).read_text(encoding="utf-8") for name in names], names
+        )
+        self.assertEqual(model["warnings"], [])
+        nodes = {node["id"]: node for node in model["nodes"]}
+        pump = nodes["CompetitiveBenchmarking::StandardInfusionPump"]
+        self.assertIn("satisfiesStopWithoutDelay : Integer = 5", pump["attributes"])
+        self.assertIn(
+            ("CompetitiveBenchmarking::StandardInfusionPump",
+             "CompetitiveBenchmarking::CompetingProduct"),
+            {(edge["from"], edge["to"]) for edge in edges_of(model, "specialization")},
+        )
+
+    def test_missing_register_is_open_and_apply_writes_a_template(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._folder(tmp)
+            result = self.tool.execute("check", folder, self.methodology)
+            self.assertEqual(result.code, 2)
+            self.assertIn("Register: missing.", result.report)
+            self.assertFalse((folder / "process" / "benchmark.yaml").exists())
+            self.tool.execute("apply", folder, self.methodology)
+            template = (folder / "process" / "benchmark.yaml").read_text(encoding="utf-8")
+            self.assertIn("NEED-6 StopWithoutDelay", template)
+            self.assertIn("products: []", template)
+            state = (folder / "process" / "benchmark_state.yaml").read_text(encoding="utf-8")
+            self.assertIn("status: open", state)
+            self.assertFalse((folder / "benchmark.sysml").exists())
+
+    def test_open_until_every_need_is_rated_and_every_product_has_a_lesson(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._folder(tmp)
+            self._register(folder, (
+                "products:\n"
+                "  - name: PlainPump\n"
+                "    description: A pump without temperature control.\n"
+                "    ratings:\n"
+                "      NEED-1: 1\n"
+            ))
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 2, result.report)
+            self.assertIn("PlainPump has no rating for NEED-2, NEED-6, NEED-5, NEED-7.",
+                          result.report)
+            self.assertIn("PlainPump has no note on what the team takes from it.",
+                          result.report)
+            text = (folder / "benchmark.sysml").read_text(encoding="utf-8")
+            self.assertIn("part def PlainPump :> CompetingProduct", text)
+            self.assertIn("attribute satisfiesSetTargetTemperature : Integer = 1;", text)
+            self.assertNotIn("satisfiesStableTemperature", text)
+
+    def test_a_bad_register_is_refused_and_nothing_is_written(self):
+        cases = {
+            "      NEED-1: 6\n": "must be a whole number from 1 to 5",
+            "      NEED-9: 3\n": "'NEED-9' is not a need in stakeholder_needs.sysml",
+            "      NEED-1: true\n": "must be a whole number from 1 to 5",
+        }
+        for rating, message in cases.items():
+            with tempfile.TemporaryDirectory() as tmp:
+                folder = self._folder(tmp)
+                self._register(folder, (
+                    "products:\n"
+                    "  - name: PlainPump\n"
+                    "    ratings:\n" + rating
+                ))
+                result = self.tool.execute("apply", folder, self.methodology)
+                self.assertEqual(result.code, 1, rating)
+                self.assertIn(message, result.report)
+                self.assertFalse((folder / "benchmark.sysml").exists())
+                self.assertFalse((folder / "process" / "benchmark_state.yaml").exists())
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._folder(tmp)
+            self._register(folder, "products:\n  - name: Surgeon\n")
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 1)
+            self.assertIn("product name 'Surgeon' is already used in the model", result.report)
+
+    def test_apply_keeps_the_positions_the_team_set(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._folder(tmp)
+            shutil.copy(self.example / "process" / "benchmark.yaml",
+                        folder / "process" / "benchmark.yaml")
+            self.tool.execute("apply", folder, self.methodology)
+            path = folder / "views" / "benchmark.json"
+            view = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(view["name"], "Competitive benchmark")
+            moved = "CompetitiveBenchmarking::GravityDripWithWarmer"
+            view["nodes"][moved] = {"x": 900, "y": 15}
+            path.write_text(json.dumps(view), encoding="utf-8")
+            self.tool.execute("apply", folder, self.methodology)
+            again = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(again["nodes"][moved], {"x": 900, "y": 15})
+
+    def test_the_assistant_writes_the_benchmark_from_ratings(self):
+        from assistant.config import load_settings
+        from assistant.tools import run_tool
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._folder(tmp)
+            settings = load_settings(environ={
+                "ASSISTANT_BASE_URL": "https://example.test/v1",
+                "ASSISTANT_API_KEY": "sk-test-secret",
+                "ASSISTANT_MODEL": "test-model",
+                "MODEL_FOLDER": str(folder),
+                "EXPLORER_URL": "http://127.0.0.1:9/",
+            }, files={})
+            product = {
+                "name": "PlainPump",
+                "description": "A pump without temperature control.",
+                "lesson": "Its stop is the standard to match.",
+                "ratings": [{"need": need, "rating": 3}
+                            for need in ("NEED-1", "NEED-2", "NEED-6", "NEED-5", "NEED-7")],
+            }
+            refused = run_tool("benchmark_apply", {"products": [
+                dict(product, ratings=[{"need": "NEED-1", "rating": 7}]),
+            ]}, settings)
+            self.assertIn("Register was not written.", refused)
+            self.assertFalse((folder / "process" / "benchmark.yaml").exists())
+            done = run_tool("benchmark_apply", {"products": [product]}, settings)
+            self.assertIn("Benchmark competitive products is done.", done)
+            saved = (folder / "process" / "benchmark.yaml").read_text(encoding="utf-8")
+            self.assertIn("NEED-6: 3", saved)
+            self.assertIn("Status: done", run_tool("benchmark_check", {}, settings))
+
+
 class SystemArchitectureTests(unittest.TestCase):
     """Decompose the system and Define the interfaces: one register, two activities."""
 
@@ -6346,12 +6873,39 @@ class SystemArchitectureTests(unittest.TestCase):
             "entities": entities,
         }), encoding="utf-8")
 
+    def test_each_activity_names_one_consolidated_activity_of_its_own(self):
+        import yaml
+
+        declared = yaml.safe_load(self.methodology.read_text(encoding="utf-8"))
+        references = {a["id"]: a["reference"] for a in declared["activities"]}
+        self.assertEqual(
+            {activity: reference["activity"] for activity, reference in references.items()},
+            {
+                "identify-stakeholders": "CA04",
+                "define-system-context": "CA37",
+                "define-operational-scenarios": "CA05",
+                "define-stakeholder-needs": "CA06",
+                "benchmark-competitive-products": "CA03",
+                "define-system-requirements": "CA08",
+                "decompose-the-system": "CA38",
+                "define-the-interfaces": "CA39",
+            },
+        )
+        for activity, reference in references.items():
+            self.assertNotIn("also", reference, activity)
+        # Rules version 6 (spec 0043): PDD6-M33 is not in the repository any more.
+        self.assertNotIn("supporting_method", references["define-operational-scenarios"])
+        self.assertNotIn("supporting_steps", references["define-operational-scenarios"])
+        self.assertEqual(references["benchmark-competitive-products"]["supporting_method"], "PDD6-M11")
+        self.assertEqual(references["benchmark-competitive-products"]["supporting_steps"], ["PDD6-047"])
+
     def test_methodology_declares_the_two_activities_last(self):
         methodology_id, chunks = self.tool.load_methodology(self.methodology)
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(chunks["id"], "decompose-the-system")
-        self.assertEqual(chunks["order"], 6)
-        self.assertEqual(chunks["reference"]["activity"], "CA22")
+        self.assertEqual(chunks["order"], 7)
+        self.assertEqual(chunks["reference"]["activity"], "CA38")
+        self.assertEqual(chunks["reference"]["steps"], ["PDD6-079", "PDD6-080"])
         self.assertIn("pp. 193-196", chunks["methods"][0]["source"])
         self.assertEqual(
             [rule["id"] for rule in chunks["method"]["exit"]],
@@ -6359,8 +6913,10 @@ class SystemArchitectureTests(unittest.TestCase):
         )
         _, interfaces = self.tool.load_methodology(self.methodology, self.INTERFACES)
         self.assertEqual(interfaces["id"], "define-the-interfaces")
-        self.assertEqual(interfaces["order"], 7)
+        self.assertEqual(interfaces["order"], 8)
+        self.assertEqual(interfaces["reference"]["activity"], "CA39")
         self.assertEqual(interfaces["reference"]["tasks"], ["INCOSE-082", "INCOSE-103"])
+        self.assertEqual(interfaces["reference"]["steps"], ["PDD6-082"])
         self.assertIn("p. 198", interfaces["methods"][0]["source"])
         self.assertEqual(interfaces["register"], chunks["register"])
         self.assertEqual(
@@ -6810,12 +7366,24 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("define stakeholder needs is still open", text)
         self.assertIn("Surgeon has no stakeholder need.", text)
 
-    def test_finished_needs_point_at_system_requirements(self):
+    def test_finished_needs_point_at_the_benchmark(self):
         from assistant.agent import GREETING, opening_text
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             self._done(folder, "stakeholders", "context", "scenarios", "needs")
             text = opening_text(folder)
+        self.assertIn("Next is Benchmark competitive products", text)
+        self.assertIn("from 1 to 5", text)
+        self.assertNotIn(GREETING, text)
+        self.assertNotIn("Define system requirements", text)
+
+    def test_finished_benchmark_points_at_system_requirements(self):
+        from assistant.agent import GREETING, opening_text
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._done(folder, "stakeholders", "context", "scenarios", "needs", "benchmark")
+            text = opening_text(folder)
+        self.assertIn("Benchmark competitive products is finished", text)
         self.assertIn("Define system requirements", text)
         self.assertIn("shall", text)
         self.assertNotIn(GREETING, text)
@@ -6848,7 +7416,7 @@ class AssistantTests(unittest.TestCase):
         from assistant.agent import GREETING, opening_text
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
-            self._done(folder, "stakeholders", "context", "scenarios", "needs")
+            self._done(folder, "stakeholders", "context", "scenarios", "needs", "benchmark")
             (folder / "process" / "system_requirements_state.yaml").write_text(
                 "activity: define-system-requirements\n"
                 "status: open\n"
@@ -6868,7 +7436,7 @@ class AssistantTests(unittest.TestCase):
     def test_every_activity_done_says_so(self):
         from assistant.agent import opening_text
         example = Path(__file__).resolve().parents[1] / "methodology" / "example"
-        self.assertIn("The seven activities are finished", opening_text(example))
+        self.assertIn("The eight activities are finished", opening_text(example))
 
     def test_prompt_names_system_requirements(self):
         from assistant.agent import TOOLS, system_message
@@ -6927,16 +7495,17 @@ class AssistantTests(unittest.TestCase):
         names = [tool["function"]["name"] for tool in TOOLS]
         order = [
             "stakeholder_check", "context_check", "scenarios_check", "needs_check",
-            "system_requirements_check", "decomposition_check", "interfaces_check",
+            "benchmark_check", "system_requirements_check", "decomposition_check",
+            "interfaces_check",
         ]
         self.assertEqual([name for name in names if name.endswith("_check")], order)
         for name in order:
             self.assertIn(name.replace("_check", "_apply"), names)
-        self.assertEqual(len(activities.ACTIVITIES), 7)
+        self.assertEqual(len(activities.ACTIVITIES), 8)
         self.assertEqual(
             activities.view_files(),
-            ["stakeholders.json", "context.json", "system-requirements.json",
-             "decomposition.json", "interconnections.json"],
+            ["stakeholders.json", "context.json", "benchmark.json",
+             "system-requirements.json", "decomposition.json", "interconnections.json"],
         )
         example = Path(__file__).resolve().parents[1] / "methodology" / "example"
         prompt = system_message(self.settings(example))["content"]
@@ -6945,14 +7514,15 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("Take the people from the", prompt)
         self.assertNotIn("who maintains or disposes of it?", prompt)
         self.assertNotIn("user need", prompt.lower())
-        self.assertIn("7. Define the interfaces (tools interfaces_check, interfaces_apply)", prompt)
+        self.assertIn("8. Define the interfaces (tools interfaces_check, interfaces_apply)", prompt)
+        self.assertIn("5. Benchmark competitive products (tools benchmark_check, benchmark_apply)", prompt)
         self.assertIn("Every activity is done.", prompt)
         self.assertLess(
             prompt.index("1. Identify stakeholders"),
             prompt.index("2. Define the system context"),
         )
         # The methodology file names the repository entry and a source.
-        self.assertIn("activity: CA65", prompt)
+        self.assertIn("activity: CA37", prompt)
         self.assertIn("Ulrich and Eppinger", prompt)
         with tempfile.TemporaryDirectory() as tmp:
             empty = system_message(self.settings(Path(tmp)))["content"]
@@ -11271,6 +11841,12 @@ _E2E_NEEDS = (
     "Facilities needs the box to keep working overnight without a person present. "
     "Those needs are complete."
 )
+_E2E_BENCH = (
+    "We compete with a GardenFrame, an unheated cold frame for seedlings. It keeps "
+    "the seedlings warm a little, 2 for the warm seedlings, and it needs nobody at "
+    "night, 4 for the overnight need. We take from it that it is cheap and simple; "
+    "the box must beat it on cold nights. That list is complete."
+)
 _E2E_SHALL = (
     "When the gardener sets a temperature, the GreenhouseBox shall hold the air "
     "at that temperature. That covers the gardener's need. While the box is "
@@ -11289,7 +11865,7 @@ _E2E_EXCHANGES = (
     "Those interfaces are complete."
 )
 _E2E_MESSAGES = (
-    _E2E_PEOPLE, _E2E_BOUNDARY, _E2E_USE, _E2E_NEEDS, _E2E_SHALL,
+    _E2E_PEOPLE, _E2E_BOUNDARY, _E2E_USE, _E2E_NEEDS, _E2E_BENCH, _E2E_SHALL,
     _E2E_CHUNKS, _E2E_EXCHANGES,
 )
 _E2E_STAKEHOLDERS = {
@@ -11356,6 +11932,19 @@ _E2E_NEED_LIST = {
         },
     ],
 }
+_E2E_PRODUCTS = {
+    "products": [
+        {
+            "name": "GardenFrame",
+            "description": "An unheated cold frame for seedlings.",
+            "lesson": "Cheap and simple; the box must beat it on cold nights.",
+            "ratings": [
+                {"need": "NEED-1", "rating": 2},
+                {"need": "NEED-2", "rating": 4},
+            ],
+        },
+    ],
+}
 _E2E_REQUIREMENTS = {
     "system": "GreenhouseBox",
     "requirements": [
@@ -11412,6 +12001,7 @@ def _e2e_scripted(messages, bound, tools=None, timeout=90, urlopen=None):
             for index, step in enumerate(_E2E_SCENARIO)
         ] + [call("scn", "scenarios_apply", {})],
         _E2E_NEEDS: [call("nds", "needs_apply", _E2E_NEED_LIST)],
+        _E2E_BENCH: [call("bch", "benchmark_apply", _E2E_PRODUCTS)],
         _E2E_SHALL: [call("req", "system_requirements_apply", _E2E_REQUIREMENTS)],
         _E2E_CHUNKS: [call("chk", "decomposition_apply", _E2E_CHUNK_LIST)],
         _E2E_EXCHANGES: [call("ifc", "interfaces_apply", _E2E_INTERFACES)],
@@ -11422,14 +12012,14 @@ def _e2e_scripted(messages, bound, tools=None, timeout=90, urlopen=None):
 
 
 class EndToEndFlowTests(unittest.TestCase):
-    """Empty project, then the seven guided activities in order."""
+    """Empty project, then the eight guided activities in order."""
 
     def test_walkthrough_doc_lists_the_user_messages(self):
         text = _E2E_DOC.read_text(encoding="utf-8")
         for message in _E2E_MESSAGES:
             self.assertIn(message, text)
         self.assertIn("part def", text)
-        for view in ("stakeholders", "context", "system-requirements",
+        for view in ("stakeholders", "context", "benchmark", "system-requirements",
                      "decomposition", "interconnections"):
             self.assertIn(f"views/{view}.json", text)
         self.assertNotIn("user need", text.lower())
@@ -11483,7 +12073,7 @@ class EndToEndFlowTests(unittest.TestCase):
         self.assertEqual(view, "context")
         self.assertTrue(any("model" in note.lower() for note in notes))
 
-    def test_empty_project_walks_the_seven_activities(self):
+    def test_empty_project_walks_the_eight_activities(self):
         from assistant.config import explorer_settings
         from unittest.mock import patch
 
@@ -11557,8 +12147,13 @@ class EndToEndFlowTests(unittest.TestCase):
 
         needs, reply = say(_E2E_NEEDS)
         self.assertEqual(needs["view"], "stakeholders")
-        self.assertIn("Next is Define system requirements", reply)
+        self.assertIn("Next is Benchmark competitive products", reply)
         self._assert_needs(port, cookie, folder)
+
+        bench, reply = say(_E2E_BENCH)
+        self.assertEqual(bench["view"], "benchmark")
+        self.assertIn("Next is Define system requirements", reply)
+        self._assert_benchmark(port, cookie, folder)
 
         requirements, reply = say(_E2E_SHALL)
         self.assertEqual(requirements["view"], "system-requirements")
@@ -11571,7 +12166,7 @@ class EndToEndFlowTests(unittest.TestCase):
 
         exchanges, reply = say(_E2E_EXCHANGES)
         self.assertEqual(exchanges["view"], "interconnections")
-        self.assertIn("seven activities", reply.lower())
+        self.assertIn("eight activities", reply.lower())
         self._assert_architecture(port, cookie, folder)
 
         status, _, body = _http(port, "GET", "/api/session", cookie=cookie)
@@ -11737,6 +12332,24 @@ class EndToEndFlowTests(unittest.TestCase):
         self.assertIn(("StakeholderNeeds::UnattendedNight", "Stakeholders::Facilities"), pairs)
         # The scenario is still there after the generated files were rewritten.
         self.assertIn("GrowSeedlings", [item["name"] for item in model["activities"]])
+
+    def _assert_benchmark(self, port, cookie, folder):
+        self.assertTrue((folder / "benchmark.sysml").is_file())
+        self._state(folder, "benchmark_state.yaml", "benchmark-competitive-products")
+        view = self._view(port, cookie, "benchmark")
+        for element in (
+            "CompetitiveBenchmarking::CompetingProduct",
+            "CompetitiveBenchmarking::GardenFrame",
+        ):
+            self.assertIn(element, view["elements"])
+        model = self._model(port, cookie)
+        self.assertEqual(model["warnings"], [])
+        frame = next(
+            node for node in model["nodes"]
+            if node["id"] == "CompetitiveBenchmarking::GardenFrame"
+        )
+        self.assertIn("satisfiesWarmSeedlings : Integer = 2", frame["attributes"])
+        self.assertIn("satisfiesUnattendedNight : Integer = 4", frame["attributes"])
 
     def _assert_requirements(self, port, cookie, folder):
         self.assertTrue((folder / "system_requirements.sysml").is_file())
@@ -12264,6 +12877,11 @@ class OneProjectAssistantTests(unittest.TestCase):
                 "Why does each stakeholder care?",
             ])
             _write_state(folder, "needs_state.yaml", GREENHOUSE_STAKEHOLDERS_DONE)
+            self.assertEqual(suggestions(folder)[:2], [
+                "Which products do we compete with?",
+                "How well does each one satisfy our needs?",
+            ])
+            _write_state(folder, "benchmark_state.yaml", "status: done\n")
             _write_state(folder, "system_requirements_state.yaml",
                          GREENHOUSE_REQUIREMENTS_OPEN)
             self.assertEqual(

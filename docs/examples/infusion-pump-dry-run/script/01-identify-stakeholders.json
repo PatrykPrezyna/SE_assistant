@@ -1,0 +1,6 @@
+[
+ "The system is called InfusionPump. It delivers temperature-controlled fluid to a patient during a procedure. The Surgeon uses it on the patient and sets the temperature. The Nurse operates it: she starts and stops the pump. The Patient receives the infusion. All three are customers.",
+ "A ServiceTechnician maintains the pump between procedures. A Regulator approves the pump for the market and never touches it; that one is regulatory. We do not know yet who buys it.",
+ "That list is complete. Keep this order: Surgeon, Nurse, Patient, ServiceTechnician, Regulator.",
+ "Yes, that is correct."
+]

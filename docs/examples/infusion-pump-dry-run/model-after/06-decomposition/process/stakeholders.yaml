@@ -1,0 +1,40 @@
+# Written by the SE assistant after the team confirmed the list.
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    category: customer
+    needs:
+      - id: NEED-1
+        name: SetTargetTemperature
+        text: The Surgeon needs to set the target temperature.
+      - id: NEED-2
+        name: StableTemperature
+        text: The Surgeon needs to trust that the temperature stays stable during the procedure.
+    interacts: true
+  - name: Nurse
+    category: customer
+    needs:
+      - id: NEED-3
+        name: StopInfusionWithoutDelay
+        text: The Nurse needs to stop the infusion without delay.
+    interacts: true
+  - name: Patient
+    category: customer
+    needs:
+      - id: NEED-4
+        name: SafeFluidTemperature
+        text: The Patient needs the fluid at a temperature that does not harm tissue.
+    interacts: true
+  - name: ServiceTechnician
+    needs:
+      - id: NEED-5
+        name: AccessWearableParts
+        text: The ServiceTechnician needs to reach the parts that wear, to replace them.
+    interacts: true
+  - name: Regulator
+    category: regulatory
+    needs:
+      - id: NEED-6
+        name: SafetyEvidence
+        text: The Regulator needs evidence that the pump is safe before it goes on the market.
+    interacts: false

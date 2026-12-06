@@ -4,6 +4,8 @@
 **Author:** Patryk Prezyna (request of 2026-12-02; mapping and method steps by Claude, best judgement)
 **Date:** 2026-12-02
 
+**Superseded in part:** spec 0043 moves the repository references to rules version 6 of the Reference Activity Repository. The ids here are those of rules versions 3 and 4 (CA11 is now CA05, CA66 CA38, CA67 CA39, CA65 CA37; CA18, CA21, CA22 and CA27 are now CA12, CA15, CA16 and CA18), and PDD6-M33 is no longer attached to the operational scenarios. Its rules win where this spec says otherwise.
+
 **Superseded in part:** spec 0031 removes item flows (`flow`, the dashed arrow, the Item flow button, `add-flow`). Its rules win where this spec says otherwise.
 
 Depends on spec 0025 (four activities, methods with a source) and on
@@ -20,6 +22,18 @@ Requirements: REQ-ACTV-006 to REQ-ACTV-009.
 
 ## Implementation notes
 
+- **One consolidated Activity for each guided activity (5 December
+  2026).** The mapping below is the one of rules version 3, in which
+  activities 6 and 7 named CA22 and CA21 and three other entries under
+  `also`. Rules version 4 of the Reference Activity Repository formed
+  CA66 "Decompose the system into chunks" (INCOSE-074, -081, PDD6-079,
+  -080) and CA67 "Define the interfaces" (INCOSE-082, -103, PDD6-082),
+  and attached PDD6-M33 to CA11 as a supporting method. The methodology
+  file now names CA66 and CA67, has no `also`, and lists the method
+  steps under `steps`. The methods and their steps did not change. The
+  two candidates named under "Two things follow" are settled by this
+  for activity 7; activity 3 still carries out two of the five tasks of
+  CA11.
 - **Scenarios have no register.** The activity diagram editor already
   writes the use case, so `operational_scenarios.py` reads the model and
   checks it. `apply` records the state and changes no `.sysml` file. The

@@ -1,0 +1,59 @@
+# Written by system_requirements.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: define-system-requirements
+method: ears
+status: done
+register: process/system_requirements.yaml
+system: InfusionPump
+outputs:
+  - system_requirements.sysml
+  - views/system-requirements.json
+needs:
+  - id: NEED-1
+    name: SetTargetTemperature
+    requirements:
+      - REQ-1
+  - id: NEED-2
+    name: StableTemperature
+    requirements:
+      - REQ-2
+  - id: NEED-3
+    name: StopInfusionWithoutDelay
+    requirements:
+      - REQ-3
+  - id: NEED-4
+    name: SafeFluidTemperature
+    requirements:
+      - REQ-4
+  - id: NEED-5
+    name: AccessWearableParts
+    requirements: []
+    deferred: Access for maintenance is settled with the mechanical design.
+  - id: NEED-6
+    name: SafetyEvidence
+    requirements:
+      - REQ-5
+requirements:
+  - id: REQ-1
+    name: StoreTargetTemperature
+    need: NEED-1
+  - id: REQ-2
+    name: MaintainTemperatureAccuracy
+    need: NEED-2
+  - id: REQ-3
+    name: StopFlowFast
+    need: NEED-3
+  - id: REQ-4
+    name: StopOnUnsafeTemperature
+    need: NEED-4
+  - id: REQ-5
+    name: RecordDeliveredTemperature
+    need: NEED-6
+hints: []
+exit:
+  - id: needs-present
+    met: true
+    text: Stakeholder needs from the previous activity are available.
+  - id: each-need-addressed
+    met: true
+    text: Every stakeholder need has at least one system requirement or an explicit deferred reason.

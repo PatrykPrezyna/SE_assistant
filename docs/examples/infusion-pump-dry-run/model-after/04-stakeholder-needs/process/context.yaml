@@ -1,0 +1,32 @@
+# Written by the SE assistant after the team confirmed the list.
+system: InfusionPump
+purpose: Delivers temperature-controlled fluid to a patient during a procedure
+entities:
+  - name: Surgeon
+    kind: person
+    interaction: sets the temperature
+    direction: in
+  - name: Nurse
+    kind: person
+    interaction: starts and stops the pump
+    direction: both
+  - name: Patient
+    kind: person
+    interaction: receives the infusion
+    direction: out
+  - name: ServiceTechnician
+    kind: person
+    interaction: maintains the pump
+    direction: both
+  - name: PowerSupply
+    kind: system
+    interaction: supplies power
+    direction: in
+  - name: HospitalNetwork
+    kind: system
+    interaction: exchanges the procedure record
+    direction: both
+  - name: OperatingRoom
+    kind: environment
+    interaction: adds ambient heat
+    direction: in

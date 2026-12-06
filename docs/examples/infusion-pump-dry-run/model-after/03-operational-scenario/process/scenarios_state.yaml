@@ -1,0 +1,22 @@
+# Written by operational_scenarios.py from the use cases in the model. Re-run the tool after editing a scenario.
+methodology: product-development
+activity: define-operational-scenarios
+method: process-flow
+status: done
+scenarios:
+  - name: DeliverInfusion
+    steps: 5
+    performers:
+      - Surgeon
+      - Nurse
+      - InfusionPump
+exit:
+  - id: has-scenario
+    met: true
+    text: At least one use is described with one step or more.
+  - id: each-step-has-performer
+    met: true
+    text: Every step has someone or something that does it.
+  - id: steps-are-ordered
+    met: true
+    text: Every step is in the order of the use.

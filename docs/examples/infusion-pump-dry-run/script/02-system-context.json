@@ -1,0 +1,5 @@
+[
+ "It delivers temperature-controlled fluid to a patient during a procedure. The Surgeon sets the temperature, the Nurse starts and stops the pump, the Patient receives the infusion, and the ServiceTechnician maintains the pump. The Regulator never touches it.",
+ "A PowerSupply supplies power. The pump exchanges the procedure record with the HospitalNetwork. It is used in the OperatingRoom, which adds ambient heat.",
+ "Directions: Surgeon in, Patient out, Nurse both, ServiceTechnician both, PowerSupply in, HospitalNetwork both, OperatingRoom in. That list is complete."
+]

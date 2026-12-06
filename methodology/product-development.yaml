@@ -9,20 +9,31 @@
 # method in use is recorded in the activity's state file.
 # `reference` names the consolidated Activity of the Reference Activity
 # Repository (repository systems-engineering-task-map, file
-# combined_activity_map.yaml, rules version 3) and the source tasks.
+# combined_activity_map.yaml, rules version 6) and the source tasks.
+# Each activity names exactly one consolidated Activity, and no two name
+# the same one. `steps` lists the method steps of Ulrich and Eppinger
+# that the consolidated Activity holds, and `supporting_method` a method
+# that is attached to it from another Activity, with the steps used
+# (`supporting_steps`).
 # `tool` is the script that checks the register and writes the model.
 # Progress is stored in the model folder (see `register` and `outputs`),
-# not in this file. Specs 0025 and 0026.
+# not in this file. Specs 0025 and 0026; the ids are those of rules
+# version 6 (spec 0043).
 #
 # The order follows the INCOSE handbook: stakeholders (p. 107), context
 # and scenarios (p. 108), needs (p. 109), system requirements (p. 113),
-# architecture and interfaces (pp. 120-121).
+# architecture and interfaces (pp. 120-121). The benchmark of competing
+# products is not in the handbook. It comes after the needs, which it
+# rates the products against, and before the system requirements, as the
+# textbook uses it to set the target specifications (Ulrich and Eppinger,
+# p. 99). Spec 0042.
 #
 # Worked example:
 #   python methodology/stakeholder_analysis.py apply methodology/example
 #   python methodology/context_diagram.py apply methodology/example
 #   python methodology/operational_scenarios.py apply methodology/example
 #   python methodology/stakeholder_analysis.py apply methodology/example --activity needs
+#   python methodology/competitive_benchmarking.py apply methodology/example
 #   python methodology/system_requirements.py apply methodology/example
 #   python methodology/system_architecture.py apply methodology/example
 #   python methodology/system_architecture.py apply methodology/example --activity interfaces
@@ -36,7 +47,7 @@ activities:
     summary: Name everyone who has a stake in the product, and ask the guiding questions to find who is missing. Needs come in a later activity.
     reference:
       repository: systems-engineering-task-map
-      activity: CA10
+      activity: CA04
       tasks:
         - INCOSE-019
     methods:
@@ -141,7 +152,7 @@ activities:
     summary: Name the system of interest and list the people, external systems, and places that interact with it, with one line on what crosses the boundary. The result is the context diagram. People come from the stakeholder list.
     reference:
       repository: systems-engineering-task-map
-      activity: CA65
+      activity: CA37
       tasks:
         - INCOSE-025
         - INCOSE-027
@@ -199,10 +210,14 @@ activities:
     summary: Take one use of the product and write down who does what, and in which order. The result is the activity diagram of a use case.
     reference:
       repository: systems-engineering-task-map
-      activity: CA11
+      activity: CA05
       tasks:
         - INCOSE-024
         - INCOSE-026
+      # No supporting method since rules version 6 (spec 0043): the process
+      # flow diagram (PDD6-M33, steps PDD6-149, -150 and -152) has its home
+      # in PDD6-A31, which the repository excludes (EC5). The method below
+      # still follows it; its source is the textbook, outside the repository.
     inputs:
       stakeholders: stakeholders.sysml
       context: context.sysml
@@ -235,7 +250,7 @@ activities:
     summary: Write at least one stakeholder need for each stakeholder on the list. A need says why they care. It does not have to say shall, give units, or use EARS.
     reference:
       repository: systems-engineering-task-map
-      activity: CA12
+      activity: CA06
       tasks:
         - INCOSE-030
         - INCOSE-031
@@ -293,13 +308,63 @@ activities:
       needs: stakeholder_needs.sysml
       view: views/stakeholders.json
       state: process/needs_state.yaml
+  - id: benchmark-competitive-products
+    name: Benchmark competitive products
+    order: 5
+    summary: List the products the team competes with, and rate how well each one satisfies each stakeholder need. The result shows where the product can stand out and which ideas are worth taking.
+    reference:
+      repository: systems-engineering-task-map
+      activity: CA03
+      tasks: []
+      supporting_method: PDD6-M11
+      supporting_steps:
+        - PDD6-047
+    inputs:
+      needs: stakeholder_needs.sysml
+    methods:
+      - id: perceived-satisfaction
+        name: Chart of perceived satisfaction of the needs
+        source: "Ulrich and Eppinger, Product Design and Development, 6th edition, pp. 16-18 (benchmarking of competitive products) and p. 99 (step 2 of establishing the target specifications, PDD6-047: the chart of how well the competing products satisfy the needs). The steps are the tool's own."
+        steps:
+          - id: list
+            text: List the products the team competes with. Include what a customer would use instead, even when it is a product of another kind. Write one line on each.
+          - id: rate
+            text: For each stakeholder need, rate how well each product satisfies it, from 1 to 5. Rate what the customers perceive, not what the datasheet says.
+          - id: learn
+            text: For each product, note what the team takes from it. It is an idea worth reusing, or a gap the new product can fill.
+        satisfaction:
+          - value: 1
+            label: The need is not satisfied.
+          - value: 2
+            label: The need is satisfied a little.
+          - value: 3
+            label: The need is partly satisfied.
+          - value: 4
+            label: The need is mostly satisfied.
+          - value: 5
+            label: The need is fully satisfied.
+        exit:
+          - id: has-product
+            text: At least one competing product is listed.
+          - id: each-product-described
+            text: Every product has a one-line description.
+          - id: each-need-rated
+            text: Every product is rated against every stakeholder need.
+          - id: each-product-has-lesson
+            text: Every product has a note on what the team takes from it.
+    tool: methodology/competitive_benchmarking.py
+    register: process/benchmark.yaml
+    outputs:
+      benchmark: benchmark.sysml
+      view: views/benchmark.json
+      state: process/benchmark_state.yaml
   - id: define-system-requirements
     name: Define system requirements
-    order: 5
+    order: 6
     summary: A need says why. A system requirement says an observable property of the system. The design, later, says how.
     reference:
       repository: systems-engineering-task-map
-      activity: CA14
+      activity: CA08
       tasks:
         - INCOSE-050
         - INCOSE-054
@@ -340,17 +405,17 @@ activities:
       state: process/system_requirements_state.yaml
   - id: decompose-the-system
     name: Decompose the system
-    order: 6
+    order: 7
     summary: Split the system into a small number of chunks and say in one line what each does. The result is the logical decomposition.
     reference:
       repository: systems-engineering-task-map
-      activity: CA22
-      also:
-        - CA18
-        - CA21
+      activity: CA38
       tasks:
         - INCOSE-074
         - INCOSE-081
+      steps:
+        - PDD6-079
+        - PDD6-080
     inputs:
       requirements: system_requirements.sysml
     methods:
@@ -379,18 +444,16 @@ activities:
       state: process/decomposition_state.yaml
   - id: define-the-interfaces
     name: Define the interfaces
-    order: 7
+    order: 8
     summary: For each pair of chunks that work together, and for each chunk that meets something outside the system, write down what is exchanged.
     reference:
       repository: systems-engineering-task-map
-      activity: CA21
-      also:
-        - CA22
-        - CA27
-        - CA65
+      activity: CA39
       tasks:
         - INCOSE-082
         - INCOSE-103
+      steps:
+        - PDD6-082
     inputs:
       context: process/context.yaml
     methods:

@@ -1,0 +1,22 @@
+# Written by the SE assistant after the team confirmed the list.
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    category: customer
+    needs: []
+    interacts: true
+  - name: Nurse
+    category: customer
+    needs: []
+    interacts: true
+  - name: Patient
+    category: customer
+    needs: []
+    interacts: true
+  - name: ServiceTechnician
+    needs: []
+    interacts: true
+  - name: Regulator
+    category: regulatory
+    needs: []
+    interacts: false

@@ -739,10 +739,20 @@ def _top_left(center_x, center_y):
 def _merge_view(existing, existed, elements, positions):
     current = existing or {}
     nodes = current.get("nodes") if isinstance(current.get("nodes"), dict) else {}
+    # When the team has moved the system, a new entity goes on the circle
+    # around where the system is now, not around the default centre.
+    dx = dy = 0
+    system_kept = _point(nodes.get(elements[0])) if elements else None
+    if system_kept is not None:
+        dx = system_kept["x"] - positions[elements[0]]["x"]
+        dy = system_kept["y"] - positions[elements[0]]["y"]
     merged = {}
     for element_id in elements:
         kept = _point(nodes.get(element_id))
-        merged[element_id] = kept if kept is not None else positions[element_id]
+        if kept is None:
+            default = positions[element_id]
+            kept = {"x": default["x"] + dx, "y": default["y"] + dy}
+        merged[element_id] = kept
     name = current.get("name")
     if not isinstance(name, str) or not name.strip():
         name = VIEW_NAME

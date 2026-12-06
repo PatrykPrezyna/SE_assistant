@@ -4,6 +4,8 @@
 **Author:** Patryk Prezyna (decisions of 2026-12-01 and 2026-12-02, written up by Claude)
 **Date:** 2026-12-01
 
+**Superseded in part:** spec 0043 moves the repository references to rules version 6 of the Reference Activity Repository. The ids here are those of rules version 3 (CA10 is now CA04, CA65 CA37, CA12 CA06, CA14 CA08, CA13 CA07). Its ids win where this spec says otherwise.
+
 Depends on spec 0019 (the methodology is a package) and spec 0020 (the
 activity registry). Both move or rewrite the files this spec changes, so
 do them first. Replaces the order set by spec 0014 and the single

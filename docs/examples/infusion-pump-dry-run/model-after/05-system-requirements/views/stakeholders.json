@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "name": "Stakeholders",
+  "description": "Each stakeholder, and the stakeholder needs they stated. A need says why they care. It is not yet a system requirement.",
+  "elements": [
+    "Stakeholders::Stakeholder",
+    "Stakeholders::Customer",
+    "Stakeholders::InternalStakeholder",
+    "Stakeholders::RegulatoryStakeholder",
+    "Stakeholders::Surgeon",
+    "StakeholderNeeds::SetTargetTemperature",
+    "StakeholderNeeds::StableTemperature",
+    "Stakeholders::Nurse",
+    "StakeholderNeeds::StopInfusionWithoutDelay",
+    "Stakeholders::Patient",
+    "StakeholderNeeds::SafeFluidTemperature",
+    "Stakeholders::ServiceTechnician",
+    "StakeholderNeeds::AccessWearableParts",
+    "Stakeholders::Regulator",
+    "StakeholderNeeds::SafetyEvidence"
+  ],
+  "nodes": {
+    "Stakeholders::Stakeholder": {
+      "x": -840,
+      "y": 490
+    },
+    "Stakeholders::Customer": {
+      "x": -400,
+      "y": 40
+    },
+    "Stakeholders::InternalStakeholder": {
+      "x": -400,
+      "y": 940
+    },
+    "Stakeholders::RegulatoryStakeholder": {
+      "x": -400,
+      "y": 760
+    },
+    "Stakeholders::Surgeon": {
+      "x": 40,
+      "y": 40
+    },
+    "StakeholderNeeds::SetTargetTemperature": {
+      "x": 480,
+      "y": 40
+    },
+    "StakeholderNeeds::StableTemperature": {
+      "x": 480,
+      "y": 220
+    },
+    "Stakeholders::Nurse": {
+      "x": 40,
+      "y": 220
+    },
+    "StakeholderNeeds::StopInfusionWithoutDelay": {
+      "x": 480,
+      "y": 400
+    },
+    "Stakeholders::Patient": {
+      "x": 40,
+      "y": 400
+    },
+    "StakeholderNeeds::SafeFluidTemperature": {
+      "x": 480,
+      "y": 580
+    },
+    "Stakeholders::ServiceTechnician": {
+      "x": 40,
+      "y": 580
+    },
+    "StakeholderNeeds::AccessWearableParts": {
+      "x": 480,
+      "y": 760
+    },
+    "Stakeholders::Regulator": {
+      "x": 40,
+      "y": 760
+    },
+    "StakeholderNeeds::SafetyEvidence": {
+      "x": 480,
+      "y": 940
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

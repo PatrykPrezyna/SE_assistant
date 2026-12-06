@@ -1,0 +1,5 @@
+[
+ "The Surgeon needs to set the target temperature. The Surgeon also needs to trust that the temperature stays stable during the procedure. The Nurse needs a button to stop the infusion without delay. The Patient needs the fluid at a temperature that does not harm tissue.",
+ "The ServiceTechnician needs to reach the parts that wear, to replace them. The Regulator needs evidence that the pump is safe before it goes on the market. Those needs are complete.",
+ "Change NEED-3: the Nurse needs to stop the infusion without delay. The button belongs to the design."
+]

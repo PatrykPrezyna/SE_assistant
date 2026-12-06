@@ -1,0 +1,3 @@
+[
+ "In DeliverInfusion, add a decision after HoldTemperature: if stable, the InfusionPump delivers the fluid, else the InfusionPump raises an alarm."
+]

@@ -264,7 +264,11 @@ Warnings are surfaced in three places: the model JSON (`warnings` array in
 `/api/model`, prefixed with the source file name where applicable), the
 server console at startup, and the viewer — a **⚠ n** toolbar counter,
 which expands into a banner listing every message (hidden entirely when
-the model is clean). `system-explorer <folder> --check` runs only the
+the model is clean). The banner starts right of the element tree, so the
+tree's search stays usable, and Esc closes it. A warning that names an
+element (`(from Pkg::Name)`) is a link: a click selects that element and
+centres it, or says it is not on the open view (spec 0041).
+`system-explorer <folder> --check` runs only the
 validation and exits nonzero on warnings, for use as a pre-commit/CI gate.
 These checks are intentionally lightweight; for reference-grade
 diagnostics use the validators listed under CLI above.
@@ -312,7 +316,8 @@ diagnostics use the validators listed under CLI above.
   The toolbar status stays visible: **Saving…** while a write is in
   flight, **All changes saved** when it landed, **Error** when it did not,
   and **Unsaved** until a diagram write starts.
-- **Undo** and **Redo** sit on the toolbar (also Ctrl+Z and Ctrl+Shift+Z,
+- **Undo** and **Redo** sit on the toolbar as the icon buttons ↶ and ↷,
+  named Undo and Redo for screen readers (also Ctrl+Z and Ctrl+Shift+Z,
   or Command on a Mac). One step is one edit: a move, a membership change,
   a display option, a documentation link, hiding a connection, one
   interview quick-add, or one activity-bar edit (a step, a lane, a
@@ -362,16 +367,37 @@ diagnostics use the validators listed under CLI above.
   - **docs on node** — show `doc` body text in a compartment (on by default;
     documentation *links* still use the 📄 marker / context menu)
 - The page chrome matches the published Viewer: a white header, the view
-  name, a **Views** button back to the card list, a light grid on the
-  canvas, and the same zoom buttons. It carries no app title and no
-  version label. The *browser tab* title still tracks the active View.
+  name (in the view dropdown, which is not repeated as a heading), a light
+  grid on the canvas, and the same zoom buttons. It carries no app title
+  and no version label. The *browser tab* title still tracks the active
+  View. The header fits on one row at 1400 pixels with Edit on and at
+  1280 with Edit off; narrower, it wraps (spec 0041).
+- The element tree, the legend, the activity and context bars, and the
+  warnings banner share the left edge. With the tree open they all sit
+  right of it, and the legend moves up above an edit bar along the
+  bottom (spec 0041).
+- **Opening a view keeps it in sight.** The saved camera is a pan in
+  pixels, so it can come from a wider window or a closed tree. When it
+  would leave part of the diagram out of sight, a diagram that fits at the
+  saved zoom is centred (zoom kept); one that nearly fits (saved zoom at
+  most a quarter above the zoom that fits it) is fitted; a diagram the
+  user zoomed into keeps its camera (spec 0041).
+- **Form dialogs** (Add stakeholder, Add need, Add external entity, a
+  new lane, a new activity, Rename step, Decision, Fork, New view, Rename
+  view) focus the first empty text field. A missing required field or a
+  refused value keeps the dialog open, with what was typed, and shows the
+  reason inside it. The Decision and Fork dialogs suggest the lanes on
+  the diagram; a new lane suggests the people already in the model.
 - **Edit** (the header button, `expertMode` in `layout.json`) is the extra
   option. Off, the page is for reading. On, it reveals Tree, the view
   switcher, **+**, **Save**, and **Revert**, and elements can be dragged.
   **Display ▾** and **More ▾** stay available either way.   A tap while
   reading opens the detail
-  sheet (the element's `doc`, its documentation link, **Requirements**,
-  **Satisfied by**, and **Verified by**) instead of starting a drag,
+  sheet (the element's short id and kind, as in `NEED-1 · «requirement»`,
+  its `doc`, its documentation link, **Stakeholders** (who states a
+  need), **Needs stated** (on a stakeholder), **Derived from**, **Derived
+  requirements**, **Requirements**, **Satisfied by**, and **Verified
+  by**; a list with nothing in it is left out) instead of starting a drag,
   except on a traceability view, where the tap only highlights the thread.
   The
   sheet covers at most the bottom half of the screen and scrolls inside
@@ -379,7 +405,14 @@ diagnostics use the validators listed under CLI above.
   still be panned and pinched while the sheet is open. A tap on empty
   canvas, or **×**, closes it.
 - An empty View shows a centered hint: the method activity that owns it
-  adds its elements (spec 0036).
+  adds its elements (spec 0036). In a project with no elements yet (a new
+  project), the hint says where to begin instead: "This project is
+  empty. Open Chat to start with the stakeholders." (spec 0041).
+- An element an edit adds without a position (the context bar, the
+  interview quick-add) goes beside the others on a side that is on
+  screen: left, right, below, above, or else the free spot on screen
+  nearest the middle of the diagram.
+  When it is still out of sight, the canvas pans to it (spec 0041).
 - parse errors are shown in a banner instead of a broken page
 - A **legend** (bottom-left) explains the arrow styles for edge kinds
   currently visible. Human-friendly labels: specialization → **kind of**,
@@ -462,10 +495,11 @@ not let you drop a member from a View, and the element tree is read-only
   created; not alphabetically (spec 0030). **Copy link** beside it
   copies the address of the open project and view. Alongside the
   dropdown: **+**
-  (prompts for a name, creates it empty, and switches to it). **Rename** /
-  **Delete** live under **More ▾** (confirmation on delete; if it was the
-  last View, a Traceability View is created so there's always something to
-  look at).
+  (asks for a name in a dialog, creates it empty, and switches to it).
+  **Rename** / **Delete** live under **More ▾** (confirmation on delete;
+  if it was the last View, a Traceability View is created so there's
+  always something to look at). New and Rename refuse a name another
+  view already has, ignoring case and surrounding spaces (spec 0041).
 - A brand-new folder (no `views/` yet) gets one **Traceability** View
   (`views/traceability.json`, `"kind": "traceability"`) on first launch,
   and so does deleting the last View (spec 0040). There is no Default
@@ -675,6 +709,12 @@ chat or the register.
   or insert). The interview quick-add bar stays off this view, so
   its Stakeholder / Use case / Connect rows are not a second copy of
   **Add stakeholder**, **New activity**, and **Connect**.
+  Deleting the only step in a lane keeps the lane, as an actor with no
+  step, in its place. A step in a lane for someone the model does not
+  define adds one `part def` for them. A name in an activity edit loses
+  any apostrophe, the way it is written to the file (`Surgeon's check`
+  becomes `Surgeons check`), so later edits can refer to it as typed
+  (spec 0041).
 - With **Edit** on, the diagram itself can be edited without the bar
   (spec 0006). **Click an action** and type: Enter commits the rename,
   Esc cancels. The name is checked the same way as **Rename** (empty is
@@ -1080,23 +1120,24 @@ Environment variables:
 
 ## Guided activities (`methodology/`, REQ-ACTV)
 
-Seven guided activities, in the order of the INCOSE handbook (specs 0025
-and 0026). Each is named by what is done. The artifact it produces is its
+Eight guided activities, in the order of the INCOSE handbook (specs 0025,
+0026 and 0042). Each is named by what is done. The artifact it produces is its
 output and, where it has one, its view. They are repository scripts, not
 part of the installed viewer: the viewer only reads the SysML they write.
 The declaration is [`methodology/product-development.yaml`](methodology/product-development.yaml).
 The worked model is [`methodology/example`](methodology/example), an
-infusion pump taken through all seven.
+infusion pump taken through all eight.
 
 | # | Activity | Script | Output | View | Repository entry |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Identify stakeholders | `stakeholder_analysis.py` | `stakeholders.sysml` | Stakeholders | CA10 |
-| 2 | Define the system context | `context_diagram.py` | `context.sysml` | Context | CA65 |
-| 3 | Define operational scenarios | `operational_scenarios.py` | use cases in the model | the activity diagram | CA11 |
-| 4 | Define stakeholder needs | `stakeholder_analysis.py --activity needs` | `stakeholder_needs.sysml` | Stakeholders | CA12 |
-| 5 | Define system requirements | `system_requirements.py` | `system_requirements.sysml` | System requirements | CA14 |
-| 6 | Decompose the system | `system_architecture.py` | `architecture.sysml` | Decomposition | CA22 |
-| 7 | Define the interfaces | `system_architecture.py --activity interfaces` | `architecture.sysml` | Interconnections | CA21 |
+| 1 | Identify stakeholders | `stakeholder_analysis.py` | `stakeholders.sysml` | Stakeholders | CA04 |
+| 2 | Define the system context | `context_diagram.py` | `context.sysml` | Context | CA37 |
+| 3 | Define operational scenarios | `operational_scenarios.py` | use cases in the model | the activity diagram | CA05 |
+| 4 | Define stakeholder needs | `stakeholder_analysis.py --activity needs` | `stakeholder_needs.sysml` | Stakeholders | CA06 |
+| 5 | Benchmark competitive products | `competitive_benchmarking.py` | `benchmark.sysml` | Competitive benchmark | CA03 |
+| 6 | Define system requirements | `system_requirements.py` | `system_requirements.sysml` | System requirements | CA08 |
+| 7 | Decompose the system | `system_architecture.py` | `architecture.sysml` | Decomposition | CA38 |
+| 8 | Define the interfaces | `system_architecture.py --activity interfaces` | `architecture.sysml` | Interconnections | CA39 |
 
 **Declaration.** Each activity has `methods`, a list. A method has an
 `id`, a `name`, a `source`, `steps`, and `exit` rules, and `choose`, one
@@ -1107,7 +1148,21 @@ rules come after the ones it extends. The words a register may use
 importance scale) are shared by all methods of an activity. Each activity also has a
 `reference`: the consolidated Activity of the Reference Activity
 Repository (repository `systems-engineering-task-map`, file
-`combined_activity_map.yaml`, rules version 3) and the source tasks. A
+`combined_activity_map.yaml`, rules version 6; spec 0043) and the source tasks.
+Each activity names exactly one consolidated Activity, and no two name
+the same one. Rules version 4 of the repository formed the decomposition
+and the interfaces (now CA38 and CA39) for this from the tasks and
+method steps the two architecture activities use; before, these named
+two other entries and three more beside them. Rules version 6 excluded
+source activities before the combination and numbered the entries anew;
+`previous_id` in the repository gives the old ids. A reference may also list `steps`, the method
+steps of Ulrich and Eppinger that the consolidated Activity holds, and
+a `supporting_method` attached to it from another Activity, with
+`supporting_steps`, the steps of that method the activity uses. Rules
+version 5 attached PDD6-M11 step PDD6-047 to the benchmark (CA03) in this way.
+The operational scenarios had PDD6-M33 attached until rules version 6
+excluded its home (PDD6-A31, a service); their method `process-flow`
+still follows it, with the textbook as its source. A
 method whose steps are the tool's own says so in its `source`. The
 older single `method` mapping is still read.
 
@@ -1340,7 +1395,10 @@ now a guiding question of the stakeholder list.
   who has a stake, including roles that do not cross this boundary.
 - `views/context.json` — the **Context** view. The system is in the
   middle and the entities sit on a circle around it. A new file has no
-  saved camera, so the explorer fits the circle on screen.
+  saved camera, so the explorer fits the circle on screen. Saved
+  positions are kept; a new entity goes on the circle around where the
+  system is now, so moving the system does not leave new entities
+  behind at the old centre (spec 0041).
 - `process/context_state.yaml` — open or done, the entities, the notes,
   and the exit-rule results.
 
@@ -1414,9 +1472,48 @@ lost. A new use case goes to the first `.sysml` file that no script
 generates. When every file in the folder is generated, it goes to
 `scenarios.sysml`, which imports their packages.
 
+### Benchmark competitive products (`competitive_benchmarking.py`, REQ-ACTV-020, REQ-ACTV-021)
+
+The fifth activity (spec 0042). The team lists the products it competes
+with, rates how well each satisfies each stakeholder need, and notes
+what it takes from each. It carries out CA03 of the Reference Activity
+Repository (CA09 before rules version 6; source PDD6-A05, Ulrich and Eppinger pp. 16-18). CA03 has
+no method of its own; rules version 5 attaches PDD6-M11 step PDD6-047
+(p. 99), the chart of perceived satisfaction of the needs, as its
+supporting method. It comes after the needs because the ratings need
+them, and before the system requirements because the textbook uses the
+benchmark to set the targets.
+
+```
+python methodology/competitive_benchmarking.py check <model-folder>
+python methodology/competitive_benchmarking.py apply <model-folder>
+```
+
+- `process/benchmark.yaml` — the register: `system` and `products`, each
+  with `name` (UpperCamelCase), `description`, `lesson`, and `ratings`, a
+  map from need id (`NEED-1`) to an integer from 1 (not satisfied) to 5
+  (fully satisfied), as the customers perceive it.
+- `benchmark.sysml` — package `CompetitiveBenchmarking`: an abstract
+  `CompetingProduct` whose doc gives the scale, and per product a
+  `part def <Name> :> CompetingProduct` with the description and lesson
+  in its doc and one `attribute satisfies<NeedName> : Integer = n;` per
+  rating.
+- `views/benchmark.json` — "Competitive benchmark": `CompetingProduct`
+  above, the products in a row below. Saved positions are kept.
+- `process/benchmark_state.yaml` — the state.
+
+Exit rules: `has-product`, `each-product-described`, `each-need-rated`,
+`each-product-has-lesson`. With no register, `check` reports the activity
+open and writes nothing, and `apply` writes a template. A rating outside
+1 to 5, a need id that is not in `stakeholder_needs.sysml`, a name used
+twice, and a name the model already uses (the system, a stakeholder,
+`CompetingProduct`) are refused, and nothing is written. The assistant
+tools are `benchmark_check` and `benchmark_apply`; the metric chart of
+the same textbook step is out of scope, because no activity has metrics.
+
 ### Define system requirements (`system_requirements.py`, REQ-SYSREQ)
 
-The fifth activity. A need says why. A system requirement says an
+The sixth activity. A need says why. A system requirement says an
 observable property of the system. The design, later, says how.
 
 ```
@@ -1470,7 +1567,7 @@ file, and the requirements import the package it defines.
 
 ### Decompose the system and Define the interfaces (`system_architecture.py`, REQ-ACTV-008, REQ-ACTV-009)
 
-The sixth and seventh activities. One script, one register.
+The seventh and eighth activities. One script, one register.
 
 ```
 python methodology/system_architecture.py check <model-folder>
@@ -1622,7 +1719,7 @@ assistant asks what the system is called and who has a stake in it. The
 activities are walked in order, and the first one that is not done is
 the current one. When it has started, the opening continues it and
 names the unmet exit rules. When it has not, the opening says which
-activity is finished and offers the current one. When all seven are
+activity is finished and offers the current one. When all eight are
 done, the opening says so and waits for a review or a change. A folder
 that still has one `process/state.yaml` from before the activities were
 split is read: the list counts as done when that file names a

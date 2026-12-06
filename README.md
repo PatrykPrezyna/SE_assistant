@@ -43,7 +43,9 @@ itself, use an editable install from a checkout: `pip install -e .`.
 ## Usage
 
 ```
-system-explorer <folder> [--port 8199] [--no-open]
+system-explorer  <folder> [--port 8199] [--no-open]
+
+system-explorer C:\sources\SE_assistant\methodology\example
 ```
 
 This opens the diagram in your browser at `http://127.0.0.1:<port>/`. Every
@@ -348,7 +350,7 @@ when it edits models meant to be viewed here.
 
 ## Guided activities
 
-Seven process steps live outside the viewer. They are declared in
+Eight process steps live outside the viewer. They are declared in
 [`methodology/product-development.yaml`](methodology/product-development.yaml),
 in the order of the INCOSE handbook. Each has one method or more with a
 named source, and a reference to the entry of the Reference Activity
@@ -362,9 +364,10 @@ SysML v2.
 | 2 | Define the system context | `python methodology/context_diagram.py` |
 | 3 | Define operational scenarios | `python methodology/operational_scenarios.py` |
 | 4 | Define stakeholder needs | `python methodology/stakeholder_analysis.py ... --activity needs` |
-| 5 | Define system requirements | `python methodology/system_requirements.py` |
-| 6 | Decompose the system | `python methodology/system_architecture.py` |
-| 7 | Define the interfaces | `python methodology/system_architecture.py ... --activity interfaces` |
+| 5 | Benchmark competitive products | `python methodology/competitive_benchmarking.py` |
+| 6 | Define system requirements | `python methodology/system_requirements.py` |
+| 7 | Decompose the system | `python methodology/system_architecture.py` |
+| 8 | Define the interfaces | `python methodology/system_architecture.py ... --activity interfaces` |
 
 ```
 python methodology/stakeholder_analysis.py check methodology/example
@@ -378,9 +381,9 @@ the stakeholder list answers. It does not write files. `apply` writes
 the SysML, the activity's view, and its state under `process/`. Exit
 code 0 means the activity is done, 2 means it is still open, and 1 means
 the register is malformed. `methodology/example` is a small infusion
-pump taken through all seven activities. Open that folder with
+pump taken through all eight activities. Open that folder with
 `system-explorer` and choose the **Stakeholders**, **Context**,
-**System requirements**, **Decomposition**, or **Interconnections**
+**Competitive benchmark**, **System requirements**, **Decomposition**, or **Interconnections**
 view. Drag a box to place it; the next apply keeps that position.
 Details are in [FEATURES.md](FEATURES.md) under *Guided activities*.
 
@@ -390,7 +393,7 @@ A need was called a user need until spec 0025. A folder that still has
 
 ## SE assistant (AI chat)
 
-The SE assistant is integrated into the System Explorer viewer as a chat panel. It guides teams through seven activities, from the stakeholders to the interfaces, and generates SysML models.
+The SE assistant is integrated into the System Explorer viewer as a chat panel. It guides teams through eight activities, from the stakeholders to the interfaces, and generates SysML models.
 
 **How it works:**
 - Click the "Chat" button in the toolbar to open the assistant panel

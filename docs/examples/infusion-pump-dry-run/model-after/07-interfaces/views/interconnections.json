@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "name": "Interconnections",
+  "description": "The chunks of the system and what they exchange.",
+  "elements": [
+    "Architecture::OperatorPanel",
+    "Architecture::Controller",
+    "Architecture::ThermalUnit",
+    "Architecture::FluidPath",
+    "Architecture::PowerUnit"
+  ],
+  "nodes": {
+    "Architecture::OperatorPanel": {
+      "x": 540,
+      "y": 72
+    },
+    "Architecture::Controller": {
+      "x": 825,
+      "y": 279
+    },
+    "Architecture::ThermalUnit": {
+      "x": 716,
+      "y": 615
+    },
+    "Architecture::FluidPath": {
+      "x": 364,
+      "y": 615
+    },
+    "Architecture::PowerUnit": {
+      "x": 255,
+      "y": 279
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

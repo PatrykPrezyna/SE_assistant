@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "name": "System requirements",
+  "description": "Each stakeholder need, and the system requirements derived from it.",
+  "elements": [
+    "StakeholderNeeds::SetTargetTemperature",
+    "SystemRequirements::StoreTargetTemperature",
+    "StakeholderNeeds::StableTemperature",
+    "SystemRequirements::MaintainTemperatureAccuracy",
+    "StakeholderNeeds::StopInfusionWithoutDelay",
+    "SystemRequirements::StopFlowFast",
+    "StakeholderNeeds::SafeFluidTemperature",
+    "SystemRequirements::StopOnUnsafeTemperature",
+    "StakeholderNeeds::AccessWearableParts",
+    "StakeholderNeeds::SafetyEvidence",
+    "SystemRequirements::RecordDeliveredTemperature"
+  ],
+  "nodes": {
+    "StakeholderNeeds::SetTargetTemperature": {
+      "x": 40,
+      "y": 40
+    },
+    "SystemRequirements::StoreTargetTemperature": {
+      "x": 480,
+      "y": 40
+    },
+    "StakeholderNeeds::StableTemperature": {
+      "x": 40,
+      "y": 220
+    },
+    "SystemRequirements::MaintainTemperatureAccuracy": {
+      "x": 480,
+      "y": 220
+    },
+    "StakeholderNeeds::StopInfusionWithoutDelay": {
+      "x": 40,
+      "y": 400
+    },
+    "SystemRequirements::StopFlowFast": {
+      "x": 480,
+      "y": 400
+    },
+    "StakeholderNeeds::SafeFluidTemperature": {
+      "x": 40,
+      "y": 580
+    },
+    "SystemRequirements::StopOnUnsafeTemperature": {
+      "x": 480,
+      "y": 580
+    },
+    "StakeholderNeeds::AccessWearableParts": {
+      "x": 40,
+      "y": 760
+    },
+    "StakeholderNeeds::SafetyEvidence": {
+      "x": 40,
+      "y": 940
+    },
+    "SystemRequirements::RecordDeliveredTemperature": {
+      "x": 480,
+      "y": 940
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

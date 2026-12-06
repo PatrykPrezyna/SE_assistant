@@ -222,7 +222,7 @@ write `.sysml` itself. A turn runs like this:
    provider.
 3. When the model asks for a tool, the server runs only the activity
    tools of the guided activities (`check` and `apply` for each of the
-   seven, listed in `src/assistant/activities.py`). The model receives
+   eight, listed in `src/assistant/activities.py`). The model receives
    the tool's text report.
 4. `apply` writes the register, the SysML, and the state. The embedded
    panel reloads the diagram. The standalone assistant still links to
@@ -284,13 +284,15 @@ confirmed, then the SysML. System requirements is the second activity
 4. **CI validation:** run parser + linter + consistency checks (unresolved
    refs, trace gaps, stale views) on every commit/PR.
 5. **Methodology Agent v1:** encode one methodology as a YAML checklist
-   with process state in the model folder. Seven activities exist, in
+   with process state in the model folder. Eight activities exist, in
    the order of the INCOSE handbook (`methodology/product-development.yaml`;
    FEATURES.md, *Guided activities*). The first identifies the
    stakeholders (`methodology/stakeholder_analysis.py`): a register of
    stakeholders with optional tags, written out as standard SysML v2.
    The context, one operational scenario, and the stakeholder needs
-   follow. System requirements (`methodology/system_requirements.py`)
+   follow, then a benchmark of competitive products
+   (`methodology/competitive_benchmarking.py`). System requirements
+   (`methodology/system_requirements.py`)
    writes one or more shall-statements per stakeholder need, with a
    derive link back to that need. The decomposition and the interfaces
    (`methodology/system_architecture.py`) come last. Each activity names

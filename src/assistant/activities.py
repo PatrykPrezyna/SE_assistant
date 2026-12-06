@@ -421,6 +421,98 @@ ACTIVITIES = [
   primary, importance, or statement keeps what is recorded.""",
     ),
     Activity(
+        id="benchmark-competitive-products",
+        name="Benchmark competitive products",
+        prefix="benchmark",
+        script="competitive_benchmarking.py",
+        state_file="process/benchmark_state.yaml",
+        register_file="process/benchmark.yaml",
+        view_id="benchmark",
+        offer=(
+            "which products do you compete with, including what a customer "
+            "would use instead? Then, for each stakeholder need, how well "
+            "does each one satisfy it, from 1 to 5?"
+        ),
+        check_description=(
+            "Read the benchmark register and report which exit rules are "
+            "still open: a product, a description and a lesson for each, and "
+            "a rating for every stakeholder need. Does not write files."
+        ),
+        apply_description=(
+            "Write the confirmed competing products with their ratings and "
+            "generate benchmark.sysml and the Competitive benchmark view. "
+            "Pass the whole list of products. Call this only after the team "
+            "has confirmed it. Omit the arguments to regenerate from the "
+            "register already saved in the model folder."
+        ),
+        apply_schema={
+            "type": "object",
+            "properties": {
+                "system": _SYSTEM,
+                "products": {
+                    "type": "array",
+                    "description": "Every competing product, not only the new ones.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string", "description": "UpperCamelCase name."},
+                            "description": {
+                                "type": "string",
+                                "description": "One line on what the product is.",
+                            },
+                            "lesson": {
+                                "type": "string",
+                                "description": (
+                                    "What the team takes from it: an idea worth "
+                                    "reusing, or a gap the new product can fill."
+                                ),
+                            },
+                            "ratings": {
+                                "type": "array",
+                                "description": "How well it satisfies each stakeholder need.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "need": {
+                                            "type": "string",
+                                            "description": "Need id from stakeholder_needs.sysml, such as NEED-1.",
+                                        },
+                                        "rating": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 5,
+                                            "description": (
+                                                "1 not satisfied, 2 a little, 3 partly, "
+                                                "4 mostly, 5 fully, as the customers perceive it."
+                                            ),
+                                        },
+                                    },
+                                    "required": ["need", "rating"],
+                                },
+                            },
+                        },
+                        "required": ["name"],
+                    },
+                },
+            },
+        },
+        rules="""- The benchmark comes after the stakeholder needs. It rates the products
+  the team competes with against those needs. Do not invent a need.
+- Ask for the products first: those the team competes with, and what a
+  customer would use instead, even a product of another kind. Product names
+  are UpperCamelCase, with one line on what each is.
+- Then go need by need and ask how well each product satisfies it, from 1
+  (not satisfied) to 5 (fully satisfied). The rating is what the customers
+  perceive, not what a datasheet says.
+- For each product, ask what the team takes from it: an idea worth reusing,
+  or a gap the new product can fill.
+- Do not invent a product, a rating, or a lesson the team did not state.
+- benchmark_apply takes the whole list. Include the products already
+  recorded, or they are removed.
+- Use benchmark_check to see which exit rules are still open.
+- Call benchmark_apply only after the team has confirmed the list.""",
+    ),
+    Activity(
         id="define-system-requirements",
         name="Define system requirements",
         prefix="system_requirements",

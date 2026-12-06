@@ -10,12 +10,16 @@
     font-family: "Segoe UI", system-ui, sans-serif; background: #f3f5f8;
     color: #1c1c1c; }
   #toolbar { position: fixed; top: 0; left: 0; right: 0; z-index: 10;
-    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    display: flex; align-items: center; gap: 6px; padding: 8px 12px;
     background: #fff; border-bottom: 1px solid #e2e5ea; font-size: 14px;
     flex-wrap: wrap; min-height: 48px; box-sizing: border-box;
     overflow: visible; }
   #toolbar h1 { font-size: 17px; font-weight: 650; margin: 0; line-height: 1.3;
     white-space: nowrap; }
+  /* The view dropdown already names the open view; a second copy of the
+     name pushed the header onto two rows (spec 0041). */
+  #toolbar #viewTitle { display: none; }
+  #toolbar button.icon { min-width: 36px; padding: 6px 8px; font-size: 18px; line-height: 1; }
   #toolbar .sep { width: 1px; height: 18px; background: #e2e5ea; margin: 0 2px;
     flex: none; }
   #toolbar button, #zoombar button { font: inherit; font-size: 14px;
@@ -128,6 +132,8 @@
     padding: 4px 12px; display: none; max-height: 30%; overflow-y: auto;
     font-size: 12px; }
   #warnings div { padding: 1px 0; }
+  #warnings div.goto { cursor: pointer; }
+  #warnings div.goto:hover { text-decoration: underline; }
   #emptyHint { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
     z-index: 5; max-width: 320px; text-align: center; color: #666;
     font-size: 14px; line-height: 1.45; pointer-events: none;
@@ -444,8 +450,8 @@
       <button type="button" class="item" id="exampleInfusion" data-example="infusion">Infusion pump (SysML v2 Masterclass)</button>
     </div>
   </div>
-  <button id="undoBtn" type="button" title="Undo (Ctrl+Z)" disabled>Undo</button>
-  <button id="redoBtn" type="button" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+  <button id="undoBtn" class="icon" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>&#8630;</button>
+  <button id="redoBtn" class="icon" type="button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>&#8631;</button>
   <span id="status" class="saved" role="status">All changes saved</span>
   <button id="assistantToggle" title="Open the SE assistant chat">Chat</button>
   <button id="expertBtn" aria-pressed="false" title="Edit — move elements and change views">Edit</button>
@@ -558,6 +564,14 @@
   <p class="kind" id="sheetKind"></p>
   <p class="doc" id="sheetDoc"></p>
   <a id="docLink" target="_blank" rel="noopener">Open documentation</a>
+  <h3 id="stkHead">Stakeholders</h3>
+  <ul id="stkList"></ul>
+  <h3 id="statedHead">Needs stated</h3>
+  <ul id="statedList"></ul>
+  <h3 id="derivedFromHead">Derived from</h3>
+  <ul id="derivedFromList"></ul>
+  <h3 id="derivedHead">Derived requirements</h3>
+  <ul id="derivedList"></ul>
   <h3 id="reqHead">Requirements</h3>
   <ul id="reqList"></ul>
   <h3 id="byHead">Satisfied by</h3>
@@ -1510,6 +1524,57 @@ function fitView() {
   applyView();
 }
 
+// The part of the canvas no panel covers: right of the tree, below the
+// header, left of the zoom buttons. In svg client coordinates.
+function visibleArea() {
+  const left = treeVisible() ? TREE_WIDTH : 0;
+  const top = chromeTop();
+  return { left, top, right: svg.clientWidth - 64, bottom: svg.clientHeight };
+}
+
+// A camera is stored as a pan in pixels, so one saved in a wider window,
+// or with the tree closed, can open with part of a diagram behind the tree
+// or off the edge (spec 0041). When something is cut off:
+// - the whole diagram fits at the saved zoom: centre it, keep the zoom;
+// - it nearly fits (the saved zoom is at most a quarter above the zoom
+//   that fits it): fit it, the saved camera was an overview;
+// - otherwise the user zoomed in on purpose, and the camera stays.
+function recenterIfClipped() {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const id in nodes) {
+    const n = nodes[id];
+    minX = Math.min(minX, n.x); minY = Math.min(minY, n.y);
+    maxX = Math.max(maxX, n.x + n.w); maxY = Math.max(maxY, n.y + n.h);
+  }
+  if (minX === Infinity || !svg.clientWidth) return;
+  const a = visibleArea();
+  const aw = a.right - a.left, ah = a.bottom - a.top;
+  const w = (maxX - minX) * view.s, h = (maxY - minY) * view.s;
+  const x1 = view.tx + minX * view.s, y1 = view.ty + minY * view.s;
+  if (x1 >= a.left && y1 >= a.top && x1 + w <= a.right && y1 + h <= a.bottom) return;
+  if (w <= aw && h <= ah) {
+    view.tx = a.left + (aw - w) / 2 - minX * view.s;
+    view.ty = a.top + (ah - h) / 2 - minY * view.s;
+    applyView();
+    return;
+  }
+  const fits = Math.min(aw / (maxX - minX + 1), ah / (maxY - minY + 1));
+  if (view.s <= fits * 1.25) fitView();
+}
+
+// After an edit places an element, make sure it can be seen: when it is
+// outside the visible area, pan to centre it (spec 0041).
+function revealNode(id) {
+  const n = nodes[id];
+  if (!n) return;
+  const a = visibleArea();
+  const x1 = view.tx + n.x * view.s, y1 = view.ty + n.y * view.s;
+  const x2 = x1 + n.w * view.s, y2 = y1 + n.h * view.s;
+  if (x1 >= a.left && y1 >= a.top && x2 <= a.right && y2 <= a.bottom) return;
+  centerOn(id);
+  if (typeof rememberCamera === "function") rememberCamera();
+}
+
 function centerOn(id) {
   const n = nodes[id];
   if (!n) return;
@@ -1572,6 +1637,7 @@ function restoreViewTransform() {
   if (cam) { view = cam; applyView(); }
   else fitView();
   if (typeof applyStashedCamera === "function") applyStashedCamera();
+  if (cam && typeof recenterIfClipped === "function") recenterIfClipped();
 }
 
 // persist the outgoing View's state before switching away from it, so
@@ -1951,6 +2017,23 @@ function syncActivityBar() {
       : "Click a lane to add a step";
   }
   if (typeof syncStakeholderBar === "function") syncStakeholderBar();
+  if (typeof layoutChrome === "function") layoutChrome();
+}
+
+// The lanes of the open activity, by the name shown on the lane.
+function laneNames() {
+  return (typeof laneBoxes !== "undefined" ? laneBoxes : [])
+    .map(b => b.label || b.role).filter(Boolean);
+}
+
+// People a new lane may be: the stakeholder register, and anyone who has a
+// lane in another activity. Suggestions only; a new name is allowed.
+function stakeholderNames() {
+  const names = new Set((stakeholderInfo && stakeholderInfo.stakeholders) || []);
+  for (const act of (model && model.activities) || []) {
+    for (const lane of act.lanes || []) if (lane.type) names.add(lane.type);
+  }
+  return [...names].sort((a, b) => a.localeCompare(b));
 }
 
 function laneOfStep(name) {
@@ -2006,24 +2089,51 @@ async function activityEdit(body) {
   syncActivityBar();
 }
 
-function formModal(title, fields, onSubmit) {
+// A small form dialog (spec 0041). A field may carry `required` (the
+// message shown when it is left empty), `options` (a select), or
+// `suggestions` (free text with a list to pick from). `validate(values)`
+// may return a message, or {field, message}. A refused form stays open
+// with what was typed; the message shows in the dialog.
+function formModal(title, fields, onSubmit, validate) {
   modalHead.textContent = title;
   modalBody.innerHTML = fields.map(f =>
-    `<label style="display:block;margin:8px 0 4px">${escapeHtml(f.label)}</label>`
+    `<label for="fld-${f.id}" style="display:block;margin:8px 0 4px">${escapeHtml(f.label)}</label>`
     + (f.options
       ? `<select id="fld-${f.id}">` + f.options.map(o =>
           `<option value="${escapeHtml(o.value)}"`
           + (o.value === (f.value || "") ? " selected" : "")
           + `>${escapeHtml(o.label)}</option>`).join("") + `</select>`
-      : `<input type="text" id="fld-${f.id}" value="${escapeHtml(f.value || "")}">`)
-  ).join("");
+      : `<input type="text" id="fld-${f.id}" autocomplete="off"`
+        + (f.suggestions ? ` list="fld-${f.id}-list"` : "")
+        + ` value="${escapeHtml(f.value || "")}">`
+        + (f.suggestions
+          ? `<datalist id="fld-${f.id}-list">` + f.suggestions.map(s =>
+              `<option value="${escapeHtml(String(s))}">`).join("") + `</datalist>`
+          : ""))
+  ).join("")
+    + `<p id="formError" role="alert" style="color:#a12622;min-height:1.2em;margin:8px 0 0"></p>`;
   modalFoot.innerHTML =
     `<button type="button" id="formCancel">Cancel</button>`
     + `<button type="button" id="formOk">OK</button>`;
+  const error = document.getElementById("formError");
+  const refuse = (fieldId, message) => {
+    error.textContent = message;
+    const input = fieldId && document.getElementById("fld-" + fieldId);
+    if (input) input.focus();
+  };
   const submit = () => {
     const values = {};
     for (const f of fields) {
       values[f.id] = document.getElementById("fld-" + f.id).value.trim();
+    }
+    for (const f of fields) {
+      if (f.required && !values[f.id]) { refuse(f.id, f.required); return; }
+    }
+    const problem = validate ? validate(values) : null;
+    if (problem) {
+      if (typeof problem === "string") refuse(null, problem);
+      else refuse(problem.field, problem.message);
+      return;
     }
     closeModal();
     onSubmit(values);
@@ -2034,10 +2144,17 @@ function formModal(title, fields, onSubmit) {
     const input = document.getElementById("fld-" + f.id);
     if (input.tagName === "INPUT")
       input.addEventListener("focus", () => input.select());
-    input.addEventListener("keydown", evt => { if (evt.key === "Enter") submit(); });
+    input.addEventListener("input", () => { error.textContent = ""; });
+    input.addEventListener("keydown", evt => {
+      if (evt.key === "Enter") { evt.preventDefault(); submit(); }
+    });
   }
   modalOverlay.classList.remove("hidden");
-  const first = document.getElementById("fld-" + fields[0].id);
+  // The first empty text field: a select already has a choice, and a
+  // prefilled field is usually right.
+  const inputs = fields.map(f => document.getElementById("fld-" + f.id));
+  const first = inputs.find(el => el && el.tagName === "INPUT" && !el.value)
+    || inputs[0];
   if (first) first.focus();
 }
 
@@ -2189,18 +2306,18 @@ function wireActivityEditing() {
   wireActivityEditing.done = true;
   document.getElementById("addLaneBtn").addEventListener("click", () => {
     formModal("Add stakeholder", [
-      { id: "name", label: "Name (this becomes the lane)" },
+      { id: "name", label: "Name (this becomes the lane)", required: "Type a name.",
+        suggestions: stakeholderNames() },
     ], values => {
-      if (!values.name) return;
       activityEdit({ op: "add-lane", owner: activityOwner, name: values.name });
-    });
+    }, values => (laneNames().some(n => n.toLowerCase() === values.name.toLowerCase())
+      ? { field: "name", message: `${values.name} already has a lane.` } : null));
   });
   document.getElementById("addActivityBtn").addEventListener("click", () => {
     formModal("New activity", [
-      { id: "name", label: "Use case name" },
+      { id: "name", label: "Use case name", required: "Type a name for the use case." },
       { id: "actors", label: "Stakeholders, separated by commas (optional)" },
     ], values => {
-      if (!values.name) return;
       const actors = values.actors
         ? values.actors.split(",").map(s => s.trim()).filter(Boolean) : [];
       activityEdit({ op: "add-activity", name: values.name, actors });
@@ -2210,9 +2327,9 @@ function wireActivityEditing() {
     const step = selectedStep();
     if (!step) return;
     formModal("Rename step", [
-      { id: "name", label: "New name", value: step },
+      { id: "name", label: "New name", value: step, required: "Type a name." },
     ], values => {
-      if (!values.name || values.name === step) return;
+      if (values.name === step) return;
       activityEdit({
         op: "rename", owner: activityOwner, name: step, newName: values.name,
       });
@@ -2231,17 +2348,14 @@ function wireActivityEditing() {
     const step = selectedStep();
     if (!step) return;
     const lane = laneOfStep(step);
+    const lanes = laneNames();
     formModal("Decision after " + step, [
-      { id: "guard", label: "If this is true…" },
-      { id: "yes", label: "…do this" },
-      { id: "yesLane", label: "Who does that", value: lane },
-      { id: "no", label: "Otherwise do this" },
-      { id: "noLane", label: "Who does that", value: lane },
+      { id: "guard", label: "If this is true…", required: "Write the condition." },
+      { id: "yes", label: "…do this", required: "Name the step for when it is true." },
+      { id: "yesLane", label: "Who does that", value: lane, suggestions: lanes },
+      { id: "no", label: "Otherwise do this", required: "Name the step for otherwise." },
+      { id: "noLane", label: "Who does that", value: lane, suggestions: lanes },
     ], values => {
-      if (!values.guard || !values.yes || !values.no) {
-        flash("A decision needs a condition and both outcomes");
-        return;
-      }
       activityEdit({
         op: "add-decision", owner: activityOwner, after: step,
         guard: values.guard, yes: values.yes, no: values.no,
@@ -2253,16 +2367,15 @@ function wireActivityEditing() {
     const step = selectedStep();
     if (!step) return;
     const lane = laneOfStep(step);
+    const lanes = laneNames();
     formModal("Parallel steps after " + step, [
-      { id: "a", label: "First step" },
-      { id: "aLane", label: "Who does it", value: lane },
-      { id: "b", label: "Second step, at the same time" },
-      { id: "bLane", label: "Who does it", value: lane },
+      { id: "a", label: "First step", required: "Name the first step." },
+      { id: "aLane", label: "Who does it", value: lane, suggestions: lanes,
+        required: "Say who does the first step." },
+      { id: "b", label: "Second step, at the same time", required: "Name the second step." },
+      { id: "bLane", label: "Who does it", value: lane, suggestions: lanes,
+        required: "Say who does the second step." },
     ], values => {
-      if (!values.a || !values.b || !values.aLane || !values.bLane) {
-        flash("A fork needs two steps and who does each one");
-        return;
-      }
       activityEdit({
         op: "add-fork", owner: activityOwner, after: step,
         branches: [
@@ -2513,10 +2626,30 @@ function treeVisible() { return expertMode && treeOpen; }
 function applyTreePanel() {
   const shown = treeVisible();
   treeEl.classList.toggle("hidden", !shown);
-  // keep the legend from sitting under the tree panel's bottom-left corner
-  document.getElementById("legend").style.left = (shown ? TREE_WIDTH + 12 : 12) + "px";
+  layoutChrome();
+}
+
+// The tree panel, the legend, the activity and context bars, and the
+// warnings banner share the left edge (spec 0041). Keep them all right of
+// the tree, and lift the legend above an edit bar along the bottom.
+function layoutChrome() {
+  const left = (treeVisible() ? TREE_WIDTH : 0) + 12;
+  const legend = document.getElementById("legend");
+  let lift = 10;
+  for (const id of ["activityBar", "contextBar"]) {
+    const bar = document.getElementById(id);
+    if (!bar) continue;
+    bar.style.left = left + "px";
+    if (bar.getClientRects().length) lift = Math.max(lift, 16 + bar.offsetHeight + 8);
+  }
+  if (legend) {
+    legend.style.left = left + "px";
+    legend.style.bottom = lift + "px";
+  }
   const qa = document.getElementById("quickAdd");
-  if (qa) qa.style.left = (shown ? TREE_WIDTH + 12 : 12) + "px";
+  if (qa) qa.style.left = left + "px";
+  const warnings = document.getElementById("warnings");
+  if (warnings) warnings.style.left = (left - 12) + "px";
 }
 
 function setTreeOpen(open) {
@@ -2549,8 +2682,12 @@ function updateEmptyHint() {
   const hint = document.getElementById("emptyHint");
   const empty = mode === "bdd" && model && activeView
     && !(activeView.elements || []).some(id => model.nodes.some(n => n.id === id));
-  hint.textContent =
-    "This view is empty. The method activity that owns it adds its elements.";
+  // A new project has no elements at all, so no activity has run yet; say
+  // where to begin rather than which activity fills the view (spec 0041).
+  const projectEmpty = !!model && !(model.nodes || []).length;
+  hint.textContent = projectEmpty
+    ? "This project is empty. Open Chat to start with the stakeholders."
+    : "This view is empty. The method activity that owns it adds its elements.";
   hint.classList.toggle("hidden", !empty);
 }
 
@@ -3145,6 +3282,8 @@ window.addEventListener("mousedown", evt => {
 window.addEventListener("keydown", evt => {
   if (evt.key === "Escape") {
     shConnectFrom = null;
+    const warnings = document.getElementById("warnings");
+    if (warnings) warnings.style.display = "none";
     hideMenu();
     hideEdgePopover();
     closeInline();
@@ -3665,34 +3804,49 @@ document.getElementById("viewDropdown")?.addEventListener("change", evt => {
 });
 document.getElementById("copyLinkBtn").addEventListener("click", copyDeepLink);
 
-async function createView() {
-  const name = prompt("New view name:", "");
-  if (name === null) return;
-  const trimmed = name.trim();
-  if (!trimmed) return;
+// Two views with one name cannot be told apart in the view list (spec 0041).
+function viewNameTaken(name, exceptId) {
+  const key = name.trim().toLowerCase();
+  return views.some(v => v.id !== exceptId && String(v.name || "").trim().toLowerCase() === key);
+}
+
+// The in-page dialog, like every other one: a native prompt() is blocked in
+// some embedded browsers and cannot show why a name is refused.
+function createView() {
+  formModal("New view", [
+    { id: "name", label: "Name", required: "Type a name." },
+  ], values => createNamedView(values.name),
+  values => (viewNameTaken(values.name)
+    ? { field: "name", message: `There is already a view called ${values.name}.` } : null));
+}
+
+async function createNamedView(name) {
   const res = await fetch("/api/views", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: trimmed }),
+    body: JSON.stringify({ name }),
   });
+  if (!res.ok) { flash("Could not create the view"); return; }
   const created = await res.json();
   views.push(created);
   sortViews();
   await switchToView(created.id);
 }
 
-async function renameActiveView() {
+function renameActiveView() {
   if (!activeView) return;
-  const name = prompt("Rename view:", activeView.name);
-  if (name === null) return;
-  const trimmed = name.trim();
-  if (!trimmed || trimmed === activeView.name) return;
-  activeView.name = trimmed;
-  const v = views.find(x => x.id === activeViewId);
-  if (v) v.name = trimmed;
-  fillViewSel();
-  updateTitle();
-  await save();
+  formModal("Rename view", [
+    { id: "name", label: "Name", value: activeView.name, required: "Type a name." },
+  ], async values => {
+    if (values.name === activeView.name) return;
+    activeView.name = values.name;
+    const v = views.find(x => x.id === activeViewId);
+    if (v) v.name = values.name;
+    fillViewSel();
+    updateTitle();
+    await save();
+  }, values => (viewNameTaken(values.name, activeViewId)
+    ? { field: "name", message: `There is already a view called ${values.name}.` } : null));
 }
 
 async function deleteActiveView() {
@@ -3738,6 +3892,7 @@ function sheetPeers(id, end, kinds) {
 function fillSheetLinks(listId, headId, ids) {
   const list = document.getElementById(listId);
   const head = document.getElementById(headId);
+  if (!list || !head) return;
   list.textContent = "";
   head.classList.toggle("hidden", !ids.length);
   list.classList.toggle("hidden", !ids.length);
@@ -3768,8 +3923,9 @@ function showSheet(id) {
   if (!n) { hideSheet(); return; }
   document.body.classList.add("sheet");
   document.getElementById("sheetName").textContent = n.name;
+  // The short name is an id such as NEED-1, not a stereotype (spec 0041).
   document.getElementById("sheetKind").textContent =
-    "«" + n.kind + "»" + (n.shortName ? "  «" + n.shortName + "»" : "");
+    (n.shortName ? n.shortName + "  ·  " : "") + "«" + n.kind + "»";
   const doc = document.getElementById("sheetDoc");
   doc.textContent = n.doc || "";
   doc.classList.toggle("hidden", !n.doc);
@@ -3786,6 +3942,12 @@ function showSheet(id) {
     link.removeAttribute("href");
     link.classList.add("hidden");
   }
+  // A need names who states it, and a requirement says what it derives
+  // from: the thread a reader follows from a stakeholder to a requirement.
+  fillSheetLinks("stkList", "stkHead", sheetPeers(id, "from", ["stakeholder"]));
+  fillSheetLinks("statedList", "statedHead", sheetPeers(id, "to", ["stakeholder"]));
+  fillSheetLinks("derivedFromList", "derivedFromHead", sheetPeers(id, "from", ["derive"]));
+  fillSheetLinks("derivedList", "derivedHead", sheetPeers(id, "to", ["derive"]));
   fillSheetLinks("reqList", "reqHead", sheetPeers(id, "from", ["satisfy", "verify"]));
   fillSheetLinks("byList", "byHead", sheetPeers(id, "to", ["satisfy"]));
   fillSheetLinks("verList", "verHead", sheetPeers(id, "to", ["verify"]));
@@ -3803,6 +3965,22 @@ function showWarnings(list) {
   for (const w of list) {
     const d = document.createElement("div");
     d.textContent = "⚠ " + w;
+    // "(from Pkg::Name)" names the element the warning is about. When it is
+    // on the canvas, a click selects it and brings it into view.
+    const from = /\(from ([^)]+)\)/.exec(w);
+    if (from) {
+      d.classList.add("goto");
+      d.title = "Show " + from[1].split("::").pop();
+      d.addEventListener("click", () => {
+        const id = from[1];
+        if (typeof nodes === "undefined" || !nodes[id]) {
+          flash(id.split("::").pop() + " is not on this view");
+          return;
+        }
+        selectNode(id);
+        centerOn(id);
+      });
+    }
     box.appendChild(d);
   }
   if (list.length) {
@@ -3949,16 +4127,52 @@ function placeNewNode(id) {
   // A view the activity tool just wrote already has a position. Keep it.
   const saved = posMap()[id];
   if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) return;
-  let minX = Infinity, minY = Infinity, maxY = -Infinity, any = false;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, any = false;
   for (const other in nodes) {
     if (other === id) continue;
     any = true;
     minX = Math.min(minX, nodes[other].x);
     minY = Math.min(minY, nodes[other].y);
+    maxX = Math.max(maxX, nodes[other].x + nodes[other].w);
     maxY = Math.max(maxY, nodes[other].y + nodes[other].h);
   }
-  n.x = any ? minX - n.w - 56 : 80;
-  n.y = any ? (minY + maxY) / 2 - n.h / 2 : 40;
+  if (!any) {
+    n.x = 80; n.y = 40;
+  } else {
+    // Beside the others, on a side that is on screen (spec 0041): left,
+    // right, below, then above. A member that sits far off screen must not
+    // push the new one out of sight.
+    const a = visibleArea();
+    const wx1 = (a.left - view.tx) / view.s, wx2 = (a.right - view.tx) / view.s;
+    const wy1 = (a.top - view.ty) / view.s, wy2 = (a.bottom - view.ty) / view.s;
+    const midY = (minY + maxY) / 2 - n.h / 2, midX = (minX + maxX) / 2 - n.w / 2;
+    const spots = [
+      { x: minX - n.w - 56, y: midY }, { x: maxX + 56, y: midY },
+      { x: midX, y: maxY + 56 }, { x: midX, y: minY - n.h - 56 },
+    ];
+    const onScreen = s => s.x >= wx1 && s.y >= wy1 && s.x + n.w <= wx2 && s.y + n.h <= wy2;
+    const GAP = 16;
+    const free = s => !Object.keys(nodes).some(o => o !== id
+      && s.x - GAP < nodes[o].x + nodes[o].w && s.x + n.w + GAP > nodes[o].x
+      && s.y - GAP < nodes[o].y + nodes[o].h && s.y + n.h + GAP > nodes[o].y);
+    let pick = spots.find(s => onScreen(s) && free(s));
+    if (!pick) {
+      // No side is free and on screen: the free on-screen spot nearest the
+      // middle of the others, on a 40-unit grid.
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+      let best = Infinity;
+      for (let y = wy1 + GAP; y + n.h <= wy2 - GAP; y += 40) {
+        for (let x = wx1 + GAP; x + n.w <= wx2 - GAP; x += 40) {
+          const s = { x, y };
+          if (!free(s)) continue;
+          const d = (x + n.w / 2 - cx) ** 2 + (y + n.h / 2 - cy) ** 2;
+          if (d < best) { best = d; pick = s; }
+        }
+      }
+    }
+    pick = pick || spots[0];
+    n.x = pick.x; n.y = pick.y;
+  }
   n.el.setAttribute("transform", `translate(${n.x},${n.y})`);
   posMap()[id] = { x: n.x, y: n.y };
   updateAllEdges();
@@ -4999,14 +5213,13 @@ function wireStakeholderEditing() {
   document.getElementById("shAddBtn").addEventListener("click", () => {
     const info = stakeholderInfo || {};
     formModal("Add stakeholder", [
-      { id: "name", label: "Name" },
+      { id: "name", label: "Name", required: "Type a name." },
       { id: "description", label: "Short description (optional)" },
       { id: "category", label: "Category", options: [{ value: "", label: "Not set" }]
           .concat((info.categories || []).map(c => ({ value: c.id, label: c.label }))) },
       { id: "relation", label: "Relation to the system", options: [{ value: "", label: "Not set" }]
           .concat((info.relations || []).map(r => ({ value: r.id, label: r.label }))) },
     ], values => {
-      if (!values.name) { setShHint("Type a name.", true); return; }
       stakeholderEdit({ action: "add_stakeholder", ...values });
     });
   });
@@ -5017,10 +5230,10 @@ function wireStakeholderEditing() {
       { id: "stakeholder", label: "Stated by",
         value: end && end.kind === "person" ? end.name : (info.stakeholders || [])[0],
         options: (info.stakeholders || []).map(name => ({ value: name, label: name })) },
-      { id: "text", label: "Need, in a sentence (The nurse needs to …)" },
+      { id: "text", label: "Need, in a sentence (The nurse needs to …)",
+        required: "Write the need in a sentence." },
       { id: "name", label: "Short name (optional, e.g. Stable temperature)" },
     ], values => {
-      if (!values.text) { setShHint("Write the need in a sentence.", true); return; }
       stakeholderEdit({ action: "add_need", ...values }, values.stakeholder);
     });
   });
@@ -5060,7 +5273,8 @@ async function addExternalEntity(at) {
   }
   const dirLabels = { in: "In (to the system)", out: "Out (from the system)", both: "Both" };
   formModal("Add external entity", [
-    { id: "name", label: "Name (a person, system, or place outside the system)" },
+    { id: "name", label: "Name (a person, system, or place outside the system)",
+      required: "Type a name." },
     { id: "kind", label: "Kind", value: "system", options: [
       { value: "", label: "Not set" },
       ...(opts.kinds || []).map(k => ({ value: k.id, label: k.label })),
@@ -5071,7 +5285,6 @@ async function addExternalEntity(at) {
       ...(opts.directions || []).map(d => ({ value: d, label: dirLabels[d] || d })),
     ] },
   ], values => {
-    if (!values.name) return;
     submitExternalEntity(values, at);
   });
 }
@@ -5107,12 +5320,19 @@ async function submitExternalEntity(values, at) {
           n.el.setAttribute("transform", `translate(${n.x},${n.y})`);
           posMap()[id] = { x: n.x, y: n.y };
         } else {
+          // The context tool puts a new entity on its own circle, which is
+          // far away once the team has arranged the view. Place it beside
+          // what is on screen instead (spec 0041).
+          delete posMap()[id];
           placeNewNode(id);
         }
       }
       updateAllEdges();
       const last = added[added.length - 1];
-      if (last && nodes[last]) selectNode(last);
+      if (last && nodes[last]) {
+        selectNode(last);
+        revealNode(last);
+      }
     }
     finishHistory(data.files);
     await save();

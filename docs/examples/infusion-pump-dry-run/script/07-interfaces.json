@@ -1,0 +1,5 @@
+[
+ "Signals: OperatorPanel sends the target temperature and the start and stop commands to Controller. Controller sends the heating command to ThermalUnit. ThermalUnit sends the measured fluid temperature to Controller. Controller sends the pump speed command to FluidPath. Material: FluidPath passes the fluid to ThermalUnit. Energy: PowerUnit supplies electrical power to Controller.",
+ "The Surgeon gives the target temperature to OperatorPanel, a signal. The Nurse gives the start and stop commands to OperatorPanel, a signal. FluidPath gives the temperature-controlled fluid to the Patient, material. The PowerSupply gives mains power to PowerUnit, energy. Controller exchanges the procedure record with the HospitalNetwork, a signal. The OperatingRoom gives ambient heat to ThermalUnit, energy.",
+ "The ServiceTechnician replaces the parts that wear in FluidPath, material. One interaction nobody intended: heat from the heat exchanger in ThermalUnit reaches OperatorPanel, energy. Those interfaces are complete."
+]

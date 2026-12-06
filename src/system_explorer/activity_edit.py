@@ -52,6 +52,7 @@ def apply_edit(folder, command):
     before = _texts(folder)
     if not isinstance(command, dict):
         raise ActivityEditError("The edit was not understood.")
+    command = _normalize_names(command)
     op = (command.get("op") or "").strip()
     if op == "add-activity":
         result = _add_activity(folder, command)
@@ -130,6 +131,33 @@ def _need(command, key, question):
     if not isinstance(value, str) or not value.strip():
         raise ActivityEditError(question)
     return value.strip().strip("'")
+
+
+# Fields that name a step, a lane, or a person. q() cannot write an
+# apostrophe inside a quoted name, so it drops it; the command drops it too,
+# so the name checked, reported, and referred to later is the one written.
+_NAME_FIELDS = ("name", "newName", "after", "lane", "who", "source", "target",
+                "yes", "no", "yesLane", "noLane", "then")
+_NAME_LISTS = ("sources", "actors")
+
+
+def _normalize_names(command):
+    def clean(value):
+        return value.replace("'", "") if isinstance(value, str) else value
+    out = dict(command)
+    for key in _NAME_FIELDS:
+        if key in out:
+            out[key] = clean(out[key])
+    for key in _NAME_LISTS:
+        if isinstance(out.get(key), list):
+            out[key] = [clean(item) for item in out[key]]
+    if isinstance(out.get("branches"), list):
+        out["branches"] = [
+            {k: clean(v) for k, v in item.items()} if isinstance(item, dict)
+            else clean(item)
+            for item in out["branches"]
+        ]
+    return out
 
 
 def _message(op, command, owner):
@@ -594,7 +622,25 @@ def _delete(behavior, command):
     incoming = [e for e in behavior["edges"] if e["to"] == name and not e.get("label")]
     outgoing = [e for e in behavior["edges"] if e["from"] == name and not e.get("label")]
     behavior["actions"] = [a for a in behavior["actions"] if a["name"] != name]
-    behavior["lanes"] = [l for l in behavior["lanes"] if l.get("action") != name]
+    # Drop the perform, but keep the stakeholder's column (as an empty
+    # actor) when this was its only step. Without it the old `actor { perform
+    # ... }` statement would be kept verbatim, with a perform of a step that
+    # no longer exists, and the lane order would change.
+    kept_lanes = []
+    for lane in behavior["lanes"]:
+        if lane.get("action") != name:
+            kept_lanes.append(lane)
+            continue
+        role = lane["role"]
+        still = any(
+            other["role"] == role and other.get("action") != name
+            for other in behavior["lanes"]
+        )
+        if not still and not any(item["role"] == role for item in kept_lanes):
+            kept_lanes.append({
+                "role": role, "type": lane.get("type") or "", "action": "",
+            })
+    behavior["lanes"] = kept_lanes
     for key in ("decisions", "forks", "joins", "merges"):
         behavior[key] = [n for n in behavior[key] if n != name]
     behavior["edges"] = [
@@ -1170,13 +1216,11 @@ def _rewrite_definition(text, owner, behavior):
         kept.append(statement.strip())
     # Actors the behavior still wants are rendered fresh, so drop nothing
     # else. Subject lines and docs stay in `kept`.
-    pieces = []
-    if kept:
-        pieces.append("\n    ".join(kept))
+    # Kept statements were stripped; give each the body indent the rendered
+    # actors and steps use. Their own inner lines keep their indent.
+    pieces = ["        " + statement for statement in kept]
     pieces.extend(actors)
     pieces.extend(rendered)
-    inner = "\n    ".join(p for p in pieces if p) 
-    # `pieces` already carry their own indent when they are multi-line.
     body_text = "\n".join(p for p in pieces if p)
     if body_text and not body_text.endswith("\n"):
         body_text += "\n"
@@ -1376,7 +1420,8 @@ def _ensure_part_defs(folder, edited_path, edited_text, behavior, command):
         r"\b(?:part|actor|item)\s+def\s+(?:'([^']+)'|([A-Za-z_]\w*))", edited_text
     ):
         existing.add(match.group(1) or match.group(2))
-    missing = [name for name in types if name not in existing]
+    # A new lane is listed once for its column and once per step in it.
+    missing = list(dict.fromkeys(name for name in types if name not in existing))
     if not missing:
         return edited_text, []
     context = next((p for p in paths if p.name.endswith("Context.sysml")

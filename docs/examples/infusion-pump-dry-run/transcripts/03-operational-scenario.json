@@ -1,0 +1,18 @@
+[
+ {
+  "role": "user",
+  "content": "The use is DeliverInfusion. The Surgeon, the Nurse and the InfusionPump take part."
+ },
+ {
+  "role": "assistant",
+  "content": "Good. The activity is created with the three actors: Surgeon, Nurse, and InfusionPump. Now I need to ask: what is the first step in this use, and who performs it?\n(Updated the activity in the SysML model.)"
+ },
+ {
+  "role": "user",
+  "content": "The steps, in order: the Surgeon sets the target temperature. The Nurse starts the infusion. The InfusionPump holds the temperature. The InfusionPump delivers the fluid. The Nurse stops the infusion. That is the whole use."
+ },
+ {
+  "role": "assistant",
+  "content": "Excellent. The operational scenario **DeliverInfusion** is complete with all five steps in order, each performed by the right actor. The diagram updates on its own. The explorer is at http://127.0.0.1:8202/\n\nThe next activity is **Define stakeholder needs**. Every stakeholder on the list needs at least one need before this activity is done. A stakeholder need says why they care\u2014it does not have to say \"shall,\" give units, or use EARS.\n\nThe stakeholders are: Surgeon, Nurse, Patient, ServiceTechnician, and Regulator.\n\nLet's start: what is one need for the Surgeon?\n(Updated the activity in the SysML model.)\n(Updated the activity in the SysML model.)\n(Updated the activity in the SysML model.)\n(Updated the activity in the SysML model.)\n(Updated the activity in the SysML model.)\n(Updated the model: Define operational scenarios.)"
+ }
+]

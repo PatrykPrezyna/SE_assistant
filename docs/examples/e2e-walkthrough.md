@@ -4,8 +4,9 @@ A short conversation that builds a model from nothing. The product is a
 **greenhouse box**, not the infusion pump. It keeps seedlings at a
 temperature the gardener sets.
 
-The assistant walks seven activities, in the order of the INCOSE
-handbook (specs 0025 and 0026):
+The assistant walks eight activities, in the order of the INCOSE
+handbook (specs 0025 and 0026), with the benchmark of Ulrich and
+Eppinger before the system requirements (spec 0042):
 
 1. Identify stakeholders. Who has a stake in the product.
 2. Define the system context. What is outside the system and interacts
@@ -13,10 +14,12 @@ handbook (specs 0025 and 0026):
 3. Define operational scenarios. One use of the product, as an activity
    diagram.
 4. Define stakeholder needs. Why each stakeholder cares.
-5. Define system requirements. What the system shall do, traced back to
+5. Benchmark competitive products. How well the products you compete
+   with satisfy each need.
+6. Define system requirements. What the system shall do, traced back to
    a need.
-6. Decompose the system. The chunks it is split into.
-7. Define the interfaces. What the chunks exchange.
+7. Decompose the system. The chunks it is split into.
+8. Define the interfaces. What the chunks exchange.
 
 You type the lines in the boxes. After each confirmed list the explorer
 writes the files below and opens that diagram. You do not click Reload.
@@ -183,9 +186,37 @@ A need is a `requirement` with a `stakeholder` line. It says why. It
 does not have to say "shall". This activity does not add or remove a
 stakeholder. A need for someone who is not on the list is refused.
 
+The reply should then offer the benchmark.
+
+## 5. Benchmark competitive products
+
+Type:
+
+```
+We compete with a GardenFrame, an unheated cold frame for seedlings. It keeps the seedlings warm a little, 2 for the warm seedlings, and it needs nobody at night, 4 for the overnight need. We take from it that it is cheap and simple; the box must beat it on cold nights. That list is complete.
+```
+
+After you confirm the list, the assistant writes:
+
+| File | What it is |
+| --- | --- |
+| `process/benchmark.yaml` | The products, their ratings, and what you take from each |
+| `process/benchmark_state.yaml` | `status: done` |
+| `benchmark.sysml` | One `part def` per product |
+| `views/benchmark.json` | The Competitive benchmark view |
+
+The view shows **CompetingProduct** above **GardenFrame**. Each rating
+is an attribute of the product, from 1 (the need is not satisfied) to 5
+(fully satisfied): `satisfiesWarmSeedlings = 2` and
+`satisfiesUnattendedNight = 4`. The rating is what the customers
+perceive, not a datasheet value.
+
+The activity is done when every product has a description, a rating for
+every need, and a note on what the team takes from it.
+
 The reply should then offer system requirements.
 
-## 5. Define system requirements
+## 6. Define system requirements
 
 Type:
 
@@ -212,7 +243,7 @@ connection` records that the requirement comes from the need.
 
 The reply should then offer the decomposition.
 
-## 6. Decompose the system
+## 7. Decompose the system
 
 Type:
 
@@ -239,7 +270,7 @@ covers is a note. It does not keep the activity open.
 
 The reply should then offer the interfaces.
 
-## 7. Define the interfaces
+## 8. Define the interfaces
 
 Type:
 
@@ -266,7 +297,7 @@ belongs to the context, not to the system.
 The activity is done when every chunk has an interface and every
 interaction of the context is carried by a chunk.
 
-The reply should say the seven activities are complete, and ask if you
+The reply should say the eight activities are complete, and ask if you
 want to review or change one. It should not start a later activity
 (tradespace, risk, verification). Those are not guided yet.
 
@@ -278,6 +309,7 @@ want to review or change one. It should not start a later activity
 | The outside list, confirmed | Context | GreenhouseBox, Gardener, WeatherStation, PottingBench |
 | The use, confirmed | none (open the GrowSeedlings activity) | GrowSeedlings with two steps |
 | The needs, confirmed | Stakeholders | the two stakeholders, WarmSeedlings, UnattendedNight |
+| The benchmark, confirmed | Competitive benchmark | CompetingProduct, GardenFrame |
 | The shall-statements, confirmed | System requirements | the two needs and HoldSetTemperature, KeepWorkingOvernight |
 | The chunks, confirmed | Decomposition | GreenhouseBoxArchitecture, Heater, Controller |
 | The interfaces, confirmed | Interconnections | Heater, Controller |
@@ -288,15 +320,16 @@ the menu, and you do not need it for this conversation.
 ## Where each activity comes from
 
 Each activity in `methodology/product-development.yaml` names the entry
-of the Reference Activity Repository it carries out, and each method
-names its source:
+of the Reference Activity Repository it carries out (ids of rules
+version 6, spec 0043), and each method names its source:
 
 | Activity | Repository entry | Source of the method |
 | --- | --- | --- |
-| Identify stakeholders | CA10 | INCOSE handbook, p. 110; Ulrich and Eppinger, p. 68 |
-| Define the system context | CA65 | the tool's own steps |
-| Define operational scenarios | CA11 | Ulrich and Eppinger, pp. 361-362; INCOSE handbook, p. 108 |
-| Define stakeholder needs | CA12 | the tool's own steps |
-| Define system requirements | CA14 | the tool's own steps (EARS) |
-| Decompose the system | CA22 | Ulrich and Eppinger, pp. 193-196 |
-| Define the interfaces | CA21 | Ulrich and Eppinger, p. 198 |
+| Identify stakeholders | CA04 | INCOSE handbook, p. 110; Ulrich and Eppinger, p. 68 |
+| Define the system context | CA37 | the tool's own steps |
+| Define operational scenarios | CA05 | Ulrich and Eppinger, pp. 361-362; INCOSE handbook, p. 108 |
+| Define stakeholder needs | CA06 | the tool's own steps |
+| Benchmark competitive products | CA03 | Ulrich and Eppinger, pp. 16-18 and p. 99 |
+| Define system requirements | CA08 | the tool's own steps (EARS) |
+| Decompose the system | CA38 | Ulrich and Eppinger, pp. 193-196 |
+| Define the interfaces | CA39 | Ulrich and Eppinger, p. 198 |

@@ -1,0 +1,46 @@
+# Written by system_architecture.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: decompose-the-system
+method: schematic-and-chunks
+status: done
+register: process/architecture.yaml
+system: InfusionPump
+outputs:
+  - architecture.sysml
+  - views/decomposition.json
+chunks:
+  - name: OperatorPanel
+    described: true
+    requirements:
+      - REQ-1
+      - REQ-3
+  - name: Controller
+    described: true
+    requirements:
+      - REQ-1
+      - REQ-2
+      - REQ-3
+      - REQ-4
+      - REQ-5
+  - name: ThermalUnit
+    described: true
+    requirements:
+      - REQ-2
+      - REQ-4
+  - name: FluidPath
+    described: true
+    requirements:
+      - REQ-3
+      - REQ-4
+  - name: PowerUnit
+    described: true
+    requirements: []
+hints:
+  - PowerUnit covers no system requirement.
+exit:
+  - id: has-chunks
+    met: true
+    text: The system has at least two chunks.
+  - id: each-chunk-described
+    met: true
+    text: Every chunk has a one-line description.

@@ -3,6 +3,8 @@
 **Status:** Implemented
 **Date:** 2026-12-02
 
+**Superseded in part:** spec 0043 moves the repository references to rules version 6 of the Reference Activity Repository (CA11 is now CA05).
+
 Requirements: REQ-ACT-001, REQ-ACT-005.
 
 Supersedes the item-flow parts of specs 0002, 0006 and 0026.

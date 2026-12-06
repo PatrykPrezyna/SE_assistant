@@ -38,6 +38,10 @@ def architecture_module():
     return methodology_module("system_architecture.py")
 
 
+def benchmark_module():
+    return methodology_module("competitive_benchmarking.py")
+
+
 def run_tool(name, arguments, settings):
     """Run one allowed tool. Any other name is rejected and nothing is written."""
     arguments = arguments or {}
@@ -584,10 +588,60 @@ def _prune_shared(people):
     return people
 
 
+def _write_benchmark_register(arguments, settings):
+    """Validate and write the benchmark register (spec 0042). Error string, or ''."""
+    module = benchmark_module()
+    register = {"products": _clean_products(arguments.get("products"))}
+    system = arguments.get("system")
+    if isinstance(system, str) and system.strip():
+        register["system"] = system.strip()
+    try:
+        errors = module.validate_register(
+            register, settings.model_folder, settings.methodology
+        )
+    except Exception as exc:
+        if type(exc).__name__ not in ("MethodologyError", "YamlError"):
+            raise
+        return f"Register was not written.\n{exc}"
+    if errors:
+        return _refusal(errors)
+    if "system" not in register:
+        register["system"] = module._system_fallback(Path(settings.model_folder))
+    _save_register(settings, module.register_path(settings.methodology), register)
+    return ""
+
+
+def _clean_products(raw):
+    """The products as the register holds them: ratings keyed by need id."""
+    if not isinstance(raw, list):
+        return raw
+    rows = []
+    for item in raw:
+        if not isinstance(item, dict):
+            rows.append(item)
+            continue
+        row = {"name": item.get("name")}
+        for key in ("description", "lesson"):
+            if item.get(key) is not None:
+                row[key] = item.get(key)
+        ratings = item.get("ratings")
+        if isinstance(ratings, list):
+            mapped = {}
+            for entry in ratings:
+                if isinstance(entry, dict) and isinstance(entry.get("need"), str):
+                    mapped[entry["need"]] = entry.get("rating")
+            ratings = mapped
+        if ratings is not None:
+            row["ratings"] = ratings
+        rows.append(row)
+    return rows
+
+
 _WRITERS = {
     "identify-stakeholders": _write_register,
     "define-system-context": _write_context_register,
     "define-stakeholder-needs": _write_needs_register,
+    "benchmark-competitive-products": _write_benchmark_register,
     "define-system-requirements": _write_requirements_register,
     "decompose-the-system": _write_chunks,
     "define-the-interfaces": _write_interfaces,

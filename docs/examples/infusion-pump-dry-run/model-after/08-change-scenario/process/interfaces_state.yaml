@@ -1,0 +1,99 @@
+# Written by system_architecture.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: define-the-interfaces
+method: interactions
+status: done
+register: process/architecture.yaml
+system: InfusionPump
+outputs:
+  - architecture.sysml
+  - views/interconnections.json
+chunks:
+  - name: OperatorPanel
+    described: true
+    requirements:
+      - REQ-1
+      - REQ-3
+  - name: Controller
+    described: true
+    requirements:
+      - REQ-1
+      - REQ-2
+      - REQ-3
+      - REQ-4
+      - REQ-5
+  - name: ThermalUnit
+    described: true
+    requirements:
+      - REQ-2
+      - REQ-4
+  - name: FluidPath
+    described: true
+    requirements:
+      - REQ-3
+      - REQ-4
+  - name: PowerUnit
+    described: true
+    requirements: []
+interfaces:
+  - from: OperatorPanel
+    to: Controller
+    item: target temperature and start/stop commands
+  - from: Controller
+    to: ThermalUnit
+    item: heating command
+  - from: ThermalUnit
+    to: Controller
+    item: measured fluid temperature
+  - from: Controller
+    to: FluidPath
+    item: pump speed command
+  - from: FluidPath
+    to: ThermalUnit
+    item: fluid
+  - from: PowerUnit
+    to: Controller
+    item: electrical power
+  - from: Surgeon
+    to: OperatorPanel
+    item: target temperature
+    external: true
+  - from: Nurse
+    to: OperatorPanel
+    item: start and stop commands
+    external: true
+  - from: FluidPath
+    to: Patient
+    item: temperature-controlled fluid
+    external: true
+  - from: PowerSupply
+    to: PowerUnit
+    item: mains power
+    external: true
+  - from: Controller
+    to: HospitalNetwork
+    item: procedure record
+    kind: signal
+    external: true
+  - from: OperatingRoom
+    to: ThermalUnit
+    item: ambient heat
+    kind: energy
+    external: true
+  - from: ServiceTechnician
+    to: FluidPath
+    item: replacement of worn parts
+    external: true
+  - from: ThermalUnit
+    to: OperatorPanel
+    item: heat from heat exchanger
+    kind: energy
+    incidental: true
+hints: []
+exit:
+  - id: each-chunk-connected
+    met: true
+    text: Every chunk has at least one interface.
+  - id: each-context-interaction-assigned
+    met: true
+    text: Every interaction of the context is carried by a chunk.
