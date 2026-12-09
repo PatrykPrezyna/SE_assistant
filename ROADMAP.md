@@ -265,6 +265,13 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
   - `tests/test_system_explorer.py` is one file of about 10,000 lines, and the suite takes four and a half minutes. Splitting it by area lets a change run its own part. `AGENTS.md` names the single file, so it changes with it.
   - `render-assistant.yaml` deploys the standalone chat. `ARCHITECTURE.md` says the team uses the chat inside the explorer. Either remove the blueprint or note that it is kept only for a provider check.
 
+### FEAT-046 — Rename, document, and delete any element in Standard mode
+
+- **Priority:** P2
+- **Traces:** AB8. R7. REQ-STK-007.
+- **Requirements:** none yet. Spec 0044 lists it as out of scope.
+- **Rationale:** Standard mode (spec 0044) is meant for renaming elements, changing their `doc` text, and adding or removing elements. Only activity steps can be renamed or deleted today, and only documentation links can be edited. Stakeholders, needs, and external entities come from method registers, so a rename, doc change, or delete has to change the register and rerun the method, as the Stakeholders-view bar does for adds (spec 0037).
+
 ## Later, or waiting on a thesis decision
 
 ### FEAT-027 — Configuration and variants
@@ -363,7 +370,8 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Choosing and changing a method.** Spec 0027. The method in use is recorded per activity, its exit rules decide whether the activity is done, and a more comprehensive method extends a simpler one, so a switch keeps the artifact and adds to it. Identify stakeholders offers classify-and-rank, and Define stakeholder needs offers the five-step method of Ulrich and Eppinger, which writes primary needs and their refine links (REQ-ACTV-011 to REQ-ACTV-015). Other activities have one method each; adding a second is a methodology decision.
 - **A live run of the seven activities.** Spec 0029, with `docs/examples/vaccine-carrier-test-example.md`. Seven defects found and fixed, including claims of writes that did not happen (REQ-ASSIST-021) and a scenario without a view (REQ-ACTV-016).
 - **Views in activity order.** Spec 0030. The view list, the API listing, and the published viewer follow the order the guided activities make their views, then the team's own views in creation order, instead of the alphabet (REQ-VIEW-015).
-- **Editing the Stakeholders view.** Spec 0037. With Edit on, the Stakeholders view adds a stakeholder or a need, connects a need to another stakeholder, and deletes a connection, through the register so the next run keeps the change (REQ-ACTV-017, REQ-ACTV-018). Renaming and deleting stakeholders or needs from the diagram is not offered yet.
+- **Editing the Stakeholders view.** Spec 0037. The Stakeholders view adds a stakeholder or a need, connects a need to another stakeholder, and deletes a connection, through the register so the next run keeps the change (REQ-ACTV-017, REQ-ACTV-018). Renaming and deleting stakeholders or needs from the diagram is not offered yet.
+- **Standard and Expert mode.** Spec 0044. The page opens in Standard mode, which edits (drag, the edit bars, the right-click menu, Chat, Undo/Redo); the Expert button adds the tree, Display, More, Save, Revert, and new view (REQ-VIEW-003, REQ-VIEW-025). Renaming, documenting, and deleting any element is FEAT-046.
 - **Exploratory test fixes.** Spec 0041. Activity deletes keep the lane and a new lane defines its person once (REQ-ACT-006); the bars and the warnings banner stay clear of the tree (REQ-VIEW-021); dialogs keep what was typed and show why a value is refused (REQ-VIEW-022); views open in sight and new elements land on screen (REQ-VIEW-023, REQ-CTX-009); the detail sheet follows the stakeholder-to-requirement thread (REQ-VIEW-024). Still open from that test: the example no longer matches its tests (BUG-041), a regenerated view is saved over by the explorer's copy (BUG-042), the tree crowds a phone with Edit on, a context name is made an identifier without saying so, and Delete view removes a view a method owns.
 
 ## Former ids

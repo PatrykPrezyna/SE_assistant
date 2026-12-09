@@ -476,9 +476,11 @@ function renderView(view, selected) {
   document.getElementById("title").textContent = view.name;
   const nodes = place(view);
   const hidden = new Set(view.hiddenEdges || []);
-  // a decomposition view draws composition only, no connectors (spec 0035)
-  const noConnectors = ((view.name || "") + " " + (view.id || ""))
-    .toLowerCase().includes("decomposition");
+  // connectors belong on the interconnections view: a decomposition view
+  // (spec 0035) and a traceability view (spec 0045) draw none
+  const viewText = ((view.name || "") + " " + (view.id || "")).toLowerCase();
+  const noConnectors = viewText.includes("decomposition")
+    || viewText.includes("trace");
   const shown = (model.edges || []).filter(d =>
     nodes[d.from] && nodes[d.to] && !hidden.has(edgeKey(d))
     && !(noConnectors && d.kind === "connector")

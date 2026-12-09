@@ -295,8 +295,8 @@ diagnostics use the validators listed under CLI above.
   pan/zoom, display options) and the global state (docs, tree panel, active
   View). The same write runs on its own about 400 ms after an edit, and
   as soon as an element drag ends: moving an element, changing membership,
-  display options, hidden connections, a documentation link, Edit, or the
-  tree panel.   Pan, zoom, pinch, and Fit on a project that is not read-only
+  display options, hidden connections, a documentation link, Expert mode,
+  or the tree panel.   Pan, zoom, pinch, and Fit on a project that is not read-only
   are stored in the browser at once (`localStorage` key
   `sx-camera:<project id>:<view id>`) and written to the view with the
   next diagram edit, when the page is hidden or left, or at most once
@@ -346,8 +346,8 @@ diagnostics use the validators listed under CLI above.
 - **Reload model** (under **More**) re-parses the folder's `.sysml` files
   without losing the arrangement (positions are keyed by qualified element
   name)
-- **Display ▾** and **More ▾** stay on the header while reading. **Edit**
-  does not hide them. The menus open below the header.
+- **Display ▾** and **More ▾** are Expert-mode menus (spec 0044). They
+  open below the header.
 - **Display ▾** menu (per View, saved in the View's `options`):
   Defaults (a View that saved no value for an option): attributes, edge
   labels and docs on node on; parts, «part def» keywords and package paths
@@ -361,8 +361,9 @@ diagnostics use the validators listed under CLI above.
   - **edge labels** — show composition role names and «satisfy» text on
     lines (on by default; **connector** edges always keep their label,
     except on the context view, where connectors have no label). A
-    decomposition view draws no connector edges at all: the connections
-    between chunks are shown on the interconnections view (spec 0035)
+    decomposition view (spec 0035) and a traceability view (spec 0045)
+    draw no connector edges at all: the connections between logical
+    elements are shown on the interconnections view
   - **package paths** — show the package line under the name (off by default)
   - **docs on node** — show `doc` body text in a compartment (on by default;
     documentation *links* still use the 📄 marker / context menu)
@@ -370,8 +371,8 @@ diagnostics use the validators listed under CLI above.
   name (in the view dropdown, which is not repeated as a heading), a light
   grid on the canvas, and the same zoom buttons. It carries no app title
   and no version label. The *browser tab* title still tracks the active
-  View. The header fits on one row at 1400 pixels with Edit on and at
-  1280 with Edit off; narrower, it wraps (spec 0041).
+  View. The header fits on one row at 1400 pixels in Expert mode and at
+  1280 in Standard mode; narrower, it wraps (spec 0041).
 - The element tree, the legend, the activity and context bars, and the
   warnings banner share the left edge. With the tree open they all sit
   right of it, and the legend moves up above an edit bar along the
@@ -388,17 +389,17 @@ diagnostics use the validators listed under CLI above.
   refused value keeps the dialog open, with what was typed, and shows the
   reason inside it. The Decision and Fork dialogs suggest the lanes on
   the diagram; a new lane suggests the people already in the model.
-- **Edit** (the header button, `expertMode` in `layout.json`) is the extra
-  option. Off, the page is for reading. On, it reveals Tree, the view
-  switcher, **+**, **Save**, and **Revert**, and elements can be dragged.
-  **Display ▾** and **More ▾** stay available either way.   A tap while
-  reading opens the detail
-  sheet (the element's short id and kind, as in `NEED-1 · «requirement»`,
+- **Standard** and **Expert** mode (the **Expert** header button,
+  `expertMode` in `layout.json`; spec 0044) — see *Standard and Expert
+  mode* below. Both modes edit. A tap on an element that does not move
+  it opens the detail sheet
+  (the element's short id and kind, as in `NEED-1 · «requirement»`,
   its `doc`, its documentation link, **Stakeholders** (who states a
   need), **Needs stated** (on a stakeholder), **Derived from**, **Derived
   requirements**, **Requirements**, **Satisfied by**, and **Verified
-  by**; a list with nothing in it is left out) instead of starting a drag,
-  except on a traceability view, where the tap only highlights the thread.
+  by**; a list with nothing in it is left out); a drag moves the element.
+  On a traceability view the tap only highlights the thread, and on an
+  activity view a tap on a step renames it.
   The
   sheet covers at most the bottom half of the screen and scrolls inside
   that half. Dragging the diagram does not close it, so the diagram can
@@ -435,34 +436,43 @@ diagnostics use the validators listed under CLI above.
   and the published Viewer draw; this page describes behavior and points
   at the rule ids.
 
-## Expert mode (`viewer.html`)
+## Standard and Expert mode (`viewer.html`, spec 0044)
 
-Building a diagram by hand — creating
-Views, hiding connections, changing what nodes show, saving — is the
-editing option. It lives behind the **Edit** button in the header so the
-page otherwise matches the published Viewer.
+There is no reading mode. The page opens in **Standard** mode, which
+already changes the model and the diagram. The **Expert** button in the
+header (`#expertBtn`, `aria-pressed`) adds the building controls and
+switches back.
 
-- **Off by default.** A folder with no `layout.json`, or one saved before
-  this existed, opens with Edit off.
-- **What Edit gates.** Custom-diagram controls are marked `expert-only`
-  and hidden by `body:not(.expert) .expert-only`: **Tree**, the **+**
-  new-View button, and **Rename view** / **Delete view** /
-  **Unhide connections** under **More ▾**. **Save** and **Revert** are
-  marked `edit-only` and hidden by the same rule. Dragging an element and
-  the right-click menu also wait for Edit. **Display ▾** (including
-  **«part def» keywords** and **docs on node**) and **More ▾** stay
-  on the header while reading.
-- **What stays available while reading**: the **view** dropdown, **Display
-  ▾**, **More ▾**, **+** / **−** / **Fit**, **Projects**, **Example**,
-  **Undo** / **Redo**, the save-status word, pan, the detail sheet
-  (except on a traceability view), the interview quick-add bar on a
-  use-case view, click-to-highlight, and activity Views.
-- The element tree is on screen only when Edit is on *and* the tree is
-  open. `treeOpen` stays the user's own preference while Edit is off, so
-  turning Edit on restores the panel as it was (`treeVisible()` in
-  `viewer.html`).
-- The empty-View hint is the same with Edit on and off: the method
-  activity that owns the View adds its elements (spec 0036).
+- **Standard by default.** A folder with no `layout.json`, or one saved
+  before this existed, opens in Standard mode. A layout saved with
+  `expertMode: true` (the old Edit on) opens in Expert mode.
+- **What Standard mode offers**: dragging elements; the activity bar and
+  the activity direct edits (rename a step in place, move it between
+  lanes, reorder it); the context bar (**Add external entity**); the
+  Stakeholders-view bar; the right-click menu (open activity, show
+  related elements, documentation link, hide connection, delete a
+  stakeholder connection); the interview quick-add bar on a use-case
+  view; **Chat**; the **view** dropdown, **Copy link**, **Projects**,
+  **Example**, and renaming the project; **Undo** / **Redo** and the
+  save-status word (writes are automatic); pan, zoom, **+** / **−** /
+  **Fit**, and the detail sheet.
+- **What Expert mode adds.** Controls marked `expert-only` and hidden by
+  `body:not(.expert) .expert-only`: **Tree**, the **+** new-View button,
+  **Save**, **Revert**, **Display ▾**, and **More ▾** (Reload model,
+  Rename view, Delete view, Unhide connections). A View's saved Display
+  options still apply in Standard mode; only the menu is hidden.
+- **Not offered yet** in either mode: renaming any element other than an
+  activity step, editing an element's `doc` text, and deleting a
+  stakeholder, need, or external entity from the diagram.
+- **Switching project** does not warn about the chat: each project keeps
+  its own transcript in the browser (spec 0015), so switching back shows
+  that conversation again.
+- The element tree is on screen only in Expert mode *and* when the tree
+  is open. `treeOpen` stays the user's own preference in Standard mode,
+  so switching to Expert mode restores the panel as it was
+  (`treeVisible()` in `viewer.html`).
+- The empty-View hint is the same in both modes: the method activity
+  that owns the View adds its elements (spec 0036).
 - The state is saved in the layout file as `expertMode` (toggling it
   marks the layout dirty, like the Tree button does).
 
@@ -470,7 +480,7 @@ page otherwise matches the published Viewer.
 
 The page opens on the diagram. The **view** dropdown at the left of the
 header lists every View and switches to the one you pick. It stays
-available while reading. **Copy link**, next to that dropdown, copies
+available in both modes. **Copy link**, next to that dropdown, copies
 `/?project=<id>&view=<view-id>` for what is open. Changing the project or
 the view updates that query without reloading; Back and Forward follow
 it. **Save** drops a leftover `home` flag from older
@@ -624,7 +634,7 @@ not let you drop a member from a View, and the element tree is read-only
 
 ## Stakeholders view editing (`viewer.html`, `stakeholder_edit.py`, REQ-ACTV-017)
 
-With Edit on, the view whose id is `stakeholders` shows a bar at the
+In both modes, the view whose id is `stakeholders` shows a bar at the
 bottom (spec 0037). The view is generated from `process/stakeholders.yaml`,
 so every edit changes that register and runs `stakeholder_analysis.py`
 again (Identify stakeholders, and Define stakeholder needs when it has
@@ -689,7 +699,7 @@ chat or the register.
   automatic: a new step takes the next free row in its lane, so the
   picture stays readable as it grows. Flow guards are always shown (not
   gated by the edge-labels Display toggle).
-- With **Edit** on, an activity bar sits along the bottom of the canvas:
+- An activity bar sits along the bottom of the canvas (both modes):
   **Add stakeholder** (a new lane, and a `part def` if that person is not
   in the model yet), **New activity** (a new use case), and, with a step
   selected, **Rename**, **Delete**, **Connect** (then click the next
@@ -715,7 +725,7 @@ chat or the register.
   any apostrophe, the way it is written to the file (`Surgeon's check`
   becomes `Surgeons check`), so later edits can refer to it as typed
   (spec 0041).
-- With **Edit** on, the diagram itself can be edited without the bar
+- The diagram itself can be edited without the bar
   (spec 0006). **Click an action** and type: Enter commits the rename,
   Esc cancels. The name is checked the same way as **Rename** (empty is
   ignored, a name already on the diagram is refused) and every reference
@@ -958,7 +968,7 @@ already has `.sysml` files still opens that folder as the one model.
 - **One toolbar.** After the flexible space: the project name (a button;
   click it to rename), **Projects**, **Example** (a menu of the two
   packaged models), **Undo**, **Redo**, and the save-status word, then
-  Chat and Edit. **Save** stays with the edit controls.
+  Chat and Expert. **Save** is an Expert-mode control.
 - **Routes.** `GET /api/projects` returns `{current, projects, canCreate}`.
   `POST /api/projects` creates an empty project. The body may be
   `{"name": "..."}`; omit `name` for "New project". A blank, whitespace-only,
@@ -1408,8 +1418,8 @@ open state file, and does not write SysML.
 **Add an external entity on the diagram (spec 0038, REQ-CTX-008).** SysML
 has no "context element". Something outside the system is an *external
 entity*: a `part def` specializing `ExternalEntity` through its kind, a
-`part` in `SystemContext`, and a `connection` to the system. In Edit
-mode a context view shows **Add external entity** at the bottom left,
+`part` in `SystemContext`, and a `connection` to the system. In both
+modes a context view shows **Add external entity** at the bottom left,
 and a right-click on the canvas offers the same. The dialog asks for a
 name, a kind, an optional interaction line, and a direction. The server
 adds the entity to `process/context.yaml` and runs `apply`, so the next

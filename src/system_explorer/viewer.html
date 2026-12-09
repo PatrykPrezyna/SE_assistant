@@ -94,10 +94,10 @@
     padding: 6px 16px; border-radius: 8px; border: 1px solid #1a6bbf;
     background: #1a6bbf; color: #fff; cursor: pointer; margin: 6px 0 16px; }
   #pickerExamplesLabel { font-size: 13px; font-weight: 650; margin: 0 0 6px; }
-  /* Reading is the default. Edit (expert mode) reveals the authoring
-     controls — see setExpertMode(). */
-  body:not(.expert) .expert-only,
-  body:not(.expert) .edit-only { display: none !important; }
+  /* Standard mode is the default and already edits. Expert mode adds the
+     controls marked expert-only (tree, Display, More, Save, Revert, new
+     view) — see setExpertMode() and spec 0044. */
+  body:not(.expert) .expert-only { display: none !important; }
   #expertBtn.on { color: #1a6bbf; border-color: #b9d4ee; background: #eaf3fc; }
   #toolbar button:disabled { opacity: .45; cursor: default; }
   #status { min-width: 72px; font-size: 13px; font-weight: 650; }
@@ -235,19 +235,19 @@
     max-width: min(720px, calc(100% - 80px));
     background: rgba(255,255,255,.96); border: 1px solid #d5dbe3;
     border-radius: 12px; padding: 6px; box-shadow: 0 2px 10px rgba(20,30,50,.08); }
-  #activityBar.hidden, body:not(.expert) #activityBar { display: none; }
+  #activityBar.hidden { display: none; }
   #contextBar { position: fixed; bottom: 16px; left: 16px; z-index: 16;
     display: flex; gap: 6px; align-items: center;
     background: rgba(255,255,255,.96); border: 1px solid #d5dbe3;
     border-radius: 12px; padding: 6px; box-shadow: 0 2px 10px rgba(20,30,50,.08); }
-  #contextBar.hidden, body:not(.expert) #contextBar { display: none; }
+  #contextBar.hidden { display: none; }
   #contextBar button { font: inherit; font-size: 13px; min-height: 32px;
     padding: 4px 10px; border-radius: 8px; border: 1px solid #d5d8de;
     background: #fff; cursor: pointer; }
   #contextBar button:hover { background: #f4f7fb; }
   #contextHint { color: #5c6b7a; font-size: 12px; padding: 0 6px; }
   #contextHint.err { color: #b3261e; }
-  #stakeholderBar.hidden, body:not(.expert) #stakeholderBar { display: none; }
+  #stakeholderBar.hidden { display: none; }
   /* top centre: the legend and the bars of other views use the bottom-left corner */
   #stakeholderBar { top: calc(var(--bar) + 10px); bottom: auto; left: 50%;
     transform: translateX(-50%); max-width: min(640px, calc(100% - 120px)); }
@@ -410,12 +410,12 @@
   <h1 id="viewTitle">Explorer</h1>
   <button id="treeBtn" class="expert-only" title="Show/hide the element tree">Tree</button>
   <button id="newViewBtn" class="expert-only" title="Create a new view">+</button>
-  <span class="sep edit-only"></span>
-  <button id="saveBtn" class="edit-only" title="Ctrl+S">Save</button>
-  <button id="revertBtn" class="edit-only" disabled
+  <span class="sep expert-only"></span>
+  <button id="saveBtn" class="expert-only" title="Ctrl+S">Save</button>
+  <button id="revertBtn" class="expert-only" disabled
           title="Discard unsaved changes and go back to the last saved version">Revert</button>
-  <span class="sep edit-only"></span>
-  <div class="menu-wrap">
+  <span class="sep expert-only"></span>
+  <div class="menu-wrap expert-only" id="displayWrap">
     <button id="displayBtn" title="What to show on nodes and edges">Display ▾</button>
     <div id="displayMenu" class="menu-panel" role="menu">
       <label class="item"><input type="checkbox" id="attrsCb" checked> attributes</label>
@@ -426,15 +426,15 @@
       <label class="item"><input type="checkbox" id="docsOnNodeCb" checked> docs on node</label>
     </div>
   </div>
-  <div class="menu-wrap">
+  <div class="menu-wrap expert-only" id="moreWrap">
     <button id="moreBtn" title="More actions">More ▾</button>
     <div id="moreMenu" class="menu-panel" role="menu">
       <button type="button" class="item" id="reloadBtn" title="Re-parse the .sysml files, keep positions">Reload model</button>
-      <div class="sep expert-only"></div>
-      <button type="button" class="item expert-only" id="renameViewBtn" title="Rename the current view">Rename view</button>
-      <button type="button" class="item expert-only" id="deleteViewBtn" title="Delete the current view">Delete view</button>
-      <div class="sep expert-only"></div>
-      <button type="button" class="item expert-only" id="unhideBtn" title="Show connections hidden via right-click">Unhide connections</button>
+      <div class="sep"></div>
+      <button type="button" class="item" id="renameViewBtn" title="Rename the current view">Rename view</button>
+      <button type="button" class="item" id="deleteViewBtn" title="Delete the current view">Delete view</button>
+      <div class="sep"></div>
+      <button type="button" class="item" id="unhideBtn" title="Show connections hidden via right-click">Unhide connections</button>
     </div>
   </div>
   <span class="grow"></span>
@@ -454,7 +454,7 @@
   <button id="redoBtn" class="icon" type="button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>&#8631;</button>
   <span id="status" class="saved" role="status">All changes saved</span>
   <button id="assistantToggle" title="Open the SE assistant chat">Chat</button>
-  <button id="expertBtn" aria-pressed="false" title="Edit — move elements and change views">Edit</button>
+  <button id="expertBtn" aria-pressed="false" title="Expert mode — element tree, Display, More, Save and Revert">Expert</button>
   <button id="warnBtn" style="display:none" title="Model validation warnings — click to show/hide"></button>
 </div>
 <div id="linkNotice" class="hidden" role="status"></div>
@@ -680,7 +680,7 @@ function applyDisplayOpts(opts) {
   document.getElementById("docsOnNodeCb").checked = !!o.docsOnNode;
 }
 
-// The header height follows the bar itself (reading vs Edit can differ).
+// The header height follows the bar itself (Standard vs Expert can differ).
 // --bar keeps the tree and the home page below it.
 function chromeTop() {
   const bar = document.getElementById("toolbar");
@@ -736,7 +736,7 @@ let mode = "bdd";                 // "bdd" | "activity" (from the active View's 
 let activityOwner = null;          // id of the part def whose activity diagram is shown
 let selection = null;              // {type:"node", id} | {type:"edge", key}
 let treeOpen = true;               // element tree panel shown/hidden (preference)
-let expertMode = false;            // custom-diagram building unlocked (⚙ toggle)
+let expertMode = false;            // Expert mode: tree, Display, More (spec 0044)
 let treeQuery = "";                // filter text for the element tree
 let treeKind = "all";              // "all" | "req" | "part" | "actor" | "usecase"
 
@@ -1658,7 +1658,7 @@ async function saveIfDirty() {
 // app.py's dialect notes): one box per nested action plus two control
 // nodes ("start"/"done"), laid out top-to-bottom in succession order and
 // grouped into vertical lanes (columns) by which participant part /
-// actor / subject `perform`s each action. With Edit on, an action can be
+// actor / subject `perform`s each action. An action can be
 // renamed in place, dragged across into another lane, or dragged up or
 // down to a new place in the succession. See specs/0006. Not a standard
 // SysML v2 diagram type — this tool's own reading of the pattern used in
@@ -1993,11 +1993,11 @@ function selectedStep() {
 function syncActivityBar() {
   const bar = document.getElementById("activityBar");
   if (!bar) return;
-  bar.classList.toggle("hidden", !(mode === "activity" && expertMode));
+  bar.classList.toggle("hidden", mode !== "activity");
   const ctxBar = document.getElementById("contextBar");
   if (ctxBar) {
     ctxBar.classList.toggle("hidden",
-      !(mode === "bdd" && expertMode && isContextView(activeView)));
+      !(mode === "bdd" && isContextView(activeView)));
   }
   const step = selectedStep();
   const editable = !!step && step !== "start" && step !== "done";
@@ -2440,8 +2440,10 @@ function buildBddNodesEdges() {
   // a type-level edge is redundant once the usage node it stands for is on
   // the diagram: `FluidReservoir ◆── Thermistor (inputTempSensor)` says the
   // same thing as `FluidReservoir ◆── inputTempSensor ▷ Thermistor`, and a
-  // connector between two types duplicates the one between their usages
-  const noConnectors = isDecompositionView(activeView);
+  // connector between two types duplicates the one between their usages.
+  // Connectors belong on the interconnections view: the decomposition view
+  // (spec 0035) and the traceability view (spec 0045) draw none.
+  const noConnectors = isDecompositionView(activeView) || isTraceView(activeView);
   const shown = model.edges.filter(d =>
     d.from in nodes && d.to in nodes && !hiddenEdges.has(edgeKey(d))
     && !(noConnectors && d.kind === "connector")
@@ -2618,9 +2620,9 @@ function renderTree() {
   renderTreeNode(packageTree(filtered), body, forceOpen);
 }
 
-// The element tree is a custom-diagram building control, so it is only on
-// screen when the tree is open AND expert mode is on. treeOpen stays the
-// user's preference either way, so unlocking expert mode restores it.
+// The element tree is an Expert-mode control, so it is only on screen when
+// the tree is open AND Expert mode is on. treeOpen stays the user's
+// preference either way, so switching to Expert mode restores it.
 function treeVisible() { return expertMode && treeOpen; }
 
 function applyTreePanel() {
@@ -2657,11 +2659,10 @@ function setTreeOpen(open) {
   applyTreePanel();
 }
 
-// Edit is the extra option on top of the reader page. It gates diagram
-// building (tree, new/rename/delete view, Unhide) and the authoring
-// controls (Save, Revert, the view switcher), and it is what allows
-// elements to be dragged. Display, More, Fit, pan, and zoom stay
-// available either way. The flag is still layout.expertMode.
+// Standard mode (the default) already edits: dragging, the edit bars, the
+// right-click menu, Chat, Undo/Redo. Expert mode adds the controls marked
+// expert-only: Tree, new view, Save, Revert, Display and More (spec 0044).
+// The flag is layout.expertMode.
 function setExpertMode(on) {
   expertMode = !!on;
   document.body.classList.toggle("expert", expertMode);
@@ -2669,9 +2670,8 @@ function setExpertMode(on) {
   btn.classList.toggle("on", expertMode);
   btn.setAttribute("aria-pressed", expertMode ? "true" : "false");
   btn.title = expertMode
-    ? "Edit on — click to go back to reading"
-    : "Edit — move elements and change views";
-  if (expertMode) hideSheet();
+    ? "Expert mode on — click to go back to Standard mode"
+    : "Expert mode — element tree, Display, More, Save and Revert";
   chromeTop();
   applyTreePanel();
   updateEmptyHint();
@@ -2797,7 +2797,7 @@ function clearSelection() {
 
 // ---------------------------------------------------------------- direct activity edits
 //
-// Edit on, activity view: a click renames an action in place. A horizontal
+// Activity view: a click renames an action in place. A horizontal
 // drag moves its `perform` into another lane. A vertical drag splices it
 // to a new succession. A click on a succession arrow offers insert.
 // Spec: specs/0006-activity-direct-editing.md.
@@ -2985,9 +2985,14 @@ function applyActivityGesture(finished) {
 let drag = null; // {kind: "node"|"pan", ...}
 const activePointers = new Map();
 let pinchDist = 0;
-// Set when a press turned into a pan, so the click that follows does not
-// also open or close the detail sheet.
+// Set when a press turned into a pan or a move, or was used by a connect
+// gesture, so the click that follows does not also open or close the
+// detail sheet.
 let gestureMoved = false;
+function swallowClick() {
+  gestureMoved = true;
+  setTimeout(() => { gestureMoved = false; }, 700);
+}
 
 function toWorld(evt) {
   const r = svg.getBoundingClientRect();
@@ -3004,11 +3009,10 @@ function finishDrag() {
   }
   // A drag pans and leaves the detail sheet up. A tap (no movement) falls
   // through to the click handler, which opens or closes the sheet.
-  if (drag.kind === "pan" && drag.moved) {
-    gestureMoved = true;
-    setTimeout(() => { gestureMoved = false; }, 700);
-  } else if (finished.kind === "pan" && !finished.moved
-      && expertMode && mode === "activity") {
+  if (drag.moved) {
+    // a pan or a node move: the click that follows is not a tap
+    swallowClick();
+  } else if (finished.kind === "pan" && mode === "activity") {
     const worldPoint = toWorld({ clientX: finished.sx, clientY: finished.sy });
     const box = laneBoxes.find(b =>
       worldPoint.x >= b.x && worldPoint.x <= b.x + b.w
@@ -3035,11 +3039,13 @@ svg.addEventListener("pointerdown", evt => {
   }
   const nodeEl = evt.target.closest(".node");
   if (nodeEl) {
-    if (expertMode && mode === "bdd" && shConnectFrom) {
+    if (mode === "bdd" && shConnectFrom) {
+      swallowClick();
       finishStakeholderConnect(nodeEl.dataset.id);
       return;
     }
-    if (expertMode && mode === "activity" && connectFrom) {
+    if (mode === "activity" && connectFrom) {
+      swallowClick();
       const target = activityStepName(nodes[nodeEl.dataset.id]);
       const source = connectFrom;
       connectFrom = null;
@@ -3049,15 +3055,8 @@ svg.addEventListener("pointerdown", evt => {
       }
       return;
     }
-    if (!expertMode) {
-      // Reading: a tap opens the sheet, a drag pans — even when it starts
-      // on a node, which is most of the screen on a phone. The sheet stays
-      // open while the diagram moves.
-      drag = { kind: "pan", pointerId: evt.pointerId, pointerType: evt.pointerType,
-               sx: evt.clientX, sy: evt.clientY,
-               tx: view.tx, ty: view.ty, moved: false };
-      return;
-    }
+    // A drag moves the element; a tap (no movement) falls through to the
+    // click handler, which opens the detail sheet (spec 0044).
     selectNode(nodeEl.dataset.id);
     hideSheet();
     const n = nodes[nodeEl.dataset.id];
@@ -3074,15 +3073,9 @@ svg.addEventListener("pointerdown", evt => {
     return;
   }
   const edgeEl = evt.target.closest(".edge");
-  if (edgeEl && !expertMode) {
-    drag = { kind: "pan", pointerId: evt.pointerId, pointerType: evt.pointerType,
-             sx: evt.clientX, sy: evt.clientY,
-             tx: view.tx, ty: view.ty, moved: false };
-    return;
-  }
   if (edgeEl) {
     const flow = edges.find(e => e.el === edgeEl);
-    if (expertMode && mode === "activity" && flow && flow.data.kind === "flow") {
+    if (mode === "activity" && flow && flow.data.kind === "flow") {
       evt.stopPropagation();
       selectEdge(edgeEl.dataset.key);
       showEdgePopover(evt.clientX, evt.clientY, flow);
@@ -3092,8 +3085,9 @@ svg.addEventListener("pointerdown", evt => {
     selectEdge(edgeEl.dataset.key);
     return;
   }
-  const follow = (expertMode && mode === "activity") ? selectedStep() : null;
-  if (expertMode) { clearSelection(); hideSheet(); }
+  const follow = mode === "activity" ? selectedStep() : null;
+  clearSelection();
+  hideSheet();
   drag = { kind: "pan", pointerId: evt.pointerId, pointerType: evt.pointerType,
            sx: evt.clientX, sy: evt.clientY, tx: view.tx, ty: view.ty,
            moved: false, follow };
@@ -3193,20 +3187,15 @@ svg.addEventListener("click", evt => {
     evt.stopPropagation();
     return;
   }
-  if (expertMode) return;
+  // pointerdown already selected (or cleared) and handled activity taps;
+  // a tap on a structure-view element also opens the detail sheet.
+  if (mode !== "bdd") return;
   const nodeEl = evt.target.closest(".node");
-  if (nodeEl) {
-    selectNode(nodeEl.dataset.id);
-    // The traceability view already draws the thread, so the sheet would
-    // only repeat it.
-    if (isTraceView(activeView)) hideSheet();
-    else showSheet(nodeEl.dataset.id);
-    return;
-  }
-  const edgeEl = evt.target.closest(".edge");
-  if (edgeEl) { selectEdge(edgeEl.dataset.key); return; }
-  clearSelection();
-  hideSheet();
+  if (!nodeEl) return;
+  // The traceability view already draws the thread, so the sheet would
+  // only repeat it.
+  if (isTraceView(activeView)) hideSheet();
+  else showSheet(nodeEl.dataset.id);
 });
 
 // Two-finger pinch zooms the diagram, including while the detail sheet is
@@ -3638,7 +3627,6 @@ function backgroundMenuItems(at) {
 
 svg.addEventListener("contextmenu", evt => {
   evt.preventDefault();
-  if (!expertMode) return;
   const nodeEl = evt.target.closest(".node");
   if (nodeEl) {
     showMenu(evt.clientX, evt.clientY, nodeMenuItems(nodeEl.dataset.id));
@@ -3874,7 +3862,7 @@ function updateTitle() {
 // ------------------------------------------------------- detail sheet
 // The same panel the published Viewer opens on a tap: the element's doc,
 // its documentation link, and the requirements it satisfies or is
-// satisfied by. Reading only — Edit is what changes the diagram.
+// satisfied by. It only shows; a tap that does not move the element opens it.
 function hideSheet() {
   document.body.classList.remove("sheet");
 }
@@ -5006,7 +4994,7 @@ async function commitModelEdit(body, clearIds) {
 
 // ---------------------------------------------------------------- stakeholder edits
 //
-// Edit on, Stakeholders view: add a stakeholder or a need, connect a need
+// Stakeholders view: add a stakeholder or a need, connect a need
 // to another stakeholder, and delete a connection. The edits change
 // process/stakeholders.yaml and the stakeholder tool writes the SysML and
 // the state files again, so a later run does not undo them. Spec 0037.
@@ -5022,7 +5010,7 @@ function isStakeholderView(v) {
 }
 
 function stakeholderEditing() {
-  return !!(model && mode === "bdd" && expertMode && isStakeholderView(activeView)
+  return !!(model && mode === "bdd" && isStakeholderView(activeView)
     && stakeholderInfo && stakeholderInfo.editable);
 }
 
@@ -5073,7 +5061,7 @@ function syncStakeholderBar() {
   if (!bar) return;
   const onView = !!(model && mode === "bdd" && isStakeholderView(activeView));
   if (onView && stakeholderInfoKey !== activeViewId) refreshStakeholderInfo();
-  const show = onView && expertMode && !!stakeholderInfo;
+  const show = onView && !!stakeholderInfo;
   bar.classList.toggle("hidden", !show);
   if (!show) { shConnectFrom = null; return; }
   const editable = !!stakeholderInfo.editable;

@@ -1915,7 +1915,8 @@ class ServerTests(unittest.TestCase):
         self.assertNotIn("function renderHome()", page)
 
     def test_reader_chrome_matches_the_published_viewer(self):
-        # the explorer reads like the published Viewer; Edit is the extra
+        # the explorer looks like the published Viewer; Expert is the extra
+        # (spec 0044)
         page = self.srv.get("/")
         self.assertIn('id="viewTitle"', page)
         self.assertIn('id="zoombar"', page)
@@ -1924,11 +1925,13 @@ class ServerTests(unittest.TestCase):
         self.assertIn('id="sheet"', page)
         self.assertIn('id="sheetName"', page)
         self.assertIn('id="viewDropdown"', page)
-        self.assertIn(">Edit<", page)
+        self.assertIn(">Expert<", page)
+        self.assertNotIn(">Edit<", page)
         self.assertIn("function showSheet(id)", page)
         self.assertIn("function zoomBy(factor)", page)
         self.assertIn("function zoomAtClient(", page)
-        self.assertIn("body:not(.expert) .edit-only", page)
+        self.assertIn("body:not(.expert) .expert-only", page)
+        self.assertNotIn("edit-only", page)
         # phone: pinch zoom, pan while the detail sheet is open, and the
         # sheet itself never covers more than half the screen
         self.assertIn('name="viewport"', page)
@@ -1941,7 +1944,7 @@ class ServerTests(unittest.TestCase):
         for el_id in ("saveBtn", "revertBtn"):
             m = re.search(r'<button[^>]*id="%s"[^>]*>' % el_id, page)
             self.assertIsNotNone(m, el_id)
-            self.assertIn("edit-only", m.group(0))
+            self.assertIn("expert-only", m.group(0))
 
     def test_root_serves_doc_link_file_browser(self):
         # "Add documentation link" opens a modal with a folder browser
@@ -2547,8 +2550,24 @@ class ViewRenderingTests(unittest.TestCase):
         # spec 0035: the published page applies the same rule
         page = (SRC / "system_explorer" / "publish_viewer.html").read_text(
             encoding="utf-8")
-        self.assertIn('.toLowerCase().includes("decomposition")', page)
+        self.assertIn('viewText.includes("decomposition")', page)
         self.assertIn('!(noConnectors && d.kind === "connector")', page)
+
+    def test_traceability_view_draws_no_connector(self):
+        # spec 0045: the connections between logical elements belong on the
+        # interconnections view, not on the traceability view
+        elements = ["TestPkg::Robot", "TestPkg::BigMotor", "TestPkg::Chassis"]
+        views = {"v": self.make_view("Traceability", elements)}
+        with self.serve(views, "v") as srv:
+            dom = dump_dom(srv.url)
+            self.assertNotIn('class="edge connector"', dom)
+            self.assertIn('class="edge composition"', dom)
+
+    def test_published_traceability_view_draws_no_connector(self):
+        # spec 0045: the published page applies the same rule
+        page = (SRC / "system_explorer" / "publish_viewer.html").read_text(
+            encoding="utf-8")
+        self.assertIn('viewText.includes("trace")', page)
 
     def test_connector_edge_not_rendered_when_one_connected_def_missing(self):
         views = {"v": self.make_view("V", ["TestPkg::BigMotor"])}
@@ -2824,7 +2843,7 @@ class ElementTreeRenderingTests(unittest.TestCase):
 
     def test_tree_open_and_enabled_by_default(self):
         # "open" is the default preference, but the panel only reaches the
-        # screen in expert mode — see ExpertModeRenderingTests
+        # screen in Expert mode — see ExpertModeRenderingTests
         classes = tree_classes(self.render({"expertMode": True}))
         self.assertNotIn("hidden", classes)
         self.assertNotIn("disabled", classes)
@@ -2923,12 +2942,12 @@ class ElementTreeRenderingTests(unittest.TestCase):
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
 class ExpertModeRenderingTests(unittest.TestCase):
-    """Edit (the header button) gates diagram building. Off by default, so
-    a first-time reader sees the predefined views and nothing to build
-    with."""
+    """Spec 0044: the page opens in Standard mode, which already edits
+    (drag, the edit bars, the right-click menu). The Expert button adds
+    the element tree, Display, More, Save, Revert, and new view."""
 
-    EXPERT_ONLY_IDS = ["treeBtn", "newViewBtn", "renameViewBtn",
-                       "deleteViewBtn", "unhideBtn"]
+    EXPERT_ONLY_IDS = ["treeBtn", "newViewBtn", "saveBtn", "revertBtn"]
+    EXPERT_ONLY_MENUS = ["displayWrap", "moreWrap"]
 
     @classmethod
     def setUpClass(cls):
@@ -2950,10 +2969,10 @@ class ExpertModeRenderingTests(unittest.TestCase):
         assert m, "body tag not found"
         return (m.group(1) or "").split()
 
-    def test_expert_mode_off_by_default_and_hides_the_tree(self):
+    def test_standard_mode_by_default_and_hides_the_tree(self):
         dom = self.render()
         self.assertNotIn("expert", self.body_classes(dom))
-        # the tree is a building control, so it is off screen even though
+        # the tree is an Expert control, so it is off screen even though
         # treeOpen (the user's preference) is still true
         self.assertIn("hidden", tree_classes(dom))
 
@@ -2966,51 +2985,60 @@ class ExpertModeRenderingTests(unittest.TestCase):
         dom = self.render({"expertMode": True, "treeOpen": False})
         self.assertIn("hidden", tree_classes(dom))
 
-    def test_building_controls_are_marked_expert_only(self):
+    def test_expert_controls_are_marked_expert_only(self):
         dom = self.render()
         for el_id in self.EXPERT_ONLY_IDS:
-            m = re.search(r'<button[^>]*id="%s"[^>]*>' % el_id, dom) or                 re.search(r'<button[^>]*class="[^"]*"[^>]*id="%s"' % el_id, dom)
+            m = re.search(r'<button[^>]*id="%s"[^>]*>' % el_id, dom)
             self.assertIsNotNone(m, f"{el_id} not found")
             self.assertIn("expert-only", m.group(0), el_id)
+        # Display and More are hidden as whole menus
+        for wrap_id in self.EXPERT_ONLY_MENUS:
+            m = re.search(r'<div[^>]*id="%s"[^>]*>' % wrap_id, dom)
+            self.assertIsNotNone(m, f"{wrap_id} not found")
+            self.assertIn("expert-only", m.group(0), wrap_id)
+        display = dom.split('id="displayWrap"')[1].split('id="moreWrap"')[0]
+        more = dom.split('id="moreWrap"')[1].split('class="grow"')[0]
+        self.assertIn('id="displayBtn"', display)
+        for item_id in ["moreBtn", "reloadBtn", "renameViewBtn",
+                        "deleteViewBtn", "unhideBtn"]:
+            self.assertIn('id="%s"' % item_id, more, item_id)
+        self.assertNotIn("edit-only", dom)
 
-    def test_reading_controls_stay_available(self):
+    def test_standard_controls_stay_available(self):
         dom = self.render()
-        for el_id in ["fitBtn", "expertBtn", "zoomIn", "zoomOut",
-                      "displayBtn", "moreBtn"]:
+        for el_id in ["fitBtn", "expertBtn", "zoomIn", "zoomOut", "copyLinkBtn",
+                      "projectsBtn", "exampleBtn", "undoBtn", "redoBtn",
+                      "assistantToggle"]:
             m = re.search(r'<button[^>]*id="%s"[^>]*>' % el_id, dom)
             self.assertIsNotNone(m, f"{el_id} not found")
             self.assertNotIn("expert-only", m.group(0), el_id)
-            self.assertNotIn("edit-only", m.group(0), el_id)
-        # The header dropdown replaced the home-page overlay, so a reader
-        # can change views without turning Edit on.
         drop = re.search(r'<select[^>]*id="viewDropdown"[^>]*>', dom)
         self.assertIsNotNone(drop, "viewDropdown not found")
         self.assertNotIn("expert-only", drop.group(0))
-        self.assertNotIn("edit-only", drop.group(0))
-
-    def test_authoring_controls_wait_for_edit(self):
-        dom = self.render()
-        for el_id in ["saveBtn", "revertBtn"]:
-            m = re.search(r'<button[^>]*id="%s"[^>]*>' % el_id, dom)
-            self.assertIsNotNone(m, f"{el_id} not found")
-            self.assertIn("edit-only", m.group(0), el_id)
         self.assertNotIn("expert", self.body_classes(dom))
-        # Display and More stay on the header; their panels are not clipped
-        self.assertIn('id="displayMenu"', dom)
-        self.assertIn('id="moreMenu"', dom)
-        self.assertIn("«part def» keywords", dom)
-        self.assertIn("docs on node", dom)
+        # the menus open below the header when Expert shows them
         self.assertNotIn("overflow-x: auto", dom)
 
     def test_toggle_button_present_and_reflects_state(self):
         off = self.render()
-        self.assertIn('id="expertBtn"', off)
-        self.assertIn('aria-pressed="false"', off)
+        self.assertRegex(off, r'<button[^>]*id="expertBtn"[^>]*aria-pressed="false"[^>]*>Expert</button>')
         on = self.render({"expertMode": True})
         self.assertIn('aria-pressed="true"', on)
 
+    def test_edit_bars_show_in_standard_mode(self):
+        # Standard mode edits: no CSS rule hides an edit bar outside
+        # Expert mode, and the gestures do not wait for it
+        dom = self.render()
+        self.assertNotIn("body:not(.expert) #activityBar", dom)
+        self.assertNotIn("body:not(.expert) #contextBar", dom)
+        self.assertNotIn("body:not(.expert) #stakeholderBar", dom)
+        page = self.srv.get("/")
+        self.assertNotIn("if (!expertMode) return;", page)
+        self.assertNotIn("&& expertMode", page)
+        self.assertIn("function swallowClick()", page)
+
     def test_empty_view_hint_points_at_the_method(self):
-        # spec 0036: the hint is the same with Edit off and on, because
+        # spec 0036: the hint is the same in Standard and Expert mode, because
         # neither mode adds elements from the tree any more
         views = {"v": {"name": "V", "elements": [], "nodes": {},
                        "hiddenEdges": [], "view": None, "options": {}}}
@@ -13756,9 +13784,10 @@ class ContextEditTests(unittest.TestCase):
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
 class ContextEditDomTests(unittest.TestCase):
-    """spec 0038: the Add external entity bar shows on a context view in Edit mode."""
+    """spec 0038: the Add external entity bar shows on a context view;
+    spec 0044: in Standard mode too."""
 
-    def render(self, view_name, expert=True):
+    def render(self, view_name, expert=False):
         views = {"v": {"name": view_name, "elements": ["TestPkg::Motor"], "nodes": {},
                        "hiddenEdges": [], "view": None, "options": {}}}
         srv = ServerFixture(views=views)
@@ -13774,8 +13803,11 @@ class ContextEditDomTests(unittest.TestCase):
         self.assertIsNotNone(m, "contextBar not found")
         return (m.group(1) or "").split()
 
-    def test_context_view_in_edit_mode_shows_the_bar(self):
+    def test_context_view_in_standard_mode_shows_the_bar(self):
         self.assertNotIn("hidden", self.bar(self.render("Context")))
+
+    def test_context_view_in_expert_mode_shows_the_bar(self):
+        self.assertNotIn("hidden", self.bar(self.render("Context", expert=True)))
 
     def test_other_view_hides_the_bar(self):
         self.assertIn("hidden", self.bar(self.render("Logical Architecture")))
