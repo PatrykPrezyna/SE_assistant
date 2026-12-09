@@ -1,0 +1,1774 @@
+14
+Cases
+In SysML v2, cases provide a formal, reusable mechanism for conducting structured analysis, evaluation, and verification activities directly within the model.
+Whereas calculations provide the mathematical machinery for computing values
+and constraints encode conditions that must hold true, cases offer a container for
+performing and orchestrating these computations in support of engineering decision-making. They allow the modeler to define analytical scenarios, evaluate alternatives, explore design trade-offs, or verify conformance to requirements, all
+in a way that is reproducible, traceable, and executable within the modeling
+environment.
+
+Conceptually, a case is a specialization of a calculation, but with a purpose that
+goes beyond computing a single result. A calculation defines a function, something that maps inputs to outputs without side effects. A case, by contrast, defines
+an evaluation context: a structured activity in which calculations, constraints, and
+parameter assignments come together to answer a question. That question might
+be "Does this system satisfy this requirement under nominal conditions?", "What
+is the impact of selecting one component over another?", or "What is the expected
+performance of the subsystem under different environmental assumptions?" A
+case therefore provides a model-based setting for addressing a particular analytical question: one in which we may evaluate, compare, check, or select.
+
+Rather than defining analyses externally (in spreadsheets, MATLAB scripts, or
+hand calculations), the engineer can embed their structure, ranges, assumptions,
+scenarios, and acceptance criteria directly in the SysML model. This makes the basis for engineering decisions visible and traceable within the model.
+
+Cases support model-based systems engineering workflows by helping
+engineers:
+
+          Define structured analysis and trade-study scenarios
+          Capture assumptions, input data, and acceptance criteria
+          Make engineering evaluations repeatable and traceable
+          Automate verification against requirements when supported by the model-
+          ing tool
+          Reuse analysis patterns across the model
+
+Embedding these analytical tasks in the model creates opportunities for automation when supported by the underlying modeling tool. A case can be executed or
+evaluated when it is constructed using calculations, constraints, and expressions
+that the tool supports. Even when the system model cannot be fully executed, the
+case definition still documents the structure of the analysis—inputs, outputs, constraints, assumptions, and acceptance criteria—and therefore supports review,
+traceability, and eventual automation.
+
+It is important to distinguish cases from use cases, which were covered in detail in
+Chapter 5. Use cases describe how external actors interact with the system, including its functional threads, interactions, and intended usage scenarios. Cases
+in this chapter serve an entirely different purpose. They are not behavioral stories about system operation; they are analytical structures used for reasoning
+about the system. While the names are similar, the underlying concepts are
+distinct.
+
+Cases come in several forms, each supporting a different type of engineering
+question. The most general form is the generic case, which provides a flexible container for parameterized evaluation. More specialized forms include:
+
+          Analysis cases, which evaluate system properties or performance
+          Trade studies, which compare alternatives across multiple criteria (and are
+          technically a specialization of analysis cases)
+          Verification cases, which formally check whether the system satisfies
+          requirements
+
+Each type of case builds on the foundation provided by calculations and constraints but extends them with structure suitable for engineering analysis. An
+analysis case may declare the parameters of interest, apply relevant assumptions,
+perform calculations, and compute or report outcomes. A trade study may examine collections of alternatives and compute measures of effectiveness. A verification case links directly to requirements and uses constraints, calculations, and acceptance criteria to determine compliance.
+
+As an evaluation context, a case declares the conditions under which an analysis
+is performed, the values that are provided or swept, the calculations or constraints that will be evaluated, and the indicators that determine success. This
+connects cases directly to requirements and design. Requirements define what
+must be true; design creates a realizable system that can satisfy those requirements; cases provide a way to reason formally about either.
+
+A requirement can include assumed constraints and require constraints, while a
+verification case can bind its inputs to the parameters of the requirement and
+evaluate whether the system satisfies its mandate. Together, these elements connect specification, design, and evaluation within the model.
+
+From a modeling perspective, a case (like a calculation) may declare parameters,
+intermediate attributes, local calls to calculation definitions, and expressions used
+to evaluate outcomes. But unlike a calculation (which must end with a single returned value), cases may contain multiple internal computations, multiple acceptance conditions, and logical structure supporting layered evaluation. A case may
+compute several diagnostic values, check multiple constraints, record intermediate results, and produce a structured outcome. Some cases produce a scalar output; others produce a set of values or a structured report. Some cases are deterministic; others may incorporate variability or ranges. Some cases are purely
+declarative; others rely on textual representations to interface with external
+analysis tools.
+
+Cases also support reuse. An analysis case defined at the subsystem level can be
+specialized for individual components. A trade study structure can be reused
+across alternatives. A verification case defined at the system level can be applied
+to lower-level requirements. Because cases are model elements, they inherit all
+the strengths of SysML v2 modeling: specialization, redefinition, binding, import, and traceability.
+
+Finally, cases support progressive elaboration. Early in the lifecycle, a case may
+represent a qualitative assessment with simple placeholders. Over time, as the design matures, more parameters, assumptions, and calculations can be added.
+Eventually, the case may become fully executable or linked directly to high-fidelity analysis or simulation tools. This makes cases adaptable to the systems engineering lifecycle, supporting everything from initial architecture exploration to
+detailed verification planning.
+
+The remainder of this chapter focuses on the four major kinds of cases relevant to
+engineering modeling.
+
+Chapter 5 already covered use cases in depth; functional behavior will not be revisited here. Instead, you will explore the analytical side:
+
+          Generic cases – the foundational case construct
+          Analysis cases – structured evaluations of system properties
+          Trade studies – systematic comparison of alternatives (a specialization of
+          analysis cases)
+          Verification cases – cases that evaluate system conformance to requirements
+
+The following sections examine each form through examples and modeling
+guidance.
+
+Generic cases
+Generic cases are the foundational case construct in SysML v2. They represent
+the most flexible and semantically neutral form of a case, a structured, parameterized evaluation scenario that takes inputs, applies declarative analytical logic,
+and produces a result. Every other form of case, including use cases, analysis
+cases, trade studies, and verification cases, inherits from this generic structure
+and adds specialized semantics tailored to specific systems engineering
+workflows.
+
+Although generic cases can be used directly, many modeling scenarios are better
+represented by one of the specialized case constructs:
+
+          Use cases (behavioral interaction scenarios covered in Chapter 5)
+          Analysis cases (computations evaluating performance or behavior)
+          Trade studies (a structured comparison of alternatives, a specialization of
+          analysis cases)
+          Verification cases (evaluating whether a requirement is satisfied by a
+          subject)
+
+These specialized forms impose constraints and structural conventions that simplify and standardize common engineering activities. By contrast, a generic case
+is intentionally broad. Its purpose is to define the base semantics and structural
+capabilities that all other case kinds inherit. A generic case can also be useful
+when the modeler needs to bind the objective requirement to something other
+than the result or the subject. This point is examined more deeply in the following
+subsection.
+
+Structure of a generic case
+
+Because a generic case is a direct specialization of calc def , it inherits the core
+properties of calculations:
+
+          A required return value
+          A set of input, output, and inout parameters
+          Local attributes for intermediate results
+          Declarative binding-based expressions (not assignments)
+          No sequencing, no looping, and no imperative control flow
+
+A generic case adds distinguished parameters that structure the evaluation
+scenario:
+
+Subject
+The entity being evaluated. This is the focal point of the case.
+
+Objective
+The analytical question or goal of the case. It expresses what the case is intended
+to measure, determine, or validate.
+
+Actors
+Additional external entities whose behavior, data, or conditions influence the
+scenario.
+
+Result
+A required return parameter that provides the final computed outcome of the
+case.
+
+These four elements form the backbone of any case, and specialized case kinds
+override or constrain how these elements are bound. The following subsections
+examine these elements in more detail.
+
+Subject: the entity being evaluated
+
+The subject represents the primary element under evaluation. It is always a usage of some part, item, or more abstract element of the model.
+
+          An analysis case uses the subject's state to compute a result
+          A verification case tests whether the subject satisfies a requirement
+          A generic case may use the subject in any structurally meaningful way
+
+Example:
+
+      subject heater : SpaceHeater;
+
+Here, the case evaluates something about the heater. All calculations and constraints inside the case may reference the subject directly (e.g.,
+heater.currentDraw , heater.temperature ).
+
+Actors: external participants or influencers
+
+Actors represent the entities outside the subject that participate in, influence, or
+otherwise matter to the scenario. Actors must be parts, rather than items or more
+generic occurrences. Actors can be:
+
+          People
+          External systems
+          Environmental contexts
+          Subordinate equipment
+          Collaborating agents
+
+Example:
+
+      actor thermostat : Thermostat;
+      actor environment : Room;
+
+In this example, the thermostat and room influence the heater's behavior but are
+not the subject of the case.
+
+Objective: the condition to be satisfied
+
+Every case has an objective, which is a specialized requirement usage. The objective expresses the goal or success condition of the case. Since an objective is a kind
+of requirement, it must have a subject. However, the subject of the objective is the
+result of the case rather than the case subject; this binding is implicit unless the
+objective explicitly identifies another subject.
+
+By default, the objective's subject is implicitly bound to the result of the case, except in specialized cases that override this rule (e.g., verification cases bind the
+objective requirement to the subject).
+
+The objective appears inside the case using the following pattern:
+
+      objective HeatAchievement {
+          require constraint heaterWarmEnough {
+                      heater.outputTemp >= 22 ['°C']
+               }
+      }
+
+The objective may contain:
+
+          require constraints
+          Optional assume constraints (only for requirements, not typical in generic
+          cases)
+          Local attributes
+
+With these core elements defined, the next example shows how they work together in a complete generic case.
+
+A simple example bringing these parameters together
+
+The following complete example illustrates how the subject, actors, objective, calculations, and constraints all fit together in a generic case. This case models a
+BatteryDischargeCase , which evaluates whether a battery will meet load demands for a specified mission.
+
+      package BatteryCaseExample {
+          private import ScalarValues::*;
+          private import SI::*;
+               private import RealFunctions::*;
+               part def Battery {
+                   attribute capacity : Real;                  // in amp-hours
+                      attribute voltage : Real;
+                      attribute internalResistance : Real;
+               }
+               part def MissionLoad {
+                      attribute avgCurrentDraw : Real;         // in amps
+                      attribute duration : TimeValue;
+               }
+               calc def EstimateDrop {
+                   in I : Real;
+                   in R : Real;
+                   return : Real;
+                      I * R             // voltage drop = I * R
+               }
+               case def BatteryDischargeCase {
+                      subject batt : Battery;
+                      actor load : MissionLoad;
+                      attribute drop : Real = EstimateDrop(I = load.avgCurrentDraw,
+                                                           R = batt.internalResistance);
+                      attribute ampHoursConsumed : Real =
+                          load.avgCurrentDraw * (load.duration / 1 [h]);
+                      return remainingCapacity : Real = batt.capacity - ampHoursConsumed;            // final result
+                      objective MissionSuccess {
+                          require constraint preservedCap {
+                              remainingCapacity >= 0.20 * batt.capacity
+                          }
+                      }
+               }
+      }
+
+This case might be better cast as an analysis case, but it serves to show the primary features of a case:
+
+ 1.       Subject:
+
+               batt : Battery
+
+          1.       The case evaluates whether the battery remains sufficiently charged
+                   for the mission.
+ 2.       Actors:
+
+               load : MissionLoad
+
+          The actor represents the external mission load profile (current draw and
+          duration).
+ 3.       Calculations:
+          1.       EstimateDrop computes voltage drop based on load and internal
+                   resistance
+          2.       Local attributes compute consumed amp-hours and remaining capacity
+ 4.       Result:
+
+               remainingCapacity : Real
+
+          This is the final value returned by the case and used by default for checking
+          the objective.
+ 5.       Objective requirement:
+          Bound is implicitly bound to the case result and ensures that the battery re-
+          tains at least 20% capacity after mission load.
+
+This compact example illustrates the power of the generic case:
+
+          Distinguished parameters clearly identify what the case is about
+          Local calculations allow the case to perform meaningful engineering
+          evaluation
+          The objective provides a formal requirement expressing success
+          Actors contextualize the case with external influences
+          The result provides traceability, reuse potential, and structured evaluation
+
+All specialized cases inherit this structure but constrain the meanings of these parameters, which is why understanding generic cases is essential.
+
+How generic cases are used
+
+While use cases, analysis cases, trade studies, and verification cases each come
+with domain-specific semantics, generic cases are preferred when:
+
+          The analytical logic does not fit one of the predefined specializations
+          A case's objective must be bound to something other than the subject or the
+          result
+          You need to model a general-purpose evaluative scenario
+          The analysis or evaluation involves unusual actor relationships
+          You need a reusable computational case pattern that will later be specialized
+
+Generic cases support structured analytical thinking, enabling engineers to embed the reasoning behind design choices, evaluations, or assessments directly
+within the model.
+
+When a generic case must be used
+Specialized cases impose certain semantic bindings:
+
+          Analysis case: The objective is always bound to the result of the analysis
+          Verification case: The objective is always bound to the case's subject (the
+          system under test)
+          Use case: The objective typically expresses a behavioral outcome delivered
+          to an actor
+
+These constraints are extremely helpful when the evaluation fits the common patterns of analysis, comparison, or verification. But they make it impossible to represent scenarios where the objective of the case refers to:
+
+          A specific actor, elevating an external participant to the primary entity con-
+          strained by the case's success requirement
+          A cross-system effect
+          A condition involving elements other than the result or the subject
+
+In these situations, only the generic case has the flexibility to override the default
+objective binding and rebind the objective's subject to the entity that actually
+matters.
+
+Why generic cases matter
+
+The following example, defined using a generic case definition ( case def ), illustrates the critical modeling flexibility required when a system's objective must
+constrain an entity external to the primary subject or the direct calculation result.
+
+While a case definition is a kind of calculation definition that produces a result
+intended to achieve a specific objective regarding a given subject, specialized case
+types impose strict constraints on where the objective's requirement must be
+bound: an analysis case must constrain its result, and a verification case must
+constrain its subject (the system under test).
+
+The DeliveryCapacityCase uses the flexibility of the generic case to override the
+default objective binding (which normally targets the case result). Its
+FeasibilityCheck objective instead constrains the capabilities of an external entity, the DeliveryFleet actor, to determine whether its resources can meet the
+demands of the planned route. The following logistics example shows how this
+pattern works.
+
+Delivery capacity example
+The following example models a logistics planning system that determines the
+distance and number of drivers required for a planned route.
+
+      package LogisticsExample {
+          private import ScalarValues::*; // Provides Real, Natural [6, 7]
+          private import SI::*;          // Provides standard units (e.g., [km], [driver])
+          // Define the type of output produced by the planning system
+          item def PlannedRoute {
+              attribute requiredDistance : LengthValue;
+              // DistanceValue is a kind of LengthValue [8]
+              attribute requiredDrivers : Natural;
+                      // Count of needed drivers
+               }
+               // The Case Subject: The system performing the calculation
+               part def LogisticsPlanner {
+                   // Simple property to show the Planner is the subject
+                   attribute isOptimized : Boolean = true;
+               }
+               // The Actor: The external entity whose resources we are constraining
+               part def DeliveryFleet {
+                   // Intrinsic resource properties of the actor
+                   attribute maxRange : LengthValue = 1000 [km];
+                   attribute availableDrivers : Natural = 50;
+               }
+               // Placeholder Calculation Logic (produces the result)
+               calc def CalculateRouteFeasibility {
+                   // Simulates complex logic yielding route requirements
+                   in startLocation : String;
+                   in endLocation : String;
+                   return route : PlannedRoute = new PlannedRoute(450[km],5);
+               }
+               // --- 2. GENERIC CASE DEFINITION ---
+               case def DeliveryCapacityCase {
+                       // The system performing the planning
+                   subject planner : LogisticsPlanner;
+                       // The external resource pool (the entity to constrain)
+                   actor fleet : DeliveryFleet;
+                       // The result of the planning (the data to check)
+                   return plannedRoute : PlannedRoute;
+                   plannedRoute = CalculateRouteFeasibility(
+                          startLocation = "A", endLocation = "B"
+                          );
+                   objective FeasibilityCheck {
+                       // The subject of the requirement is explicitly bound
+                       // to the external 'fleet' actor, not the case result
+                       // (plannedRoute) or case subject (planner).
+                       subject fleet : DeliveryFleet;
+                       require constraint ResourceAvailability {
+                           fleet.maxRange >= plannedRoute.requiredDistance and
+                               fleet.availableDrivers >= plannedRoute.requiredDrivers
+                       }
+                   }
+               }
+      }
+
+This example models a planning scenario in which a logistics system generates a
+route and then checks whether a particular delivery fleet has the resources
+needed to carry it out. The LogisticsPlanner is the part that performs the calculation; the DeliveryFleet is an external actor whose intrinsic capacities (its
+maximum driving range and its pool of available drivers) limit what routes it can
+support. The calculation produces a PlannedRoute instance, which captures the
+distance and staffing requirements of the proposed trip.
+
+The interesting aspect of this example is the relationship among these three elements: the system that performs the calculation, the external actor whose capabilities matter, and the result that the calculation produces. The case ties these together: the planner produces the planned route, but the central question of the
+case is not about how the planner behaves, nor is it a requirement on the route's
+numeric properties. Instead, the point of the case is to evaluate whether this particular fleet can support that particular route.
+
+This is expressed directly in the objective. The objective's subject is not the planner, nor is it the calculated route, which would be the natural subject of an analysis case. Instead, the objective's subject is the fleet. The constraint compares the
+fleet's resources with the demands implied by the route. The question is essentially, "Can this fleet do it?" The route supplies the values used in the check, while
+the fleet is the entity being constrained.
+
+This role pattern does not match the specialized case forms. It is not an analysis
+case because the requirement is not about the returned route itself. It is not a verification case because the objective is not about whether the planner satisfies a requirement. It is also not a use case, since nothing here describes a goal-directed
+interaction between an actor and the system.
+
+A generic case is therefore the right choice. A generic case makes no assumptions
+about the semantic relationship among the subject, the actor, the result, and the
+objective. It allows the modeler to express exactly what is happening here: a system produces a route, and the case evaluates whether an external actor, the fleet,
+has sufficient resources to realize it. The objective hangs on the actor, not the output of the calculation and not the system doing the work. This flexibility is precisely what the generic case is designed to support.
+
+The flexibility of generic cases is useful when the objective does not fit a predefined pattern. When the analytical question is specifically about a computed result, however, an analysis case provides a more precise specialization.
+
+Analysis cases
+Analysis cases are a specialization of the generic case construct, tailored for situations in which the primary purpose is to compute and evaluate some derived
+property of interest. Like all cases, an analysis case has a subject, may declare actors, produces a result, and defines one or more objectives that express what must
+hold for that result. What distinguishes an analysis case is the tight coupling between the produced result and the objective: the objective's subject is the analysis
+result itself. In other words, where a generic case leaves the relationship between
+subject, result, and objective open, an analysis case tells you exactly what to expect: the requirements are about the output of the calculation.
+
+This makes analysis cases particularly effective whenever a system must compute
+a derived metric or performance value and then assess whether it falls within acceptable bounds. Fuel-economy estimates, power-budget calculations, latency assessments, thermal load computations, and sizing estimates are all common examples. The system (or algorithm) under analysis becomes the case's subject; its
+computed output becomes the result; and the objective expresses the evaluation
+criteria for that result.
+
+Because analysis cases focus on the quality or acceptability of the computed value
+rather than on the behavior of the subject, they naturally support model-driven
+decision making. They are also often chained or parameterized: analysis cases
+may be repeated over varying inputs, used to drive architectural trade studies, or
+tied directly to requirements that define performance thresholds. (Trade studies
+are such a common analysis case that the standard includes them in the
+TradeStudies library. They are discussed in the next section.)
+
+Despite this specialization, analysis cases remain cases: they share the overall
+structure, the ability to include calculation logic, and the familiar pattern of a subject, a result, and one or more objectives. They simply narrow the semantics so
+that you know the objective evaluates the result, rather than the system or any external entity.
+
+Analysis cases appear throughout systems engineering wherever a model must
+compute and evaluate some derived property of interest. They are frequently
+used to perform rollups, such as total power consumption across subsystems, aggregate weight and balance, or overall cost estimation, but they also support
+deeper evaluative analyses, including thermal behavior, timing and performance
+assessments, safety margin calculations, and reliability or availability projections.
+In each of these, the case computes a quantitative result and then determines
+whether that value satisfies mission, design, or regulatory constraints.
+
+Common applications of analysis cases include:
+
+          Total power consumption or power-budget rollup
+          Mass properties: weight, center of gravity, and balance calculations
+          Cost analysis and lifecycle cost estimation
+          Timing and performance analysis (latency, throughput, cycle time)
+          Thermal or cooling-load calculations
+          Safety margin evaluation (stresses, loads, clearances)
+          Reliability, failure probability, or availability analysis
+          Resource sufficiency checks (fuel, bandwidth, memory, crew, and so on)
+
+Example: Cooling analysis case
+
+The following model illustrates a simple but complete analysis case. It evaluates
+whether a computed cooling load remains within the acceptable operating envelope of a hypothetical refrigeration subsystem. All declarations needed by the case
+are included within the example, so no concepts are referenced but not defined.
+
+      package CoolingAnalysisExample {
+          private import ScalarValues::*;
+               private import SI::*;
+               private import ISQ::*;
+               // Represents the heat load to be managed by the refrigeration system.
+               attribute def HeatLoad :> PowerValue;
+               // The subject of the analysis: a cooling subsystem with a known capacity.
+               part def CoolingSubsystem {
+                   attribute coolingCapacity : PowerValue = 750[W];
+               }
+               // Calculation that estimates the heat load under given conditions.
+               calc def EstimateHeatLoad {
+                   in ambientTemp : TemperatureValue;
+                   in internalTemp : TemperatureValue;
+                   return load : HeatLoad;
+                   (ambientTemp - internalTemp) * 10[W/'°C']
+               }
+               // --- ANALYSIS CASE ---
+               analysis def CoolingLoadAnalysis {
+                   subject cooler : CoolingSubsystem;
+                   return loadResult : HeatLoad =
+                       EstimateHeatLoad(ambientTemp = 35['°C'], internalTemp = 5['°C']);
+                   objective LoadWithinCapacity {
+                           require constraint NotOverloaded {
+                               loadResult <= cooler.coolingCapacity
+                           }
+                      }
+               }
+      }
+
+This example illustrates a straightforward analysis case whose purpose is to determine whether a refrigeration subsystem can handle the heat load imposed by
+its operating conditions. The subject of the analysis is a CoolingSubsystem ,
+which declares its intrinsic cooling capacity as a simple power value. Nothing
+about the subsystem's behavior is being examined here; the point is purely quantitative: how much heat must be removed, and is the subsystem capable of removing it?
+
+The analysis is driven by the EstimateHeatLoad calculation. Given an ambient
+and internal temperature, this calculation returns a HeatLoad value representing
+the cooling demand. The example keeps the logic intentionally simple: the difference between outside and inside temperatures is scaled by a constant factor. This
+yields a single numeric result— loadResult —that becomes the focus of the
+analysis.
+
+The analysis case then expresses its purpose entirely through the objective
+LoadWithinCapacity . Unlike a generic case, where the subject of the objective
+may be the system, an actor, or some other entity, the defining feature of an
+analysis case is that the objective evaluates the result produced by the case itself.
+That is exactly what happens here: the constraint in the objective compares the
+computed loadResult directly against the subsystem's cooling capacity. If the
+load exceeds the capacity, the objective is violated; if not, the subsystem is
+deemed adequate for the given conditions.
+
+This pattern captures the essence of analysis cases: compute a derived value of interest and then evaluate that value against well-defined criteria. The structure is
+compact, readable, and expressive; this is precisely why analysis cases are such a
+natural fit for performance assessments, sizing estimates, power budgets, and
+similar engineering evaluations.
+
+Example: Minimal focusing distance analysis case
+
+The next example is slightly more complex. Although analysis cases can be applied to highly complex engineering domains, they are equally valuable for simple, focused engineering questions that rely on mathematical relationships.
+Optical systems offer an especially clear illustration.
+
+A basic two-lens telescope provides a classic thin-lens problem: given two lenses
+and a limited focusing travel, how close can an object be and still be brought into
+focus? This kind of computation (deriving a scalar performance value from system parameters and then evaluating whether it meets a requirement) is exactly
+what analysis cases are designed for. The following example shows how a twolens telescope can be modeled using items and pure calculations, and how an
+analysis case can compute the telescope's minimum focusing distance and check
+it against a design constraint. Schematically, Figure 14.1 shows the relevant aspects of the problem.
+
+With the optical relationships established, the model can now express the calculation and its evaluation criteria directly in SysML v2.
+
+Figure 14.1 – Telescope minimum focusing distance analysis
+
+In a simple two-lens (Keplerian) telescope, each lens has its own focal length, and
+the geometric relationship between these focal lengths determines how the system forms and magnifies images. Here, focalLength ₁ is the focal length of the objective lens, the large lens at the front of the telescope that gathers nearly parallel
+rays from a distant object and brings them to a real intermediate focus inside the
+tube. Similarly, focalLength ₂ is the focal length of the eyepiece lens, the smaller
+lens nearest the observer's eye, and it is measured from the eyepiece to the same
+intermediate focus point, which serves as the eyepiece's own focal plane when
+the telescope is focused at infinity. Because both lenses meet at this shared focal
+point, the separation between the two lenses in a properly configured telescope
+equals the sum of their focal lengths: separation = focalLength₁ +
+focalLength₂ . This alignment ensures that the eyepiece receives the real image
+formed by the objective exactly at its focal plane, producing parallel output rays
+and a relaxed, infinity-focused viewing experience.
+
+The code is presented in two parts. This first part provides the subject and pure
+calculations used by the analysis:
+
+      package TwoLensTelescopeAnalysis {
+               private import ScalarValues::*;
+               private import ISQ::*;
+               private import SI::*;
+               // --- OPTICAL STRUCTURE ---
+               // Simple data item capturing the two-lens configuration.
+               item def TwoLensOptic {
+                   attribute focalLength1 : LengthValue; /* objective lens */
+                      attribute focalLength2 : LengthValue;          /* eyepiece or secondary */
+                      attribute separation   : LengthValue;          /* distance between lenses */
+               }
+               // The telescope being analyzed.
+               part def Telescope {
+                   doc /*
+                       A simple two-lens telescope with a fixed separation between the
+                          lenses and a limited range over which the image plane (sensor or
+                          eyepiece) can be moved for focusing. The optical design also
+                          includes a requirement on how close the telescope must be able
+                          to focus on nearby objects.
+                          */
+                      item optics : TwoLensOptic {
+                           :>> focalLength1 = 0.50[m];
+                           :>> focalLength2 = 0.10[m];
+                           :>> separation   = 0.60[m];
+                      }
+                      // Maximum travel of the image plane beyond the infinity-focus position.
+                      attribute maxImagePlaneTravel : LengthValue = 0.02[m];
+                      // Design requirement: telescope must focus on objects at or closer than this.
+                      attribute requiredMinFocus : LengthValue = 5.0[m];
+               }
+               // Effective focal length of two separated thin lenses on a common axis.
+               // 1/f_eff = 1/f1 + 1/f2 - d/(f1 * f2)
+               calc def ComputeEffectiveFocalLength {
+                   in optics : TwoLensOptic;
+                   return f_eff : LengthValue;
+                   1 / (
+                            (1 / optics.focalLength1)
+                          + (1 / optics.focalLength2)
+                          - (optics.separation / (optics.focalLength1 * optics.focalLength2))
+                      )
+               }
+               // Minimum object distance that can be brought into focus by moving
+               // the image plane from the infinity-focus position out by 'focusTravel'.
+               //
+               // Thin-lens relation: 1/f = 1/do + 1/di
+               // Assume:
+               // - At infinity focus, di = f_eff.
+               // - Maximum di = f_eff + focusTravel.
+               // Solve for do_min at di = f_eff + focusTravel:
+               //    do_min = 1 / (1/f_eff - 1/(f_eff + focusTravel))
+               calc def ComputeMinFocusDistance {
+                   in f_eff : LengthValue;
+                   in focusTravel : LengthValue;
+                   return minObjectDistance : LengthValue;
+                   1 / (
+                       (1 / f_eff)
+                     - (1 / (f_eff + focusTravel))
+                   )
+               }
+
+This second part includes the analysis case itself.
+
+            // --- ANALYSIS CASE: MINIMUM FOCUSING DISTANCE ---
+             analysis def TelescopeMinFocusAnalysis {
+                 doc /*
+                     Purpose: Determine the minimum object distance that a two-lens
+                     telescope can bring into focus, given the effective focal length
+                     of its optics and the available image-plane travel.
+                     Intent: Compute the effective focal length of the two-lens
+                     combination, then use the thin-lens equation to derive the
+                     closest distance at which an object can be focused when the
+                     image plane is moved to its maximum extension.
+                     Usage: Bind a specific Telescope instance and evaluate whether
+                     the resulting minimum focusing distance meets the telescope's
+                     design requirement for nearby objects.
+                     */
+                 // The telescope whose close-focus capability is being analyzed.
+                 subject scope : Telescope;
+                 // Result of the analysis: minimum focusing distance for this design.
+                 return minFocusDistance : LengthValue =
+                     ComputeMinFocusDistance(
+                         f_eff = ComputeEffectiveFocalLength(optics = scope.optics),
+                         focusTravel = scope.maxImagePlaneTravel
+                     );
+                 // Objective: does the design meet its required minimum focusing distance?
+                 objective MeetsCloseFocusRequirement {
+                     subject minFocusDistance : LengthValue;
+                     require constraint WithinRequiredDistance {
+                         doc /*
+                             Purpose: Ensure that the computed minimum focusing distance
+                             is no greater than the telescope's requiredMinFocus value.
+                             Intent: Treat the analysis result (minFocusDistance) as the
+                             subject of evaluation and compare it against the design
+                             requirement captured on the Telescope.
+                             Usage: If this constraint holds, the optical and mechanical
+                             design provides sufficient close-focus capability; if not,
+                             adjustments to focal lengths or focus travel are required.
+                         */
+                         minFocusDistance <= scope.requiredMinFocus
+                     }
+                 }
+             }
+      }
+
+This example illustrates how an analysis case can combine structural definitions,
+mathematical relationships, and declarative objectives to answer a concrete engineering question. The problem is simple: a telescope built from two thin lenses
+has a fixed lens separation and a limited amount of image-plane travel. How close
+can an object be while still remaining focusable? The answer depends entirely on
+the optics and the available travel distance, and the model organizes these concerns into clear, reusable elements.
+
+The structural context is provided by the Telescope part. Its optics item supplies
+the focal lengths of the two lenses and the separation between them, forming the
+parameters of the two-lens combination. The telescope also has two scalar design
+values: how far the image plane can be moved outward from the infinity-focus
+position ( maxImagePlaneTravel ), and the required minimum focusing distance
+the telescope must be able to achieve ( requiredMinFocus ). The TwoLensOptic
+item serves as a compact, typed bundle of the optical parameters, and its value is
+provided using the :>> initializer pattern.
+
+The pure calculations capture the optical mathematics.
+ComputeEffectiveFocalLength computes the combined focal length of the twolens arrangement using the standard separated-lens formula. This value is then
+passed into ComputeMinFocusDistance , which applies the thin-lens equation to
+determine the closest object distance that can be focused when the image plane is
+extended to its mechanical limit. Both calcs are pure: they have no side effects, no
+iteration, and no dependencies beyond their inputs. This ensures they can be used
+safely in both the analysis computation and the objective constraint.
+
+The analysis case TelescopeMinFocusAnalysis orchestrates these computations.
+It identifies the Telescope as its subject, meaning the telescope's design parameters are what the analysis depends on. The case's result is minFocusDistance ,
+computed by chaining the two pure calcs: first computing the effective focal
+length, then computing the minimum focusing distance. This expresses the core
+analytic question in a single, readable expression.
+
+Finally, the objective MeetsCloseFocusRequirement evaluates whether the analysis result satisfies the telescope's design requirement. The requirement states that
+the computed minimum focusing distance must be less than or equal to the re‐
+quiredMinFocus attribute of the telescope. Because the objective's subject is the
+analysis result itself (and not the telescope or an external actor), this follows the
+canonical pattern for analysis cases: the requirement is about the value produced
+by the analysis.
+
+This is a good example of an analysis case because:
+
+          The problem involves deriving a scalar performance value from system
+          parameters
+          The calculations are pure mathematical relations, well-suited to calc def
+          The analysis result is directly evaluated against a requirement about that
+          result
+          The case is declarative and self-contained, without procedural behavior
+          The model reads as a clear chain: optical parameters → analysis computation
+          → requirement check
+
+In short, this telescope example captures the spirit of analysis cases: producing a
+quantitative result and determining whether it satisfies a stated performance
+criterion.
+
+Analysis cases evaluate a result against criteria. When the engineering question
+shifts from "Is this result acceptable?" to "Which alternative is best?", the same
+analytical structure leads naturally to a trade study.
+
+Trade studies
+Trade studies represent a specialized and highly structured form of analysis case,
+used when the purpose of the analysis is not merely to evaluate a result but to
+choose among competing alternatives. While an ordinary analysis case computes a
+single scalar quantity and tests that value against one or more objectives, a trade
+study computes a value for each alternative, compares them, and identifies the alternative that best satisfies a stated comparison criterion. This makes a trade
+study a natural and semantically rich extension of the analysis case form: the subject of the analysis is now a set of alternatives, the result is the chosen alternative,
+the evaluation is defined by a calculation, and the objective determines what best
+means.
+
+SysML v2 includes an explicit framework for modeling trade studies in the
+TradeStudies package of the Analysis Domain Library. This framework builds
+on the general analysis-case mechanism but adds additional structure for evaluating and selecting among alternatives in a repeatable and logically precise
+manner.
+
+How to perform trade studies
+
+A trade study is more than simply evaluating alternatives through a mathematical
+scoring function; it is a disciplined engineering workflow that moves from understanding the system's mission and behaviors to defining what best means in measurable terms. Figure 14.2 shows the major steps in this workflow, which progress
+from identifying key system functions to selecting the preferred solution. Each
+step contributes essential information that is ultimately captured in the formal
+SysML TradeStudy model: the alternatives, the evaluation function, the assessment criteria, and the trade-study objective. What follows is a detailed discussion
+of each stage of this process, reflecting widely used systems engineering practice.
+
+Figure 14.2 – How to perform trade studies
+
+The workflow begins by identifying the system functions whose performance differences will drive the comparison.
+
+Identify key system functions to optimize
+A trade study begins with understanding what the system must accomplish and
+which aspects of its behavior matter most to the decision at hand. Engineers examine relevant use cases, operational scenarios, mission threads, or behavior models
+to determine the core functions that drive system performance. Not every system
+function is equally important: the focus is on functions whose performance characteristics differ significantly across the alternatives and are sensitive to design
+choices. This step ensures the trade study is grounded in real mission behavior
+and system needs, rather than an ad hoc list of attributes. In practice, engineers
+often interact with domain experts to identify the behaviors or capabilities most
+affected by the design decision (such as endurance, power generation, detection
+accuracy, thermal performance, mobility, or computational throughput).
+
+Define candidate solutions
+Once the key behavioral drivers are known, the next step is to enumerate the feasible design solutions. These may include different architectures, configurations,
+technologies, off-the-shelf components, or internally developed subsystems. The
+intent is to generate a sufficiently diverse set of alternatives so that the trade
+space is meaningfully explored, while screening out options that are infeasible
+due to maturity, cost, or compatibility constraints. This step often involves conceptual sketches, preliminary performance estimates, and engineering judgment to
+pare down the list to a manageable number of candidates, typically between two
+and five, each of which is realistically viable. In the SysML model, these alternatives will become the population bound to studyAlternatives in the
+TradeStudy usage.
+
+Define the assessment criteria
+Assessment criteria are the attributes used to measure and compare alternatives. These are typically called key performance metrics (KPMs) or measures
+of effectiveness (MoEs) and represent the fundamental dimensions of goodness
+for the decision. Criteria may include performance attributes (such as thrust,
+range, or power output), cost measures, reliability or risk indicators, schedule
+drivers, or operational constraints. Each criterion must be measurable or computable, and collectively they should represent distinct and meaningful aspects of
+performance, not redundant or highly correlated properties. Selecting the right
+criteria is critical: poor or incomplete criteria produce misleading or low-value
+trade studies. This step produces one of the most important artifacts of the trade
+study: a clear, mission-aligned definition of the metrics by which alternatives will
+be evaluated.
+
+Specify weighting factors for each criterion
+Different criteria contribute differently to the overall decision. Weighting factors
+encode the relative importance of each criterion, allowing the evaluation to reflect
+stakeholder priorities or mission-critical concerns. For example, reliability may be
+far more important than cost in a safety-critical system, while mass and cost may
+dominate for a small satellite. Weighting factors are typically normalized so the
+total weight is 1.0, enabling direct interpretation and mathematical combination.
+Determining the weights may involve expert judgment, stakeholder negotiation,
+analytic hierarchy processes, or sensitivity exploration. In a SysML trade study,
+weights are often applied in the definition of the evaluation function, which incorporates each normalized score with its corresponding weight.
+
+Define utility functions
+Because assessment criteria may use different units, magnitudes, and directions
+(some should be maximized and some minimized for goodness), raw measurements cannot be combined directly. Utility functions (also known as value functions) convert each criterion into a normalized, dimensionless score (typically on
+a 0–10 or 0–1 scale) that expresses how good or bad a particular value is for that
+metric. These functions may be linear (the simplest case), piecewise-linear, or
+nonlinear, depending on domain significance. For example, going from 10 to 20
+km of range might be far more valuable than going from 100 to 110 km. Utility
+functions allow the trade study to incorporate domain expertise in how performance translates into value rather than merely relying on raw numerical values.
+
+Perform sensitivity analysis
+Sensitivity analysis explores how minor variations in weights, assumptions, or
+input values affect the outcome of the trade study. Because trade studies often involve uncertainty (estimation error, variability in performance, or subjectivity in
+weighting), understanding the robustness of the recommended solution is essential. A highly sensitive study, where slight changes in weights cause a different solution to be selected, may require revisiting criteria or weighting choices.
+Sensitivity analysis can reveal whether one alternative dominates across a wide
+range of conditions or whether the selection is brittle and dependent on narrow
+assumptions. Although SysML does not execute sensitivity analysis directly, the
+structure of the model supports such exploration by clearly separating evaluation
+functions, weights, and alternative definitions.
+
+Compute the overall effectiveness for each
+candidate solution
+The results of the previous steps come together here. For each alternative, the
+trade study computes an overall measure of effectiveness (MoE), typically a
+weighted sum of utility values across all assessment criteria. This produces a single composite score for each candidate, allowing direct comparison even when
+the underlying metrics differ in units and meaning. Alternatives can then be
+ranked from best to worst. In SysML, this is expressed through the evaluation‐
+Function , whose result is the scalar evaluation value for that alternative. The
+TradeStudy mechanism performs this evaluation separately for each alternative
+in studyAlternatives .
+
+Selecting a solution
+Finally, based on the specified objective (usually MaximizeObjective or
+MinimizeObjective ), the trade study selects the alternative whose overall effectiveness is best. The selection reflects the combined influence of the assessment
+criteria, their utility functions, and their weighting factors. This result is recorded
+in the selectedAlternative , which becomes part of the persistent system model
+and can be traced to the rationale and supporting assumptions. The decision is no
+longer implicit or ephemeral: the model captures why the chosen solution was
+preferred and what criteria and weights led to that conclusion. This makes trade
+studies an important analytical cornerstone in a model-based engineering
+workflow.
+
+The TradeStudies library framework
+
+The SysML v2 Analysis Domain Library provides a ready-made modeling framework for trade studies. The central construct is the TradeStudy , which is a specialization of AnalysisCaseDefinition . A TradeStudy introduces several predefined features:
+
+          studyAlternatives
+          The subject of the trade study: a nonempty collection of alternatives of any
+          type. A usage of the trade study binds this feature to the actual alternatives
+          being considered (for example, three candidate propulsion systems or two
+          radar architectures).
+          evaluationFunction
+          A CalculationDefinition that takes a single alternative as input and re-
+          turns a scalar value that serves as the basis of comparison. The calculation
+          may be as simple as returning one attribute of the alternative or as complex
+          as a weighted, normalized aggregation.
+          tradeStudyObjective
+          A requirement definition that embodies the comparison logic. The library
+          provides two concrete specializations:
+                   MaximizeObjective — selects the alternative with the maximum eval-
+                   uation value.
+                   MinimizeObjective — selects the alternative with the minimum eval-
+                   uation value.
+          Each objective includes the constraint that the selected alternative's evalua-
+          tion result equals the identified best value among all alternatives.
+          selectedAlternative
+          The result of the analysis: the alternative whose evaluation function result
+          satisfies the objective.
+
+Together, these elements define a complete structure for expressing a classical engineering trade-off study entirely within the language. With that structure in
+place, the next section explains how the library evaluates the alternatives and selects a result.
+
+How the library trade study works
+Once the alternatives, evaluation function, and objective are defined, a librarybased trade study follows a three-step evaluation sequence:
+
+          Evaluate each alternative
+                   The evaluationFunction is applied to every element of the studyAl‐
+                   ternatives collection, producing a corresponding set of scalar values.
+                   These values quantify how well each alternative meets the analysis
+                   criteria.
+          Determine the "best" value
+                   The tradeStudyObjective defines what the best value means: either
+                   the maximum or the minimum of the evaluation results. This is ex-
+                   pressed declaratively as a constraint over the collection of evaluation
+                   outcomes.
+          Select the winning alternative
+                   The trade study binds its selectedAlternative to the specific alterna-
+                   tive whose evaluation result matches the best value identified by the
+                   objective. This is the returned result of the analysis case.
+
+Because the library expresses this entirely in terms of pure calculations and
+declarative constraints, the model cleanly separates the alternatives, the evalua-
+
+tion logic, and the selection rule. When the modeler redefines the evaluation
+function or substitutes a different objective, the trade study automatically re-evaluates the alternatives based on the new criteria.
+
+Why trade studies are a special case of analysis cases
+
+Trade studies inherit the general analysis-case pattern: a subject, a result, calculations providing evaluated values, and objectives that constrain those values. But
+they introduce two key refinements:
+
+           The subject is a collection, not a single part or item
+           The objective is comparative, not absolute: it requires identifying the best
+           among multiple candidate evaluation results
+
+These refinements make trade studies ideal for engineering decisions where alternatives must be evaluated on a common basis. Because they are implemented as
+reusable analysis-case definitions, trade studies fit naturally into larger analytical
+workflows, requirements verification processes, and model-based decision
+frameworks.
+
+Guidance on trade studies
+
+The SysML TradeStudy mechanism provides a powerful and flexible way to compare multiple alternatives by evaluating each against a common set of criteria
+and selecting the option that best satisfies the study's objective. While the
+TradeStudies package does not dictate any particular workflow, certain modeling practices greatly improve clarity, make assumptions explicit, and reduce the
+likelihood of hidden errors in the analysis. The following guidance reflects the
+author's recommended approach for constructing transparent, defensible, and
+easy-to-maintain trade studies.
+
+A trade study begins by identifying the assessment criteria, the measurable properties that meaningfully distinguish one alternative from another. These should
+be modeled explicitly, typically as attributes on the parts representing the alternatives. For each criterion, it is good practice to explicitly specify its relative importance by defining a weighting factor that participates in the evaluation function.
+These weighting factors should be modeled as attributes of the TradeStudy usage
+itself. Doing so keeps the model self-explanatory and allows readers (and tools) to
+see immediately how the decision is being balanced. Weighting factors should
+typically be normalized so that their sum equals 1.0 , making it easy to inspect
+the trade-off balance and adjust the weights as needed.
+
+Because the criteria usually have different units, ranges, and directional meanings (for example, higher is better for some metrics and lower is better for others),
+raw values cannot be combined directly. Instead, each criterion should be
+mapped to a utility value, a dimensionless goodness score that represents how desirable a particular raw value is. The most common (and often easiest to interpret) is a linear utility curve, where the worst acceptable or observed value maps
+to 0, the best maps to 10, and values in between are interpolated linearly. Making
+these utility curves explicit (ideally through separate calculation definitions) ensures that the mapping is transparent, traceable, and easy to revise if the trade
+space or design priorities change. This also avoids the common pitfall of embedding hidden assumptions or inconsistent scaling inside the evaluation function.
+Note that nonlinear functions can be substituted when the analyst deems it
+appropriate.
+
+Once utility values are defined, the trade study should compute a weighted objective score by combining the utilities according to their weighting factors. This
+composite score is what the TradeStudy compares across alternatives. To complete the study, the modeler must specify the objective: whether the best alternative is the one that maximizes the evaluation result (most common) or minimizes
+it (appropriate when lower values are more desirable overall). The result of the
+study should be bound to the library's selectedAlternative feature, ensuring
+that the outcome is available to the rest of the system model.
+
+Although other approaches are possible (and sometimes even more appropriate),
+the preceding guidance keeps the trade study's assumptions explicit, allows
+weighting and utility logic to be reviewed independently, and provides clear visibility into how each criterion influences the final selection. This structure also
+makes it straightforward to detect modeling errors, tweak the importance of different criteria, or explore alternative utility curves as system priorities evolve.
+
+Example: Solar array sizing trade study
+
+Trade studies are useful whenever multiple candidate solutions must be compared using a consistent evaluation criterion. In space systems, one frequent design question is the selection of solar arrays: larger arrays collect more power but
+typically impose penalties in mass, cost, stowage volume, and mechanical complexity. This creates a classic trade-off situation: more capability in one dimension
+leads to worse performance in others. A trade study allows the modeler to represent each candidate array configuration as an alternative, compute a quantitative
+evaluation value for each, and apply a selection objective to identify the best option. The following example demonstrates how the TradeStudies library can be
+used to evaluate and select among three solar array designs for a small spacecraft,
+balancing power output, mass, and cost:
+
+       package SolarArrayTradeStudyExampleWithUtility {
+                 private import ScalarValues::*;
+                 private import TradeStudies::*;
+                 private import ISQ::*;
+                 private import SI::*;
+                 // --- SOLAR ARRAY STRUCTURE ---
+                 part def SolarArray {
+                     attribute powerOutput : PowerValue;
+                       attribute mass : MassValue;
+                       attribute cost : Real;
+                 }
+                 part solarArray : SolarArray;
+                 part arrayA :> solarArray {
+                     :>> powerOutput = 150[W];
+                     :>> mass = 12[kg];
+                     :>> cost = 800;
+                 }
+                 part arrayB :> solarArray {
+                     :>> powerOutput = 120[W];
+                     :>> mass = 10[kg];
+                     :>> cost = 600;
+                 }
+                 part arrayC :> solarArray {
+                   :>> powerOutput = 180[W];
+                     :>> mass = 16[kg];
+                     :>> cost = 1100;
+                 }
+                 calc def LinearUtilityCurve {
+                     doc /*
+                           LinearUtilityCurve(value, best, worst)
+                           Utility = 10 * (value - worst) / (best - worst)
+                           Produces a straight line in which
+                               worst -> 0.0
+                               best -> 10.0 */
+                       in value : Real;
+                       in best : Real;
+                       in worst : Real;
+                       return u : Real;
+                       10.0 * (value - worst) / (best - worst)
+                 }
+                 // --- WEIGHTED OBJECTIVE SCORE ---
+                 calc def ComputeWeightedObjectiveScore {
+                     doc /*
+                       Computes the overall effectiveness score for a solar array alternative
+                       by applying a weighted sum of its utility values. */
+                       in power : PowerValue;
+                       in mass : MassValue;
+                       in cost : Real;
+                       in bestPower : PowerValue;
+                       in worstPower : PowerValue;
+                       in bestMass : MassValue;
+                       in worstMass : MassValue;
+                       in bestCost : Real;
+                       in worstCost : Real;
+                       in powerWeight : Real;
+                       in massWeight : Real;
+                       in costWeight : Real;
+                       return score : Real;
+                       LinearUtilityCurve(power, bestPower, worstPower) * powerWeight
+                       + LinearUtilityCurve(mass, bestMass, worstMass) * massWeight
+                       + LinearUtilityCurve(cost, bestCost, worstCost) * costWeight
+                 }
+                 // --- TRADE STUDY USING PARAMETERIZED UTILITIES ---
+                 analysis arraySelectionStudy : TradeStudy {
+                     /* Alternatives under consideration */
+                     subject candidates :> solarArray = (arrayA, arrayB, arrayC);
+                     /* Explicit weighting factors (sum = 1.0) */
+                     attribute powerWeight : Real = 0.5;
+                     attribute massWeight : Real = 0.3;
+                     attribute costWeight : Real = 0.2;
+                     /* Best/worst values for each criterion (define the utility curves) */
+                     attribute bestPower : PowerValue = 180[W];
+                     attribute worstPower : PowerValue = 120[W];
+                     // Lower mass is better → bestMass < worstMass
+                     attribute bestMass : MassValue = 10[kg];
+                     attribute worstMass : MassValue = 16[kg];
+                     // Lower cost is better → bestCost < worstCost
+                     attribute bestCost : Real = 600.0;
+                     attribute worstCost : Real = 1100.0;
+                     /* Objective: select the alternative with maximum weighted score */
+                     objective : MaximizeObjective {}
+                     /* Evaluation function applied to each alternative */
+                     calc :> evaluationFunction {
+                         in sarray :> solarArray;
+                         return score : Real =
+                             ComputeWeightedObjectiveScore(
+                                 power      = sarray.powerOutput,
+                                 mass       = sarray.mass,
+                                 cost       = sarray.cost,
+                                 bestPower = bestPower,
+                                 worstPower = worstPower,
+                                 bestMass   = bestMass,
+                                 worstMass = worstMass,
+                                 bestCost   = bestCost,
+                                 worstCost = worstCost,
+                                 powerWeight = powerWeight,
+                                 massWeight = massWeight,
+                                 costWeight = costWeight);
+                     }
+                     /* Returned selected alternative */
+                     return part selectedArray :>> selectedAlternative :> solarArray;
+                 }
+       }
+
+Figure 14.3 shows the example visually after the evaluation is performed. Using
+Cameo's model evaluation capability, derived properties can be computed and
+those values displayed in views. Note that the analysis indicates that arrayA is
+the best choice given the specified weighting factors and the values of the cost ,
+mass , and powerOutput of each candidate solution.
+
+The evaluated result provides the basis for understanding why arrayA is selected
+under the stated assumptions.
+
+Figure 14.3 – Solar array trade study evaluated
+
+With the evaluated result visible, the next subsection explains how the criteria,
+utility curves, and weighting factors combine to produce that selection.
+
+Description of the example
+This example illustrates the recommended trade-study structure described earlier, showing how alternatives, criteria, utility curves, and weighting factors work
+together to produce a defensible and transparent selection. Figure 14.3 presents
+the complete model, including the evaluated values of all relevant attributes, and
+shows the trade study selecting arrayA as the preferred alternative under the defined assumptions.
+
+The example begins by defining a part type, SolarArray , with three distinguishing attributes: powerOutput , mass , and cost . Three concrete alternatives— ar‐
+rayA , arrayB , and arrayC —are modeled as usages of this type, each providing
+specific values for their attributes. These alternatives form the subject of the trade
+study and represent the full design space being examined.
+
+To compare alternatives, the study defines best and worst reference values for
+each criterion. These values determine the utility curve, the mapping from raw attribute values to normalized goodness scores between 0 and 10.
+
+In this example, the utility curve is implemented with a single reusable calculation definition, LinearUtilityCurve , which computes a straight-line interpolation between the worst case under consideration (mapped to 0.0 ) and the best
+(mapped to 10.0 ). Because best and worst values differ across criteria (and because higher is better for power while lower is better for mass and cost), making
+these parameters explicit helps ensure that the desirability mapping is correct
+and easily inspectable. Figure 14.3 shows the instantiated best/worst values for
+the study, which are derived directly from the minimum and maximum values in
+the alternative set.
+
+Once each criterion can be mapped into a common utility scale, the trade study
+applies weighting factors, also shown explicitly in the example. In this case,
+power has the greatest importance, followed by mass and then cost. Exposing
+these weights as attributes of the analysis not only documents the decision rationale but also allows the modeler (or reviewer) to quickly explore how the selection changes under different priority configurations. Note that these values are
+normalized so that they sum to 1.0 .
+
+The core of the trade study is the ComputeWeightedObjectiveScore calculation,
+which applies the linear utility curve to each criterion and combines the results
+according to the weighting factors. This produces a single scalar score for each alternative, which the study then evaluates under the MaximizeObjective provided by the TradeStudies package. Because all utilities are normalized to a consistent scale and all weights sum to 1.0 , the resulting overall scores are intuitive
+and easy to interpret.
+
+Figure 14.3 shows the values produced by evaluating the model. Under the defined best/worst bounds and weighting factors, the trade study selects arrayA as
+the best solution. Although arrayC offers the highest power output, its significantly greater mass and cost reduce its utility relative to arrayA once weighting
+is applied. The arrayB alternative has favorable mass and cost but insufficient
+power to compete with the other candidates. The arrayA alternative strikes the
+best balance, leading to the highest composite utility score and therefore satisfying the trade-study objective.
+
+This example demonstrates how a well-structured trade study, using explicit utility curves, weighting factors, and a clear evaluation function, makes the analysis
+understandable, reviewable, and adaptable. By surfacing assumptions such as
+best/worst, relative importance, and linearity of utility, the model becomes both a
+decision-making tool and a documented rationale for why a particular alternative
+was selected.
+
+Trade studies support selection among alternatives; verification cases address a
+different question: whether a system or element satisfies specified requirements.
+The next section turns from comparative analysis to model-based verification.
+
+Verification cases
+Verification cases provide a structured way to represent verification activities in
+SysML v2. To understand their role, it is useful to first consider how model-based
+verification differs from traditional verification approaches.
+
+Overview of model-based verification
+
+Verification is a fundamental activity in the engineering lifecycle. Its purpose is to
+demonstrate, with objective evidence, that a system correctly satisfies its requirements. In practice, verification activities encompass a wide range of techniques:
+inspection, analysis, test, demonstration, simulation, measurement, review, and
+so on. What distinguishes model-based verification from traditional verification
+approaches is not the nature of the evidence but the role of the model: the SysML
+model becomes the place where the verification plan, criteria, verdict rules, and
+verification structure are explicitly specified.
+
+It is important to emphasize that model-based verification is not primarily about
+verifying models (though models can indeed be verified). Instead, the objective is
+to use the model to specify how the system will be verified. The model captures
+the structure, assumptions, methods, and intended verification activities, making
+them visible and testable in the same environment that captures requirements,
+architectures, behaviors, and constraints.
+
+A well-constructed model is a natural home for verification planning.
+Requirements already appear in the model. System structure and behaviors that
+are expected to satisfy those requirements also appear in the model. Verification
+completes the picture by defining how you will know the system does what it is
+required to do. Verification cases, provided by the SysML v2 language, give modelers a precise, reusable way to express verification logic and verification criteria.
+
+Verification, requirements, and system realization
+
+To make verification traceable, the model must connect what is required, what realizes it, and how evidence is produced. Verification therefore sits at the intersection of three modeling concerns:
+
+ 1.        Requirements:
+            1.       The requirements express what the system must do or conditions it
+                     must satisfy. These form the criteria for verification.
+ 2.        System realization:
+            1.       The system model describes the architecture, behaviors, interfaces, pa-
+                     rameters, and constraints that must satisfy the requirements. Satisfy
+                     relationships express this formal dependency.
+ 3.        Verification activity:
+            1.       Verification cases specify the activity, method, and criteria by which evi-
+                     dence will be produced. They reflect the verification strategy for partic-
+                     ular requirements or combinations of requirements.
+
+This relationship can be described succinctly:
+
+           The requirements define what must be shown
+           The system model defines what is being verified
+           The verification case defines how you will show it
+
+A verification case therefore typically references two critical things:
+
+           The elements being verified—usually parts of the system architecture, or be-
+           haviors, or parameterized models that realize the requirements
+           The requirements being verified—via verify relationships that tie the verifi-
+           cation activity to the requirement(s)
+
+By specifying these relationships explicitly in the model, you obtain a system-level
+verification plan that is unambiguous, reviewable, and traceable.
+
+Verification cases in SysML
+
+With those relationships established, a verification case provides the reusable
+structure for capturing how verification will be performed and judged. It
+describes:
+
+           The elements that participate in the verification activity (subject, actor, in-
+           puts, outputs)
+           The verification method, describing how verification is performed
+           The success conditions (verdict rules)
+           The evidence produced by executing the case
+
+Although verification cases are structurally similar to analysis cases, their focus is
+different. An analysis case is concerned with quantitative evaluation of a model,
+often yielding a numeric or qualitative conclusion. A verification case is concerned with evaluating whether the system satisfies specific requirements and
+producing a verdict of pass or fail .
+
+Verification cases may include:
+
+           Input conditions (stimuli, scenarios, parameters)
+           Execution logic (for example, performing actions or invoking behaviors that
+           represent test procedures or measurements)
+           Pass/fail logic (constraints that must hold for a requirement to be considered
+           verified)
+           Results (data, measurements, logged outcomes)
+
+The VerificationCase mechanism allows these pieces to be modeled in a structured, traceable way.
+
+Relating traditional testing to verification cases
+
+Most engineering domains are accustomed to working with traditional test artifacts such as test plans, test procedures, test cases, and test reports. These documents typically specify a hierarchy of test activities, where a higher-level test plan
+identifies a set of test cases, each with its own objectives, setup, stimuli, and
+pass/fail criteria. One of the strengths of SysML v2's verification framework is that
+it maps very naturally onto this traditional view, allowing modelers to capture
+and relate verification structure in a way that mirrors well-established testing
+processes.
+
+In traditional testing, a test plan is often the controlling document. A test plan typically names the system under test, defines the overall test scope, lays out the test
+strategy, and enumerates the individual tests (t₁, t₂, … tₙ) that must be performed
+to satisfy the plan. Each individual test contains its own objectives, method, procedure steps, inputs, outputs, and pass/fail criteria.
+
+SysML v2 models this structure directly using VerificationCases . A test plan
+can be represented as a VerificationCaseDefinition that plays the role of the
+overarching verification activity. The individual tests within the plan are represented as usages of other VerificationCases . This results in a clean, hierarchical
+verification structure:
+
+           The top-level VerificationCase represents the test plan itself.
+           The child VerificationCase usages represent the individual test cases ref-
+           erenced in the plan
+           Each child case contains its own inputs, procedures, success criteria, and
+           PassIf logic
+           The top-level case owns its constituent test cases, just as a traditional TP lists
+           its tests
+
+For example, if a conventional test plan named TP identifies five tests (t₁ through
+t₅), then in SysML you would define a VerificationCase named TP and inside it
+create five verificationCase usages representing those tests. Each usage is a
+reference to a definition that specifies its own method, execution activity, and success criteria. This mirrors exactly how traditional testing documentation is organized, but with the added advantage that verification logic, criteria, and structural relationships are formally captured in the model rather than scattered
+across documents.
+
+This alignment between traditional testing and VerificationCases serves several purposes. First, it ensures that existing testing practices can transition
+smoothly into a model-based environment without forcing organizations to reinvent their verification workflow. Second, it provides traceability: the top-level TP
+VerificationCase can verify multiple requirements by aggregating the results of
+its constituent cases. Finally, it provides unambiguous semantics: every test's
+method, procedure, pass/fail criterion, and relationship to system requirements is
+explicitly defined in the model.
+
+Thus, VerificationCases do not replace traditional testing; they model it. They
+preserve the test plan structure in a formal, machine-interpretable form, while
+making the verification logic explicit, traceable, and consistent with the rest of the
+system model.
+
+The VerificationCases library
+
+The VerificationCases library provides specialized constructs to support modeling the verification approach in a consistent and meaningful way. The key elements include:
+
+VerificationCase
+A specialization of CaseDefinition tailored for verification. It provides structure
+for:
+
+           Subjects (the items or system behaviors being verified)
+           Inputs and return values (evidence)
+           Objectives (verification criteria)
+           Analysis actions, if appropriate
+           Connections to requirements (via verify relationships in the objective)
+
+Verification case subject
+The subject is the system to be verified, often referred to as the system under test
+(SUT). The SUT is normally a part, which may contain subparts. For example:
+
+       subject sut : TemperatureSensorSystem;
+
+Verification case objective
+The objective identifies the goals of the verification case, generally by naming the
+requirements to be verified. For example:
+
+       objective testObj {
+         verify req_TemperatureAccuracy;
+            verify req2;           // with req short name
+       }
+
+Verification case method metadata
+The method specifies the approach used to perform verification. The options are
+defined by the enumeration defVerificationMethodKind :
+
+           inspect
+           analyze
+           demo
+           test
+
+The metadata defines the method used for this particular verification case, for
+example:
+
+       @VerificationMethod {
+         kind = VerificationMethodKind::test;
+       }
+
+VerdictKind
+An enumeration of possible outcomes of a verification case, typically including:
+
+           pass
+           fail
+           inconclusive
+           error
+
+Verification cases may produce a verdict via constraints or a PassIf element.
+This should be the return type of the verification case, as in:
+
+       return verdict: VerdictKind = runTest.passFail;
+
+Here, the verification case returns the pass/fail result produced by runTest , making the verdict explicit in the case result. The PassIf construct provides one way
+to define the condition that produces that verdict.
+
+PassIf
+A mechanism for specifying the condition under which the verification passes.
+PassIf encapsulates a Boolean constraint that, when satisfied, produces a pass
+verdict; otherwise, the result defaults to fail or another enumerated verdict. For
+example:
+
+       action runTest {
+           in cmdValue: Real;
+                 in measuredValue: Real;
+                 in tolerance: Real;
+                 out result: VerdictKind = PassIf(abs(cmdValue - measuredValue) < tolerance);
+       }
+
+In this example, PassIf produces a pass verdict when the difference between
+cmdValue and measuredValue is less than the specified tolerance; otherwise, the
+verification does not meet the pass condition.
+
+How verification works conceptually
+
+These elements come together as a repeatable verification workflow. In practice,
+verification using verification cases follows several conceptual steps:
+
+ 1.        Identify the requirement(s) to verify:
+            1.       The model must explicitly relate verification cases to the requirements
+                     they cover.
+ 2.        Specify the subject of verification:
+            1.       The system element or behavior that realizes the requirement is identi-
+                     fied in the verification case as the subject.
+ 3.        Define the verification method:
+            1.       Through metadata and structure, the case states whether verification is
+                     performed via testing, analysis, inspection, or demonstration.
+ 4.        Specify the inputs and setup conditions:
+            1.       These may include test parameters, initial conditions, environmental
+                     data, or operational scenarios.
+ 5.        Define the verification execution activity:
+            1.       A verification case may perform actions, stimulate system behaviors,
+                     simulate operating modes, or invoke analysis models as part of the ver-
+                     ification procedure.
+ 6.        Define the success criteria:
+            1.       The PassIf construct (or an objective with a constraint) specifies the
+                     Boolean condition determining whether the case passes.
+ 7.        Generate verification evidence:
+            1.       The return values and constraints of the case produce explicit results
+                     that serve as the verification evidence.
+ 8.        Produce and record a verdict:
+            1.       The verification case yields a verdict of type VerdictKind .
+
+Together, these steps connect requirements, execution, evidence, and verdicts in a
+traceable workflow. The following guidance shows how to organize that workflow
+in the model.
+
+Guidance for modeling verification cases
+
+This section provides recommended modeling guidance. As with trade studies,
+this is not the only correct way to use the feature; however, it is a structured and
+defensible approach that brings clarity, exposes assumptions, and ensures
+traceability.
+
+1. Separate requirements, system realization, and verification packages
+For clarity and maintainability, keep these concerns in distinct packages:
+
+           RequirementsPkg : all requirements definitions
+           SystemPkg : system structure and behaviors
+           VerificationPkg : verification cases and verification infrastructure
+
+Of course, the exact names of the packages depend on your naming conventions.
+
+The separation of concerns prevents models from becoming tangled and helps reviewers understand the verification plan without scanning the entire system.
+
+2. Use explicit verify relationships
+Verification cases must explicitly verify requirements. This provides traceability
+and lets stakeholders determine coverage.
+
+3. Keep verification method explicit
+Always apply @VerificationMethod metadata. Reviewers must be able to see the
+approach being taken for verification.
+
+4. Use PassIf (or objectives) for clear success criteria
+The pass/fail condition should never be implicit. You can use the provided calculation definition PassIf , or explicitly assign a value of VerdictKind , as in:
+
+       return verdict: VerdictKind =
+                 if abs(sut.measuredTemperature - sut.trueTemperature) <= tolerance
+                       ? VerdictKind::pass else VerdictKind::fail;
+
+Such pass/fail conditions make the criteria explicit and enforceable.
+
+5. Model stimuli, setup, and evidence
+explicitly
+Define the following:
+
+           Input conditions
+           Operational scenarios
+           Environment parameters
+           Measurements or calculated results
+           Evidence returned by the case
+
+6. Keep the verification case atomic
+Each verification case should cover a coherent, testable requirement or small
+group of requirements.
+
+7. Avoid ambiguity in metrics
+Verification constraints should use precise mathematical conditions, such as
+ranges, tolerances, thresholds, and physical units.
+
+8. Group verification case usages into
+larger verification cases
+It is extremely common to have many verification cases as a part of verifying an
+SUT. Just as a test plan defines a set of test cases, it is perfectly reasonable to have
+a verification case contain a set of specific verification usages, as in (details
+omitted):
+
+       verification def VerificationSuite {
+           subject sut : TemperatureSensorSystem;
+                 verification t1;
+                 verification t2;
+                 verification t3;
+                 return result = t1 == VerdictKind::pass and
+                   t2 == VerdictKind::pass and t3 == VerdictKind::pass;
+       }
+
+This composition pattern establishes the overall verification structure. The next
+template shows how to organize the requirements, system, and verification packages that support it.
+
+Basic verification template
+The following basic verification template can be adapted as needed:
+
+       package RequirementsPkg {
+                 private import ScalarValues::*;
+                 // list of requirements
+                 part def SystemTopic;
+                 requirement req_SomeProperty {
+                   subject sys: SystemTopic;
+                   // require constraints
+       }
+       package SystemPkg {
+           public import RequirementsPkg::*;
+                 part def SystemUnderTest :> SystemTopic {
+                       // list of requirements satisfied
+                       satisfy req_SomeProperty;
+                 }
+       }
+       package VerificationPkg {
+                 private import ScalarValues::*;
+                 private import RequirementsPkg::*;
+                 private import SystemPkg::*;
+                 private import VerificationCases::*;
+                 verification def Verify_Req_SomeProperty :> VerificationCase {
+                       @VerificationMethod { kind = VerificationMethodKind::test;
+                       }
+                       subject sut : SystemUnderTest;
+                       in testInput : Real;
+                       /* Verification verdict returned by this case */
+                       return verdict : VerdictKind = PassIf(evaluateData);
+                       action evaluateData {
+                           out evaluationResult : Boolean;
+                       }
+                       objective Req_SomeProperty_Verified {
+                           /* List of requirements to verify */
+                           verify req_SomeProperty;
+                           }
+                       }
+                 }
+
+The template establishes a reusable package and case structure. The following
+worked example develops that pattern with concrete requirements, a simple system design, and subordinate verification cases.
+
+Verification example
+
+This example is divided into three packages: requirements, design, and verification. The verification package imports the other two and contains the verification
+case definition for the overall verification. That case is further divided into
+smaller verification case usages (in this example, one per requirement), and the
+overall verification passes only when all of them pass.
+
+The requirements package is defined first:
+
+       package RequirementsPkg {
+           private import ScalarValues::Real;
+                 private import RealFunctions::*;
+                  /* ------------------------------------------------------------
+                   * Requirement: Temperature Accuracy
+                   * ------------------------------------------------------------ */
+                 requirement req_tempAccuracy {
+                      doc /*
+                          The monitor shall report ambient temperature within ±1.0 °C
+                          of the true ambient temperature under normal operating conditions.
+                          The requirement includes a parameter (maxError) that defines
+                          the bound used by the verification case.
+                          */
+                      attribute tempError : Real;
+                      attribute maxError : Real = 1.0;
+                         /* This constraint expresses the formal requirement that any
+                         allowable absolute temperature error must not exceed maxError. */
+                      require constraint TempAccuracyBound {
+                          abs(tempError) <= maxError
+                      }
+                 }
+                  /* ------------------------------------------------------------
+                   * Requirement: Response Time
+                   * ------------------------------------------------------------ */
+                 requirement req_responseTime {
+                      doc /*
+                          The monitor shall update its reported temperature within
+                          0.5 seconds of a change in the true ambient temperature.
+                          The requirement includes a parameter (maxResponseTime).
+                          */
+                      attribute responseTime : Real;
+                      attribute maxResponseTime : Real = 0.5;
+                          /* This constraint expresses the formal requirement that the
+                         system's response time must not exceed the specified limit. */
+                      require constraint ResponseTimeBound {
+                          responseTime <= maxResponseTime
+                      }
+                 }
+       }
+
+The requirements are intentionally simple, but they illustrate the kinds of requirements to be tested.
+
+The next package defines the system design that must satisfy those requirements:
+
+       package DesignPkg {
+                 private import ScalarValues::*;
+                 private import RequirementsPkg::*;
+                 part def EnvMonitor {
+                       doc /*
+                           Simple environmental monitor that reports ambient temperature
+                           and has a measurable response time. This part is modeled as
+                           satisfying both the temperature accuracy and response time
+                           requirements.
+                           */
+                       attribute trueTemperature     : Real; /* ground truth from fixture */
+                       attribute reportedTemperature : Real; /* what the monitor outputs */
+                       attribute responseTime        : Real; /* time to update after change */
+                       action doStuff [1] {
+                           doc /* this is where the system magic happens */
+                       }
+                       satisfy req_tempAccuracy;
+                       satisfy req_responseTime;
+                 }
+       }
+
+This bare-bones system includes satisfy relationships to the requirements in the
+requirements package. The action represents the primary behavior of
+EnvMonitor ; recall that the [1] multiplicity ensures that the behavior runs
+when an instance of the part is created.
+
+Finally, the verification package defines a top-level verification case that owns
+smaller verification case usages. This is more structure than the simple example
+strictly needs, but the pattern scales well to more complex verification efforts.
+
+       package VerificationPkg {
+                 private import ScalarValues::*;
+                 private import RequirementsPkg::*;
+                 private import DesignPkg::*;
+                 private import VerificationCases::*;
+                 private import RealFunctions::*;
+                  /* ============================================================
+                   * Top-level verification case for EnvMonitor
+                   * ============================================================ */
+                 verification def VerifyEnvMonitor :> VerificationCase {
+                      doc /*
+                           Verification case definition that aggregates two simpler
+                           verification cases: one for temperature accuracy and one
+                           for response time. The overall verdict is pass only if both
+                           subordinate verification cases pass.
+                           */
+                      subject sut : EnvMonitor;
+                      /* Top-level verdict is derived from the subordinate cases */
+                      return verdict : VerdictKind =
+                           (tempAccuracyCase.verdict == VerdictKind::pass)
+                              and (responseTimeCase.verdict == VerdictKind::pass);
+                       /* --------------------------------------------------------
+                        * Verification case for temperature accuracy
+                        * -------------------------------------------------------- */
+                      verification tempAccuracyCase : VerificationCase {
+                           doc /*
+                               Verifies req_tempAccuracy by applying a known test
+                               temperature, allowing the EnvMonitor to produce a
+                               reported temperature, and computing the resulting error.
+                               */
+                           @VerificationMethod {
+                               kind = VerificationMethodKind::test;
+                           }
+                           subject sut : EnvMonitor;
+                           in testTemperature : Real;
+                           /* The error value bound to the requirement's constraint variable */
+                           calc measureTempError {
+                               return error : Real;
+                                  /* In a real model, testTemperature would be produced
+                                  by EnvMonitor behavior or a connected test harness. */
+                               abs(testTemperature - sut.trueTemperature)
+                           }
+                           return verdict : VerdictKind = PassIf(
+                                  measureTempError.error <= req_tempAccuracy.maxError
+                           );
+                           objective verify_tempAccuracy {
+                               verify req_tempAccuracy;
+                           }
+                      }
+                       /* --------------------------------------------------------
+                        * Verification case for response time
+                        * -------------------------------------------------------- */
+                      verification responseTimeCase : VerificationCase {
+                           doc /*
+                               Verifies req_responseTime by measuring the time required
+                               for EnvMonitor to update its reported temperature after
+                               a change in the true ambient temperature.
+                               */
+                           @VerificationMethod {
+                               kind = VerificationMethodKind::test;
+                           }
+                           subject sut : EnvMonitor;
+                              /* The responseTime value bound to the requirement's
+                              ResponseTimeBound constraint variable. */
+                           calc measureResponseTime {
+                               return responseTime : Real;
+                                  /* In a real model, this action would stimulate a step
+                                  change in trueTemperature and measure the elapsed time
+                                  until reportedTemperature settles; here we simply
+                                  read sut.responseTime as the measured value. */
+                                  responseTime := sut.responseTime;
+                           }
+                              /* Verdict based on applying the requirement's response time
+                              constraint to the measured value via PassIf. */
+                           return verdict : VerdictKind = PassIf(
+                               measureResponseTime <= req_responseTime.maxResponseTime
+                           );
+                           objective verify_responseTime {
+                               verify req_responseTime;
+                           }
+                      }
+                 }
+       }
+
+This example illustrates a clean separation of concerns across three packages (requirements, design, and verification), which together demonstrate a scalable pattern for model-based verification in SysML v2. Although the system and requirements are intentionally simple, the structure reflects practices appropriate for far
+more complex, real-world verification environments.
+
+The RequirementsPkg defines two concrete requirement usages:
+req_tempAccuracy and req_responseTime .
+
+Both include:
+
+           A non-normative statement written in natural language
+           A parameter ( maxError or maxResponseTime ) that captures the quantitative
+           limit used during verification
+           A formal require constraint, which expresses the logical structure of the re-
+           quirement in terms of abstract variables ( error and responseTime )
+
+These constraints do not execute directly; instead, they define the rule that must
+hold for a system to satisfy the requirement. The verification package later supplies concrete values for these variables.
+
+This style of requirement modeling clearly separates the normative requirement
+statement from the formal constraint, allowing verification to reference the
+requirement's semantics without embedding limits or logic into the verification
+case itself.
+
+The DesignPkg package defines a simple EnvMonitor part. It has:
+
+           A trueTemperature attribute representing the ground-truth temperature
+           A reportedTemperature attribute representing what the monitor reports
+           A responseTime attribute representing how fast it updates after a change
+
+The part declares that it satisfies both requirements, establishing the structural
+link needed for verification traceability. Although simplified, this system part represents the class of modeled elements whose behavior must be validated against
+the requirements.
+
+The VerificationPkg contains the core of the example: a top-level verification
+case ( VerifyEnvMonitor ) and two contained verification case usages ( tempAccu‐
+racyCase and responseTimeCase ). This demonstrates an important modeling
+pattern:
+
+A high-level verification case can aggregate multiple, more focused verification
+cases (each responsible for verifying one requirement), thus scaling gracefully to
+larger verification programs.
+
+VerifyEnvMonitor serves as an umbrella verification activity. It binds the subject
+( sut ) to the EnvMonitor being tested and computes the overall verdict by combining the verdicts of all subordinate verification cases with a logical AND:
+
+       (tempAccuracyCase.verdict == VerdictKind::pass)
+           and (responseTimeCase.verdict == VerdictKind::pass)
+
+This pattern generalizes directly to large systems: if ten verification case usages
+were contained, the top-level return could require all ten to pass or could incorporate more complex logic (for example, weighted or conditional success).
+
+Verification case for temperature accuracy
+The verification usage tempAccuracyCase verifies req_tempAccuracy . It
+includes:
+
+           A subject bound to the same system under test
+           A test input ( testTemperature )
+           A small calculation, measureTempError , that computes the error
+           A verdict produced by applying PassIf to the result:
+
+                 PassIf(measureTempError.error <= req_tempAccuracy.maxError)
+
+           An objective that contains the verify req_tempAccuracy relationship
+
+The verification case is fully self-contained: it defines its inputs, computes the evidence it needs (the error), and evaluates success based on the requirement's
+parameter.
+
+The verification usage responseTimeCase follows the same structure, verifying
+req_responseTime :
+
+           It computes the measured response time
+
+                 It applies PassIf(measureResponseTime <= req_responseTime.maxResponseTime)
+
+           It binds its objective to the requirement using verify req_responseTime
+
+Both subordinate cases use simple calculations for evidence collection, but the
+same pattern applies to actions, full test sequences, simulations, or hybrid (model
++ lab) verification activities.
+
+Why this pattern matters
+Although the example is small, this pattern is essential for realistic MBSE verification environments:
+
+           Each requirement has its own verification case, making verification trace-
+           able and independently executable. In fact, it is not uncommon to have sev-
+           eral test cases for an individual requirement.
+           A larger verification case aggregates the results, providing an overall verdict
+           for a subsystem or system.
+           The top-level return value derives from the subordinate cases, reinforcing
+           the idea that a successful system verification is composed of smaller
+           verifications.
+           Subordinate verification cases are contained within the top-level case, creat-
+           ing a hierarchy of verification activities that mirrors traditional test plans
+           and verification campaigns.
+           Scalability: Because verification cases can be composed hierarchically, the
+           same pattern can be extended to dozens or hundreds of verification cases
+           across multiple requirements, components, and integration levels.
+
+The preceding examples show how cases move from open-ended evaluation to result-focused analysis, alternative selection, and requirement verification. The following summary brings those roles together.
+
+Summary
+Cases in SysML v2 provide a model-based way to express analysis, evaluation, and
+verification logic within the system model. Where calculations compute values
+and constraints express conditions, cases provide a context for addressing an engineering question by bringing together a subject, inputs, assumptions, analytical
+logic, an objective, and a result.
+
+The generic case provides the foundation for the specialized case forms. An analysis case specializes this structure for evaluating a derived result, with the result
+serving as the subject of its objective. A trade study further specializes analysis
+for comparing alternatives against defined criteria and selecting an alternative. A
+verification case instead evaluates whether its subject satisfies specified requirements and produces a formal verdict. These specializations preserve the common
+case structure while constraining it for particular engineering purposes.
+
+Verification cases also provide a model-based structure corresponding naturally
+to traditional verification and test planning. A higher-level verification case can
+contain subordinate verification cases, allowing individual requirement verifications to contribute to an overall system or subsystem verdict. Keep in mind that
+model-based verification is not the same as verifying the model. It can be used to
+verify models but also applies to verifying real-world systems.
+
+The important distinction is not simply between four names for analytical activities, but between their purposes: generic cases provide the general evaluation
+framework; analysis cases evaluate derived results; trade studies compare alternatives; and verification cases evaluate requirement satisfaction.
+
+References
+ 1.        Introduction to the SysML v2 language textual notation release 2025-10,
+           Model-Driven Solutions, Inc.
+ 2.        Introduction to the SysML v2 language graphical notation (2023-03-07),
+           Sandy Friedenthal.
+ 3.        Kernel Modeling Language (KerML) Version 1.0, OMG Document Number
+           formal/2025-09-01.
+ 4.        OMG Systems Modeling Language (SysML) Version 2.0, OMG Document
+           Number formal/2025-09-03.
