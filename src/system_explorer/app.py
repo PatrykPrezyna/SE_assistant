@@ -50,7 +50,7 @@ from .projects import (
     read_project_cookie,
 )
 from .request_guard import BadRequestBody, local_refusal, read_json_body
-from . import traceability
+from . import overview, traceability
 from .version import __version__
 
 # Assistant imports are done on-demand to avoid circular dependencies
@@ -1925,6 +1925,56 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 allowed = self._local_doc_allowed(resolved)
             return resolved if allowed else None
 
+        def _overview_image_path(self):
+            """The overview's picture, if it is an image inside the folder."""
+            if self.model_folder is None:
+                return None
+            name = overview.load(self.model_folder).get("image") or ""
+            if not name or overview.image_problem(name):
+                return None
+            root = self.model_folder.resolve()
+            try:
+                resolved = (root / name).resolve()
+                rel = resolved.relative_to(root)
+            except (OSError, ValueError):
+                return None
+            if any(part.lower() == ".git" for part in rel.parts):
+                return None
+            return resolved if resolved.is_file() else None
+
+        def _overview_since(self):
+            """The baseline the request compares with (`?since=`), or None."""
+            return parse_qs(urlsplit(self.path).query).get("since", [None])[0]
+
+        def _overview_payload(self, since=None):
+            model, model_paths = load_folder(self.model_folder)
+            return overview.payload(
+                self.model_folder, model, model_paths,
+                # the folder is only useful, and only shown, on the same machine
+                local_folder=self.model_folder.resolve() if cloud is None else None,
+                since=since,
+            )
+
+        def _send_progress_report(self):
+            """The progress report since a baseline, as a .pptx download."""
+            from . import report_pptx
+            model, model_paths = load_folder(self.model_folder)
+            name = (self.project or {}).get("name") or self.model_folder.name
+            report = overview.report_data(
+                self.model_folder, model, model_paths, name,
+                since=self._overview_since())
+            data = report_pptx.build(report)
+            slug = re.sub(r"[^A-Za-z0-9]+", "-", str(name)).strip("-")[:40] or "project"
+            filename = f"{slug}-progress-{report['generated'][:10]}.pptx"
+            self.send_response(200)
+            self.send_header("Content-Type", report_pptx.CONTENT_TYPE)
+            self.send_header("Content-Disposition",
+                             f'attachment; filename="{filename}"')
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self._write_all(data)
+
         def _path_owner(self, resolved):
             """Id of the project a file in the workspace belongs to, or None.
 
@@ -2145,6 +2195,29 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     self._send(self.layout_path.read_text(encoding="utf-8"))
                 else:
                     self._send("{}")
+            elif path == "/api/overview":
+                if self.model_folder is None:
+                    self.send_error(409, "no project")
+                    return
+                try:
+                    self._send(json.dumps(
+                        self._overview_payload(self._overview_since())))
+                except Exception as exc:  # a parse error shows on the page
+                    self._send(json.dumps({"error": str(exc)}))
+            elif path == "/api/overview/report.pptx":
+                if self.model_folder is None:
+                    self.send_error(409, "no project")
+                    return
+                try:
+                    self._send_progress_report()
+                except Exception as exc:  # a model that does not parse
+                    self.send_error(500, f"report failed: {exc}")
+            elif path == "/api/overview/image":
+                p = self._overview_image_path()
+                if p:
+                    self._send_file(p)
+                else:
+                    self.send_error(404, "no picture")
             elif path == "/api/views":
                 views = []
                 if self.views_dir is not None and self.views_dir.is_dir():
@@ -2296,7 +2369,8 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 self._send(json.dumps({
                     "messages": [], "notes": [], "error": exc.message,
                 }), status=exc.status)
-            elif path in ("/api/model/edit", "/api/stakeholders", "/api/context"):
+            elif path in ("/api/model/edit", "/api/stakeholders", "/api/context",
+                          "/api/overview"):
                 message = (
                     "Request body must be JSON." if exc.status == 400
                     else "Request is too large."
@@ -2325,7 +2399,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             chatting = bool(path == "/api/chat" and assistant_settings)
             writing = chatting or path in (
                 "/api/layout", "/api/views", "/api/model/edit", "/api/activity",
-                "/api/stakeholders", "/api/context",
+                "/api/stakeholders", "/api/context", "/api/overview",
             )
             if chatting and not self._check_assistant_auth():
                 self.send_error(401, "Authentication required")
@@ -2337,7 +2411,8 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 # and a request that will be refused must not do that.
                 try:
                     body = self._read_json_body(
-                        want_object=path in ("/api/layout", "/api/views")
+                        want_object=path in ("/api/layout", "/api/views",
+                                             "/api/overview")
                     )
                 except BadRequestBody as exc:
                     self._reject_body(exc, path)
@@ -2454,6 +2529,31 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     )
                 self._send(json.dumps(self._note_switch(result)),
                            status=200 if result.get("ok") else 400)
+                return
+            if path == "/api/overview":
+                # one operation: each changes only its own fields, so a
+                # connector's report and a person's edit do not collide
+                since = None
+                try:
+                    if body.get("op") == "baseline":
+                        # the state of the model now, kept beside the project
+                        model, _paths = load_folder(self.model_folder)
+                        record, target = overview.create_baseline(
+                            self.model_folder, body.get("name"), model)
+                        since = record["id"]
+                        message = f"Set baseline {record['name']}"
+                    else:
+                        data = overview.apply(overview.load(self.model_folder), body)
+                        target = overview.save(self.model_folder, data)
+                        message = "Update project overview"
+                except overview.OverviewError as exc:
+                    self._send(json.dumps({"ok": False, "error": str(exc)}),
+                               status=400)
+                    return
+                self._saved([target], message)
+                result = self._overview_payload(since or self._overview_since())
+                result["ok"] = True
+                self._send(json.dumps(self._note_switch(result)))
                 return
             if path == "/api/layout":
                 self.layout_path.write_text(

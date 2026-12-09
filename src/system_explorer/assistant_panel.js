@@ -213,9 +213,25 @@
 
   function newConversation() {
     if (!haveSession || isLoading) return;
-    if (messages.some(msg => msg.role === "user")
-        && !window.confirm("Start a new conversation? This one will be cleared."))
+    if (!messages.some(msg => msg.role === "user")) {
+      clearConversation();
       return;
+    }
+    const question = "Start a new conversation? This one will be cleared.";
+    // The explorer asks in its own dialog (spec 0046): the browser's
+    // confirm() is blocked in some embedded browsers. A page without
+    // that dialog still asks the browser.
+    if (typeof window.askConfirm === "function") {
+      window.askConfirm(question, {
+        title: "New conversation", ok: "Clear and start over", danger: true,
+      }).then(yes => { if (yes) clearConversation(); });
+      return;
+    }
+    if (window.confirm(question)) clearConversation();
+  }
+
+  function clearConversation() {
+    if (!haveSession || isLoading) return;
     messages = openingMessages.slice();
     try { localStorage.removeItem(storageKey()); } catch (err) { /* ignore */ }
     renderMessages();

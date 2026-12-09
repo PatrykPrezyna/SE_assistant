@@ -55,8 +55,8 @@ state (documentation links, the element tree panel, the active View) goes
 to `<folder>/layout.json`.
 
 The address bar is a link to what is open:
-`/?project=<id>&view=<view-id>`. **Copy link**, next to the view
-dropdown, copies it. Opening the link selects that project and that view,
+`/?project=<id>&view=<view-id>`. **Copy link**, in the header,
+copies it. Opening the link selects that project and that view,
 locally and on the hosted site. An unknown project or view, or a hosted
 project the session is not allowed to read, opens the usual one and shows
 a short notice. It does not skip sign-in or a project password.

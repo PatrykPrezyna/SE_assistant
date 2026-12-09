@@ -35,7 +35,7 @@ decision.
 
 - **Priority:** P1
 - **Traces:** AB6, DP5. REQ-STK-009. REQ-LINK-001.
-- **Requirements:** REQ-LINK-001.
+- **Requirements:** REQ-LINK-001. The place a connector reports to exists (REQ-LINK-002, spec 0048): the Overview page lists the connected models and shows the last synchronization. The connector itself is this feature.
 - **Rationale:** A read-only check that the SysML model is used in CAD and still matches the design data. Simulation is the later half of the old digital-thread note, not a second feature. The thesis left AB6 out of R1–R8 and still treats the link as necessary in practice. The first MCP connection may take longer than the other two examples.
 
 ## Activities a small team can adopt
@@ -79,7 +79,8 @@ decision.
 
 - **Priority:** P2
 - **Traces:** DP4, DP5, DP6. REQ-STK-013.
-- **Requirements:** traces only (REQ-PARSE-004, REQ-VIEW-004). No test-status overview.
+- **Requirements:** traces (REQ-PARSE-004, REQ-VIEW-004) the trace counts on the Overview page (REQ-VIEW-033, REQ-VIEW-034, spec 0048), and method progress, what changed since a baseline, and the progress report (REQ-VIEW-035 to REQ-VIEW-037, spec 0049). No test-status overview.
+- **Ideas noted for the Overview page**, not built: requirements that are vague or still hold a placeholder; requirement margins and budgets, once values are computed; verification results, once a test result has a place; a risk list; the people and the discipline each one owns; the linked documents in one list; deleting and renaming a baseline; a company template and diagram pictures in the progress report.
 - **Rationale:** A person responsible for the product sees requirements, models, and tests connected, across disciplines. The model does not yet hold a test or progress status.
 
 ### FEAT-010 — Architecture and interfaces as a first step
@@ -314,7 +315,7 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Priority:** P3
 - **Traces:** R7. REQ-STK-007.
 - **Requirements:** REQ-VIEW-002.
-- **Rationale:** The file still holds documentation links, the tree panel, the active view, and expert mode. This item is the decision about whether that split should stay.
+- **Rationale:** The file still holds documentation links, the tree panel, and the active view. This item is the decision about whether that split should stay.
 
 ### FEAT-034 — Time the official parser against the JamieD parser
 
@@ -372,6 +373,11 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Views in activity order.** Spec 0030. The view list, the API listing, and the published viewer follow the order the guided activities make their views, then the team's own views in creation order, instead of the alphabet (REQ-VIEW-015).
 - **Editing the Stakeholders view.** Spec 0037. The Stakeholders view adds a stakeholder or a need, connects a need to another stakeholder, and deletes a connection, through the register so the next run keeps the change (REQ-ACTV-017, REQ-ACTV-018). Renaming and deleting stakeholders or needs from the diagram is not offered yet.
 - **Standard and Expert mode.** Spec 0044. The page opens in Standard mode, which edits (drag, the edit bars, the right-click menu, Chat, Undo/Redo); the Expert button adds the tree, Display, More, Save, Revert, and new view (REQ-VIEW-003, REQ-VIEW-025). Renaming, documenting, and deleting any element is FEAT-046.
+- **Interface polish.** Spec 0046. One look for the controls with hover and focus states, a zoom readout and zoom limits, keys for zoom, fit and delete with a key list, toasts in place of status flashes, the page's own confirm dialog instead of the browser's, an Open Chat button on an empty project, and the detail sheet as a card in a wide window (REQ-VIEW-027 to REQ-VIEW-031). The published Viewer keeps its own style.
+- **Standard mode on every open.** Spec 0047. The page always opens in Standard mode; Expert is a choice for the open page and is no longer saved in `layout.json` (REQ-VIEW-032).
+- **Project overview.** Spec 0048. A project opens on an Overview page: the views, the product picture and description, trace counts from the model, the connected models with what a connector last reported, and what needs attention (REQ-VIEW-033, REQ-VIEW-034, REQ-LINK-002). The CAD connector is still FEAT-003.
+- **Progress on the overview.** Spec 0049. Method progress, what changed since the last visit or a baseline, the history of each connected model's synchronizations, and a progress report as a PowerPoint file (REQ-VIEW-035, REQ-VIEW-036, REQ-VIEW-037, REQ-LINK-003).
+- **Views panel and header order.** Spec 0050. A panel on the left holds Overview and the views on every page and replaces the header view dropdown; Chat and Expert are alone on the right of the header (REQ-VIEW-038, REQ-VIEW-039).
 - **Exploratory test fixes.** Spec 0041. Activity deletes keep the lane and a new lane defines its person once (REQ-ACT-006); the bars and the warnings banner stay clear of the tree (REQ-VIEW-021); dialogs keep what was typed and show why a value is refused (REQ-VIEW-022); views open in sight and new elements land on screen (REQ-VIEW-023, REQ-CTX-009); the detail sheet follows the stakeholder-to-requirement thread (REQ-VIEW-024). Still open from that test: the example no longer matches its tests (BUG-041), a regenerated view is saved over by the explorer's copy (BUG-042), the tree crowds a phone with Edit on, a context name is made an identifier without saying so, and Delete view removes a view a method owns.
 
 ## Former ids

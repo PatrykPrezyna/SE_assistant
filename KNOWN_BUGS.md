@@ -377,6 +377,20 @@ Filed from use, then fixed in spec 0015. They are not open bugs.
 - **Requirements:** REQ-VIEW-014, REQ-HOST-009
 - **Source:** specs/0015
 
+### BUG-049 — Revert, Delete view and New conversation did nothing in some embedded browsers
+
+- **Status:** fixed
+- **Description:** The three commands asked through the browser's `confirm()`. Some embedded browsers block that dialog and answer "no" without showing it, so the command was dropped with no message. They now ask in the page's own dialog (`askConfirm`).
+- **Requirements:** REQ-VIEW-029, REQ-VIEW-005
+- **Source:** specs/0046
+
+### BUG-050 — Esc left an activity Connect waiting, and a selected step was not outlined
+
+- **Status:** fixed
+- **Description:** In an activity view, Esc cleared the selection but left **Connect** waiting for its second click, so the next click on a step drew a connection nobody asked for. The selection outline was also not drawn on a step or a decision, because the style of the step came later in the sheet than the style of the selection. **Fit** was drawn at the size of the **+** glyph for a similar reason. Esc now ends the Connect, and the selection and pointer styles come after the styles of every kind of element.
+- **Requirements:** REQ-VIEW-028, REQ-VIEW-031, REQ-VIEW-004
+- **Source:** specs/0046
+
 ## Checked, and not current
 
 These TODO.md notes are already addressed. They are not open bugs.

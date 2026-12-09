@@ -19,7 +19,9 @@ controls meant for an expert.
 There is no reading mode any more. The page opens in **Standard** mode,
 and the header button **Expert** (`#expertBtn`, `aria-pressed`) switches
 to **Expert** mode and back. The flag is still `layout.expertMode`; a
-layout that saved `true` (Edit on) opens in Expert mode.
+layout that saved `true` (Edit on) opens in Expert mode. *(Replaced by
+spec 0047: the page always opens in Standard mode and the flag is no
+longer saved.)*
 
 Standard mode (the default) offers:
 

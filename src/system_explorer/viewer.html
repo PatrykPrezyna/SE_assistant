@@ -5,31 +5,55 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>System Explorer</title>
 <style>
-  :root { --bar: 49px; color-scheme: light; }
+  /* One look for the controls (spec 0046): the colors, radii and shadows
+     every button, menu, bar and dialog below is drawn with. */
+  :root { --bar: 49px; color-scheme: light;
+    --bg: #f3f5f8; --surface: #fff; --ink: #1c2430; --muted: #5c6b7a;
+    --line: #e2e5ea; --line-strong: #d0d5dd; --hover: #f4f7fb; --press: #e9eef5;
+    --accent: #1a6bbf; --accent-strong: #155a9c; --accent-soft: #eaf3fc;
+    --accent-line: #b9d4ee; --danger: #b3261e; --ok: #1d7a46; --warn: #b45f06;
+    --r-sm: 6px; --r: 8px; --r-lg: 12px;
+    --shadow-1: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+    --shadow-2: 0 4px 14px rgba(16,24,40,.10), 0 1px 3px rgba(16,24,40,.06);
+    --shadow-3: 0 16px 40px rgba(16,24,40,.20);
+    --focus: 0 0 0 3px rgba(26,107,191,.30); }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
-    font-family: "Segoe UI", system-ui, sans-serif; background: #f3f5f8;
-    color: #1c1c1c; }
+    font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg);
+    color: var(--ink); }
+  /* A keyboard user sees where the focus is; a mouse click draws no ring. */
+  button:focus-visible, select:focus-visible, input:focus-visible,
+  a:focus-visible { outline: none; box-shadow: var(--focus);
+    border-color: var(--accent); }
+  button, select { color: inherit; }
   #toolbar { position: fixed; top: 0; left: 0; right: 0; z-index: 10;
-    display: flex; align-items: center; gap: 6px; padding: 8px 12px;
-    background: #fff; border-bottom: 1px solid #e2e5ea; font-size: 14px;
+    display: flex; align-items: center; gap: 6px; padding: 6px 12px;
+    background: var(--surface); border-bottom: 1px solid var(--line);
+    font-size: 14px;
     flex-wrap: wrap; min-height: 48px; box-sizing: border-box;
     overflow: visible; }
   #toolbar h1 { font-size: 17px; font-weight: 650; margin: 0; line-height: 1.3;
     white-space: nowrap; }
-  /* The view dropdown already names the open view; a second copy of the
+  /* The views panel already names the open view; a second copy of the
      name pushed the header onto two rows (spec 0041). */
   #toolbar #viewTitle { display: none; }
   #toolbar button.icon { min-width: 36px; padding: 6px 8px; font-size: 18px; line-height: 1; }
   #toolbar .sep { width: 1px; height: 18px; background: #e2e5ea; margin: 0 2px;
     flex: none; }
   #toolbar button, #zoombar button { font: inherit; font-size: 14px;
-    min-height: 36px; padding: 6px 12px; cursor: pointer; border-radius: 8px;
-    border: 1px solid #d5d8de; background: #fff; }
+    min-height: 36px; padding: 6px 10px; cursor: pointer; border-radius: var(--r);
+    border: 1px solid var(--line-strong); background: var(--surface);
+    color: var(--ink);
+    transition: background .12s, border-color .12s, box-shadow .12s; }
+  #toolbar button:hover:not(:disabled) { background: var(--hover);
+    border-color: #b8c0cc; }
+  #toolbar button:active:not(:disabled) { background: var(--press); }
   #toolbar label { user-select: none; cursor: pointer; white-space: nowrap;
     display: flex; align-items: center; gap: 6px; }
   #toolbar select { font: inherit; font-size: 14px; max-width: 180px;
-    min-height: 36px; border-radius: 8px; border: 1px solid #d5d8de;
-    background: #fff; padding: 4px 8px; }
+    min-height: 36px; border-radius: var(--r); border: 1px solid var(--line-strong);
+    background: var(--surface); padding: 4px 8px; text-transform: none;
+    letter-spacing: 0; font-weight: 400; color: var(--ink); cursor: pointer; }
+  #toolbar select:hover { border-color: #b8c0cc; }
   #toolbar .grow { flex: 1; min-width: 8px; }
   /* Beats `#toolbar button`, which would otherwise draw the name and the
      menu rows as bordered toolbar buttons. */
@@ -37,11 +61,18 @@
     text-overflow: ellipsis; white-space: nowrap; flex: none;
     border: none; background: transparent; border-radius: 8px;
     min-height: 36px; padding: 4px 8px; }
-  #toolbar #projectLabel:hover:not(:disabled) { background: #eef4fb; }
+  #toolbar #projectLabel:hover:not(:disabled) { background: var(--accent-soft); }
   #toolbar #projectLabel:disabled { opacity: 1; cursor: default; }
   #toolbar .menu-panel button.item { border: none; background: none;
-    min-height: 0; padding: 5px 14px; border-radius: 0; font-size: 13px; }
-  #toolbar .menu-panel button.item:hover { background: #eef4fb; }
+    min-height: 0; padding: 7px 10px; border-radius: var(--r-sm); font-size: 13px; }
+  #toolbar .menu-panel button.item:hover:not(:disabled) { background: var(--accent-soft); }
+  /* Chat is where a method is run from, so it is the header's main action. */
+  #toolbar #assistantToggle { background: var(--accent); border-color: var(--accent);
+    color: #fff; font-weight: 650; }
+  #toolbar #assistantToggle:hover { background: var(--accent-strong);
+    border-color: var(--accent-strong); }
+  #toolbar #assistantToggle[aria-expanded="true"] { background: var(--accent-soft);
+    border-color: var(--accent-line); color: var(--accent); }
   #projectMenu { right: 0; left: auto; min-width: 260px; max-height: 70vh;
     overflow: auto; }
   #projectMenu button.item { height: auto; white-space: normal; }
@@ -98,27 +129,40 @@
      controls marked expert-only (tree, Display, More, Save, Revert, new
      view) — see setExpertMode() and spec 0044. */
   body:not(.expert) .expert-only { display: none !important; }
-  #expertBtn.on { color: #1a6bbf; border-color: #b9d4ee; background: #eaf3fc; }
+  #toolbar #expertBtn.on { color: var(--accent); border-color: var(--accent-line);
+    background: var(--accent-soft); }
   #toolbar button:disabled { opacity: .45; cursor: default; }
-  #status { min-width: 72px; font-size: 13px; font-weight: 650; }
-  #status.saved { color: #1d7a46; }
-  #status.saving { color: #1a6bbf; }
-  #status.dirty { color: #c60; }
-  #status.error { color: #a12622; }
+  /* The save status: a pill with a dot, in the color of its state. */
+  #status { display: inline-flex; align-items: center; gap: 7px;
+    min-width: 72px; font-size: 13px; font-weight: 600; white-space: nowrap;
+    padding: 4px 9px; border-radius: 999px; background: #f1f3f6;
+    color: var(--muted); }
+  #status::before { content: ""; width: 8px; height: 8px; border-radius: 50%;
+    background: currentColor; flex: none; }
+  #status.saved { color: var(--ok); background: #edf7f1; }
+  #status.saving { color: var(--accent); background: var(--accent-soft); }
+  #status.dirty { color: var(--warn); background: #fdf3e3; }
+  #status.error { color: var(--danger); background: #fdeceb; }
+  /* A phone: the header wraps, so the status is its dot alone while there
+     is nothing to act on. The words stay in the page for a screen reader. */
+  @media (max-width: 640px) {
+    #status.saved, #status.saving { font-size: 0; gap: 0; min-width: 0;
+      padding: 7px; }
+  }
   .menu-wrap { position: relative; }
   .menu-panel { display: none; position: absolute; top: 100%; left: 0;
-    margin-top: 4px; background: #fff; border: 1px solid #ccc;
-    border-radius: 4px; padding: 6px 0; min-width: 200px; z-index: 30;
-    box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+    margin-top: 6px; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 10px; padding: 6px; min-width: 200px; z-index: 30;
+    box-shadow: var(--shadow-2); }
   .menu-panel.open { display: block; }
   .menu-panel .item { display: block; width: 100%; text-align: left;
-    border: none; background: none; padding: 5px 14px; font-size: 13px;
-    cursor: pointer; box-sizing: border-box; }
-  .menu-panel .item:hover { background: #eef4fb; }
+    border: none; background: none; padding: 7px 10px; font-size: 13px;
+    cursor: pointer; box-sizing: border-box; border-radius: var(--r-sm); }
+  .menu-panel .item:hover { background: var(--accent-soft); }
   .menu-panel label.item { display: flex; align-items: center; gap: 8px;
     cursor: pointer; }
-  .menu-panel label.item input { margin: 0; }
-  .menu-panel .sep { border-top: 1px solid #e5e5e5; margin: 4px 0;
+  .menu-panel label.item input { margin: 0; accent-color: var(--accent); }
+  .menu-panel .sep { border-top: 1px solid var(--line); margin: 6px 4px;
     height: 0; width: auto; background: none; }
   #error { position: fixed; top: var(--bar); left: 0; right: 0; z-index: 10;
     background: #fdd; color: #900; padding: 6px 12px; display: none; }
@@ -126,7 +170,9 @@
     background: #eaf3fc; color: #14375c; border-bottom: 1px solid #b9d4ee;
     padding: 6px 12px; font-size: 13px; }
   #linkNotice.hidden { display: none; }
-  #warnBtn { color: #a05a00; }
+  #toolbar #warnBtn { color: #8a5300; background: #fff8e1; border-color: #ecd596;
+    font-weight: 600; }
+  #toolbar #warnBtn:hover { background: #fdf0c4; border-color: #dfc26c; }
   #warnings { position: fixed; top: var(--bar); left: 0; right: 0; z-index: 9;
     background: #fff8e1; color: #7a5c00; border-bottom: 1px solid #e0c060;
     padding: 4px 12px; display: none; max-height: 30%; overflow-y: auto;
@@ -135,11 +181,28 @@
   #warnings div.goto { cursor: pointer; }
   #warnings div.goto:hover { text-decoration: underline; }
   #emptyHint { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    z-index: 5; max-width: 320px; text-align: center; color: #666;
-    font-size: 14px; line-height: 1.45; pointer-events: none;
-    padding: 16px 20px; background: rgba(255,255,255,.92);
-    border: 1px solid #e0e0e0; border-radius: 6px; }
+    z-index: 5; max-width: 340px; text-align: center; color: var(--muted);
+    font-size: 14px; line-height: 1.5; pointer-events: none;
+    padding: 20px 24px; background: rgba(255,255,255,.96);
+    border: 1px solid var(--line); border-radius: var(--r-lg);
+    box-shadow: var(--shadow-1); }
   #emptyHint.hidden { display: none; }
+  /* The empty-project hint names Chat, so it also opens it (spec 0046). */
+  #emptyChatBtn { display: block; margin: 14px auto 0; pointer-events: auto;
+    font: inherit; font-size: 14px; font-weight: 650; min-height: 38px;
+    padding: 6px 18px; border-radius: var(--r); cursor: pointer;
+    border: 1px solid var(--accent); background: var(--accent); color: #fff; }
+  #emptyChatBtn:hover { background: var(--accent-strong);
+    border-color: var(--accent-strong); }
+  #emptyChatBtn[hidden] { display: none; }
+  /* Short messages (spec 0046). The save status keeps its own word. */
+  #toast { position: fixed; left: 50%; bottom: 28px; z-index: 45;
+    transform: translate(-50%, 10px); opacity: 0; pointer-events: none;
+    max-width: min(520px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 18px; border-radius: 999px; background: #1c2430; color: #fff;
+    font-size: 14px; line-height: 1.35; text-align: center;
+    box-shadow: var(--shadow-3); transition: opacity .18s, transform .18s; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
   #quickAdd { position: fixed; top: calc(var(--bar) + 10px); left: 12px;
     z-index: 12; display: flex; flex-direction: column; gap: 6px;
     max-width: min(680px, calc(100vw - 88px)); }
@@ -155,30 +218,42 @@
   .qa-row button { font: inherit; font-size: 13px; min-height: 32px;
     padding: 4px 12px; border-radius: 6px; border: 1px solid #d5d8de;
     background: #fff; cursor: pointer; }
-  .qa-row button:hover { background: #eaf3fc; border-color: #b9d4ee; }
+  .qa-row button:hover { background: var(--accent-soft); border-color: var(--accent-line); }
+  .qa-row input:focus, .qa-row select:focus { outline: none;
+    border-color: var(--accent); box-shadow: var(--focus); }
   .qa-in { font-size: 13px; color: #666; }
   #qaMsg { margin: 0; font-size: 12px; color: #1d7a46; min-height: 0; }
   #qaMsg:empty { display: none; }
   #qaMsg.bad { color: #a12622; }
-  /* View dropdown in top-left */
-  #viewDropdown { font: inherit; font-size: 14px; min-width: 200px;
-    min-height: 36px; border-radius: 8px; border: 1px solid #d5d8de;
-    background: #fff; padding: 4px 8px; }
+  /* A dot grid. syncCanvasChrome() moves and scales it with the camera, so
+     a pan carries the paper along with the diagram. */
   #canvas { width: 100%; height: 100%; display: block; cursor: grab;
     touch-action: none; user-select: none; -webkit-user-select: none;
-    background:
-      linear-gradient(#e6e9ee 1px, transparent 1px) 0 0 / 24px 24px,
-      linear-gradient(90deg, #e6e9ee 1px, transparent 1px) 0 0 / 24px 24px,
-      #f7f8fb; }
+    background-color: #f7f8fb;
+    background-image: radial-gradient(circle, #cfd5de 1px, transparent 1.3px);
+    background-size: 24px 24px; }
+  /* One card: zoom in, zoom out, the zoom, fit, and the key list. */
   #zoombar { position: fixed; top: calc(var(--bar) + 12px); right: 12px;
-    z-index: 18; display: flex; flex-direction: column; gap: 8px; }
+    z-index: 18; display: flex; flex-direction: column; overflow: hidden;
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--r-lg); box-shadow: var(--shadow-2); }
   body.home-open #zoombar { display: none; }
   #zoombar button { width: 44px; height: 44px; min-height: 44px; padding: 0;
-    font-size: 22px; line-height: 1; border-radius: 10px;
-    box-shadow: 0 2px 8px rgba(0,0,0,.12); }
-  #zoomFit, #fitBtn { font-size: 13px; font-weight: 650; }
+    font-size: 22px; line-height: 1; border: none; border-radius: 0; }
+  #zoombar button + button { border-top: 1px solid var(--line); }
+  #zoombar button:hover { background: var(--hover); }
+  #zoombar button:active { background: var(--press); }
+  #zoombar button:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+  #zoombar #fitBtn, #zoombar #zoomLevel { font-size: 12px; font-weight: 650; }
+  #zoombar #zoomLevel { color: var(--muted); font-variant-numeric: tabular-nums;
+    height: 36px; min-height: 36px; }
+  #zoombar #helpBtn { font-size: 15px; font-weight: 650; color: var(--muted);
+    height: 36px; min-height: 36px; }
+  /* the key list is of no use on a touch screen */
+  @media (pointer: coarse) { #zoombar #helpBtn { display: none; } }
   #canvas.panning { cursor: grabbing; }
-  .node rect.body { fill: #fff; stroke: #1a6bbf; stroke-width: 1.5; }
+  .node rect.body { fill: #fff; stroke: #1a6bbf; stroke-width: 1.5;
+    transition: stroke-width .1s; }
   .node.req rect.body { fill: #fff8e1; stroke: #a08000; }
   .node.usage rect.body { fill: #fff; }
   .node.actor rect.body { fill: #f3f0ff; stroke: #5b4b8a; }
@@ -192,9 +267,6 @@
   .node text.name { font-size: 13px; font-weight: 600; }
   .node text.pkg { fill: #999; font-size: 10px; }
   .node text.doc { fill: #555; font-style: italic; }
-  .node.dragging rect.body { stroke: #1a6fd4; stroke-width: 2; }
-  .node.sel rect.body { stroke: #d4351a; stroke-width: 2.5; }
-  .node.hl rect.body { stroke: #1a6fd4; stroke-width: 1.8; }
   .node { cursor: pointer; }
   body.expert .node { cursor: move; }
   .node text.docicon { font-size: 11px; }
@@ -208,6 +280,18 @@
   .node.end circle.dot { fill: #1c2430; }
   .node.fork rect.bar, .node.join rect.bar { fill: #1c2430; stroke: none; }
   .node.submark { font-size: 11px; fill: #5b6b7c; }
+  /* Pointer and selection states. They come after every kind above, which
+     has the same weight, so a step or a decision shows them too. */
+  .node:hover rect.body, .node:hover polygon.body { stroke-width: 2.2; }
+  .node.dragging rect.body { stroke: #1a6fd4; stroke-width: 2; }
+  .node.hl rect.body, .node.hl polygon.body { stroke: #1a6fd4; stroke-width: 1.8; }
+  .node.sel rect.body, .node.sel polygon.body { stroke: #d4351a; stroke-width: 2.5; }
+  .node.sel { filter: drop-shadow(0 0 5px rgba(212,53,26,.38)); }
+  .node.dragging { filter: drop-shadow(0 6px 10px rgba(16,24,40,.22)); }
+  /* Connect is waiting for its second click (spec 0046). */
+  body.connecting .node { cursor: crosshair; }
+  body.connecting #activityHint, body.connecting #stakeholderHint {
+    color: var(--accent); font-weight: 650; }
   .lane rect.lane-body { stroke: #d5dbe3; stroke-width: 1; rx: 12; }
   .lane text { fill: #1c2430; font-size: 13px; font-weight: 650;
     text-anchor: middle; dominant-baseline: hanging; }
@@ -229,7 +313,7 @@
   #edgePopover button { font: inherit; font-size: 13px; min-height: 32px;
     padding: 4px 10px; border-radius: 8px; border: 1px solid #d5d8de;
     background: #fff; cursor: pointer; }
-  #edgePopover button:hover { background: #f4f7fb; }
+  #edgePopover button:hover { background: var(--accent-soft); border-color: var(--accent-line); }
   #activityBar, #stakeholderBar { position: fixed; bottom: 16px; left: 16px; top: auto;
     z-index: 16; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
     max-width: min(720px, calc(100% - 80px));
@@ -244,21 +328,26 @@
   #contextBar button { font: inherit; font-size: 13px; min-height: 32px;
     padding: 4px 10px; border-radius: 8px; border: 1px solid #d5d8de;
     background: #fff; cursor: pointer; }
-  #contextBar button:hover { background: #f4f7fb; }
+  #contextBar button:hover { background: var(--accent-soft); border-color: var(--accent-line); }
   #contextHint { color: #5c6b7a; font-size: 12px; padding: 0 6px; }
   #contextHint.err { color: #b3261e; }
   #stakeholderBar.hidden { display: none; }
   /* top centre: the legend and the bars of other views use the bottom-left corner */
   #stakeholderBar { top: calc(var(--bar) + 10px); bottom: auto; left: 50%;
-    transform: translateX(-50%); max-width: min(640px, calc(100% - 120px)); }
+    transform: translateX(-50%); max-width: min(720px, calc(100% - 140px)); }
+  /* the chat panel takes the right 400px: centre the bar in what is left,
+     clear of the zoom bar that moved beside the panel */
+  body.assistant-open #stakeholderBar { left: calc((100vw - min(400px, 100vw)) / 2);
+    max-width: min(720px, calc(100vw - min(400px, 100vw) - 160px)); }
   #activityBar button, #stakeholderBar button { font: inherit; font-size: 13px; min-height: 32px;
     padding: 4px 10px; border-radius: 8px; border: 1px solid #d5d8de;
     background: #fff; cursor: pointer; }
-  #activityBar button:hover, #stakeholderBar button:hover { background: #f4f7fb; }
-  #activityBar button:disabled, #stakeholderBar button:disabled { color: #9aa3ad; cursor: default; }
+  #activityBar button:hover:not(:disabled), #stakeholderBar button:hover:not(:disabled) {
+    background: var(--accent-soft); border-color: var(--accent-line); }
+  #activityBar button:disabled, #stakeholderBar button:disabled { color: #9aa3ad;
+    background: #f8f9fb; cursor: default; }
   #activityHint, #stakeholderHint { color: #5c6b7a; font-size: 12px; padding: 0 6px; }
   #stakeholderHint.bad { color: #a12622; }
-  #modalBody select { font: inherit; width: 100%; padding: 4px; }
   #actInline { position: fixed; z-index: 24; font: inherit; font-size: 14px;
     padding: 6px 8px; border-radius: 8px; border: 1px solid #1a6bbf;
     min-width: 160px; box-shadow: 0 4px 16px rgba(20,30,50,.16); }
@@ -286,7 +375,7 @@
   .edge text { font-size: 11px; fill: #444; paint-order: stroke;
     stroke: #fff; stroke-width: 3px; }
   .edge.hl line.wire { stroke-width: 2.2; }
-  .edge.sel line.wire { stroke: #d4351a; stroke-width: 2.6; }
+  .edge.sel line.wire, .edge.sel path.wire { stroke: #d4351a; stroke-width: 2.6; }
   .edge.sel text { fill: #d4351a; }
   /* Traceability view: the selected thread stays solid, the rest recedes. */
   body.trace-focus .node,
@@ -297,36 +386,44 @@
   body.trace-focus .edge.sel { opacity: 1; }
   body.trace-focus .node.hl rect.body { stroke-width: 2.2; }
   #legend { position: fixed; bottom: 10px; left: 12px; z-index: 10;
-    background: rgba(255,255,255,.95); border: 1px solid #ddd;
-    border-radius: 4px; padding: 6px 10px; font-size: 12px; color: #333;
-    display: none; }
+    background: rgba(255,255,255,.96); border: 1px solid var(--line);
+    border-radius: 10px; padding: 8px 12px; font-size: 12px; color: #344054;
+    box-shadow: var(--shadow-1); display: none; }
   #legend .lrow { display: flex; align-items: center; gap: 8px;
     padding: 2px 0; }
   #legend svg { flex: none; }
-  #ctxmenu { position: fixed; z-index: 20; background: #fff;
-    border: 1px solid #ccc; border-radius: 4px; padding: 4px 0;
-    box-shadow: 0 2px 8px rgba(0,0,0,.15); min-width: 190px;
+  #ctxmenu { position: fixed; z-index: 20; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 10px; padding: 6px;
+    box-shadow: var(--shadow-2); min-width: 200px;
     display: none; font-size: 13px; user-select: none; }
-  #ctxmenu .item { padding: 5px 14px; cursor: pointer; white-space: nowrap; }
-  #ctxmenu .item:hover { background: #eef4fb; }
-  #ctxmenu .item.disabled { color: #aaa; cursor: default; }
+  #ctxmenu .item { padding: 7px 10px; cursor: pointer; white-space: nowrap;
+    border-radius: var(--r-sm); }
+  #ctxmenu .item:hover { background: var(--accent-soft); }
+  #ctxmenu .item.disabled { color: #a3abb5; cursor: default; }
   #ctxmenu .item.disabled:hover { background: none; }
-  #ctxmenu .sep { border-top: 1px solid #e5e5e5; margin: 4px 0; }
+  #ctxmenu .sep { border-top: 1px solid var(--line); margin: 6px 4px; }
   #tree { position: fixed; top: var(--bar); left: 0; bottom: 0; width: 260px;
-    overflow-y: auto; overflow-x: hidden; background: #fafafa;
-    border-right: 1px solid #ddd; font-size: 12px; padding: 0 0 6px; z-index: 8;
-    display: flex; flex-direction: column; }
+    overflow-y: auto; overflow-x: hidden; background: #fbfcfd;
+    border-right: 1px solid var(--line); font-size: 12.5px; padding: 0 0 6px;
+    z-index: 8; display: flex; flex-direction: column; }
   #tree.hidden { display: none; }
   #tree.disabled { opacity: .55; pointer-events: none; }
-  #treeFilters { flex: none; padding: 8px 8px 6px; border-bottom: 1px solid #e8e8e8;
-    background: #fafafa; position: sticky; top: 0; z-index: 1; }
-  #treeSearch { width: 100%; box-sizing: border-box; font-size: 12px;
-    padding: 4px 6px; margin-bottom: 6px; }
+  #treeFilters { flex: none; padding: 10px 10px 8px; border-bottom: 1px solid var(--line);
+    background: #fbfcfd; position: sticky; top: 0; z-index: 1; }
+  #treeSearch { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px;
+    min-height: 32px; padding: 4px 10px; margin-bottom: 8px;
+    border: 1px solid var(--line-strong); border-radius: var(--r);
+    background: var(--surface); }
+  #treeSearch:focus { outline: none; border-color: var(--accent);
+    box-shadow: var(--focus); }
   #treeKinds { display: flex; flex-wrap: wrap; gap: 4px; }
-  #treeKinds button { font-size: 11px; padding: 2px 7px; cursor: pointer;
-    border: 1px solid #ccc; background: #fff; border-radius: 3px; color: #555; }
-  #treeKinds button.active { background: #e8f0fa; border-color: #7aa2d4;
-    color: #1a4a7a; }
+  #treeKinds button { font: inherit; font-size: 11px; padding: 2px 8px;
+    cursor: pointer; border: 1px solid var(--line-strong); background: var(--surface);
+    border-radius: 999px; color: var(--muted); }
+  #treeKinds button:hover { background: var(--hover); }
+  #treeKinds button.active { background: var(--accent-soft);
+    border-color: var(--accent-line); color: var(--accent-strong);
+    font-weight: 650; }
   #treeBody { flex: 1; overflow-y: auto; padding: 6px 0; }
   #tree .pkg { display: flex; align-items: center; gap: 5px; padding: 3px 8px;
     font-weight: 600; color: #555; cursor: pointer;
@@ -348,38 +445,77 @@
   #tree .elem.k-actor .dot { background: #a480e0; }
   #tree .elem.k-usecase .dot { background: #6fc98a; }
   #tree .elem.k-usage .dot { background: #7fb0e0; }
-  #modalOverlay { position: fixed; inset: 0; z-index: 30;
-    background: rgba(0,0,0,.35); display: flex; align-items: center;
+  #modalOverlay { position: fixed; inset: 0; z-index: 50;
+    background: rgba(16,24,40,.42); display: flex; align-items: center;
     justify-content: center; }
   #modalOverlay.hidden { display: none; }
-  #modalBox { background: #fff; border-radius: 6px;
-    box-shadow: 0 4px 20px rgba(0,0,0,.25); width: 440px; max-width: 90vw;
-    max-height: 80vh; display: flex; flex-direction: column; font-size: 13px; }
-  #modalBox.compact { width: 320px; }
-  #modalHead { padding: 10px 14px; font-weight: 600; border-bottom: 1px solid #eee; }
-  #modalBody { padding: 12px 14px; overflow-y: auto; flex: 1; }
-  #modalBody p { margin: 0 0 8px; color: #444; }
-  #modalBody input[type=text] { width: 100%; box-sizing: border-box;
-    padding: 5px 6px; font-size: 13px; }
-  #modalFoot { padding: 10px 14px; border-top: 1px solid #eee;
+  #modalBox { background: var(--surface); border-radius: var(--r-lg);
+    box-shadow: var(--shadow-3); width: 440px; max-width: 90vw;
+    max-height: 80vh; display: flex; flex-direction: column; font-size: 14px; }
+  #modalBox.compact { width: 360px; }
+  #modalHead { padding: 18px 20px 6px; font-size: 16px; font-weight: 650; }
+  #modalBody { padding: 6px 20px 4px; overflow-y: auto; flex: 1; }
+  #modalBody p { margin: 0 0 8px; color: #475467; line-height: 1.45; }
+  #modalBody label { font-size: 13px; font-weight: 600; color: #344054; }
+  #modalBody input[type=text], #modalBody select { width: 100%;
+    box-sizing: border-box; font: inherit; font-size: 14px; min-height: 38px;
+    padding: 6px 10px; border: 1px solid var(--line-strong);
+    border-radius: var(--r); background: var(--surface); color: var(--ink); }
+  #modalBody input[type=text]:focus, #modalBody select:focus { outline: none;
+    border-color: var(--accent); box-shadow: var(--focus); }
+  #modalFoot { padding: 14px 20px 18px;
     display: flex; justify-content: flex-end; gap: 8px; }
-  #modalFoot button, #modalBody button { font-size: 13px; padding: 4px 10px;
-    cursor: pointer; }
+  #modalFoot button, #modalBody button { font: inherit; font-size: 14px;
+    min-height: 36px; padding: 6px 14px; cursor: pointer;
+    border-radius: var(--r); border: 1px solid var(--line-strong);
+    background: var(--surface); color: var(--ink); }
+  #modalFoot button:hover, #modalBody button:hover { background: var(--hover); }
+  /* the button that confirms is the dialog's main action */
+  #modalFoot #formOk, #modalFoot #docOkBtn, #modalFoot #confirmOk {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+    font-weight: 650; min-width: 72px; }
+  #modalFoot #formOk:hover, #modalFoot #docOkBtn:hover, #modalFoot #confirmOk:hover {
+    background: var(--accent-strong); border-color: var(--accent-strong); }
+  #modalFoot #confirmOk.danger { background: var(--danger); border-color: var(--danger); }
+  #modalFoot #confirmOk.danger:hover { background: #931f19; border-color: #931f19; }
+  /* the key list (spec 0046) */
+  #keyList { width: 100%; border-collapse: collapse; }
+  #keyList td { padding: 5px 0; vertical-align: top; color: #344054; }
+  #keyList td:first-child { width: 46%; white-space: nowrap; }
+  #keyList tr.group td { padding-top: 12px; font-size: 12px; font-weight: 650;
+    text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  #keyList tr.group:first-child td { padding-top: 0; }
+  kbd { display: inline-block; min-width: 14px; padding: 1px 6px; text-align: center;
+    font: inherit; font-size: 12px; background: #f1f3f6;
+    border: 1px solid var(--line-strong); border-bottom-width: 2px;
+    border-radius: 5px; }
   #browsePath { color: #666; font-size: 12px; margin: 10px 0 4px;
     word-break: break-all; }
-  #browseList { border: 1px solid #ddd; border-radius: 4px; max-height: 260px;
+  #browseList { border: 1px solid var(--line); border-radius: var(--r); max-height: 260px;
     overflow-y: auto; }
-  #browseList .row { padding: 4px 8px; cursor: pointer; white-space: nowrap;
+  #browseList .row { padding: 6px 10px; cursor: pointer; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; }
-  #browseList .row:hover { background: #eef4fb; }
+  #browseList .row:hover { background: var(--accent-soft); }
   #browseList .row.empty { cursor: default; color: #999; }
   #browseList .row.empty:hover { background: none; }
-  body.sheet #legend { display: none !important; }
   #sheet { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 16;
     max-height: 50%; max-height: 50dvh; box-sizing: border-box; overflow: auto;
     touch-action: pan-y; background: #fff; border-radius: 16px 16px 0 0;
     box-shadow: 0 -6px 28px rgba(0,0,0,.16); padding: 8px 16px 24px; }
   body.sheet #sheet { display: block; }
+  /* A narrow window: the sheet spans the bottom and covers the legend. */
+  @media (max-width: 899.98px) {
+    body.sheet #legend { display: none !important; }
+  }
+  /* A wide window: the sheet is a card at the bottom right, clear of the
+     zoom bar and left of the chat panel (spec 0046). */
+  @media (min-width: 900px) {
+    #sheet { left: auto; right: 72px; bottom: 16px; width: 420px;
+      border-radius: 16px; border: 1px solid var(--line);
+      box-shadow: var(--shadow-3); padding: 10px 18px 16px; }
+    #sheet .grab { display: none; }
+    body.assistant-open #sheet { right: calc(min(400px, 100vw) + 72px); }
+  }
   #sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: #ddd;
     margin: 4px auto 10px; }
   #sheet h2 { font-size: 18px; margin: 0 8px 2px 0; }
@@ -400,14 +536,228 @@
   #closeSheet { position: absolute; top: 10px; right: 12px; border: none;
     background: none; font-size: 22px; line-height: 1; padding: 8px; color: #666;
     cursor: pointer; }
+  /* ---- project overview (spec 0048) ---- */
+  /* ---- the left panel: Overview and the views, always there (spec 0050) ---- */
+  body { --nav: 0px; }
+  body.has-nav:not(.noproject):not(.locked) { --nav: 212px; }
+  #nav { display: none; position: fixed; top: var(--bar); left: 0; bottom: 0;
+    width: 212px; z-index: 9; overflow-y: auto; box-sizing: border-box;
+    padding: 12px 8px 24px; background: var(--surface);
+    border-right: 1px solid var(--line); }
+  body.has-nav:not(.noproject):not(.locked) #nav { display: block; }
+  #nav h2 { font-size: 11px; font-weight: 650; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .05em; margin: 16px 0 6px;
+    padding-left: 10px; }
+  #nav button { display: flex; width: 100%; align-items: baseline; gap: 8px;
+    text-align: left; font: inherit; font-size: 14px; padding: 8px 10px;
+    min-height: 36px; box-sizing: border-box; border: 1px solid transparent;
+    border-radius: var(--r); background: none; color: var(--ink); cursor: pointer; }
+  #nav button:hover { background: var(--hover); }
+  #nav button.current, #nav #overviewBtn.on { background: var(--accent-soft);
+    border-color: var(--accent-line); font-weight: 600; color: var(--accent-strong); }
+  #nav #overviewBtn { align-items: center; }
+  #nav #overviewBtn svg { flex: none; opacity: .85; }
+  #nav .ov-name { min-width: 0; overflow-wrap: anywhere; }
+  #nav .ov-kind { margin-left: auto; font-size: 11px; font-weight: 400;
+    color: var(--muted); white-space: nowrap; }
+  /* everything on the canvas starts to the right of the panel */
+  #canvas { margin-left: var(--nav); width: calc(100% - var(--nav)); }
+  #tree, #legend, #activityBar, #contextBar, #quickAdd, #warnings, #error,
+  #linkNotice { margin-left: var(--nav); }
+  #stakeholderBar, #emptyHint { margin-left: calc(var(--nav) / 2); }
+  body.has-nav #quickAdd { max-width: min(680px, calc(100vw - 88px - var(--nav))); }
+  body.has-nav #activityBar, body.has-nav #stakeholderBar {
+    max-width: min(720px, calc(100% - 80px - var(--nav))); }
+  /* centred bars size to their buttons, not to the half of the page
+     that is left of their anchor */
+  #stakeholderBar { width: max-content; }
+  @media (max-width: 899.98px) { body.has-nav #sheet { left: var(--nav); } }
+  #toolbar #navBtn { display: none; }
+  /* A phone has no room for a panel: the header button slides it in. */
+  @media (max-width: 760px) {
+    body.has-nav:not(.noproject):not(.locked) { --nav: 0px; }
+    body.has-nav:not(.noproject):not(.locked) #nav { display: none; }
+    body.has-nav.nav-open:not(.noproject):not(.locked) #nav { display: block;
+      width: min(280px, 86vw); z-index: 30; box-shadow: var(--shadow-3); }
+    body.has-nav:not(.noproject):not(.locked) #toolbar #navBtn {
+      display: inline-flex; align-items: center; justify-content: center; }
+  }
+  #overview { position: fixed; top: var(--bar); left: var(--nav, 0px); right: 0; bottom: 0;
+    z-index: 9; background: var(--bg); display: flex; overflow: hidden; }
+  #overview[hidden] { display: none; }
+  body.assistant-open #overview { right: min(400px, 100vw); }
+  /* The page covers the canvas, so the canvas controls go with it. */
+  body.overview-open #legend, body.overview-open #zoombar,
+  body.overview-open #activityBar, body.overview-open #contextBar,
+  body.overview-open #stakeholderBar, body.overview-open #quickAdd,
+  body.overview-open #emptyHint, body.overview-open #tree,
+  body.overview-open #sheet, body.overview-open #edgePopover,
+  body.overview-open #actInline { display: none !important; }
+  #overview h2 { font-size: 11px; font-weight: 650; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .05em; margin: 0 0 8px; }
+  #overview .ov-sub { font-size: 13px; color: var(--muted); margin: -4px 0 10px; }
+  #ovMain { flex: 1; min-width: 0; overflow-y: auto; box-sizing: border-box;
+    padding: 22px 28px 40px; }
+  #ovMain > section { max-width: 1080px; margin: 0 auto 20px; }
+  #overview .ov-card { background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
+  #ovHero { display: flex; gap: 22px; align-items: center; padding: 20px 22px; }
+  #ovPicture { flex: none; width: 172px; height: 128px; border-radius: var(--r);
+    background: var(--accent-soft); border: 1px solid var(--accent-line);
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+    font-size: 40px; font-weight: 650; color: var(--accent-strong); }
+  #ovPicture img { width: 100%; height: 100%; object-fit: contain;
+    background: var(--surface); }
+  #ovIntro { min-width: 0; }
+  #ovName { font-size: 24px; font-weight: 650; margin: 0 0 4px; line-height: 1.2;
+    overflow-wrap: anywhere; }
+  #ovSummary { margin: 0 0 8px; font-size: 15px; max-width: 64ch; }
+  #ovSummary.empty { color: var(--muted); }
+  #ovFacts { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+  #overview .ov-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #overview .ov-act { font: inherit; font-size: 13px; padding: 5px 10px;
+    min-height: 32px; box-sizing: border-box; border-radius: var(--r);
+    border: 1px solid var(--line-strong);
+    background: var(--surface); color: var(--ink); cursor: pointer;
+    text-decoration: none; display: inline-flex; align-items: center; }
+  #overview .ov-act:hover { background: var(--hover); }
+  #overview .ov-act.primary { background: var(--accent); border-color: var(--accent);
+    color: #fff; font-weight: 600; }
+  #overview .ov-act.primary:hover { background: var(--accent-strong); }
+  #ovTiles { display: grid; gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); }
+  #overview .ov-tile { padding: 14px 16px; text-align: left; font: inherit;
+    color: var(--ink); cursor: pointer; }
+  #overview .ov-tile:hover { border-color: var(--line-strong); }
+  .ov-tile .ov-label { display: block; font-size: 12.5px; color: var(--muted); }
+  .ov-tile .ov-num { font-size: 30px; font-weight: 650; line-height: 1.2; }
+  .ov-tile .ov-of { font-size: 13px; color: var(--muted); margin-left: 5px; }
+  .ov-tile .ov-bar { display: block; height: 6px; border-radius: 3px;
+    background: var(--press); margin-top: 8px; overflow: hidden; }
+  .ov-tile .ov-bar i { display: block; height: 100%; border-radius: 3px;
+    background: var(--accent); }
+  .ov-tile.done .ov-bar i { background: var(--ok); }
+  .ov-tile.warn .ov-num { color: var(--warn); }
+  .ov-tile .ov-note { display: block; font-size: 12px; color: var(--muted);
+    margin-top: 6px; }
+  #ovConnList { display: grid; gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+  #overview .ov-conn { padding: 14px 16px; display: flex; flex-direction: column;
+    gap: 5px; min-height: 132px; box-sizing: border-box; }
+  .ov-conn h3 { margin: 0; font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
+  .ov-conn .ov-tool { font-size: 12.5px; color: var(--muted); }
+  .ov-conn .ov-sync { font-size: 13px; margin-top: 4px; padding-left: 15px;
+    position: relative; }
+  .ov-conn .ov-sync::before { content: ""; position: absolute; left: 0; top: .45em;
+    width: 8px; height: 8px; border-radius: 50%; background: #b3bac5; }
+  .ov-conn .ov-sync.ok::before { background: var(--ok); }
+  .ov-conn .ov-sync.warn::before { background: var(--warn); }
+  .ov-conn .ov-detail { font-size: 12.5px; color: var(--muted); padding-left: 15px; }
+  .ov-conn .ov-actions { margin-top: auto; padding-top: 8px; }
+  #overview .ov-conn.ov-add { border-style: dashed; box-shadow: none;
+    align-items: center; justify-content: center; background: none;
+    font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; }
+  #overview .ov-conn.ov-add:hover { color: var(--accent);
+    border-color: var(--accent-line); background: var(--accent-soft); }
+  /* method progress, what changed, and a card's history (spec 0049) */
+  #ovMethodList, #ovChangeList { padding: 0; overflow: hidden; }
+  #ovMethodList .ov-step { display: flex; gap: 10px; align-items: center;
+    padding: 7px 16px; font-size: 14px; border-top: 1px solid var(--line);
+    min-height: 40px; box-sizing: border-box; }
+  #ovMethodList .ov-step:first-child { border-top: none; }
+  .ov-step .ov-mark { flex: none; width: 18px; height: 18px; border-radius: 50%;
+    box-sizing: border-box; border: 2px solid #b3bac5; display: inline-flex;
+    align-items: center; justify-content: center; font-size: 11px;
+    font-weight: 700; color: #fff; }
+  .ov-step.done .ov-mark { background: var(--ok); border-color: var(--ok); }
+  .ov-step.open .ov-mark { border-color: var(--accent);
+    background: radial-gradient(var(--accent) 45%, transparent 50%); }
+  .ov-step.next .ov-mark { border-color: var(--accent); }
+  .ov-step.later { color: var(--muted); }
+  .ov-step .ov-step-name { font: inherit; color: inherit; background: none;
+    border: none; padding: 0; text-align: left; cursor: pointer; }
+  .ov-step button.ov-step-name:hover { color: var(--accent);
+    text-decoration: underline; }
+  .ov-step .ov-word { margin-left: auto; font-size: 12.5px; color: var(--muted);
+    white-space: nowrap; }
+  .ov-step.open .ov-word, .ov-step.next .ov-word { color: var(--accent);
+    font-weight: 600; }
+  #ovChangeBar { margin-bottom: 10px; }
+  #overview .ov-select { font: inherit; font-size: 13px; min-height: 32px;
+    padding: 4px 8px; border-radius: var(--r); border: 1px solid var(--line-strong);
+    background: var(--surface); color: var(--ink); max-width: 320px; }
+  #ovChangeList .ov-change-head { padding: 12px 16px 10px; font-size: 14px; }
+  #ovChangeList .ov-change-head small { display: block; color: var(--muted);
+    font-size: 12.5px; margin-top: 3px; }
+  #ovChangeList .ov-diff { display: flex; gap: 10px; align-items: baseline;
+    padding: 5px 16px; font-size: 13.5px; border-top: 1px solid var(--line);
+    font-variant-numeric: tabular-nums; }
+  .ov-diff .ov-sign { flex: none; width: 14px; text-align: center; font-weight: 700;
+    font-family: ui-monospace, Consolas, monospace; }
+  .ov-diff.added .ov-sign { color: var(--ok); }
+  .ov-diff.changed .ov-sign { color: var(--accent); }
+  .ov-diff.removed .ov-sign { color: var(--danger); }
+  .ov-diff.removed .ov-name { text-decoration: line-through; color: var(--muted); }
+  .ov-diff .ov-kind { margin-left: auto; font-size: 12px; color: var(--muted);
+    white-space: nowrap; }
+  .ov-diff.more { color: var(--muted); }
+  /* the reports of one connected model, newest first, like a commit log */
+  .ov-conn details.ov-log { margin-top: 6px; font-size: 12.5px; }
+  .ov-conn details.ov-log summary { cursor: pointer; color: var(--muted);
+    user-select: none; }
+  .ov-conn details.ov-log summary:hover { color: var(--accent); }
+  .ov-log ol { list-style: none; margin: 8px 0 2px; padding: 2px 0 0 22px;
+    max-height: 190px; overflow-y: auto;
+    background: linear-gradient(var(--line-strong), var(--line-strong))
+      7px 0 / 2px 100% no-repeat; }
+  .ov-log li { position: relative; padding: 0 0 9px; line-height: 1.35; }
+  .ov-log li::before { content: ""; position: absolute; left: -20px; top: .32em;
+    width: 8px; height: 8px; border-radius: 50%; background: var(--surface);
+    border: 2px solid var(--accent); }
+  .ov-log li:first-child::before { background: var(--accent); }
+  .ov-log code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px;
+    color: var(--accent-strong); background: var(--accent-soft);
+    padding: 0 4px; border-radius: 4px; margin-right: 6px; }
+  .ov-log .ov-meta { display: block; color: var(--muted); font-size: 12px; }
+  #ovAttentionList { padding: 0; overflow: hidden; }
+  #ovAttentionList .ov-item { display: flex; gap: 10px; align-items: baseline;
+    padding: 9px 16px; font-size: 13.5px; border-top: 1px solid var(--line); }
+  #ovAttentionList .ov-item:first-child { border-top: none; }
+  #ovAttentionList .ov-item::before { content: ""; flex: none; width: 8px; height: 8px;
+    border-radius: 50%; background: var(--warn); transform: translateY(-1px); }
+  #ovAttentionList .ov-item.ok::before { background: var(--ok); }
+  #ovAttentionList .ov-item.more { color: var(--muted); }
+  #ovAttentionList .ov-item.more::before { background: none; }
+  @media (max-width: 760px) {
+    #overview { flex-direction: column; overflow-y: auto; }
+    #ovMain { overflow: visible; padding: 14px 12px 32px; }
+    #ovHero { flex-direction: column; align-items: flex-start; }
+  }
 </style>
 <link rel="stylesheet" href="/assistant_panel.css">
 </head>
 <body>
 <div id="toolbar">
-  <label>view <select id="viewDropdown"></select></label>
+  <button type="button" id="navBtn" class="icon" aria-label="Overview and views" aria-expanded="false" title="Overview and views">&#9776;</button>
+  <button type="button" id="projectLabel" title="Rename this project" disabled></button>
+  <div class="menu-wrap" id="projectWrap">
+    <button type="button" id="projectsBtn" title="Open a recent project">Projects</button>
+    <div id="projectMenu" class="menu-panel" role="menu"></div>
+  </div>
+  <div class="menu-wrap" id="exampleWrap">
+    <button type="button" id="exampleBtn" title="Open an example project">Example</button>
+    <div id="exampleMenu" class="menu-panel" role="menu">
+      <button type="button" class="item" id="exampleInsulin" data-example="example">Insulin pump</button>
+      <button type="button" class="item" id="exampleInfusion" data-example="infusion">Infusion pump (SysML v2 Masterclass)</button>
+    </div>
+  </div>
+  <span class="sep"></span>
   <button type="button" id="copyLinkBtn" title="Copy a link to this project and view">Copy link</button>
   <h1 id="viewTitle">Explorer</h1>
+  <button id="undoBtn" class="icon" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>&#8630;</button>
+  <button id="redoBtn" class="icon" type="button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>&#8631;</button>
+  <span id="status" class="saved" role="status">All changes saved</span>
+  <span class="sep expert-only"></span>
   <button id="treeBtn" class="expert-only" title="Show/hide the element tree">Tree</button>
   <button id="newViewBtn" class="expert-only" title="Create a new view">+</button>
   <span class="sep expert-only"></span>
@@ -437,26 +787,16 @@
       <button type="button" class="item" id="unhideBtn" title="Show connections hidden via right-click">Unhide connections</button>
     </div>
   </div>
+  <button id="warnBtn" style="display:none" title="Model validation warnings — click to show/hide"></button>
   <span class="grow"></span>
-  <button type="button" id="projectLabel" title="Rename this project" disabled></button>
-  <div class="menu-wrap" id="projectWrap">
-    <button type="button" id="projectsBtn" title="Open a recent project">Projects</button>
-    <div id="projectMenu" class="menu-panel" role="menu"></div>
-  </div>
-  <div class="menu-wrap" id="exampleWrap">
-    <button type="button" id="exampleBtn" title="Open an example project">Example</button>
-    <div id="exampleMenu" class="menu-panel" role="menu">
-      <button type="button" class="item" id="exampleInsulin" data-example="example">Insulin pump</button>
-      <button type="button" class="item" id="exampleInfusion" data-example="infusion">Infusion pump (SysML v2 Masterclass)</button>
-    </div>
-  </div>
-  <button id="undoBtn" class="icon" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>&#8630;</button>
-  <button id="redoBtn" class="icon" type="button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>&#8631;</button>
-  <span id="status" class="saved" role="status">All changes saved</span>
   <button id="assistantToggle" title="Open the SE assistant chat">Chat</button>
   <button id="expertBtn" aria-pressed="false" title="Expert mode — element tree, Display, More, Save and Revert">Expert</button>
-  <button id="warnBtn" style="display:none" title="Model validation warnings — click to show/hide"></button>
 </div>
+<nav id="nav" aria-label="Overview and views">
+  <button type="button" id="overviewBtn" aria-pressed="false" title="Project overview — the status, the connected models, and what changed" aria-label="Overview"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M1.5 1.5h5.5v5.5H1.5zM9 1.5h5.5v5.5H9zM1.5 9h5.5v5.5H1.5zM9 9h5.5v5.5H9z"/></svg><span class="txt">Overview</span></button>
+  <h2>Views</h2>
+  <div id="navViews"></div>
+</nav>
 <div id="linkNotice" class="hidden" role="status"></div>
 <div id="lockScreen" hidden>
   <form id="unlockForm">
@@ -529,13 +869,47 @@
 </div>
 <div id="error"></div>
 <div id="warnings"></div>
-<div id="emptyHint" class="hidden">This view is empty. The method activity that owns it adds its elements.</div>
+<div id="emptyHint" class="hidden"><span id="emptyHintText">This view is empty. The method activity that owns it adds its elements.</span><button type="button" id="emptyChatBtn" hidden>Open Chat</button></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="ctxmenu"></div>
 <div id="modalOverlay" class="hidden">
   <div id="modalBox">
     <div id="modalHead"></div>
     <div id="modalBody"></div>
     <div id="modalFoot"></div>
+  </div>
+</div>
+<div id="overview" hidden aria-label="Project overview">
+  <div id="ovMain">
+    <section id="ovHero" class="ov-card">
+      <div id="ovPicture"></div>
+      <div id="ovIntro">
+        <h1 id="ovName"></h1>
+        <p id="ovSummary"></p>
+        <p id="ovFacts"></p>
+        <div id="ovHeroActions" class="ov-actions"></div>
+      </div>
+    </section>
+    <section id="ovTiles" aria-label="Status"></section>
+    <section id="ovMethod" hidden>
+      <h2>Method progress</h2>
+      <p class="ov-sub" id="ovMethodSub"></p>
+      <div id="ovMethodList" class="ov-card"></div>
+    </section>
+    <section id="ovChanges">
+      <h2>What changed</h2>
+      <div id="ovChangeBar" class="ov-actions"></div>
+      <div id="ovChangeList" class="ov-card"></div>
+    </section>
+    <section id="ovConnections">
+      <h2>Connected models</h2>
+      <p class="ov-sub">The other models of this product, and how each keeps in step with this one.</p>
+      <div id="ovConnList"></div>
+    </section>
+    <section id="ovAttention">
+      <h2>Needs attention</h2>
+      <div id="ovAttentionList" class="ov-card"></div>
+    </section>
   </div>
 </div>
 <div id="legend"></div>
@@ -553,9 +927,11 @@
   <div id="treeBody"></div>
 </div>
 <div id="zoombar">
-  <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
-  <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
-  <button type="button" id="fitBtn" aria-label="Show whole diagram">Fit</button>
+  <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in (+)">+</button>
+  <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out (−)">−</button>
+  <button type="button" id="zoomLevel" aria-label="Zoom to 100%" title="Zoom to 100% (1)">100%</button>
+  <button type="button" id="fitBtn" aria-label="Show whole diagram" title="Show the whole diagram (0)">Fit</button>
+  <button type="button" id="helpBtn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
 </div>
 <aside id="sheet" aria-live="polite">
   <div class="grab"></div>
@@ -647,8 +1023,10 @@ const LAYOUT_VERSION = 1;
 const VIEW_VERSION = 1;
 // layout.json keys written by older versions (IBD / use case diagram
 // drilldowns, activity mode before activities became Views); dropped on save
+// `expertMode` is stale too (spec 0047): layout.json belongs to the project,
+// so a saved flag made Expert mode the way the project opened for everyone.
 const STALE_LAYOUT_KEYS = ["ibdOwner", "mode", "ucdOwner", "activityOwner",
-  "drilldownNodes", "drilldownHiddenEdges", "drilldownView"];
+  "drilldownNodes", "drilldownHiddenEdges", "drilldownView", "expertMode"];
 
 const DISPLAY_DEFAULTS = {
   attrs: true,
@@ -706,8 +1084,7 @@ const unhideBtn = document.getElementById("unhideBtn");
 const treeEl = document.getElementById("tree");
 
 let model = null;                 // parsed model from the server
-let layout = {};                  // global state: docs, treeOpen, activeView,
-                                   // home, expertMode
+let layout = {};                  // global state: docs, treeOpen, activeView
 let nodes = {};                   // id -> {data, x, y, w, h, el} (visible only)
 let edges = [];                   // visible edges
 let view = { tx: 0, ty: 0, s: 1 };
@@ -736,7 +1113,13 @@ let mode = "bdd";                 // "bdd" | "activity" (from the active View's 
 let activityOwner = null;          // id of the part def whose activity diagram is shown
 let selection = null;              // {type:"node", id} | {type:"edge", key}
 let treeOpen = true;               // element tree panel shown/hidden (preference)
-let expertMode = false;            // Expert mode: tree, Display, More (spec 0044)
+let overviewOpen = false;          // the Overview page covers the canvas (spec 0048)
+let overviewData = null;           // last /api/overview answer
+let overviewSince = "visit";       // what "What changed" compares with:
+                                   // "visit" or a baseline id (spec 0049)
+let overviewVisit = null;          // this browser's record of the last visit
+let expertMode = false;            // Expert mode: tree, Display, More (spec 0044).
+                                   // A choice for this page, never saved (spec 0047)
 let treeQuery = "";                // filter text for the element tree
 let treeKind = "all";              // "all" | "req" | "part" | "actor" | "usecase"
 
@@ -949,14 +1332,19 @@ function noteViewportSaved(gen) {
 }
 
 function flash(msg) {
-  if (!statusEl) return;
-  statusEl.className = "";
-  statusEl.textContent = msg;
-  setTimeout(() => {
-    if (statusEl.textContent !== msg) return;
-    setSaveStatus(dirty ? "unsaved" : "saved");
-  }, 1600);
+  // A short message is a toast (spec 0046). It used to replace the save
+  // status for a moment, which hid the status and was easy to miss.
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add("show");
+  if (flash.timer) clearTimeout(flash.timer);
+  flash.timer = setTimeout(() => {
+    flash.timer = null;
+    el.classList.remove("show");
+  }, FLASH_MS);
 }
+const FLASH_MS = 2500;
 
 // ---------------------------------------------------------------- visibility
 
@@ -1589,11 +1977,55 @@ function centerOn(id) {
 function applyView() {
   world.setAttribute("transform",
     `translate(${view.tx},${view.ty}) scale(${view.s})`);
+  if (typeof syncCanvasChrome === "function") syncCanvasChrome();
+}
+
+// What follows the camera besides the diagram (spec 0046): the zoom
+// readout on the zoom bar, and the dot grid, which pans and scales with
+// the diagram. The grid doubles its step when the dots would crowd.
+function gridStep(scale) {
+  let step = 24 * scale;
+  if (!(step > 0) || !isFinite(step)) return 24;
+  while (step < 14) step *= 2;
+  while (step > 56) step /= 2;
+  return step;
+}
+
+function syncCanvasChrome() {
+  const readout = document.getElementById("zoomLevel");
+  if (readout) readout.textContent = Math.round(view.s * 100) + "%";
+  const step = gridStep(view.s);
+  svg.style.backgroundSize = step + "px " + step + "px";
+  svg.style.backgroundPosition = view.tx + "px " + view.ty + "px";
+}
+
+// Zoom stops at these, for the wheel, a pinch and the buttons alike. A
+// camera already outside them (Fit on a very large diagram) can move
+// back toward the range but not further out.
+const ZOOM_MIN = 0.1, ZOOM_MAX = 4;
+
+function clampZoomFactor(scale, factor) {
+  const lo = Math.min(ZOOM_MIN, scale), hi = Math.max(ZOOM_MAX, scale);
+  return Math.min(hi, Math.max(lo, scale * factor)) / scale;
+}
+
+// How far one wheel event zooms. It follows the distance the wheel
+// turned: a mouse notch (about 100 px) is about 16 %, and the many small
+// events of a trackpad add up to the same total. A pinch on a trackpad
+// arrives as a wheel event with ctrlKey and much smaller numbers.
+function wheelFactor(evt) {
+  let dy = evt.deltaY || 0;
+  if (evt.deltaMode === 1) dy *= 33;        // lines
+  else if (evt.deltaMode === 2) dy *= 400;  // pages
+  dy = Math.max(-240, Math.min(240, dy));
+  return Math.exp(-dy * (evt.ctrlKey ? 0.01 : 0.0015));
 }
 
 // Zoom around a client point (mouse wheel, pinch, or the on-screen buttons).
 function zoomAtClient(clientX, clientY, factor) {
   if (!factor || !isFinite(factor)) return;
+  factor = clampZoomFactor(view.s, factor);
+  if (factor === 1) return;
   const r = svg.getBoundingClientRect();
   const mx = clientX - r.left, my = clientY - r.top;
   view.tx = mx - (mx - view.tx) * factor;
@@ -1611,9 +2043,17 @@ function zoomBy(factor) {
   let bottom = r.bottom;
   if (document.body.classList.contains("sheet")) {
     const sr = document.getElementById("sheet").getBoundingClientRect();
-    if (sr.height > 0 && sr.top < bottom) bottom = Math.max(r.top + 48, sr.top);
+    // only the full-width sheet of a narrow window covers the diagram;
+    // the card of a wide window leaves the anchor where it was
+    if (sr.height > 0 && sr.top < bottom && sr.width >= r.width * 0.8)
+      bottom = Math.max(r.top + 48, sr.top);
   }
   zoomAtClient(r.left + r.width / 2, (r.top + bottom) / 2, factor);
+}
+
+// 100 %, around the same anchor as + and −.
+function zoomToActual() {
+  if (view.s > 0) zoomBy(1 / view.s);
 }
 
 // The viewer stores pan and zoom as tx, ty, and s. The context-diagram
@@ -2017,6 +2457,7 @@ function syncActivityBar() {
       : "Click a lane to add a step";
   }
   if (typeof syncStakeholderBar === "function") syncStakeholderBar();
+  if (typeof syncConnecting === "function") syncConnecting();
   if (typeof layoutChrome === "function") layoutChrome();
 }
 
@@ -2336,9 +2777,7 @@ function wireActivityEditing() {
     });
   });
   document.getElementById("actDeleteBtn").addEventListener("click", () => {
-    const step = selectedStep();
-    if (!step) return;
-    activityEdit({ op: "delete", owner: activityOwner, name: step });
+    deleteSelection();
   });
   document.getElementById("actConnectBtn").addEventListener("click", () => {
     connectFrom = selectedStep();
@@ -2662,7 +3101,8 @@ function setTreeOpen(open) {
 // Standard mode (the default) already edits: dragging, the edit bars, the
 // right-click menu, Chat, Undo/Redo. Expert mode adds the controls marked
 // expert-only: Tree, new view, Save, Revert, Display and More (spec 0044).
-// The flag is layout.expertMode.
+// The page always opens in Standard mode and the choice is not saved: it
+// lasts until the page is reloaded (spec 0047).
 function setExpertMode(on) {
   expertMode = !!on;
   document.body.classList.toggle("expert", expertMode);
@@ -2685,10 +3125,18 @@ function updateEmptyHint() {
   // A new project has no elements at all, so no activity has run yet; say
   // where to begin rather than which activity fills the view (spec 0041).
   const projectEmpty = !!model && !(model.nodes || []).length;
-  hint.textContent = projectEmpty
+  document.getElementById("emptyHintText").textContent = projectEmpty
     ? "This project is empty. Open Chat to start with the stakeholders."
     : "This view is empty. The method activity that owns it adds its elements.";
+  // The hint names Chat, so it offers it (spec 0046).
+  document.getElementById("emptyChatBtn").hidden = !projectEmpty;
   hint.classList.toggle("hidden", !empty);
+}
+
+function openChat() {
+  if (document.body.classList.contains("assistant-open")) return;
+  const toggle = document.getElementById("assistantToggle");
+  if (toggle) toggle.click();
 }
 
 function rebuild() {
@@ -3244,6 +3692,9 @@ const ctxmenu = document.getElementById("ctxmenu");
 
 function showMenu(x, y, items) {
   ctxmenu.innerHTML = "";
+  // a separator only between two groups: never first, last, or doubled
+  items = items.filter((it, i) => !it.sep
+    || (i > 0 && !items[i - 1].sep && items.slice(i + 1).some(x => !x.sep)));
   for (const it of items) {
     if (it.sep) {
       const s = document.createElement("div");
@@ -3270,7 +3721,11 @@ window.addEventListener("mousedown", evt => {
 }, true);
 window.addEventListener("keydown", evt => {
   if (evt.key === "Escape") {
+    // Esc backs out of whatever is half done: a Connect waiting for its
+    // second click, an open menu, the warnings list, a selection.
     shConnectFrom = null;
+    connectFrom = null;
+    closeMenus();
     const warnings = document.getElementById("warnings");
     if (warnings) warnings.style.display = "none";
     hideMenu();
@@ -3292,6 +3747,12 @@ function closeModal() {
   document.getElementById("modalBox").classList.remove("compact");
   modalBody.innerHTML = "";
   modalFoot.innerHTML = "";
+  // A confirm that is closed any other way (Esc, a click outside) is a no.
+  if (typeof askConfirm === "function" && askConfirm.pending) {
+    const answer = askConfirm.pending;
+    askConfirm.pending = null;
+    answer(false);
+  }
 }
 modalOverlay.addEventListener("mousedown", evt => {
   if (evt.target === modalOverlay) closeModal();
@@ -3303,6 +3764,116 @@ window.addEventListener("keydown", evt => {
 function escapeHtml(s) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+// ---- confirm dialog (spec 0046) ----
+// Asks a yes/no question in the page and resolves true or false. The
+// browser's own confirm dialog is blocked in some embedded browsers, where it
+// answers "no" without showing anything, so Revert and Delete view did
+// nothing there. `opts`: title, ok (the confirming button's label),
+// danger (draw that button in the danger color).
+function askConfirm(message, opts) {
+  opts = opts || {};
+  return new Promise(resolve => {
+    if (askConfirm.pending) closeModal();
+    modalHead.textContent = opts.title || "Are you sure?";
+    document.getElementById("modalBox").classList.add("compact");
+    modalBody.innerHTML = `<p id="confirmText"></p>`;
+    document.getElementById("confirmText").textContent = message;
+    modalFoot.innerHTML =
+      `<button type="button" id="confirmCancel">Cancel</button>`
+      + `<button type="button" id="confirmOk"></button>`;
+    const ok = document.getElementById("confirmOk");
+    ok.textContent = opts.ok || "OK";
+    ok.classList.toggle("danger", !!opts.danger);
+    askConfirm.pending = resolve;
+    const answer = yes => {
+      if (askConfirm.pending !== resolve) return;
+      askConfirm.pending = null;
+      closeModal();
+      resolve(yes);
+    };
+    ok.onclick = () => answer(true);
+    document.getElementById("confirmCancel").onclick = () => answer(false);
+    modalOverlay.classList.remove("hidden");
+    ok.focus();
+  });
+}
+
+// ---- keys (spec 0046) ----
+// The action a key stands for, or null. Ctrl+S and Ctrl+Z are handled
+// where they always were; this is the keys with no modifier.
+function shortcutAction(evt) {
+  if (evt.ctrlKey || evt.metaKey || evt.altKey) return null;
+  switch (evt.key) {
+    case "+": case "=": return "zoom-in";
+    case "-": case "_": return "zoom-out";
+    case "0": return "fit";
+    case "1": return "actual";
+    case "?": return "help";
+    case "Delete": case "Backspace": return "delete";
+    default: return null;
+  }
+}
+
+// What the bar's Delete (activity view) and Delete connection
+// (Stakeholders view) buttons do, for the Delete key as well. Returns
+// false when nothing that can be deleted is selected.
+function deleteSelection() {
+  if (mode === "activity") {
+    const step = selectedStep();
+    if (!step || step === "start" || step === "done") return false;
+    activityEdit({ op: "delete", owner: activityOwner, name: step });
+    return true;
+  }
+  const edge = selectedStakeholderEdge();
+  if (!edge) return false;
+  disconnectStakeholderEdge(edge);
+  return true;
+}
+
+function runShortcut(action) {
+  if (action === "zoom-in") zoomBy(1.25);
+  else if (action === "zoom-out") zoomBy(1 / 1.25);
+  else if (action === "fit") { fitView(); rememberCamera(); }
+  else if (action === "actual") zoomToActual();
+  else if (action === "help") showShortcuts();
+  else if (action === "delete") return deleteSelection();
+  else return false;
+  return true;
+}
+
+const SHORTCUT_ROWS = [
+  ["Diagram"],
+  ["<kbd>+</kbd> &nbsp;<kbd>−</kbd>", "Zoom in and out"],
+  ["<kbd>0</kbd>", "Fit the whole diagram"],
+  ["<kbd>1</kbd>", "Zoom to 100%"],
+  ["Wheel, or pinch", "Zoom toward the pointer"],
+  ["Drag the background", "Pan"],
+  ["Elements"],
+  ["Click", "Select, and show the details"],
+  ["Drag", "Move an element"],
+  ["Right-click", "More actions"],
+  ["Double-click a use case", "Open its activity"],
+  ["<kbd>Delete</kbd>", "Delete the selected step or stakeholder connection"],
+  ["<kbd>Esc</kbd>", "Clear the selection, close what is open"],
+  ["Edits"],
+  ["<kbd>Ctrl</kbd> <kbd>Z</kbd>", "Undo"],
+  ["<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd>", "Redo"],
+  ["<kbd>Ctrl</kbd> <kbd>S</kbd>", "Save now (edits also save on their own)"],
+];
+
+function showShortcuts() {
+  modalHead.textContent = "Keyboard and mouse";
+  modalBody.innerHTML = `<table id="keyList">` + SHORTCUT_ROWS.map(row =>
+    row.length === 1
+      ? `<tr class="group"><td colspan="2">${row[0]}</td></tr>`
+      : `<tr><td>${row[0]}</td><td>${row[1]}</td></tr>`).join("") + `</table>`;
+  modalFoot.innerHTML = `<button type="button" id="helpClose">Close</button>`;
+  const close = document.getElementById("helpClose");
+  close.onclick = closeModal;
+  modalOverlay.classList.remove("hidden");
+  close.focus();
 }
 
 // Opens the "Add/Edit documentation link" dialog for element `id`, with
@@ -3642,8 +4213,7 @@ svg.addEventListener("contextmenu", evt => {
 
 svg.addEventListener("wheel", evt => {
   evt.preventDefault();
-  const k = evt.deltaY < 0 ? 1.1 : 1 / 1.1;
-  zoomAtClient(evt.clientX, evt.clientY, k);
+  zoomAtClient(evt.clientX, evt.clientY, wheelFactor(evt));
 }, { passive: false });
 
 // ---------------------------------------------------------------- persistence
@@ -3685,7 +4255,6 @@ async function save(opts) {
       layout.version = LAYOUT_VERSION;
       layout.docs = layout.docs || {};
       layout.treeOpen = treeOpen;
-      layout.expertMode = expertMode;
       layout.activeView = activeViewId;
       for (const key of STALE_LAYOUT_KEYS) delete layout[key];
       delete layout.home;  // No longer used
@@ -3739,8 +4308,9 @@ async function save(opts) {
 // Save is the commit point for the diagram. Undo steps back through edits
 // in this tab; Revert throws those away and reloads the last Save.
 async function revert() {
-  if (dirty && !confirm(
-        "Discard unsaved changes and go back to the last saved version?"))
+  if (dirty && !await askConfirm(
+        "Discard unsaved changes and go back to the last saved version?",
+        { title: "Revert", ok: "Discard changes", danger: true }))
     return;
   layout = {};
   mode = "bdd";
@@ -3749,20 +4319,46 @@ async function revert() {
   homeOpen = false;
   await init();
   setDirty(false);
-  flash("reverted ✓");
+  flash("Changes reverted");
 }
 
+// The left panel's list of views (spec 0050). It replaced the header
+// dropdown, and kept the name every caller already uses.
 function fillViewSel() {
-  const sel = document.getElementById("viewDropdown");
-  if (!sel) return;
-  sel.innerHTML = "";
+  const list = document.getElementById("navViews");
+  if (!list) return;
+  list.replaceChildren();
   for (const v of views) {
-    const o = document.createElement("option");
-    o.value = v.id;
-    o.textContent = v.name;
-    sel.appendChild(o);
+    const here = !overviewOpen && v.id === activeViewId;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.view = v.id;
+    // on the overview, the view that was open last keeps a quiet mark
+    if (here) b.className = "current";
+    else if (v.id === activeViewId) b.className = "last";
+    if (here) b.setAttribute("aria-current", "page");
+    const name = document.createElement("span");
+    name.className = "ov-name";
+    name.textContent = v.name;
+    const kind = document.createElement("span");
+    kind.className = "ov-kind";
+    kind.textContent = viewKindLabel(v.kind);
+    b.append(name, kind);
+    b.addEventListener("click", () => {
+      setNavDrawer(false);
+      if (overviewOpen || v.id !== activeViewId) switchToView(v.id);
+    });
+    list.appendChild(b);
   }
-  sel.value = activeViewId || "";
+  // the panel is there whenever a project is open
+  document.body.classList.toggle("has-nav", views.length > 0);
+}
+
+// On a phone the panel is a drawer the header button slides in.
+function setNavDrawer(open) {
+  document.body.classList.toggle("nav-open", !!open);
+  const btn = document.getElementById("navBtn");
+  if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
 }
 
 async function switchToView(id, quiet, opts) {
@@ -3783,13 +4379,11 @@ async function switchToView(id, quiet, opts) {
   updateTitle();
   fillViewSel();
   hideLinkNotice();
+  if (overviewOpen) setOverviewOpen(false, { keepUrl: true });
   if (!opts.keepUrl) syncDeepLink(!quiet);
   if (historyReady && !applyingHistory) settled = captureClient();
 }
 
-document.getElementById("viewDropdown")?.addEventListener("change", evt => {
-  switchToView(evt.target.value);
-});
 document.getElementById("copyLinkBtn").addEventListener("click", copyDeepLink);
 
 // Two views with one name cannot be told apart in the view list (spec 0041).
@@ -3839,7 +4433,11 @@ function renameActiveView() {
 
 async function deleteActiveView() {
   if (!activeView) return;
-  if (!confirm(`Delete view "${activeView.name}"? This cannot be undone.`)) return;
+  if (!await askConfirm(
+        `Delete the view "${activeView.name}"? This cannot be undone.`,
+        { title: "Delete view", ok: "Delete view", danger: true }))
+    return;
+  if (!activeView) return;
   const deletedId = activeViewId;
   await fetch(`/api/views/${deletedId}`, { method: "DELETE" });
   // don't try to resave the view we just deleted
@@ -4238,7 +4836,8 @@ function deepLinkPath(projectId, viewId) {
 }
 
 function syncDeepLink(push) {
-  const next = deepLinkPath(currentProjectId, activeViewId);
+  // The overview is the address without a view (spec 0048).
+  const next = deepLinkPath(currentProjectId, overviewOpen ? "" : activeViewId);
   const now = location.pathname + location.search;
   if (next === now) return;
   window.history[push ? "pushState" : "replaceState"](null, "", next);
@@ -4323,8 +4922,10 @@ function leaveProject() {
 function switchedAway(data) {
   if (!data || !data.switchedProject) return false;
   if (data.switchedProject === currentProjectId) return false;
+  // the copy has the same views, so the page stays where it was
   window.history.replaceState(
-    null, "", deepLinkPath(data.switchedProject, ""));
+    null, "", deepLinkPath(data.switchedProject,
+                           overviewOpen ? "" : (activeViewId || "")));
   leaveProject();
   return true;
 }
@@ -4387,6 +4988,12 @@ async function followDeepLink() {
         null, "", deepLinkPath(opened.id || link.project, link.view || ""));
       await leaveProject();
       return;
+    }
+    // Back and Forward move between the overview and the views too.
+    if (!link.view) {
+      if (model && !overviewOpen) setOverviewOpen(true, { keepUrl: true });
+    } else if (overviewOpen && link.view === activeViewId) {
+      setOverviewOpen(false, { keepUrl: true });
     }
     if (link.view && link.view !== activeViewId) {
       if ((views || []).some(v => v.id === link.view))
@@ -4611,11 +5218,13 @@ async function init() {
   else hideLinkNotice();
   if (listed && !(listed.current && listed.current.id)) {
     currentProjectId = null;
+    setOverviewOpen(false, { keepUrl: true });
     showProjectPicker(listed);
     return;
   }
   hideProjectPicker();
   if (listed && listed.current && listed.current.locked) {
+    setOverviewOpen(false, { keepUrl: true });
     showLockScreen(listed.current.name);
     syncDeepLink(false);
     return;
@@ -4629,17 +5238,22 @@ async function init() {
   } catch (e) { /* no layout yet */ }
   if (!layout.docs) layout.docs = {};  // nodeId -> documentation path/URL
   if (!layout.version) layout.version = LAYOUT_VERSION;
-  setExpertMode("expertMode" in layout ? layout.expertMode : false);
+  // Standard on every open, whatever an older layout.json saved. init()
+  // also runs on a project switch and on Revert, in the same page, so the
+  // choice made with the Expert button is kept there (spec 0047).
+  setExpertMode(expertMode);
   setTreeOpen("treeOpen" in layout ? layout.treeOpen : true);
 
   const m = await fetchModel();
   if (m && m.locked) {
+    setOverviewOpen(false, { keepUrl: true });
     showLockScreen(m.name || (listed && listed.current && listed.current.name));
     syncDeepLink(false);
     return;
   }
   const errEl = document.getElementById("error");
   if (m.error) {
+    setOverviewOpen(false, { keepUrl: true });
     errEl.textContent = "Parse error: " + m.error;
     errEl.style.display = "block";
     return;
@@ -4656,13 +5270,30 @@ async function init() {
   restoreViewTransform();
   wireActivityEditing();
   resetHistory();
+  // A project opens on its overview. A link that names a view opens that
+  // view, so a shared link, a reload and Revert keep their place (spec 0048).
+  overviewData = null;
+  overviewVisit = null;
+  overviewSince = "visit";
+  setOverviewOpen(!(linkQuery().view && !ignoreLinkView), { keepUrl: true });
   syncDeepLink(false);
 }
 
+document.getElementById("overviewBtn").addEventListener("click", () => {
+  if (!model) return;
+  setNavDrawer(false);
+  // it is a place in the panel, not a switch: a view is how one leaves it
+  if (!overviewOpen) setOverviewOpen(true, { push: true });
+});
+document.getElementById("navBtn").addEventListener("click", () => {
+  setNavDrawer(!document.body.classList.contains("nav-open"));
+});
+window.addEventListener("keydown", evt => {
+  if (evt.key === "Escape") setNavDrawer(false);
+});
 document.getElementById("expertBtn").addEventListener("click", () => {
   setExpertMode(!expertMode);
   rebuild();
-  setDirty(true);
 });
 document.getElementById("treeBtn").addEventListener("click", () => {
   setTreeOpen(!treeOpen);
@@ -4676,6 +5307,9 @@ document.getElementById("fitBtn").addEventListener("click", () => {
 });
 document.getElementById("zoomIn").addEventListener("click", () => zoomBy(1.25));
 document.getElementById("zoomOut").addEventListener("click", () => zoomBy(1 / 1.25));
+document.getElementById("zoomLevel").addEventListener("click", zoomToActual);
+document.getElementById("helpBtn").addEventListener("click", showShortcuts);
+document.getElementById("emptyChatBtn").addEventListener("click", openChat);
 document.getElementById("closeSheet").addEventListener("click", hideSheet);
 document.getElementById("reloadBtn").addEventListener("click", async () => {
   closeMenus();
@@ -4758,7 +5392,14 @@ window.addEventListener("keydown", evt => {
     evt.preventDefault();
     if (evt.shiftKey) redo();
     else undo();
+    return;
   }
+  // The plain keys (spec 0046). Not while a dialog is open, not in a
+  // list (its letters pick an entry), and not with no project to act on.
+  if (tag === "select" || !modalOverlay.classList.contains("hidden")) return;
+  if (!model || !activeView || overviewOpen) return;
+  const action = shortcutAction(evt);
+  if (action && runShortcut(action)) evt.preventDefault();
 });
 window.addEventListener("beforeunload", evt => {
   if (dirty) {
@@ -4773,6 +5414,748 @@ window.addEventListener("pagehide", flushOnLeave);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") flushOnLeave();
 });
+// ---------------------------------------------------------------- overview (spec 0048)
+// The first page of a project: its views, what the product is, how far
+// the trace goes, the other models of the same product, and what needs
+// attention. The counts come from /api/overview on every open.
+
+const OVERVIEW_REFUSED_SCHEMES = ["javascript", "data", "vbscript", "blob", "about"];
+
+// The address a typed link opens, or "" when it must not become a link.
+// The server refuses the same links; this is the second check, at the
+// place where the text turns into an href.
+function overviewHref(url) {
+  const text = String(url == null ? "" : url).trim();
+  if (!text || /[\u0000-\u001f\u007f]/.test(text)) return "";
+  const scheme = /^([a-z][a-z0-9+.\-]*)\s*:/i.exec(text);
+  if (scheme) {
+    const name = scheme[1].toLowerCase();
+    // one letter is a drive (C:\...), not an application
+    if (name.length < 2 || OVERVIEW_REFUSED_SCHEMES.includes(name)) return "";
+    return text;
+  }
+  if (/^[\\/]/.test(text) || text.split(/[\\/]/).includes("..")) return "";
+  return "/api/doc?path=" + encodeURIComponent(text);
+}
+
+// "3 days ago"; the date itself once it is more than a month back.
+function agoText(iso, now) {
+  const then = Date.parse(iso);
+  if (!isFinite(then)) return "";
+  const mins = Math.round(((now == null ? Date.now() : now) - then) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return mins + " min ago";
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return hours + (hours === 1 ? " hour ago" : " hours ago");
+  const days = Math.round(hours / 24);
+  if (days < 31) return days + (days === 1 ? " day ago" : " days ago");
+  return "on " + new Date(then).toISOString().slice(0, 10);
+}
+
+function countText(n, one, many) {
+  return n + " " + (n === 1 ? one : many);
+}
+
+// What a card says about keeping in step. Nobody types this: it is what
+// a connector last reported, or nothing yet.
+function syncState(card, now) {
+  if (card.builtin) {
+    return { tone: "ok", label: "Same files", detail: card.detail || "" };
+  }
+  if (!card.lastSync) {
+    return { tone: "none", label: "Not synchronized yet", detail: "" };
+  }
+  const connected = card.via ? "Connected via " + card.via : "Connected";
+  const parts = ["last synchronized " + agoText(card.lastSync, now)];
+  if (typeof card.artifacts === "number")
+    parts.push(countText(card.artifacts, "artifact", "artifacts") + " exchanged");
+  if (card.behind) {
+    return { tone: "warn", label: "Model changed since the last synchronization",
+             detail: [connected].concat(parts).join(" · ") };
+  }
+  return { tone: "ok", label: connected, detail: parts.join(" · ") };
+}
+
+// The cards to draw: the one the explorer works out itself (the model
+// text, when the folder is on this machine), then the typed ones.
+function overviewCards(data, now) {
+  const cards = [];
+  if (data && data.folder) {
+    const files = data.files || {};
+    const detail = [countText(files.count || 0, "model file", "model files")];
+    if (files.lastChanged) detail.push("last changed " + agoText(files.lastChanged, now));
+    cards.push({
+      id: "", builtin: true, name: "Model text", tool: "VS Code",
+      discipline: "Systems",
+      url: "vscode://file/" + encodeURI(String(data.folder).replace(/\\/g, "/")),
+      detail: detail.join(" · "),
+    });
+  }
+  for (const card of (data && data.connections) || []) cards.push(card);
+  return cards;
+}
+
+// The status tiles, in the order a trace runs.
+function overviewTiles(status) {
+  status = status || {};
+  const row = (id, label, missing) => {
+    const part = status[id] || {};
+    const total = part.total || 0, done = Math.min(part.done || 0, total);
+    return { id, label, missing, total, done,
+             share: total ? done / total : 0,
+             tone: !total ? "none" : (done === total ? "done" : "open") };
+  };
+  return [
+    row("stakeholders", "Stakeholders with a need", "have no need yet"),
+    row("needs", "Needs with a requirement", "have no requirement derived from them"),
+    row("satisfied", "Requirements satisfied", "are not satisfied by an element"),
+    row("verified", "Requirements verified", "have no verification"),
+  ];
+}
+
+const OVERVIEW_WARNING_ROWS = 6;
+
+// What the page lists under "Needs attention": a connected model that
+// is behind, then the gaps in the trace, then the model warnings.
+function overviewAttention(data, warnings, now) {
+  const items = [];
+  for (const card of (data && data.connections) || []) {
+    if (!card.behind) continue;
+    items.push({ tone: "warn", text: card.name
+      + ": the model changed since the last synchronization ("
+      + agoText(card.lastSync, now) + ")" });
+  }
+  const noun = { stakeholders: ["stakeholder", "stakeholders"],
+                 needs: ["need", "needs"],
+                 satisfied: ["requirement", "requirements"],
+                 verified: ["requirement", "requirements"] };
+  for (const tile of overviewTiles(data && data.status)) {
+    const open = tile.total - tile.done;
+    if (!open) continue;
+    const missing = open === 1
+      ? tile.missing.replace(/^have /, "has ").replace(/^are /, "is ")
+      : tile.missing;
+    items.push({ tone: "warn", text: open + " of "
+      + countText(tile.total, noun[tile.id][0], noun[tile.id][1]) + " " + missing });
+  }
+  const list = warnings || [];
+  for (const w of list.slice(0, OVERVIEW_WARNING_ROWS))
+    items.push({ tone: "warn", text: String(w) });
+  if (list.length > OVERVIEW_WARNING_ROWS)
+    items.push({ tone: "more", text: "and "
+      + countText(list.length - OVERVIEW_WARNING_ROWS, "more model warning",
+                  "more model warnings") });
+  return items;
+}
+
+// Up to two letters for the picture's place while there is no picture.
+function projectInitials(name) {
+  const words = String(name || "").trim().split(/[\s_\-]+/).filter(Boolean);
+  if (!words.length) return "?";
+  const letters = words.length === 1 ? words[0].slice(0, 2)
+    : words[0][0] + words[1][0];
+  return letters.toUpperCase();
+}
+
+function viewKindLabel(kind) {
+  if (kind === "activity") return "Activity";
+  if (kind === "traceability") return "Traceability";
+  return "Diagram";
+}
+
+// ---- what changed, method progress, a card's history (spec 0049) ----
+
+// Elements added, removed and changed between two snapshots
+// (`{id: [name, kind, hash]}` from /api/overview). overview.py has the
+// same comparison for a baseline and for the report.
+function diffSnapshots(old, cur) {
+  old = old || {};
+  cur = cur || {};
+  const rows = (ids, source) => ids
+    .map(id => ({ id, name: source[id][0], kind: source[id][1] }))
+    .sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1
+      : a.name.toLowerCase() < b.name.toLowerCase() ? -1
+      : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : 0));
+  return {
+    added: rows(Object.keys(cur).filter(id => !(id in old)), cur),
+    removed: rows(Object.keys(old).filter(id => !(id in cur)), old),
+    changed: rows(Object.keys(cur).filter(
+      id => id in old && cur[id][2] !== old[id][2]), cur),
+  };
+}
+
+// A visit ends when the page has been away this long.
+const VISIT_GAP_MS = 30 * 60 * 1000;
+
+// This browser's record of the project: `prev` is what the model looked
+// like at the end of the visit before this one, `cur` what it looks like
+// now. A reload inside a visit keeps `prev`; the first open after a
+// break moves the old `cur` into it.
+function rollVisit(stored, snapshot, status, now) {
+  const rec = stored && typeof stored === "object" ? stored : {};
+  let prev = rec.prev && rec.prev.snapshot ? rec.prev : null;
+  const away = typeof rec.active === "number" ? now - rec.active : Infinity;
+  if (rec.cur && rec.cur.snapshot && away > VISIT_GAP_MS) prev = rec.cur;
+  return { prev, cur: { at: now, snapshot, status }, active: now };
+}
+
+// "Requirements satisfied: 2 of 6 (was 0 of 6)" for each count that moved.
+function statusDeltas(then, now) {
+  if (!then || !now) return [];
+  const lines = [];
+  for (const tile of overviewTiles(now)) {
+    const before = overviewTiles(then).find(t => t.id === tile.id);
+    if (before.done === tile.done && before.total === tile.total) continue;
+    lines.push(tile.label + ": " + tile.done + " of " + tile.total
+      + " (was " + before.done + " of " + before.total + ")");
+  }
+  if (typeof then.warnings === "number" && typeof now.warnings === "number"
+      && then.warnings !== now.warnings) {
+    lines.push("Model warnings: " + now.warnings + " (was " + then.warnings + ")");
+  }
+  return lines;
+}
+
+const OVERVIEW_DIFF_ROWS = 12;
+
+// The rows of the "What changed" list, the way a diff reads: + added,
+// ~ changed, − removed.
+function changeRows(diff) {
+  const all = [];
+  for (const [key, sign] of [["added", "+"], ["changed", "~"], ["removed", "−"]]) {
+    for (const item of (diff && diff[key]) || [])
+      all.push({ tone: key, sign, name: item.name, kind: item.kind, id: item.id });
+  }
+  if (all.length <= OVERVIEW_DIFF_ROWS) return all;
+  const rows = all.slice(0, OVERVIEW_DIFF_ROWS - 1);
+  rows.push({ tone: "more", sign: "", kind: "",
+              name: "and " + (all.length - rows.length) + " more" });
+  return rows;
+}
+
+function changeSummary(diff) {
+  const n = key => ((diff && diff[key]) || []).length;
+  if (!n("added") && !n("changed") && !n("removed")) return "";
+  return n("added") + " added · " + n("changed") + " changed · "
+    + n("removed") + " removed";
+}
+
+// A connected model's reports, newest first: a short id, what was
+// exchanged, and how.
+function historyRows(card, now) {
+  return ((card && card.history) || []).map(entry => {
+    const meta = [];
+    if (entry.via) meta.push(entry.via);
+    if (typeof entry.artifacts === "number")
+      meta.push(countText(entry.artifacts, "artifact", "artifacts"));
+    meta.push(agoText(entry.at, now));
+    return { id: entry.id, message: entry.message || "Synchronized",
+             meta: meta.join(" · ") };
+  });
+}
+
+const METHOD_WORDS = { done: "Done", open: "In progress", next: "Next",
+                       later: "Not started" };
+
+// One line per guided activity. The first one that is not done is where
+// the work continues.
+function methodRows(method) {
+  let current = true;
+  return (method || []).map(step => {
+    let word = METHOD_WORDS[step.status] || "";
+    const rules = step.rules || {};
+    if (step.status === "open" && rules.total)
+      word += " · " + (rules.met || 0) + " of " + rules.total + " exit rules met";
+    const here = step.status !== "done" && current;
+    if (here) current = false;
+    return { id: step.id, name: step.name, status: step.status, word,
+             view: step.view || "", current: here };
+  });
+}
+
+// The Overview page itself.
+function ovEl(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text != null) el.textContent = text;
+  return el;
+}
+
+// An example is copied into a project on the first write, like any edit.
+function overviewEditable() {
+  if (typeof currentProject === "undefined" || !currentProject) return true;
+  if (currentProject.locked) return false;
+  return !currentProject.readOnly || currentProject.kind === "example";
+}
+
+function setOverviewOpen(on, opts) {
+  opts = opts || {};
+  overviewOpen = !!on;
+  document.body.classList.toggle("overview-open", overviewOpen);
+  document.getElementById("overview").hidden = !overviewOpen;
+  const btn = document.getElementById("overviewBtn");
+  btn.classList.toggle("on", overviewOpen);
+  btn.setAttribute("aria-pressed", overviewOpen ? "true" : "false");
+  fillViewSel();
+  if (overviewOpen) {
+    closeMenus();
+    renderOverview();
+    loadOverview();
+  }
+  if (!opts.keepUrl) syncDeepLink(!!opts.push);
+}
+
+function overviewUrl() {
+  return "/api/overview" + (overviewSince !== "visit"
+    ? "?since=" + encodeURIComponent(overviewSince) : "");
+}
+
+async function loadOverview() {
+  const project = currentProjectId;
+  let data = null;
+  try {
+    const res = await fetch(overviewUrl());
+    if (res.ok) data = await res.json();
+  } catch (err) { /* the page keeps what it has */ }
+  // an answer for a project that has been left since is not drawn
+  if (!data || data.error || project !== currentProjectId) return;
+  overviewData = data;
+  noteVisit(data);
+  if (overviewOpen) renderOverview();
+}
+
+async function postOverview(op) {
+  let data = null;
+  try {
+    const res = await fetch(overviewUrl(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(op),
+    });
+    data = await res.json();
+  } catch (err) { data = null; }
+  if (!data || !data.ok) {
+    flash((data && data.error) || "The overview could not be saved");
+    return false;
+  }
+  if (switchedAway(data)) return data;
+  overviewData = data;
+  if (overviewOpen) renderOverview();
+  return data;
+}
+
+function renderOverview() {
+  const data = overviewData || {};
+  const editable = overviewEditable();
+  const now = Date.now();
+  const name = (typeof currentProject !== "undefined" && currentProject
+    && currentProject.name) || "Project";
+
+  // the product
+  const picture = document.getElementById("ovPicture");
+  picture.replaceChildren();
+  if (data.image) {
+    const img = document.createElement("img");
+    img.alt = name;
+    img.src = "/api/overview/image?v=" + encodeURIComponent(data.image);
+    // a file that has gone, or is not a picture, falls back to the initials
+    img.addEventListener("error", () => {
+      picture.textContent = projectInitials(name);
+    });
+    picture.appendChild(img);
+  } else {
+    picture.textContent = projectInitials(name);
+  }
+  document.getElementById("ovName").textContent = name;
+  const summary = document.getElementById("ovSummary");
+  summary.textContent = data.summary || (editable ? "No description yet." : "");
+  summary.classList.toggle("empty", !data.summary);
+  const status = data.status || {};
+  const files = data.files || {};
+  const facts = [];
+  if (typeof status.elements === "number")
+    facts.push(countText(status.elements, "element", "elements"));
+  facts.push(countText(views.length, "view", "views"));
+  if (typeof files.count === "number")
+    facts.push(countText(files.count, "model file", "model files"));
+  if (files.lastChanged)
+    facts.push("model text changed " + agoText(files.lastChanged, now));
+  document.getElementById("ovFacts").textContent = facts.join(" · ");
+  const actions = document.getElementById("ovHeroActions");
+  actions.replaceChildren();
+  const current = views.find(v => v.id === activeViewId);
+  if (current) {
+    const open = ovEl("button", "ov-act primary", "Open " + current.name);
+    open.type = "button";
+    open.id = "ovOpenBtn";
+    open.addEventListener("click", () => switchToView(current.id));
+    actions.appendChild(open);
+  }
+  if (editable) {
+    const describe = ovEl("button", "ov-act",
+                          data.summary ? "Edit description" : "Add a description");
+    describe.type = "button";
+    describe.id = "ovDescribeBtn";
+    describe.addEventListener("click", describeProject);
+    actions.appendChild(describe);
+    const pick = ovEl("button", "ov-act",
+                      data.image ? "Change picture" : "Choose a picture");
+    pick.type = "button";
+    pick.id = "ovPictureBtn";
+    pick.addEventListener("click", choosePicture);
+    actions.appendChild(pick);
+    if (data.image) {
+      const drop = ovEl("button", "ov-act", "Remove picture");
+      drop.type = "button";
+      drop.addEventListener("click", () => postOverview({ op: "describe", image: "" }));
+      actions.appendChild(drop);
+    }
+  }
+
+  // the status
+  const tiles = document.getElementById("ovTiles");
+  tiles.replaceChildren();
+  const trace = views.find(v => v.kind === "traceability");
+  for (const tile of overviewTiles(data.status)) {
+    const b = ovEl("button", "ov-card ov-tile " + tile.tone);
+    b.type = "button";
+    b.dataset.tile = tile.id;
+    if (trace) b.title = "Open the Traceability view";
+    b.appendChild(ovEl("span", "ov-label", tile.label));
+    b.appendChild(ovEl("span", "ov-num", String(tile.done)));
+    b.appendChild(ovEl("span", "ov-of", "of " + tile.total));
+    const bar = ovEl("span", "ov-bar");
+    const fill = document.createElement("i");
+    fill.style.width = Math.round(tile.share * 100) + "%";
+    bar.appendChild(fill);
+    b.appendChild(bar);
+    if (!tile.total) b.appendChild(ovEl("span", "ov-note", "None in the model yet"));
+    b.addEventListener("click", () => { if (trace) switchToView(trace.id); });
+    tiles.appendChild(b);
+  }
+  const warnings = (model && model.warnings) || [];
+  const warn = ovEl("button", "ov-card ov-tile " + (warnings.length ? "warn" : "done"));
+  warn.type = "button";
+  warn.dataset.tile = "warnings";
+  warn.appendChild(ovEl("span", "ov-label", "Model warnings"));
+  warn.appendChild(ovEl("span", "ov-num", String(warnings.length)));
+  warn.appendChild(ovEl("span", "ov-note",
+    warnings.length ? "Listed under Needs attention" : "The model text reads cleanly"));
+  warn.addEventListener("click", () => {
+    document.getElementById("ovAttention").scrollIntoView({ block: "start" });
+  });
+  tiles.appendChild(warn);
+
+  renderMethod(data);
+  renderChanges(data, editable, now);
+
+  // the connected models
+  const conns = document.getElementById("ovConnList");
+  conns.replaceChildren();
+  for (const card of overviewCards(data, now)) {
+    const box = ovEl("div", "ov-card ov-conn");
+    box.dataset.connection = card.id;
+    box.appendChild(ovEl("h3", "", card.name));
+    box.appendChild(ovEl("span", "ov-tool",
+      [card.tool, card.discipline].filter(Boolean).join(" · ")));
+    const state = syncState(card, now);
+    box.appendChild(ovEl("span", "ov-sync " + state.tone, state.label));
+    if (state.detail) box.appendChild(ovEl("span", "ov-detail", state.detail));
+    const log = historyRows(card, now);
+    if (log.length) {
+      const details = ovEl("details", "ov-log");
+      details.appendChild(ovEl("summary", "",
+        "History · " + countText(log.length, "report", "reports")));
+      const list = document.createElement("ol");
+      for (const entry of log) {
+        const li = document.createElement("li");
+        li.appendChild(ovEl("code", "", entry.id));
+        li.appendChild(ovEl("span", "ov-msg", entry.message));
+        li.appendChild(ovEl("span", "ov-meta", entry.meta));
+        list.appendChild(li);
+      }
+      details.appendChild(list);
+      box.appendChild(details);
+    }
+    const row = ovEl("div", "ov-actions");
+    const href = overviewHref(card.url);
+    if (href) {
+      const a = ovEl("a", "ov-act", card.tool ? "Open in " + card.tool : "Open");
+      a.href = href;
+      // an application link hands over to the application; a page opens beside
+      if (/^https?:/i.test(href) || href.startsWith("/api/doc")) {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      }
+      row.appendChild(a);
+    }
+    if (editable && !card.builtin) {
+      const edit = ovEl("button", "ov-act", "Edit");
+      edit.type = "button";
+      edit.addEventListener("click", () => editConnection(card));
+      row.appendChild(edit);
+      const remove = ovEl("button", "ov-act", "Remove");
+      remove.type = "button";
+      remove.addEventListener("click", () => removeConnection(card));
+      row.appendChild(remove);
+    }
+    box.appendChild(row);
+    conns.appendChild(box);
+  }
+  if (editable) {
+    const add = ovEl("button", "ov-card ov-conn ov-add", "+ Add connected model");
+    add.type = "button";
+    add.id = "ovAddConnBtn";
+    add.addEventListener("click", () => editConnection(null));
+    conns.appendChild(add);
+  } else if (!conns.children.length) {
+    conns.appendChild(ovEl("p", "ov-sub", "No connected model is listed."));
+  }
+
+  // what needs attention
+  const attention = document.getElementById("ovAttentionList");
+  attention.replaceChildren();
+  const items = overviewAttention(data, warnings, now);
+  if (!items.length)
+    attention.appendChild(ovEl("div", "ov-item ok", "Nothing needs attention."));
+  for (const item of items)
+    attention.appendChild(ovEl("div", "ov-item " + item.tone, item.text));
+}
+
+// ---- the sections of spec 0049 ----
+
+function visitKey() {
+  return "sx-seen:" + (currentProjectId || "model");
+}
+
+// Remember what this browser saw, so the next visit can say what changed.
+function noteVisit(data) {
+  if (!data || !data.snapshot) return;
+  let stored = null;
+  try {
+    stored = JSON.parse(localStorage.getItem(visitKey()) || "null");
+  } catch (err) { stored = null; }
+  overviewVisit = rollVisit(stored, data.snapshot, data.status, Date.now());
+  try {
+    localStorage.setItem(visitKey(), JSON.stringify(overviewVisit));
+  } catch (err) { /* quota or a private window: this visit still shows */ }
+}
+
+// Leaving the page is when the visit ends, not the last time it loaded.
+window.addEventListener("pagehide", () => {
+  if (!overviewVisit) return;
+  overviewVisit.active = Date.now();
+  try {
+    localStorage.setItem(visitKey(), JSON.stringify(overviewVisit));
+  } catch (err) { /* nothing to do */ }
+});
+
+function renderMethod(data) {
+  const section = document.getElementById("ovMethod");
+  const rows = methodRows(data.method);
+  section.hidden = !rows.length;
+  if (!rows.length) return;
+  const done = rows.filter(r => r.status === "done").length;
+  document.getElementById("ovMethodSub").textContent = done === rows.length
+    ? "All " + rows.length + " activities are done."
+    : done + " of " + rows.length + " activities done.";
+  const list = document.getElementById("ovMethodList");
+  list.replaceChildren();
+  for (const row of rows) {
+    const line = ovEl("div", "ov-step " + row.status);
+    line.dataset.activity = row.id;
+    line.appendChild(ovEl("span", "ov-mark", row.status === "done" ? "✓" : ""));
+    const target = row.view && views.find(v => v.id === row.view);
+    if (target) {
+      const name = ovEl("button", "ov-step-name", row.name);
+      name.type = "button";
+      name.title = "Open the view this activity fills";
+      name.addEventListener("click", () => switchToView(target.id));
+      line.appendChild(name);
+    } else {
+      line.appendChild(ovEl("span", "ov-step-name", row.name));
+    }
+    line.appendChild(ovEl("span", "ov-word", row.word));
+    if (row.current) {
+      const go = ovEl("button", "ov-act", "Continue in Chat");
+      go.type = "button";
+      go.id = "ovContinueBtn";
+      go.addEventListener("click", openChat);
+      line.appendChild(go);
+    }
+    list.appendChild(line);
+  }
+}
+
+// What the list compares with: this browser's last visit, or a baseline.
+function overviewReference(data, now) {
+  const baselines = data.baselines || [];
+  if (overviewSince !== "visit" && !baselines.some(b => b.id === overviewSince))
+    overviewSince = "visit";
+  if (overviewSince === "visit") {
+    const prev = overviewVisit && overviewVisit.prev;
+    if (!prev) return { first: true };
+    const diff = diffSnapshots(prev.snapshot, data.snapshot);
+    diff.label = "your last visit";
+    diff.when = agoText(new Date(prev.at).toISOString(), now);
+    diff.status = prev.status;
+    return diff;
+  }
+  const changes = data.changes;
+  if (!changes || !changes.since || changes.since.id !== overviewSince)
+    return { loading: true };
+  return Object.assign({}, changes, {
+    label: changes.since.name, when: agoText(changes.since.at, now) });
+}
+
+function renderChanges(data, editable, now) {
+  const baselines = data.baselines || [];
+  const ref = overviewReference(data, now);
+
+  const bar = document.getElementById("ovChangeBar");
+  bar.replaceChildren();
+  const pick = ovEl("select", "ov-select");
+  pick.id = "ovSince";
+  pick.setAttribute("aria-label", "Compare with");
+  const visit = ovEl("option", "", "Since my last visit");
+  visit.value = "visit";
+  pick.appendChild(visit);
+  for (const b of baselines) {
+    const o = ovEl("option", "", "Since " + b.name + " (" + b.at.slice(0, 10) + ")");
+    o.value = b.id;
+    pick.appendChild(o);
+  }
+  pick.value = overviewSince;
+  pick.addEventListener("change", () => {
+    overviewSince = pick.value;
+    renderOverview();
+    if (overviewSince !== "visit") loadOverview();
+  });
+  bar.appendChild(pick);
+  if (editable) {
+    const set = ovEl("button", "ov-act", "Set a baseline");
+    set.type = "button";
+    set.id = "ovBaselineBtn";
+    set.title = "Keep the state of the model now, at a meeting or a review, "
+      + "so the next report tells the progress since then";
+    set.addEventListener("click", setBaseline);
+    bar.appendChild(set);
+  }
+  // the report compares with a baseline: the chosen one, else the newest
+  const report = ovEl("a", "ov-act",
+    baselines.length ? "Progress report (PowerPoint)" : "Status report (PowerPoint)");
+  report.id = "ovReportBtn";
+  const chosen = overviewSince !== "visit" ? overviewSince
+    : (baselines[0] && baselines[0].id) || "";
+  report.href = "/api/overview/report.pptx"
+    + (chosen ? "?since=" + encodeURIComponent(chosen) : "");
+  report.setAttribute("download", "");
+  const named = baselines.find(b => b.id === chosen);
+  report.title = named
+    ? "A slide deck of the progress since " + named.name
+    : "A slide deck of where the project stands. Set a baseline to compare with it next time";
+  bar.appendChild(report);
+
+  const list = document.getElementById("ovChangeList");
+  list.replaceChildren();
+  const head = ovEl("div", "ov-change-head");
+  if (ref.first) {
+    head.textContent = "This is the first visit from this browser.";
+    head.appendChild(ovEl("small", "",
+      "The next visit shows what changed in between. A baseline compares with a "
+      + "meeting or a review, for everyone."));
+    list.appendChild(head);
+    return;
+  }
+  if (ref.loading) {
+    head.textContent = "Loading…";
+    list.appendChild(head);
+    return;
+  }
+  const summary = changeSummary(ref);
+  head.textContent = (summary || "Nothing changed in the model")
+    + " since " + ref.label;
+  const notes = [ref.when].concat(statusDeltas(ref.status, data.status));
+  head.appendChild(ovEl("small", "", notes.filter(Boolean).join(" · ")));
+  list.appendChild(head);
+  for (const row of changeRows(ref)) {
+    const line = ovEl("div", "ov-diff " + row.tone);
+    line.appendChild(ovEl("span", "ov-sign", row.sign));
+    line.appendChild(ovEl("span", "ov-name", row.name));
+    if (row.kind) line.appendChild(ovEl("span", "ov-kind", row.kind));
+    list.appendChild(line);
+  }
+}
+
+function setBaseline() {
+  const today = new Date().toISOString().slice(0, 10);
+  formModal("Set a baseline", [
+    { id: "name", label: "Name of the meeting or review",
+      value: "Meeting " + today,
+      required: "Give the baseline a name, such as the meeting." },
+  ], async values => {
+    const data = await postOverview({ op: "baseline", name: values.name });
+    if (!data || !data.changes || !data.changes.since) return;
+    overviewSince = data.changes.since.id;
+    renderOverview();
+    flash("Baseline set");
+  }, values => (values.name.length > 80
+    ? { field: "name", message: "The name is longer than 80 characters." } : null));
+}
+
+const OVERVIEW_TOOLS = ["VS Code", "Fusion 360", "Onshape", "SolidWorks", "KiCad",
+  "Altium", "MATLAB / Simulink", "GitHub", "Jira"];
+const OVERVIEW_DISCIPLINES = ["Software", "Mechanical", "Electronics", "Simulation",
+  "Test", "Quality"];
+
+function editConnection(card) {
+  formModal(card ? "Edit connected model" : "Add connected model", [
+    { id: "name", label: "Name", value: card ? card.name : "",
+      required: "Give the connected model a name." },
+    { id: "tool", label: "Tool", value: card ? card.tool : "",
+      suggestions: OVERVIEW_TOOLS },
+    { id: "discipline", label: "Discipline", value: card ? card.discipline : "",
+      suggestions: OVERVIEW_DISCIPLINES },
+    { id: "url", value: card ? card.url : "",
+      label: "Link: a web address, an application link, or a file in the project folder" },
+  ], values => {
+    const connection = { name: values.name, tool: values.tool,
+                         discipline: values.discipline, url: values.url };
+    if (card) connection.id = card.id;
+    postOverview({ op: "connect", connection });
+  }, values => {
+    if (values.name.length > 80)
+      return { field: "name", message: "The name is longer than 80 characters." };
+    if (values.url && !overviewHref(values.url))
+      return { field: "url", message: "That link cannot be opened from here." };
+    return null;
+  });
+}
+
+async function removeConnection(card) {
+  const yes = await askConfirm(
+    "Remove " + card.name + " from the overview? Its model is not touched.",
+    { title: "Remove connected model", ok: "Remove", danger: true });
+  if (yes) postOverview({ op: "disconnect", id: card.id });
+}
+
+function describeProject() {
+  formModal("Describe the project", [
+    { id: "summary", label: "One or two sentences about the product",
+      value: (overviewData && overviewData.summary) || "" },
+  ], values => {
+    postOverview({ op: "describe", summary: values.summary });
+  }, values => (values.summary.length > 400
+    ? { field: "summary", message: "Keep it under 400 characters." } : null));
+}
+
+function choosePicture() {
+  openFileBrowser(picked => {
+    closeModal();
+    postOverview({ op: "describe", image: picked });
+  }, closeModal);
+}
+
 window.addEventListener("popstate", () => {
   followDeepLink();
 });
@@ -5056,6 +6439,15 @@ async function refreshStakeholderInfo() {
   syncStakeholderBar();
 }
 
+// While a Connect waits for its second click, the page says so: elements
+// show a crosshair and the bar's hint is drawn in the accent color
+// (`body.connecting`, spec 0046).
+function syncConnecting() {
+  const waiting = !!shConnectFrom
+    || (typeof connectFrom !== "undefined" && !!connectFrom);
+  document.body.classList.toggle("connecting", waiting);
+}
+
 function syncStakeholderBar() {
   const bar = document.getElementById("stakeholderBar");
   if (!bar) return;
@@ -5063,7 +6455,8 @@ function syncStakeholderBar() {
   if (onView && stakeholderInfoKey !== activeViewId) refreshStakeholderInfo();
   const show = onView && !!stakeholderInfo;
   bar.classList.toggle("hidden", !show);
-  if (!show) { shConnectFrom = null; return; }
+  if (!show) { shConnectFrom = null; syncConnecting(); return; }
+  syncConnecting();
   const editable = !!stakeholderInfo.editable;
   const end = selection && selection.type === "node" ? stakeholderEnd(selection.id) : null;
   const set = (id, on) => {

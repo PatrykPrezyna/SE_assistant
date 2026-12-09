@@ -34,6 +34,7 @@ from system_explorer import (  # noqa: E402
     publish_site,
 )
 from system_explorer import app as app_mod  # noqa: E402
+from system_explorer import overview as overview_mod  # noqa: E402
 from assistant.activities import ACTIVITIES as _ACTIVITIES  # noqa: E402
 
 # `order` in the view listing: the scenarios activity's place for activity
@@ -1848,11 +1849,11 @@ class ServerTests(unittest.TestCase):
         self.assertIn('id="unlockForm"', page)
         self.assertIn(">Example<", page)
         self.assertIn(">Projects<", page)
-        # One toolbar: view, Save, then Projects, Example, Undo, Redo, status.
+        # One toolbar: the project, Projects, Example, then Undo, Redo, the
+        # status and Save (spec 0050 put the project first).
         order = [
-            'id="viewDropdown"', 'id="saveBtn"', 'id="projectLabel"',
-            'id="projectsBtn"', 'id="exampleBtn"', 'id="undoBtn"',
-            'id="redoBtn"', 'id="status"',
+            'id="projectLabel"', 'id="projectsBtn"', 'id="exampleBtn"',
+            'id="undoBtn"', 'id="redoBtn"', 'id="status"', 'id="saveBtn"',
         ]
         positions = [page.index(token) for token in order]
         self.assertEqual(positions, sorted(positions))
@@ -1909,7 +1910,7 @@ class ServerTests(unittest.TestCase):
     def test_root_opens_on_a_view_not_a_home_page(self):
         # The explorer opens on a view. The old landing screen is gone.
         page = self.srv.get("/")
-        self.assertIn('id="viewDropdown"', page)
+        self.assertIn('id="navViews"', page)
         self.assertNotIn('id="home"', page)
         self.assertNotIn('id="homeBtn"', page)
         self.assertNotIn("function renderHome()", page)
@@ -1924,7 +1925,7 @@ class ServerTests(unittest.TestCase):
         self.assertIn('id="zoomOut"', page)
         self.assertIn('id="sheet"', page)
         self.assertIn('id="sheetName"', page)
-        self.assertIn('id="viewDropdown"', page)
+        self.assertIn('id="navViews"', page)
         self.assertIn(">Expert<", page)
         self.assertNotIn(">Edit<", page)
         self.assertIn("function showSheet(id)", page)
@@ -2843,10 +2844,14 @@ class ElementTreeRenderingTests(unittest.TestCase):
 
     def test_tree_open_and_enabled_by_default(self):
         # "open" is the default preference, but the panel only reaches the
-        # screen in Expert mode — see ExpertModeRenderingTests
-        classes = tree_classes(self.render({"expertMode": True}))
-        self.assertNotIn("hidden", classes)
+        # screen in Expert mode, which is never on when the page opens
+        # (spec 0047) — see ExpertModeRenderingTests for the panel showing
+        classes = tree_classes(self.render())
         self.assertNotIn("disabled", classes)
+        page = self.srv.get("/")
+        self.assertIn("let treeOpen = true", page)
+        self.assertIn('setTreeOpen("treeOpen" in layout ? layout.treeOpen : true);',
+                      page)
 
     def test_tree_panel_hidden_via_saved_option(self):
         classes = tree_classes(self.render({"treeOpen": False}))
@@ -2884,7 +2889,7 @@ class ElementTreeRenderingTests(unittest.TestCase):
     def test_tree_checkboxes_are_read_only(self):
         # spec 0036: every element and package checkbox only shows
         # membership; none can be ticked
-        dom = self.render({"expertMode": True})
+        dom = self.render()
         tree = dom.split('id="tree"')[1].split('<svg id="canvas"')[0]
         boxes = re.findall(r'<input type="checkbox"[^>]*>', tree)
         self.assertTrue(boxes)
@@ -2944,7 +2949,9 @@ class ElementTreeRenderingTests(unittest.TestCase):
 class ExpertModeRenderingTests(unittest.TestCase):
     """Spec 0044: the page opens in Standard mode, which already edits
     (drag, the edit bars, the right-click menu). The Expert button adds
-    the element tree, Display, More, Save, Revert, and new view."""
+    the element tree, Display, More, Save, Revert, and new view.
+    Spec 0047: Expert is a choice for the open page. It is never saved,
+    and a flag an older layout.json saved is ignored."""
 
     EXPERT_ONLY_IDS = ["treeBtn", "newViewBtn", "saveBtn", "revertBtn"]
     EXPERT_ONLY_MENUS = ["displayWrap", "moreWrap"]
@@ -2976,14 +2983,66 @@ class ExpertModeRenderingTests(unittest.TestCase):
         # treeOpen (the user's preference) is still true
         self.assertIn("hidden", tree_classes(dom))
 
-    def test_saved_expert_mode_shows_the_tree_again(self):
+    def test_a_saved_expert_flag_still_opens_in_standard_mode(self):
+        # spec 0047: layout.json belongs to the project, so what an older
+        # version saved there does not decide how the page opens
         dom = self.render({"expertMode": True})
-        self.assertIn("expert", self.body_classes(dom))
-        self.assertNotIn("hidden", tree_classes(dom))
+        self.assertNotIn("expert", self.body_classes(dom))
+        self.assertIn("hidden", tree_classes(dom))
+        self.assertRegex(
+            dom, r'<button[^>]*id="expertBtn"[^>]*aria-pressed="false"')
+
+    # The Expert button itself, run standalone: --dump-dom cannot click.
+    def expert_harness(self, tree_open, steps):
+        setup = "\n".join([
+            "document.body.innerHTML += '<div id=\"tree\" class=\"hidden\"></div>"
+            "<button id=\"expertBtn\" aria-pressed=\"false\"></button>';",
+            "const treeEl = document.getElementById('tree');",
+            "const TREE_WIDTH = 260;",
+            "let expertMode = false, treeOpen = %s;" % json.dumps(tree_open),
+            "let rebuilds = 0, dirtied = 0;",
+            "function chromeTop() {}",
+            "function updateEmptyHint() {}",
+            "function syncActivityBar() {}",
+            "function rebuild() { rebuilds++; }",
+            "function setDirty() { dirtied++; }",
+            viewer_js("function treeVisible()", "function updateEmptyHint()"),
+            viewer_js('document.getElementById("expertBtn").addEventListener',
+                      'document.getElementById("treeBtn").addEventListener'),
+            "const btn = document.getElementById('expertBtn');",
+            "function snap() {",
+            "  return { expert: document.body.classList.contains('expert'),",
+            "           treeHidden: treeEl.classList.contains('hidden'),",
+            "           pressed: btn.getAttribute('aria-pressed'),",
+            "           on: btn.classList.contains('on'), rebuilds, dirtied };",
+            "}",
+            "const out = [];",
+            "setExpertMode(expertMode); out.push(snap());",   # as init() does
+        ] + ["btn.click(); out.push(snap());"] * steps)
+        return run_js(setup, "out")
+
+    def test_expert_button_shows_the_tree_and_back(self):
+        opened, on, off = self.expert_harness(True, 2)
+        self.assertEqual((opened["expert"], opened["treeHidden"]), (False, True))
+        self.assertEqual((on["expert"], on["treeHidden"]), (True, False))
+        self.assertEqual((off["expert"], off["treeHidden"]), (False, True))
+        self.assertEqual([opened["rebuilds"], on["rebuilds"], off["rebuilds"]],
+                         [0, 1, 2])
 
     def test_expert_mode_respects_the_tree_open_preference(self):
-        dom = self.render({"expertMode": True, "treeOpen": False})
-        self.assertIn("hidden", tree_classes(dom))
+        _, on = self.expert_harness(False, 1)
+        self.assertTrue(on["expert"])
+        self.assertTrue(on["treeHidden"])
+
+    def test_expert_mode_is_not_written_to_the_layout(self):
+        # spec 0047: nothing of the choice is saved, so the button leaves
+        # the layout clean and save() has no expertMode to write
+        _, on, off = self.expert_harness(True, 2)
+        self.assertEqual((on["dirtied"], off["dirtied"]), (0, 0))
+        page = self.srv.get("/")
+        self.assertNotIn("layout.expertMode", page)
+        stale = page.split("const STALE_LAYOUT_KEYS")[1].split("];")[0]
+        self.assertIn('"expertMode"', stale)
 
     def test_expert_controls_are_marked_expert_only(self):
         dom = self.render()
@@ -3012,9 +3071,11 @@ class ExpertModeRenderingTests(unittest.TestCase):
             m = re.search(r'<button[^>]*id="%s"[^>]*>' % el_id, dom)
             self.assertIsNotNone(m, f"{el_id} not found")
             self.assertNotIn("expert-only", m.group(0), el_id)
-        drop = re.search(r'<select[^>]*id="viewDropdown"[^>]*>', dom)
-        self.assertIsNotNone(drop, "viewDropdown not found")
-        self.assertNotIn("expert-only", drop.group(0))
+        # the views panel is not an Expert control either
+        panel = re.search(r'<nav[^>]*id="nav"[^>]*>', dom)
+        self.assertIsNotNone(panel, "views panel not found")
+        self.assertNotIn("expert-only", panel.group(0))
+        self.assertIn("has-nav", self.body_classes(dom))
         self.assertNotIn("expert", self.body_classes(dom))
         # the menus open below the header when Expert shows them
         self.assertNotIn("overflow-x: auto", dom)
@@ -3022,8 +3083,9 @@ class ExpertModeRenderingTests(unittest.TestCase):
     def test_toggle_button_present_and_reflects_state(self):
         off = self.render()
         self.assertRegex(off, r'<button[^>]*id="expertBtn"[^>]*aria-pressed="false"[^>]*>Expert</button>')
-        on = self.render({"expertMode": True})
-        self.assertIn('aria-pressed="true"', on)
+        _, on, back = self.expert_harness(True, 2)
+        self.assertEqual((on["pressed"], on["on"]), ("true", True))
+        self.assertEqual((back["pressed"], back["on"]), ("false", False))
 
     def test_edit_bars_show_in_standard_mode(self):
         # Standard mode edits: no CSS rule hides an edit bar outside
@@ -3038,19 +3100,19 @@ class ExpertModeRenderingTests(unittest.TestCase):
         self.assertIn("function swallowClick()", page)
 
     def test_empty_view_hint_points_at_the_method(self):
-        # spec 0036: the hint is the same in Standard and Expert mode, because
-        # neither mode adds elements from the tree any more
+        # spec 0036: the hint does not depend on the mode, because neither
+        # mode adds elements from the tree any more
         views = {"v": {"name": "V", "elements": [], "nodes": {},
                        "hiddenEdges": [], "view": None, "options": {}}}
         with ServerFixture(views=views) as srv:
-            for expert in (False, True):
-                srv.layout_path.write_text(
-                    json.dumps({"activeView": "v", "expertMode": expert}),
-                    encoding="utf-8")
-                dom = dump_dom(srv.url)
-                self.assertIn(
-                    "The method activity that owns it adds its elements.", dom)
-                self.assertNotIn("Turn Edit on to add elements.", dom)
+            srv.layout_path.write_text(
+                json.dumps({"activeView": "v"}), encoding="utf-8")
+            dom = dump_dom(srv.url)
+            self.assertIn(
+                "The method activity that owns it adds its elements.", dom)
+            self.assertNotIn("Turn Edit on to add elements.", dom)
+        hint = viewer_js("function updateEmptyHint()", "function openChat()")
+        self.assertNotIn("expertMode", hint)
 
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
@@ -3311,10 +3373,12 @@ class ActivityRenderingTests(unittest.TestCase):
         # first-class View, not a drilldown: the view picker stays usable
         # and lists the auto-created Activity — <owner> entry
         act_dom = self.render(self.ACTIVITY_LAYOUT)
-        m = re.search(r'<select id="viewDropdown"[^>]*>', act_dom)
-        self.assertIsNotNone(m, "view dropdown not rendered")
+        panel = act_dom.split('<nav id="nav"')[1].split("</nav>")[0]
+        m = re.search(r'<button[^>]*>'
+                      r'<span class="ov-name">Activity — Interaction</span>'
+                      r'<span class="ov-kind">Activity</span>', panel)
+        self.assertIsNotNone(m, "the activity view is not in the views panel")
         self.assertNotIn("disabled", m.group(0))
-        self.assertIn("Activity — Interaction", act_dom)
         listed = json.loads(self.srv.get("/api/views"))
         self.assertTrue(any(v.get("kind") == "activity" and
                             v.get("activityOwner") == "ActPkg::Interaction"
@@ -3530,8 +3594,9 @@ class RevertTests(unittest.TestCase):
             'let activityOwner = "TestPkg::Go";',
             'let hiddenEdges = new Set(["e1"]);',
             "let initCalls = 0, flashed = null, confirmCalls = 0;",
-            "window.confirm = () => { confirmCalls++; "
-            f"return {js(confirmed)}; }};",
+            # the page's own dialog (spec 0046), not the browser's confirm
+            "async function askConfirm() { confirmCalls++; "
+            f"return {js(confirmed)}; }}",
             "async function init() { initCalls++; }",
             "function setDirty(d) { dirty = d; }",
             "function flash(m) { flashed = m; }",
@@ -3601,7 +3666,8 @@ class RevertTests(unittest.TestCase):
 class LayoutSaveTests(unittest.TestCase):
     """save() writes only the current global keys to layout.json and drops
     the ones older versions wrote (IBD / use case diagram drilldowns,
-    activity mode), so an old layout.json is cleaned up on the next Save."""
+    activity mode, the Expert flag of spec 0044), so an old layout.json is
+    cleaned up on the next Save."""
 
     def test_save_drops_stale_layout_keys(self):
         setup = "\n".join([
@@ -3610,8 +3676,10 @@ class LayoutSaveTests(unittest.TestCase):
             "let nodes = {}, view = { tx: 0, ty: 0, s: 1 };",
             "let activeViewId = 'v', activeView = { nodes: {} };",
             "let hiddenEdges = new Set();",
-            "let treeOpen = true, homeOpen = false, expertMode = true;",
+            # no expertMode here: save() must not read it (spec 0047)
+            "let treeOpen = true, homeOpen = false;",
             "let layout = { docs: { 'P::A': 'a.pdf' }, mode: 'ucd',",
+            "  expertMode: true,",
             "  ucdOwner: 'P::S', activityOwner: null, ibdOwner: 'P::X',",
             "  drilldownNodes: {}, drilldownHiddenEdges: [], drilldownView: null };",
             "let posted = null;",
@@ -3632,16 +3700,16 @@ class LayoutSaveTests(unittest.TestCase):
             "});",
         ])
         saved = run_js(setup, "null")
-        self.assertEqual(sorted(saved), ["activeView", "docs", "expertMode",
-                                         "treeOpen", "version"])
+        self.assertEqual(sorted(saved), ["activeView", "docs", "treeOpen",
+                                         "version"])
         self.assertNotIn("home", saved)
         self.assertEqual(saved["docs"], {"P::A": "a.pdf"})
 
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
 class ViewDropdownTests(unittest.TestCase):
-    """The header dropdown replaced the home-page overlay. Readers switch
-    views from it, and the page opens on the diagram."""
+    """A list of views replaced the home-page overlay. It was a header
+    dropdown, and is the panel on the left since spec 0050."""
 
     @classmethod
     def setUpClass(cls):
@@ -3653,7 +3721,8 @@ class ViewDropdownTests(unittest.TestCase):
 
     def test_dropdown_lists_the_folder_views(self):
         dom = dump_dom(self.srv.url)
-        self.assertIn('id="viewDropdown"', dom)
+        self.assertIn('id="navViews"', dom)
+        self.assertNotIn('id="viewDropdown"', dom)
         self.assertIn(">Default<", dom)
         self.assertNotIn('id="home"', dom)
         self.assertNotIn('id="homeBtn"', dom)
@@ -3969,8 +4038,1382 @@ class ExploratoryFixesTests(unittest.TestCase):
                                    encoding="utf-8")
         dom = dump_dom(srv.url)
         self.assertRegex(
-            dom, r'<div id="emptyHint"(?! class="hidden")[^>]*>This project is empty\. '
-                 r'Open Chat to start with the stakeholders\.</div>')
+            dom, r'<div id="emptyHint"(?! class="hidden")[^>]*>'
+                 r'<span id="emptyHintText">This project is empty\. '
+                 r'Open Chat to start with the stakeholders\.</span>')
+
+
+class InterfacePolishTests(unittest.TestCase):
+    """Spec 0046: one look for the controls, zoom readout and limits, keys,
+    toasts, the page's own confirm dialog, and the empty-project button.
+    Each piece of viewer code runs standalone against stubs."""
+
+    MODAL_DOM = ExploratoryFixesTests.MODAL_DOM
+
+    def test_page_ships_the_polish_chrome(self):
+        page = VIEWER_HTML.read_text(encoding="utf-8")
+        for el_id in ("zoomLevel", "helpBtn", "toast", "emptyChatBtn"):
+            self.assertIn('id="%s"' % el_id, page, el_id)
+        # one set of colors, a focus ring, and a primary action
+        self.assertIn("--accent:", page)
+        self.assertIn(":focus-visible", page)
+        self.assertIn("#modalFoot #formOk", page)
+        # Fit is a label, not a glyph the size of + and −
+        self.assertRegex(page, r"#zoombar #fitBtn[^{]*\{ font-size: 12px")
+        # the detail sheet is a card in a wide window, a bottom sheet on a phone
+        self.assertIn("@media (min-width: 900px)", page)
+        self.assertIn("max-height: 50dvh", page)
+        # a Connect that waits for its second click shows on the page
+        self.assertIn("body.connecting .node", page)
+        self.assertIn('classList.toggle("connecting"', page)
+
+    def test_viewer_never_calls_the_native_confirm(self):
+        # some embedded browsers block confirm() and answer "no"
+        page = VIEWER_HTML.read_text(encoding="utf-8")
+        self.assertIsNone(re.search(r"(?<![A-Za-z])confirm\(", page))
+        self.assertIn("await askConfirm(", page)
+        panel = (SRC / "system_explorer" / "assistant_panel.js").read_text(encoding="utf-8")
+        self.assertIn("window.askConfirm(question", panel)
+
+    ZOOM_STUBS = "\n".join([
+        "let view = { tx: 0, ty: 0, s: 1 };",
+        "const svg = { getBoundingClientRect: () => ({ left: 0, top: 0, right: 800,"
+        " bottom: 600, width: 800, height: 600 }) };",
+        "function applyView() {}",
+        "function rememberCamera() {}",
+    ])
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+    def test_zoom_is_clamped(self):
+        js = viewer_js("const ZOOM_MIN", "// 100 %, around the same anchor")
+        setup = "\n".join([
+            self.ZOOM_STUBS, js,
+            "zoomAtClient(400, 300, 100); const most = view.s;",
+            "zoomAtClient(400, 300, 0.0001); const least = view.s;",
+            # a camera already below the limit (Fit on a very large diagram)
+            # can come back up, and does not jump when zoomed out further
+            "view = { tx: 0, ty: 0, s: 0.05 };",
+            "zoomAtClient(400, 300, 0.5); const stays = view.s;",
+            "zoomAtClient(400, 300, 1.5); const back = view.s;",
+            # the point under the pointer stays put
+            "view = { tx: 100, ty: 50, s: 1 };",
+            "zoomAtClient(400, 300, 2);",
+            "const anchored = [(400 - view.tx) / view.s, (300 - view.ty) / view.s];",
+        ])
+        got = run_js(setup, "({ most, least, stays, back, anchored })")
+        self.assertEqual(got["most"], 4)
+        self.assertAlmostEqual(got["least"], 0.1)
+        self.assertEqual(got["stays"], 0.05)
+        self.assertAlmostEqual(got["back"], 0.075)
+        self.assertEqual(got["anchored"], [300, 250])
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+    def test_wheel_zoom_follows_the_wheel_distance(self):
+        js = viewer_js("function wheelFactor(evt)", "// Zoom around a client point")
+        setup = js + "\n" + "\n".join([
+            "const notch = wheelFactor({ deltaY: -100 });",
+            "let small = 1; for (let i = 0; i < 10; i++) small *= wheelFactor({ deltaY: -10 });",
+            "const out = wheelFactor({ deltaY: 100 });",
+            "const lines = wheelFactor({ deltaY: -3, deltaMode: 1 });",
+            "const pinch = wheelFactor({ deltaY: -10, ctrlKey: true });",
+            "const capped = wheelFactor({ deltaY: -5000 });",
+        ])
+        got = run_js(setup, "({ notch, small, out, lines, pinch, capped })")
+        self.assertAlmostEqual(got["notch"], 1.1618, places=3)
+        # a trackpad's ten small steps are one notch, not ten of them
+        self.assertAlmostEqual(got["small"], got["notch"], places=6)
+        self.assertAlmostEqual(got["out"] * got["notch"], 1.0, places=6)
+        self.assertAlmostEqual(got["lines"], 1.1601, places=3)
+        self.assertAlmostEqual(got["pinch"], 1.1052, places=3)
+        self.assertAlmostEqual(got["capped"], 1.4333, places=3)
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+    def test_zoom_readout_follows_the_camera(self):
+        js = viewer_js("function gridStep(scale)", "// Zoom stops at these")
+        setup = "\n".join([
+            'document.body.insertAdjacentHTML("beforeend",'
+            ' \'<button id="zoomLevel">100%</button>\');',
+            "const svg = { style: {} };",
+            "let view = { tx: 10, ty: 20, s: 0.75 };",
+            js,
+            "syncCanvasChrome();",
+            "const shown = document.getElementById('zoomLevel').textContent;",
+        ])
+        got = run_js(setup, "({ shown, pos: svg.style.backgroundPosition,"
+                            " size: svg.style.backgroundSize,"
+                            " steps: [gridStep(1), gridStep(0.25), gridStep(4), gridStep(0)] })")
+        self.assertEqual(got["shown"], "75%")
+        self.assertEqual(got["pos"], "10px 20px")
+        self.assertEqual(got["size"], "18px 18px")
+        # the dots keep their distance: the step doubles or halves
+        self.assertEqual(got["steps"], [24, 24, 48, 24])
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+    def test_shortcut_keys_map_to_actions(self):
+        js = viewer_js("function shortcutAction(evt)", "const SHORTCUT_ROWS")
+        setup = "\n".join([
+            "let mode = 'activity', activityOwner = 'P::Treat', step = 'Check';",
+            "let edge = null; const calls = [];",
+            "function selectedStep() { return step; }",
+            "function activityEdit(body) { calls.push(body); }",
+            "function selectedStakeholderEdge() { return edge; }",
+            "function disconnectStakeholderEdge(e) { calls.push({ disconnect: e.id }); }",
+            "function zoomBy(f) { calls.push({ zoom: f }); }",
+            "function fitView() { calls.push('fit'); }",
+            "function rememberCamera() {}",
+            "function zoomToActual() { calls.push('actual'); }",
+            "function showShortcuts() { calls.push('help'); }",
+            js,
+            "const key = (k, mods) => shortcutAction(Object.assign({ key: k }, mods || {}));",
+            "const map = ['+', '=', '-', '0', '1', '?', 'Delete', 'Backspace', 'a']"
+            ".map(k => key(k));",
+            "const withCtrl = [key('-', { ctrlKey: true }), key('0', { metaKey: true }),"
+            " key('1', { altKey: true })];",
+            "const ran = ['zoom-in', 'zoom-out', 'fit', 'actual', 'help', 'nothing']"
+            ".map(runShortcut);",
+            "const deleted = runShortcut('delete');",
+            "step = 'start'; const fixedStep = runShortcut('delete');",
+            "step = null; const noStep = runShortcut('delete');",
+            "mode = 'bdd'; const noEdge = runShortcut('delete');",
+            "edge = { id: 'e1' }; const cut = runShortcut('delete');",
+        ])
+        got = run_js(setup, "({ map, withCtrl, ran, deleted, fixedStep, noStep,"
+                            " noEdge, cut, calls })")
+        self.assertEqual(got["map"], ["zoom-in", "zoom-in", "zoom-out", "fit", "actual",
+                                      "help", "delete", "delete", None])
+        # the browser's own Ctrl+- and Ctrl+0 are left alone
+        self.assertEqual(got["withCtrl"], [None, None, None])
+        self.assertEqual(got["ran"], [True, True, True, True, True, False])
+        self.assertTrue(got["deleted"])
+        self.assertFalse(got["fixedStep"], "start cannot be deleted")
+        self.assertFalse(got["noStep"])
+        self.assertFalse(got["noEdge"])
+        self.assertTrue(got["cut"])
+        self.assertEqual(got["calls"], [
+            {"zoom": 1.25}, {"zoom": 0.8}, "fit", "actual", "help",
+            {"op": "delete", "owner": "P::Treat", "name": "Check"},
+            {"disconnect": "e1"},
+        ])
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+    def test_flash_is_a_toast_and_leaves_the_status(self):
+        js = viewer_js("function flash(msg)",
+                       "// ---------------------------------------------------------------- visibility")
+        dom = ('<div id="toast"></div>'
+               '<span id="status" class="saved">All changes saved</span>')
+        setup = "\n".join([
+            'document.body.insertAdjacentHTML("beforeend", ' + json.dumps(dom) + ");",
+            js,
+            "flash('Link copied');",
+            "const toast = document.getElementById('toast');",
+            "const status = document.getElementById('status');",
+        ])
+        got = run_js(setup, "({ text: toast.textContent, shown: toast.classList.contains('show'),"
+                            " status: status.textContent, cls: status.className })")
+        self.assertEqual(got, {"text": "Link copied", "shown": True,
+                               "status": "All changes saved", "cls": "saved"})
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+    def test_confirm_dialog_resolves_yes_and_no(self):
+        close_js = viewer_js("function closeModal()", "modalOverlay.addEventListener(\"mousedown\"")
+        ask_js = viewer_js("function askConfirm(message, opts)", "// ---- keys (spec 0046)")
+        setup = "\n".join([
+            'document.body.insertAdjacentHTML("beforeend", ' + json.dumps(self.MODAL_DOM) + ");",
+            "const modalOverlay = document.getElementById('modalOverlay');",
+            "const modalHead = document.getElementById('modalHead');",
+            "const modalBody = document.getElementById('modalBody');",
+            "const modalFoot = document.getElementById('modalFoot');",
+            close_js, ask_js,
+            "const open = () => !modalOverlay.classList.contains('hidden');",
+            "const yes = askConfirm('Delete the view \"A<b>\"?',"
+            " { title: 'Delete view', ok: 'Delete view', danger: true });",
+            "const ok = document.getElementById('confirmOk');",
+            "const first = { open: open(), title: modalHead.textContent,"
+            " text: document.getElementById('confirmText').textContent,"
+            " ok: ok.textContent, danger: ok.classList.contains('danger'),"
+            " focus: document.activeElement.id };",
+            "ok.click();",
+            "const afterYes = open();",
+            "const no = askConfirm('Start over?');",
+            "const plain = { ok: document.getElementById('confirmOk').textContent,"
+            " danger: document.getElementById('confirmOk').classList.contains('danger') };",
+            "document.getElementById('confirmCancel').click();",
+            # Esc and a click outside both go through closeModal()
+            "const dismissed = askConfirm('Again?');",
+            "closeModal();",
+            "Promise.all([yes, no, dismissed]).then(answers => {",
+            '  document.getElementById("out").textContent = JSON.stringify(',
+            "    { first, afterYes, plain, answers, open: open() });",
+            "});",
+        ])
+        got = run_js(setup, "null")
+        self.assertEqual(got["first"], {
+            "open": True, "title": "Delete view", "text": 'Delete the view "A<b>"?',
+            "ok": "Delete view", "danger": True, "focus": "confirmOk"})
+        self.assertFalse(got["afterYes"])
+        self.assertEqual(got["plain"], {"ok": "OK", "danger": False})
+        self.assertEqual(got["answers"], [True, False, False])
+        self.assertFalse(got["open"])
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+    def test_empty_project_offers_open_chat(self):
+        views = {"traceability": {"name": "Traceability", "kind": "traceability",
+                                  "elements": [], "nodes": {}}}
+        srv = ServerFixture(text="package NewProject {\n}\n", views=views)
+        self.addCleanup(srv.close)
+        srv.layout_path.write_text(json.dumps({"activeView": "traceability"}),
+                                   encoding="utf-8")
+        dom = dump_dom(srv.url)
+        self.assertRegex(dom, r'<button type="button" id="emptyChatBtn">Open Chat</button>')
+        # an empty view in a project that has elements names no Chat, so no button
+        blank = {"v": {"name": "Blank", "elements": [], "nodes": {},
+                       "hiddenEdges": [], "view": None, "options": {}}}
+        srv2 = ServerFixture(views=blank)
+        self.addCleanup(srv2.close)
+        dom2 = dump_dom(srv2.url)
+        self.assertRegex(dom2, r'<div id="emptyHint"(?! class="hidden")[^>]*>')
+        self.assertRegex(dom2, r'<button type="button" id="emptyChatBtn" hidden="">')
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ViewsPanelTests(unittest.TestCase):
+    """Spec 0050: the panel on the left holds Overview and the views with
+    any page open, the header has no view dropdown, and Chat and Expert
+    are alone on the right of the header."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = ServerFixture()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.close()
+
+    def setUp(self):
+        (self.srv.folder / "overview.json").unlink(missing_ok=True)
+        self.srv.layout_path.unlink(missing_ok=True)
+
+    def body_classes(self, dom):
+        m = re.search(r'<body(?: class="([^"]*)")?', dom)
+        assert m, "body tag not found"
+        return (m.group(1) or "").split()
+
+    def panel(self, dom):
+        return dom.split('<nav id="nav"')[1].split("</nav>")[0]
+
+    def test_panel_lists_the_views_with_a_view_open(self):
+        dom = dump_dom(self.srv.url + "/?view=default")
+        classes = self.body_classes(dom)
+        self.assertIn("has-nav", classes)
+        self.assertNotIn("overview-open", classes)
+        panel = self.panel(dom)
+        self.assertRegex(panel, r'<button type="button" data-view="default" '
+                                r'class="current" aria-current="page">'
+                                r'<span class="ov-name">Default</span>'
+                                r'<span class="ov-kind">Diagram</span>')
+        # Overview is the first entry, and not the page that is open
+        self.assertLess(panel.index('id="overviewBtn"'), panel.index("data-view="))
+        self.assertRegex(panel, r'<button[^>]*id="overviewBtn"[^>]*aria-pressed="false"')
+        self.assertIn('<span class="txt">Overview</span>', panel)
+
+    def test_overview_is_the_marked_entry_on_the_overview_page(self):
+        dom = dump_dom(self.srv.url)
+        self.assertIn("has-nav", self.body_classes(dom))
+        self.assertIn("overview-open", self.body_classes(dom))
+        panel = self.panel(dom)
+        btn = re.search(r'<button[^>]*id="overviewBtn"[^>]*>', panel)
+        self.assertIsNotNone(btn)
+        self.assertIn('aria-pressed="true"', btn.group(0))
+        self.assertIn('class="on"', btn.group(0))
+        # no view is the open page there
+        self.assertNotIn('class="current"', panel)
+        self.assertNotIn("aria-current", panel)
+        self.assertIn('data-view="default"', panel)
+
+    def test_header_has_no_dropdown_and_chat_and_expert_are_on_the_right(self):
+        page = self.srv.get("/")
+        self.assertNotIn("viewDropdown", page)
+        bar = page.split('<div id="toolbar">')[1].split('<nav id="nav"')[0]
+        self.assertNotIn("<select", bar)
+        self.assertNotIn('id="overviewBtn"', bar)
+        self.assertEqual(bar.count('class="grow"'), 1)
+        left, right = bar.split('class="grow"')
+        ids = lambda html: re.findall(r'<button[^>]*\bid="(\w+)"', html)
+        self.assertEqual(ids(right), ["assistantToggle", "expertBtn"])
+        self.assertEqual(
+            [i for i in ids(left) if i in {
+                "navBtn", "projectLabel", "projectsBtn", "exampleBtn",
+                "copyLinkBtn", "undoBtn", "redoBtn", "treeBtn", "newViewBtn",
+                "saveBtn", "revertBtn", "displayBtn", "moreBtn", "warnBtn"}],
+            ["navBtn", "projectLabel", "projectsBtn", "exampleBtn",
+             "copyLinkBtn", "undoBtn", "redoBtn", "treeBtn", "newViewBtn",
+             "saveBtn", "revertBtn", "displayBtn", "moreBtn", "warnBtn"])
+        self.assertIn('id="status"', left)
+
+    def test_canvas_and_overview_start_right_of_the_panel(self):
+        page = self.srv.get("/")
+        on = "body.has-nav:not(.noproject):not(.locked)"
+        self.assertIn("body { --nav: 0px; }", page)
+        self.assertIn(on + " { --nav: 212px; }", page)
+        self.assertIn(on + " #nav { display: block; }", page)
+        self.assertIn("#canvas { margin-left: var(--nav); "
+                      "width: calc(100% - var(--nav)); }", page)
+        self.assertIn("#overview { position: fixed; top: var(--bar); "
+                      "left: var(--nav, 0px);", page)
+        chrome = page.split("/* everything on the canvas starts to the right "
+                            "of the panel */")[1].split("#toolbar #navBtn")[0]
+        for sel in ["#tree", "#legend", "#activityBar", "#contextBar",
+                    "#quickAdd", "#warnings", "#error", "#linkNotice",
+                    "#stakeholderBar", "#emptyHint"]:
+            self.assertIn(sel, chrome, sel)
+        # a phone gets a drawer: closed, with a header button that opens it
+        self.assertIn("#toolbar #navBtn { display: none; }", page)
+        phone = page.split("/* A phone has no room for a panel")[1]
+        phone = phone.split("/* ---- project overview")[0].split("#overview {")[0]
+        self.assertIn("@media (max-width: 760px)", phone)
+        self.assertIn(on + " { --nav: 0px; }", phone)
+        self.assertIn(on + " #nav { display: none; }", phone)
+        self.assertIn("body.has-nav.nav-open", phone)
+        self.assertIn("#toolbar #navBtn {", phone)
+        self.assertRegex(page, r'<button type="button" id="navBtn"[^>]*'
+                               r'aria-label="Overview and views"[^>]*'
+                               r'aria-expanded="false"')
+
+    def test_an_entry_opens_its_view_and_closes_the_drawer(self):
+        setup = "\n".join([
+            "document.body.innerHTML += '<div id=\"navViews\"></div>"
+            "<button id=\"navBtn\" aria-expanded=\"true\"></button>';",
+            "document.body.classList.add('nav-open');",
+            "let views = [{ id: 'a', name: 'Alpha' },"
+            "             { id: 'b', name: 'Flow', kind: 'activity' }];",
+            "let activeViewId = 'a', overviewOpen = false;",
+            "const opened = [];",
+            "function switchToView(id) { opened.push(id); }",
+            "function viewKindLabel(kind) {"
+            " return kind === 'activity' ? 'Activity' : 'Diagram'; }",
+            viewer_js("function fillViewSel() {", "async function switchToView("),
+            "function marks() {",
+            "  return [...document.querySelectorAll('#navViews button')].map(",
+            "    b => [b.dataset.view, b.className,",
+            "          b.getAttribute('aria-current'), b.textContent]);",
+            "}",
+            "function click(id) {",
+            "  document.querySelector('#navViews [data-view=\"' + id + '\"]').click();",
+            "}",
+            "const body = document.body.classList, out = {};",
+            "fillViewSel();",
+            "out.open = marks(); out.hasNav = body.contains('has-nav');",
+            "click('a'); out.same = opened.slice();",
+            "out.drawer = body.contains('nav-open');",
+            "out.expanded = document.getElementById('navBtn')"
+            ".getAttribute('aria-expanded');",
+            "click('b'); out.other = opened.slice();",
+            "overviewOpen = true; fillViewSel(); out.overview = marks();",
+            "click('a'); out.fromOverview = opened.slice();",
+            "views = []; fillViewSel();",
+            "out.empty = [marks().length, body.contains('has-nav')];",
+        ])
+        out = run_js(setup, "out")
+        self.assertEqual(out["open"], [
+            ["a", "current", "page", "AlphaDiagram"],
+            ["b", "", None, "FlowActivity"]])
+        self.assertTrue(out["hasNav"])
+        # the open view is not opened again, and the drawer still closes
+        self.assertEqual(out["same"], [])
+        self.assertEqual((out["drawer"], out["expanded"]), (False, "false"))
+        self.assertEqual(out["other"], ["b"])
+        # on the overview nothing is the open page; the last view is marked
+        self.assertEqual(out["overview"], [
+            ["a", "last", None, "AlphaDiagram"],
+            ["b", "", None, "FlowActivity"]])
+        self.assertEqual(out["fromOverview"], ["b", "a"])
+        # no project, no panel
+        self.assertEqual(out["empty"], [0, False])
+
+
+class OverviewDataTests(unittest.TestCase):
+    """Spec 0048, server side: what the Overview page reads and what may
+    be written to overview.json. No browser."""
+
+    MODEL = {
+        "nodes": [
+            {"id": "P::Stakeholder", "name": "Stakeholder", "kind": "part def",
+             "abstract": True},
+            {"id": "P::Nurse", "name": "Nurse", "kind": "part def"},
+            {"id": "P::Owner", "name": "Owner", "kind": "part def"},
+            {"id": "P::Needs::Quiet", "name": "Quiet", "kind": "requirement",
+             "packagePath": "P::Needs"},
+            {"id": "P::Needs::Light", "name": "Light", "kind": "requirement",
+             "packagePath": "P::Needs"},
+            {"id": "P::Reqs::Noise", "name": "Noise", "kind": "requirement",
+             "packagePath": "P::Reqs"},
+            {"id": "P::Reqs::Mass", "name": "Mass", "kind": "requirement",
+             "packagePath": "P::Reqs"},
+            {"id": "P::Fan", "name": "Fan", "kind": "part def"},
+            {"id": "P::NoiseTest", "name": "NoiseTest", "kind": "verification def"},
+        ],
+        "edges": [
+            {"kind": "specialization", "from": "P::Owner", "to": "P::Stakeholder"},
+            {"kind": "stakeholder", "from": "P::Needs::Quiet", "to": "P::Nurse"},
+            {"kind": "derive", "from": "P::Reqs::Noise", "to": "P::Needs::Quiet"},
+            {"kind": "satisfy", "from": "P::Fan", "to": "P::Reqs::Noise"},
+            {"kind": "verify", "from": "P::NoiseTest", "to": "P::Reqs::Noise"},
+        ],
+        "warnings": ["line 3: something odd"],
+    }
+
+    def test_status_counts_follow_the_trace(self):
+        status = overview_mod.status(self.MODEL)
+        self.assertEqual(status["stakeholders"], {"total": 2, "done": 1})
+        self.assertEqual(status["needs"], {"total": 2, "done": 1})
+        self.assertEqual(status["satisfied"], {"total": 2, "done": 1})
+        self.assertEqual(status["verified"], {"total": 2, "done": 1})
+        self.assertEqual(status["warnings"], 1)
+        self.assertEqual(status["elements"], 9)
+        # no model at all still answers, with nothing to count
+        empty = overview_mod.status(None)
+        self.assertEqual(empty["satisfied"], {"total": 0, "done": 0})
+
+    def test_connect_then_sync_keeps_each_side_s_fields(self):
+        data = overview_mod.apply(overview_mod.empty(), {
+            "op": "connect",
+            "connection": {"name": "Pump  housing", "tool": "Fusion 360",
+                           "discipline": "Mechanical",
+                           "url": "https://a360.co/abc"}})
+        card = data["connections"][0]
+        self.assertEqual(card, {"id": "pump-housing", "name": "Pump housing",
+                                "tool": "Fusion 360", "discipline": "Mechanical",
+                                "url": "https://a360.co/abc"})
+        # nothing about synchronization can be typed with the card
+        typed = overview_mod.apply(data, {
+            "op": "connect",
+            "connection": {"name": "Other", "via": "MCP",
+                           "lastSync": "2026-01-01T00:00:00Z", "artifacts": 9}})
+        self.assertEqual(sorted(typed["connections"][1]),
+                         ["discipline", "id", "name", "tool", "url"])
+
+        data = overview_mod.apply(data, {"op": "sync", "id": "pump-housing",
+                                         "via": "MCP", "artifacts": 12},
+                                  now="2026-12-01T10:00:00Z")
+        card = data["connections"][0]
+        self.assertEqual((card["via"], card["lastSync"], card["artifacts"]),
+                         ("MCP", "2026-12-01T10:00:00Z", 12))
+        # a person's edit keeps what the connector reported
+        data = overview_mod.apply(data, {
+            "op": "connect",
+            "connection": {"id": "pump-housing", "name": "Housing",
+                           "tool": "Onshape", "url": ""}})
+        card = data["connections"][0]
+        self.assertEqual((card["name"], card["tool"], card["url"]),
+                         ("Housing", "Onshape", ""))
+        self.assertEqual((card["via"], card["artifacts"]), ("MCP", 12))
+        # and a report keeps what the person typed; `at` is normalized to UTC
+        data = overview_mod.apply(data, {"op": "sync", "id": "pump-housing",
+                                         "via": "file exchange",
+                                         "at": "2026-12-02T12:00:00+02:00"})
+        card = data["connections"][0]
+        self.assertEqual(card["name"], "Housing")
+        self.assertEqual(card["lastSync"], "2026-12-02T10:00:00Z")
+        self.assertNotIn("artifacts", card)
+
+        data = overview_mod.apply(data, {"op": "disconnect", "id": "pump-housing"})
+        self.assertEqual(data["connections"], [])
+
+    def test_a_second_card_of_the_same_name_gets_its_own_id(self):
+        data = overview_mod.empty()
+        for _ in range(3):
+            data = overview_mod.apply(
+                data, {"op": "connect", "connection": {"name": "Board"}})
+        self.assertEqual([c["id"] for c in data["connections"]],
+                         ["board", "board-2", "board-3"])
+
+    def test_refused_operations(self):
+        data = overview_mod.apply(
+            overview_mod.empty(), {"op": "connect", "connection": {"name": "A"}})
+        refused = [
+            {"op": "connect", "connection": {"name": "  "}},
+            {"op": "connect", "connection": {"name": "x" * 81}},
+            {"op": "connect", "connection": {"name": "B", "url": "javascript:alert(1)"}},
+            {"op": "connect", "connection": {"name": "B", "url": " JavaScript :x"}},
+            {"op": "connect", "connection": {"name": "B", "url": "data:text/html,x"}},
+            {"op": "connect", "connection": {"name": "B", "url": "../secret.txt"}},
+            {"op": "connect", "connection": {"name": "B", "url": "C:\\secret.txt"}},
+            {"op": "connect", "connection": {"name": "B", "url": "a\nb"}},
+            {"op": "connect", "connection": {"id": "gone", "name": "B"}},
+            {"op": "disconnect", "id": "gone"},
+            {"op": "sync", "id": "gone"},
+            {"op": "sync", "id": "a", "artifacts": -1},
+            {"op": "sync", "id": "a", "artifacts": "12"},
+            {"op": "sync", "id": "a", "artifacts": True},
+            {"op": "sync", "id": "a", "at": "yesterday"},
+            {"op": "describe", "summary": "x" * 401},
+            {"op": "describe", "image": "../logo.png"},
+            {"op": "describe", "image": "https://example.com/logo.png"},
+            {"op": "describe", "image": "model.sysml"},
+            {"op": "describe", "image": "drawing.svg"},
+            {"op": "erase"},
+            "connect",
+        ]
+        for op in refused:
+            with self.assertRaises(overview_mod.OverviewError, msg=repr(op)):
+                overview_mod.apply(data, op)
+        for url in ["", "https://a360.co/x", "vscode://file/c:/model",
+                    "fusion360://open?id=1", "docs/board.pdf"]:
+            self.assertIsNone(overview_mod.link_problem(url), url)
+
+    def test_a_hand_edited_file_is_read_tolerantly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self.assertEqual(overview_mod.load(folder), overview_mod.empty())
+            (folder / "overview.json").write_text("{not json", encoding="utf-8")
+            self.assertEqual(overview_mod.load(folder), overview_mod.empty())
+            (folder / "overview.json").write_text(json.dumps({
+                "image": "../outside.png",
+                "summary": "  A   pump. ",
+                "connections": [
+                    {"id": "ok", "name": "Board", "url": "javascript:alert(1)",
+                     "via": "MCP", "lastSync": "2026-12-01T10:00:00Z",
+                     "artifacts": 3},
+                    {"id": "ok", "name": "Twin"},          # the id is taken
+                    {"id": "Bad Id", "name": "Nope"},
+                    {"id": "noname"},
+                    {"id": "typed", "name": "Typed", "via": "MCP",
+                     "artifacts": 5},                      # no time: no report
+                    "junk",
+                ],
+            }), encoding="utf-8")
+            data = overview_mod.load(folder)
+        self.assertEqual(data["image"], "")
+        self.assertEqual(data["summary"], "A pump.")
+        self.assertEqual([c["id"] for c in data["connections"]], ["ok", "typed"])
+        self.assertEqual(data["connections"][0]["url"], "")
+        self.assertEqual(data["connections"][0]["artifacts"], 3)
+        self.assertNotIn("via", data["connections"][1])
+
+    def test_api_round_trip(self):
+        with ServerFixture() as srv:
+            first = json.loads(srv.get("/api/overview"))
+            self.assertEqual(first["connections"], [])
+            self.assertEqual(first["status"]["satisfied"], {"total": 1, "done": 1})
+            self.assertEqual(first["status"]["verified"], {"total": 1, "done": 0})
+            self.assertEqual(first["files"]["count"], 1)
+            self.assertRegex(first["files"]["lastChanged"],
+                             r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+            # the folder is given so the page can offer it to VS Code
+            self.assertEqual(first["folder"], str(srv.folder.resolve()))
+            self.assertFalse((srv.folder / "overview.json").exists())
+
+            added = json.loads(srv.post("/api/overview", {
+                "op": "connect",
+                "connection": {"name": "Pump housing", "tool": "Fusion 360",
+                               "discipline": "Mechanical",
+                               "url": "https://a360.co/abc"}}))
+            self.assertTrue(added["ok"])
+            self.assertEqual(added["connections"][0]["id"], "pump-housing")
+            self.assertFalse(added["connections"][0]["behind"])
+
+            # a connector reports; a report older than the model text is behind
+            old = json.loads(srv.post("/api/overview", {
+                "op": "sync", "id": "pump-housing", "via": "MCP",
+                "artifacts": 12, "at": "2001-01-01T00:00:00Z"}))
+            self.assertTrue(old["connections"][0]["behind"])
+            fresh = json.loads(srv.post("/api/overview", {
+                "op": "sync", "id": "pump-housing", "via": "MCP",
+                "artifacts": 14}))
+            card = fresh["connections"][0]
+            self.assertFalse(card["behind"])
+            self.assertEqual((card["via"], card["artifacts"]), ("MCP", 14))
+
+            json.loads(srv.post("/api/overview", {
+                "op": "describe", "summary": "A pump that doses insulin."}))
+            saved = json.loads(
+                (srv.folder / "overview.json").read_text(encoding="utf-8"))
+            self.assertEqual(saved["version"], 1)
+            self.assertEqual(saved["summary"], "A pump that doses insulin.")
+            self.assertEqual(saved["connections"][0]["artifacts"], 14)
+            # the worked-out parts are not stored
+            for key in ("status", "files", "folder", "ok"):
+                self.assertNotIn(key, saved)
+            self.assertNotIn("behind", saved["connections"][0])
+
+            again = json.loads(srv.get("/api/overview"))
+            self.assertEqual(again["summary"], "A pump that doses insulin.")
+            self.assertEqual(again["connections"][0]["name"], "Pump housing")
+
+    def test_api_refuses_a_bad_operation_and_writes_nothing(self):
+        with ServerFixture() as srv:
+            for body in ({"op": "connect",
+                          "connection": {"name": "X", "url": "javascript:alert(1)"}},
+                         {"op": "sync", "id": "nobody"},
+                         {"op": "nonsense"},
+                         ["connect"]):
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    srv.post("/api/overview", body)
+                self.assertEqual(caught.exception.code, 400)
+                caught.exception.close()
+            self.assertFalse((srv.folder / "overview.json").exists())
+
+    def test_picture_is_served_only_from_the_project_folder(self):
+        png = bytes.fromhex(
+            "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+            "1f15c4890000000d49444154789c6360000002000001e221bc33000000"
+            "0049454e44ae426082")
+        with ServerFixture() as srv:
+            with self.assertRaises(urllib.error.HTTPError) as none:
+                srv.get_raw("/api/overview/image")
+            self.assertEqual(none.exception.code, 404)
+            none.exception.close()
+            (srv.folder / "product.png").write_bytes(png)
+            json.loads(srv.post("/api/overview",
+                                {"op": "describe", "image": "product.png"}))
+            status, headers, body = srv.get_raw("/api/overview/image")
+            self.assertEqual(status, 200)
+            self.assertEqual(headers["Content-Type"], "image/png")
+            self.assertEqual(body, png)
+            # a path written into the file by hand does not leave the folder
+            (srv.folder / "overview.json").write_text(
+                json.dumps({"image": "../product.png"}), encoding="utf-8")
+            with self.assertRaises(urllib.error.HTTPError) as outside:
+                srv.get_raw("/api/overview/image")
+            self.assertEqual(outside.exception.code, 404)
+            outside.exception.close()
+
+    def test_payload_leaves_the_folder_out_when_it_is_not_local(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = overview_mod.payload(Path(tmp), self.MODEL, [])
+        self.assertNotIn("folder", data)
+        self.assertEqual(data["files"], {"count": 0, "lastChanged": None})
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class OverviewPageTests(unittest.TestCase):
+    """Spec 0048, the page: a project opens on its overview, and the
+    cards say only what a connector reported."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = ServerFixture()
+        cls.PURE_JS = viewer_js("const OVERVIEW_REFUSED_SCHEMES",
+                                "// The Overview page itself.")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.close()
+
+    def setUp(self):
+        (self.srv.folder / "overview.json").unlink(missing_ok=True)
+        self.srv.layout_path.unlink(missing_ok=True)
+
+    def body_classes(self, dom):
+        m = re.search(r'<body(?: class="([^"]*)")?', dom)
+        assert m, "body tag not found"
+        return (m.group(1) or "").split()
+
+    def test_project_opens_on_the_overview(self):
+        dom = dump_dom(self.srv.url)
+        self.assertIn("overview-open", self.body_classes(dom))
+        self.assertRegex(dom, r'<div id="overview" aria-label="Project overview">')
+        self.assertRegex(
+            dom, r'<button[^>]*id="overviewBtn"[^>]*aria-pressed="true"')
+        # the views are in the panel on the left (spec 0050); no view is
+        # open here, and the one that was open last keeps a quiet mark
+        panel = dom.split('<nav id="nav"')[1].split("</nav>")[0]
+        self.assertRegex(panel, r'<button type="button" data-view="default" '
+                                r'class="last">'
+                                r'<span class="ov-name">Default</span>'
+                                r'<span class="ov-kind">Diagram</span>')
+        self.assertNotIn("aria-current", panel)
+        page = dom.split('id="overview"')[1].split('<div id="legend"')[0]
+        self.assertNotIn("data-view=", page)
+        self.assertIn('id="ovOpenBtn">Open Default<', page)
+        # the status, counted from the model: Fast is satisfied by Motor
+        self.assertRegex(page, r'data-tile="satisfied"[^>]*>'
+                               r'<span class="ov-label">Requirements satisfied</span>'
+                               r'<span class="ov-num">1</span>'
+                               r'<span class="ov-of">of 1</span>')
+        self.assertRegex(page, r'data-tile="verified"[^>]*>.*?'
+                               r'<span class="ov-num">0</span>'
+                               r'<span class="ov-of">of 1</span>')
+        self.assertIn("1 of 1 requirement has no verification", page)
+        # the card the explorer works out itself: the same files, in VS Code
+        self.assertIn("<h3>Model text</h3>", page)
+        self.assertIn('<span class="ov-sync ok">Same files</span>', page)
+        self.assertRegex(page, r'<a class="ov-act" href="vscode://file/[^"]+">'
+                               r'Open in VS Code</a>')
+        self.assertIn("+ Add connected model", page)
+        self.assertIn("No description yet.", page)
+
+    def test_a_view_link_skips_the_overview(self):
+        dom = dump_dom(self.srv.url + "/?view=default")
+        self.assertNotIn("overview-open", self.body_classes(dom))
+        self.assertRegex(dom, r'<div id="overview" hidden=""')
+        self.assertRegex(
+            dom, r'<button[^>]*id="overviewBtn"[^>]*aria-pressed="false"')
+        panel = dom.split('<nav id="nav"')[1].split("</nav>")[0]
+        self.assertRegex(panel, r'<button type="button" data-view="default" '
+                                r'class="current" aria-current="page">')
+
+    def test_cards_show_what_was_reported(self):
+        (self.srv.folder / "overview.json").write_text(json.dumps({
+            "version": 1,
+            "summary": "A robot that is fast.",
+            "connections": [
+                {"id": "housing", "name": "Housing", "tool": "Fusion 360",
+                 "discipline": "Mechanical", "url": "https://a360.co/abc",
+                 "via": "MCP", "lastSync": "2099-01-01T00:00:00Z",
+                 "artifacts": 12},
+                {"id": "firmware", "name": "Firmware", "tool": "GitHub",
+                 "url": "docs/readme.md",
+                 "via": "MCP", "lastSync": "2001-01-01T00:00:00Z",
+                 "artifacts": 1},
+                {"id": "board", "name": "Board <b>", "tool": "KiCad",
+                 "url": "javascript:alert(1)"},
+            ],
+        }), encoding="utf-8")
+        dom = dump_dom(self.srv.url)
+        page = dom.split('id="overview"')[1].split('<div id="legend"')[0]
+        self.assertIn("A robot that is fast.", page)
+
+        def card(cid):
+            return page.split('data-connection="%s"' % cid)[1].split(
+                'data-connection="')[0].split('id="ovAddConnBtn"')[0]
+
+        housing = card("housing")
+        self.assertIn('<span class="ov-tool">Fusion 360 · Mechanical</span>', housing)
+        self.assertIn('<span class="ov-sync ok">Connected via MCP</span>', housing)
+        self.assertIn("12 artifacts exchanged", housing)
+        self.assertIn('href="https://a360.co/abc" target="_blank" '
+                      'rel="noopener noreferrer">Open in Fusion 360</a>', housing)
+        # reported before the model text last changed: behind, and listed
+        firmware = card("firmware")
+        self.assertIn('<span class="ov-sync warn">'
+                      'Model changed since the last synchronization</span>', firmware)
+        self.assertIn("1 artifact exchanged", firmware)
+        self.assertIn('href="/api/doc?path=docs%2Freadme.md"', firmware)
+        self.assertIn("Firmware: the model changed since the last synchronization",
+                      page.split('id="ovAttentionList"')[1])
+        # no report, no state; a refused link is not a link; a name is text
+        board = card("board")
+        self.assertIn('<span class="ov-sync none">Not synchronized yet</span>', board)
+        self.assertNotIn("<a ", board)
+        self.assertIn("<h3>Board &lt;b&gt;</h3>", board)
+        self.assertNotIn("javascript:", page)
+
+    def test_links_that_may_be_opened(self):
+        got = run_js(self.PURE_JS, """[
+            "https://a360.co/x", "vscode://file/c:/m", "fusion360://open?id=1",
+            "docs/board.pdf", "", "  ",
+            "javascript:alert(1)", " JavaScript :alert(1)", "java\\tscript:x",
+            "data:text/html,x", "vbscript:x", "blob:x", "about:blank",
+            "../secret", "/etc/passwd", "C:\\\\secret.txt", null,
+        ].map(overviewHref)""")
+        self.assertEqual(got, [
+            "https://a360.co/x", "vscode://file/c:/m", "fusion360://open?id=1",
+            "/api/doc?path=docs%2Fboard.pdf", "", "",
+            "", "", "", "", "", "", "", "", "", "", "",
+        ])
+
+    def test_sync_state_and_times(self):
+        got = run_js(self.PURE_JS, """(() => {
+            const now = Date.parse("2026-12-08T12:00:00Z");
+            const at = mins => new Date(now - mins * 60000).toISOString();
+            return {
+                ago: [0, 5, 59, 60, 150, 60 * 24, 60 * 24 * 3, 60 * 24 * 40]
+                    .map(m => agoText(at(m), now)),
+                bad: agoText("not a time", now),
+                none: syncState({ name: "A" }, now),
+                ok: syncState({ name: "A", via: "MCP", artifacts: 1,
+                                lastSync: at(120) }, now),
+                bare: syncState({ name: "A", via: "", lastSync: at(120) }, now),
+                behind: syncState({ name: "A", via: "MCP", artifacts: 12,
+                                    lastSync: at(60 * 24 * 2), behind: true }, now),
+                cards: overviewCards({ folder: "C:\\\\work\\\\my pump",
+                    files: { count: 3, lastChanged: at(5) },
+                    connections: [{ id: "x", name: "X" }] }, now),
+                hosted: overviewCards({ connections: [{ id: "x", name: "X" }] }, now),
+            };
+        })()""")
+        self.assertEqual(got["ago"], [
+            "just now", "5 min ago", "59 min ago", "1 hour ago", "3 hours ago",
+            "1 day ago", "3 days ago", "on 2026-10-29"])
+        self.assertEqual(got["bad"], "")
+        self.assertEqual(got["none"], {"tone": "none",
+                                       "label": "Not synchronized yet", "detail": ""})
+        self.assertEqual(got["ok"], {
+            "tone": "ok", "label": "Connected via MCP",
+            "detail": "last synchronized 2 hours ago · 1 artifact exchanged"})
+        self.assertEqual(got["bare"]["label"], "Connected")
+        self.assertEqual(got["behind"]["tone"], "warn")
+        self.assertEqual(got["behind"]["detail"],
+                         "Connected via MCP · last synchronized 2 days ago"
+                         " · 12 artifacts exchanged")
+        first, second = got["cards"]
+        self.assertTrue(first["builtin"])
+        self.assertEqual(first["url"], "vscode://file/C:/work/my%20pump")
+        self.assertEqual(first["detail"], "3 model files · last changed 5 min ago")
+        self.assertEqual(second["id"], "x")
+        # hosted: no folder, so no card of the explorer's own
+        self.assertEqual([c["id"] for c in got["hosted"]], ["x"])
+
+    def test_tiles_and_what_needs_attention(self):
+        got = run_js(self.PURE_JS, """(() => {
+            const status = { stakeholders: { total: 4, done: 4 },
+                             needs: { total: 5, done: 4 },
+                             satisfied: { total: 6, done: 0 },
+                             verified: { total: 0, done: 0 } };
+            const warnings = ["w1", "w2", "w3", "w4", "w5", "w6", "w7", "w8"];
+            return {
+                tiles: overviewTiles(status).map(t => [t.id, t.done, t.total, t.tone,
+                                                       Math.round(t.share * 100)]),
+                empty: overviewTiles(undefined).map(t => t.tone),
+                items: overviewAttention({ status, connections: [
+                    { name: "Housing", behind: true,
+                      lastSync: "2026-12-08T10:00:00Z" },
+                    { name: "Board" }] }, warnings,
+                    Date.parse("2026-12-08T12:00:00Z")).map(i => i.text),
+                clean: overviewAttention({ status: {
+                    needs: { total: 2, done: 2 } }, connections: [] }, []),
+                initials: ["Survey Drone", "example", "insulin-pump", "", "x"]
+                    .map(projectInitials),
+                kinds: ["activity", "traceability", "bdd", undefined].map(viewKindLabel),
+            };
+        })()""")
+        self.assertEqual(got["tiles"], [
+            ["stakeholders", 4, 4, "done", 100], ["needs", 4, 5, "open", 80],
+            ["satisfied", 0, 6, "open", 0], ["verified", 0, 0, "none", 0]])
+        self.assertEqual(got["empty"], ["none"] * 4)
+        self.assertEqual(got["items"], [
+            "Housing: the model changed since the last synchronization (2 hours ago)",
+            "1 of 5 needs has no requirement derived from them",
+            "6 of 6 requirements are not satisfied by an element",
+            "w1", "w2", "w3", "w4", "w5", "w6",
+            "and 2 more model warnings"])
+        self.assertEqual(got["clean"], [])
+        self.assertEqual(got["initials"], ["SD", "EX", "IP", "?", "X"])
+        self.assertEqual(got["kinds"],
+                         ["Activity", "Traceability", "Diagram", "Diagram"])
+
+    def test_button_opens_and_closes_the_page_and_the_address_follows(self):
+        setup = "\n".join([
+            "document.body.innerHTML += '<div id=\"overview\" hidden></div>"
+            "<button id=\"overviewBtn\" aria-pressed=\"false\"></button>';",
+            "let overviewOpen = false, currentProjectId = 'p1', activeViewId = 'v1';",
+            "let calls = [], seen = [];",
+            "function fillViewSel() { calls.push('fill'); }",
+            "function closeMenus() { calls.push('menus'); }",
+            "function renderOverview() { calls.push('render'); }",
+            "function loadOverview() { calls.push('load'); }",
+            "history.pushState = (a, b, url) => seen.push('push ' + url.split('?')[1]);",
+            "history.replaceState = (a, b, url) => seen.push('replace ' + url.split('?')[1]);",
+            viewer_js("function deepLinkPath(", "function showLinkNotice("),
+            viewer_js("function setOverviewOpen(on, opts)",
+                      "async function loadOverview()"),
+            "const box = document.getElementById('overview');",
+            "const btn = document.getElementById('overviewBtn');",
+            "function snap() {",
+            "  return { open: overviewOpen, hidden: box.hidden,",
+            "           body: document.body.classList.contains('overview-open'),",
+            "           pressed: btn.getAttribute('aria-pressed'),",
+            "           calls: calls.splice(0), seen: seen.splice(0) };",
+            "}",
+            "const out = [];",
+            "setOverviewOpen(true, { push: true }); out.push(snap());",
+            "setOverviewOpen(false, { push: true }); out.push(snap());",
+            "setOverviewOpen(true, { keepUrl: true }); out.push(snap());",
+        ])
+        opened, closed, quiet = run_js(setup, "out")
+        self.assertEqual((opened["open"], opened["hidden"], opened["body"],
+                          opened["pressed"]), (True, False, True, "true"))
+        self.assertEqual(opened["calls"], ["fill", "menus", "render", "load"])
+        # the overview is the address without a view
+        self.assertEqual(opened["seen"], ["push project=p1"])
+        self.assertEqual((closed["open"], closed["hidden"], closed["body"],
+                          closed["pressed"]), (False, True, False, "false"))
+        self.assertEqual(closed["calls"], ["fill"])
+        self.assertEqual(closed["seen"], ["push project=p1&view=v1"])
+        self.assertEqual(quiet["seen"], [])
+
+    def test_page_hides_the_canvas_controls_and_keeps_the_keys_quiet(self):
+        page = self.srv.get("/")
+        for sel in ["#legend", "#zoombar", "#activityBar", "#contextBar",
+                    "#stakeholderBar", "#quickAdd", "#tree", "#sheet"]:
+            self.assertIn("body.overview-open " + sel, page)
+        self.assertIn("if (!model || !activeView || overviewOpen) return;", page)
+        # choosing a view anywhere leaves the overview
+        switch = viewer_js("async function switchToView(",
+                           'document.getElementById("copyLinkBtn")')
+        self.assertIn("if (overviewOpen) setOverviewOpen(false, { keepUrl: true });",
+                      switch)
+
+
+class OverviewProgressTests(unittest.TestCase):
+    """Spec 0049, server side: the log of a connected model's reports,
+    what changed since a baseline, method progress, and the report."""
+
+    MODEL = OverviewDataTests.MODEL
+
+    def changed_model(self):
+        model = json.loads(json.dumps(self.MODEL))
+        model["nodes"] = [n for n in model["nodes"] if n["id"] != "P::Reqs::Mass"]
+        model["nodes"].append({"id": "P::Pump", "name": "Pump", "kind": "part def"})
+        model["nodes"].append({"id": "P::Fan::blade", "name": "blade", "kind": "part",
+                               "usageOwner": "P::Fan"})
+        for node in model["nodes"]:
+            if node["id"] == "P::Nurse":
+                node["doc"] = "Works the night shift."
+        # a new link marks the element it leaves as changed
+        model["edges"].append(
+            {"kind": "satisfy", "from": "P::Fan", "to": "P::Needs::Light"})
+        return model
+
+    def test_sync_reports_are_kept_as_a_log_newest_first(self):
+        data = overview_mod.apply(
+            overview_mod.empty(), {"op": "connect", "connection": {"name": "Housing"}})
+        for at, message, count in (
+                ("2026-12-02T10:00:00Z", "Pulled interface dimensions", 12),
+                ("2026-11-25T14:00:00Z", "Exported the envelope", 9),
+                ("2026-12-05T08:00:00Z", "  Linked   test cases ", 14)):
+            data = overview_mod.apply(data, {
+                "op": "sync", "id": "housing", "via": "MCP",
+                "artifacts": count, "message": message, "at": at})
+        card = data["connections"][0]
+        log = card["history"]
+        self.assertEqual([e["message"] for e in log], [
+            "Linked test cases", "Pulled interface dimensions",
+            "Exported the envelope"])
+        self.assertEqual([e["at"][:10] for e in log],
+                         ["2026-12-05", "2026-12-02", "2026-11-25"])
+        for entry in log:
+            self.assertRegex(entry["id"], r"^[0-9a-f]{7}$")
+        self.assertEqual(len({e["id"] for e in log}), 3)
+        # the card says what its newest report said
+        self.assertEqual((card["lastSync"], card["via"], card["artifacts"]),
+                         ("2026-12-05T08:00:00Z", "MCP", 14))
+        # an older report joins the log and leaves the card's state alone
+        data = overview_mod.apply(data, {
+            "op": "sync", "id": "housing", "via": "file exchange",
+            "at": "2026-11-01T00:00:00Z"})
+        card = data["connections"][0]
+        self.assertEqual(card["lastSync"], "2026-12-05T08:00:00Z")
+        self.assertEqual(card["history"][-1]["via"], "file exchange")
+        self.assertNotIn("artifacts", card["history"][-1])
+        # the same report twice is one entry
+        again = overview_mod.apply(data, {
+            "op": "sync", "id": "housing", "via": "file exchange",
+            "at": "2026-11-01T00:00:00Z"})
+        self.assertEqual(len(again["connections"][0]["history"]), 4)
+        with self.assertRaises(overview_mod.OverviewError):
+            overview_mod.apply(data, {"op": "sync", "id": "housing", "message": 5})
+        # a person's edit keeps the log
+        edited = overview_mod.apply(data, {
+            "op": "connect", "connection": {"id": "housing", "name": "Case"}})
+        self.assertEqual(len(edited["connections"][0]["history"]), 4)
+
+    def test_log_is_capped_and_an_old_file_reads_as_one_report(self):
+        data = overview_mod.apply(
+            overview_mod.empty(), {"op": "connect", "connection": {"name": "Board"}})
+        for day in range(overview_mod.HISTORY_MAX + 5):
+            data = overview_mod.apply(data, {
+                "op": "sync", "id": "board", "artifacts": day,
+                "at": "2026-01-01T00:%02d:00Z" % day})
+        log = data["connections"][0]["history"]
+        self.assertEqual(len(log), overview_mod.HISTORY_MAX)
+        self.assertEqual(log[0]["artifacts"], overview_mod.HISTORY_MAX + 4)
+        self.assertEqual(log[-1]["artifacts"], 5)
+        # written before the log was kept: the reported fields are one entry
+        old = overview_mod.clean({"connections": [
+            {"id": "cad", "name": "CAD", "via": "MCP",
+             "lastSync": "2026-12-01T10:00:00Z", "artifacts": 3}]})
+        card = old["connections"][0]
+        self.assertEqual(len(card["history"]), 1)
+        self.assertEqual((card["history"][0]["via"], card["history"][0]["artifacts"],
+                          card["history"][0]["message"]), ("MCP", 3, ""))
+        # an entry that cannot be read is dropped, the rest stay
+        mixed = overview_mod.clean({"connections": [
+            {"id": "cad", "name": "CAD", "history": [
+                {"at": "not a time"}, "junk",
+                {"at": "2026-12-01T10:00:00Z", "via": "MCP", "message": "ok"}]}]})
+        self.assertEqual([e["message"] for e in mixed["connections"][0]["history"]],
+                         ["ok"])
+
+    def test_snapshot_diff_names_what_was_added_changed_and_removed(self):
+        before = overview_mod.snapshot(self.MODEL)
+        self.assertEqual(before["P::Fan"][:2], ["Fan", "part def"])
+        self.assertRegex(before["P::Fan"][2], r"^[0-9a-f]{10}$")
+        self.assertEqual(overview_mod.diff(before, overview_mod.snapshot(self.MODEL)),
+                         {"added": [], "removed": [], "changed": []})
+        after = overview_mod.snapshot(self.changed_model())
+        self.assertNotIn("P::Fan::blade", after)     # a usage is not an element
+        result = overview_mod.diff(before, after)
+        self.assertEqual(result["added"],
+                         [{"id": "P::Pump", "name": "Pump", "kind": "part def"}])
+        self.assertEqual(result["removed"],
+                         [{"id": "P::Reqs::Mass", "name": "Mass", "kind": "requirement"}])
+        self.assertEqual([r["name"] for r in result["changed"]], ["Fan", "Nurse"])
+        # anything that is not a snapshot compares as empty
+        self.assertEqual(overview_mod.diff(None, {"a": ["A", "part def"]}),
+                         {"added": [], "removed": [], "changed": []})
+        self.assertEqual(overview_mod.snapshot(None), {})
+
+    def test_baseline_keeps_the_state_and_changes_are_told_against_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self.assertEqual(overview_mod.list_baselines(folder), [])
+            self.assertIsNone(overview_mod.changes_since(folder, self.MODEL))
+            first, path = overview_mod.create_baseline(
+                folder, "  Design   review 1 ", self.MODEL, now="2026-11-20T09:00:00Z")
+            self.assertEqual(first["id"], "20261120-090000-design-review-1")
+            self.assertEqual(path, folder / "baselines" / (first["id"] + ".json"))
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual((saved["name"], saved["at"]),
+                             ("Design review 1", "2026-11-20T09:00:00Z"))
+            self.assertEqual(saved["status"]["satisfied"], {"total": 2, "done": 1})
+            second, _ = overview_mod.create_baseline(
+                folder, "Sprint 4", self.changed_model(), now="2026-12-04T09:00:00Z")
+            # junk beside them is not a baseline
+            (folder / "baselines" / "notes.json").write_text("{}", encoding="utf-8")
+            (folder / "baselines" / "20260101-000000-bad.json").write_text(
+                "{broken", encoding="utf-8")
+            self.assertEqual([b["name"] for b in overview_mod.list_baselines(folder)],
+                             ["Sprint 4", "Design review 1"])
+
+            # the newest baseline unless one is named
+            latest = overview_mod.changes_since(folder, self.changed_model())
+            self.assertEqual(latest["since"]["id"], second["id"])
+            self.assertEqual((latest["added"], latest["removed"], latest["changed"]),
+                             ([], [], []))
+            older = overview_mod.changes_since(
+                folder, self.changed_model(), first["id"])
+            self.assertEqual(older["since"], {
+                "id": first["id"], "name": "Design review 1",
+                "at": "2026-11-20T09:00:00Z"})
+            self.assertEqual([r["name"] for r in older["added"]], ["Pump"])
+            self.assertEqual([r["name"] for r in older["removed"]], ["Mass"])
+            self.assertEqual(older["status"]["satisfied"], {"total": 2, "done": 1})
+            # an id that is not a baseline falls back to the newest
+            self.assertEqual(overview_mod.changes_since(
+                folder, self.MODEL, "../../layout")["since"]["id"], second["id"])
+            self.assertIsNone(overview_mod.load_baseline(folder, "../../layout"))
+
+            for name in ("", "   ", None, "x" * 81):
+                with self.assertRaises(overview_mod.OverviewError, msg=repr(name)):
+                    overview_mod.create_baseline(folder, name, self.MODEL)
+            with self.assertRaises(overview_mod.OverviewError):
+                overview_mod.create_baseline(
+                    folder, "Sprint 4", self.MODEL, now="2026-12-04T09:00:00Z")
+
+    def test_method_progress_reads_the_activity_states(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            fresh = overview_mod.method_progress(folder)
+            self.assertEqual(len(fresh), len(_ACTIVITIES))
+            self.assertEqual([r["status"] for r in fresh],
+                             ["next"] + ["later"] * (len(_ACTIVITIES) - 1))
+            self.assertEqual(fresh[0]["name"], _ACTIVITIES[0].name)
+            self.assertEqual(fresh[0]["view"], _ACTIVITIES[0].view_id)
+            first, second, third = _ACTIVITIES[0], _ACTIVITIES[1], _ACTIVITIES[2]
+            for activity, text in (
+                    (first, "activity: %s\nstatus: done\nexit:\n"
+                            "  - id: a\n    met: true\n    text: One.\n" % first.id),
+                    (second, "activity: %s\nstatus: open\nexit:\n"
+                             "  - id: a\n    met: true\n    text: One.\n"
+                             "  - id: b\n    met: false\n    text: Two.\n" % second.id)):
+                path = folder / activity.state_file
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            rows = overview_mod.method_progress(folder)
+            self.assertEqual([r["status"] for r in rows[:4]],
+                             ["done", "open", "later", "later"])
+            self.assertEqual(rows[0]["rules"], {"total": 1, "met": 1})
+            self.assertEqual(rows[1]["rules"], {"total": 2, "met": 1})
+            self.assertEqual(rows[2]["id"], third.id)
+
+    def test_attention_is_told_in_words(self):
+        data = {"connections": [{"name": "Housing", "behind": True},
+                                {"name": "Board", "behind": False}],
+                "status": {"stakeholders": {"total": 4, "done": 4},
+                           "needs": {"total": 5, "done": 4},
+                           "satisfied": {"total": 6, "done": 0},
+                           "verified": {"total": 1, "done": 0}}}
+        self.assertEqual(overview_mod.attention(data, ["line 3: odd"]), [
+            "Housing: the model changed since the last synchronization",
+            "1 of 5 needs has no requirement derived from them",
+            "6 of 6 requirements are not satisfied by an element",
+            "1 of 1 requirement has no verification",
+            "line 3: odd"])
+        self.assertEqual(overview_mod.attention({}, None), [])
+
+    def deck_text(self, data):
+        """Every part of the .pptx parsed as XML; the text of each slide."""
+        import xml.etree.ElementTree as ET
+        import zipfile
+        slides = {}
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            self.assertIsNone(z.testzip())
+            names = z.namelist()
+            for name in names:
+                root = ET.fromstring(z.read(name))      # raises if not well formed
+                if name.startswith("ppt/slides/slide"):
+                    slides[name] = " | ".join(
+                        t.text or "" for t in root.iter(
+                            "{http://schemas.openxmlformats.org/drawingml/2006/main}t"))
+        for part in ("[Content_Types].xml", "_rels/.rels", "ppt/presentation.xml",
+                     "ppt/_rels/presentation.xml.rels", "ppt/theme/theme1.xml",
+                     "ppt/slideMasters/slideMaster1.xml",
+                     "ppt/slideLayouts/slideLayout1.xml", "docProps/core.xml"):
+            self.assertIn(part, names)
+        return [slides[k] for k in sorted(slides)]
+
+    def test_progress_report_is_a_deck_of_six_slides(self):
+        from system_explorer import report_pptx
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            overview_mod.create_baseline(
+                folder, "Review <1> & more", self.MODEL, now="2026-11-20T09:00:00Z")
+            data = overview_mod.apply(overview_mod.empty(), {
+                "op": "connect", "connection": {"name": "Housing", "tool": "Fusion 360",
+                                                "discipline": "Mechanical"}})
+            data = overview_mod.apply(data, {"op": "describe", "summary": "A fan."})
+            for at, message in (("2026-11-10T00:00:00Z", "Before the review"),
+                                ("2026-12-01T00:00:00Z", "Pulled <dims> & mass")):
+                data = overview_mod.apply(data, {
+                    "op": "sync", "id": "housing", "via": "MCP", "artifacts": 1,
+                    "message": message, "at": at})
+            overview_mod.save(folder, data)
+            report = overview_mod.report_data(
+                folder, self.changed_model(), [], "Quiet\x07 Fan",
+                now="2026-12-09T10:00:00Z")
+        self.assertEqual(report["since"]["name"], "Review <1> & more")
+        self.assertEqual(report["statusThen"]["satisfied"], {"total": 2, "done": 1})
+        self.assertEqual([r["name"] for r in report["changes"]["added"]], ["Pump"])
+        # only the reports after the baseline count as this period's
+        self.assertEqual([e["message"] for e in report["connections"][0]["reports"]],
+                         ["Pulled <dims> & mass"])
+        deck = report_pptx.build(report)
+        self.assertEqual(deck[:2], b"PK")
+        title, trace, changes, method, models, attention = self.deck_text(deck)
+        self.assertIn("Quiet Fan", title)
+        self.assertIn("Progress since Review <1> & more (2026-11-20)", title)
+        self.assertIn("A fan.", title)
+        self.assertIn("Where the trace stands", trace)
+        self.assertIn("Requirements satisfied", trace)
+        self.assertIn("was 1 of 2", trace)
+        self.assertIn("What changed in the model", changes)
+        self.assertIn("Pump (part def)", changes)
+        self.assertIn("Mass (requirement)", changes)
+        self.assertIn("Method progress", method)
+        self.assertIn(_ACTIVITIES[0].name, method)
+        self.assertIn("Housing", models)
+        self.assertIn("Pulled <dims> & mass", models)
+        self.assertNotIn("Before the review", models)
+        self.assertIn("Needs attention", attention)
+        try:
+            from pptx import Presentation
+        except ImportError:
+            return
+        # python-pptx is not a dependency; where it is installed it must
+        # read the deck too
+        self.assertEqual(len(Presentation(io.BytesIO(deck)).slides), 6)
+
+    def test_report_without_a_baseline_is_a_status_report(self):
+        from system_explorer import report_pptx
+        with tempfile.TemporaryDirectory() as tmp:
+            report = overview_mod.report_data(Path(tmp), self.MODEL, [], "Fan")
+        self.assertIsNone(report["since"])
+        self.assertIsNone(report["changes"])
+        title, trace, changes, _method, models, _attention = self.deck_text(
+            report_pptx.build(report))
+        self.assertIn("Project status", title)
+        self.assertNotIn("was ", trace)
+        self.assertIn("No baseline has been set", changes)
+        self.assertIn("No connected model is listed", models)
+
+    def test_api_baseline_changes_and_report(self):
+        with ServerFixture() as srv:
+            first = json.loads(srv.get("/api/overview"))
+            self.assertEqual(first["baselines"], [])
+            self.assertIsNone(first["changes"])
+            self.assertIn("TestPkg::Motor", first["snapshot"])
+            self.assertEqual(len(first["method"]), len(_ACTIVITIES))
+
+            made = json.loads(srv.post("/api/overview",
+                                       {"op": "baseline", "name": "Kickoff"}))
+            self.assertTrue(made["ok"])
+            self.assertEqual(made["changes"]["since"]["name"], "Kickoff")
+            self.assertEqual(made["changes"]["added"], [])
+            baseline_id = made["baselines"][0]["id"]
+            self.assertTrue(
+                (srv.folder / "baselines" / (baseline_id + ".json")).is_file())
+
+            srv.model_path.write_text(
+                SAMPLE.rstrip()[:-1] + "    part def Gripper;\n}\n", encoding="utf-8")
+            now = json.loads(srv.get("/api/overview?since=" + baseline_id))
+            self.assertEqual([r["name"] for r in now["changes"]["added"]], ["Gripper"])
+            self.assertEqual(now["changes"]["since"]["id"], baseline_id)
+
+            status, headers, body = srv.get_raw(
+                "/api/overview/report.pptx?since=" + baseline_id)
+            self.assertEqual(status, 200)
+            self.assertEqual(
+                headers["Content-Type"],
+                "application/vnd.openxmlformats-officedocument."
+                "presentationml.presentation")
+            self.assertRegex(headers["Content-Disposition"],
+                             r'^attachment; filename="[A-Za-z0-9\-]+-progress-'
+                             r'\d{4}-\d\d-\d\d\.pptx"$')
+            slides = self.deck_text(body)
+            self.assertEqual(len(slides), 6)
+            self.assertIn("Progress since Kickoff", slides[0])
+            self.assertIn("Gripper (part def)", slides[2])
+
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                srv.post("/api/overview", {"op": "baseline", "name": "  "})
+            self.assertEqual(caught.exception.code, 400)
+            caught.exception.close()
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class OverviewProgressPageTests(unittest.TestCase):
+    """Spec 0049, the page: method progress, what changed since the last
+    visit or a baseline, a connected model's history, and the report."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.PURE_JS = viewer_js("const OVERVIEW_REFUSED_SCHEMES",
+                                "// The Overview page itself.")
+
+    def test_snapshots_visits_and_the_rows_of_the_change_list(self):
+        got = run_js(self.PURE_JS, """(() => {
+            const old = { a: ["Alpha", "part def", "1"], b: ["Beta", "requirement", "1"],
+                          c: ["Gone", "part def", "1"] };
+            const cur = { a: ["Alpha", "part def", "2"], b: ["Beta", "requirement", "1"],
+                          d: ["delta", "part def", "1"], e: ["Echo", "actor def", "1"] };
+            const diff = diffSnapshots(old, cur);
+            const many = { added: [], changed: [], removed: [] };
+            for (let i = 0; i < 20; i++)
+                many.added.push({ id: "n" + i, name: "N" + i, kind: "part def" });
+            const t0 = 1000000000000, min = 60000;
+            const first = rollVisit(null, old, { s: 1 }, t0);
+            const reload = rollVisit(first, cur, { s: 2 }, t0 + 5 * min);
+            const later = rollVisit(reload, cur, { s: 3 }, t0 + 5 * min + 31 * min);
+            const again = rollVisit(later, old, { s: 4 }, t0 + 40 * min);
+            return {
+                diff, same: diffSnapshots(cur, cur), none: diffSnapshots(null, null),
+                rows: changeRows(diff).map(r => r.sign + " " + r.name),
+                capped: changeRows(many).map(r => r.name),
+                summary: [changeSummary(diff), changeSummary(diffSnapshots(cur, cur))],
+                visits: [first.prev, reload.prev, later.prev.status, again.prev.status,
+                         again.cur.status, again.active - t0],
+                deltas: statusDeltas(
+                    { needs: { total: 5, done: 0 }, satisfied: { total: 6, done: 0 },
+                      warnings: 2 },
+                    { needs: { total: 5, done: 4 }, satisfied: { total: 6, done: 0 },
+                      warnings: 0 }),
+                noDeltas: statusDeltas(null, { needs: { total: 1, done: 1 } }),
+            };
+        })()""")
+        self.assertEqual([r["name"] for r in got["diff"]["added"]], ["Echo", "delta"])
+        self.assertEqual([r["name"] for r in got["diff"]["changed"]], ["Alpha"])
+        self.assertEqual(got["diff"]["removed"],
+                         [{"id": "c", "name": "Gone", "kind": "part def"}])
+        self.assertEqual(got["same"], {"added": [], "removed": [], "changed": []})
+        self.assertEqual(got["none"], {"added": [], "removed": [], "changed": []})
+        self.assertEqual(got["rows"],
+                         ["+ Echo", "+ delta", "~ Alpha", "− Gone"])
+        self.assertEqual(len(got["capped"]), 12)
+        self.assertEqual(got["capped"][-1], "and 9 more")
+        self.assertEqual(got["summary"], ["2 added · 1 changed · 1 removed", ""])
+        # the first visit has nothing before it; a reload stays in the visit;
+        # the first open after a break compares with the visit before
+        self.assertEqual(got["visits"],
+                         [None, None, {"s": 2}, {"s": 2}, {"s": 4}, 40 * 60000])
+        self.assertEqual(got["deltas"], [
+            "Needs with a requirement: 4 of 5 (was 0 of 5)",
+            "Model warnings: 0 (was 2)"])
+        self.assertEqual(got["noDeltas"], [])
+
+    def test_history_rows_and_method_rows(self):
+        got = run_js(self.PURE_JS, """(() => {
+            const now = Date.parse("2026-12-08T12:00:00Z");
+            return {
+                log: historyRows({ history: [
+                    { id: "3895ae4", at: "2026-12-08T10:00:00Z", via: "MCP",
+                      artifacts: 12, message: "Pulled interface dimensions" },
+                    { id: "79d8ae4", at: "2026-12-05T12:00:00Z", via: "",
+                      message: "" }] }, now),
+                none: historyRows({ name: "x" }, now),
+                steps: methodRows([
+                    { id: "a", name: "A", status: "done", rules: { total: 1, met: 1 },
+                      view: "stakeholders" },
+                    { id: "b", name: "B", status: "open", rules: { total: 4, met: 1 } },
+                    { id: "c", name: "C", status: "later", rules: { total: 0, met: 0 } },
+                ]).map(r => [r.id, r.word, r.current, r.view]),
+                fresh: methodRows([{ id: "a", name: "A", status: "next" },
+                                   { id: "b", name: "B", status: "later" }])
+                    .map(r => [r.word, r.current]),
+                empty: methodRows(null),
+            };
+        })()""")
+        self.assertEqual(got["log"], [
+            {"id": "3895ae4", "message": "Pulled interface dimensions",
+             "meta": "MCP · 12 artifacts · 2 hours ago"},
+            {"id": "79d8ae4", "message": "Synchronized", "meta": "3 days ago"}])
+        self.assertEqual(got["none"], [])
+        self.assertEqual(got["steps"], [
+            ["a", "Done", False, "stakeholders"],
+            ["b", "In progress · 1 of 4 exit rules met", True, ""],
+            ["c", "Not started", False, ""]])
+        self.assertEqual(got["fresh"], [["Next", True], ["Not started", False]])
+        self.assertEqual(got["empty"], [])
+
+    def test_sections_render_for_a_new_project(self):
+        with ServerFixture() as srv:
+            dom = dump_dom(srv.url)
+        page = dom.split('id="overview"')[1].split('<div id="legend"')[0]
+        # the method: nothing started, so the first activity is next
+        self.assertRegex(page, r'<section id="ovMethod">')
+        self.assertEqual(page.count('class="ov-step '), len(_ACTIVITIES))
+        self.assertRegex(page, r'<div class="ov-step next" data-activity="%s">'
+                         % _ACTIVITIES[0].id)
+        self.assertIn("0 of %d activities done." % len(_ACTIVITIES), page)
+        self.assertEqual(page.count('id="ovContinueBtn"'), 1)
+        # what changed: this browser has not been here before
+        self.assertIn("This is the first visit from this browser.", page)
+        self.assertRegex(page, r'<select class="ov-select" id="ovSince"[^>]*>'
+                               r'<option value="visit">Since my last visit</option>'
+                               r'</select>')
+        self.assertIn('id="ovBaselineBtn"', page)
+        # with no baseline the deck is a status report
+        self.assertRegex(page, r'<a class="ov-act" id="ovReportBtn" '
+                               r'href="/api/overview/report.pptx" download=""[^>]*>'
+                               r'Status report \(PowerPoint\)</a>')
+
+    def test_baseline_and_history_show_on_the_page(self):
+        with ServerFixture() as srv:
+            made = json.loads(srv.post("/api/overview",
+                                       {"op": "baseline", "name": "Kickoff"}))
+            baseline_id = made["baselines"][0]["id"]
+            srv.post("/api/overview",
+                     {"op": "connect", "connection": {"name": "Housing"}})
+            for at, message in (("2026-11-25T14:00:00Z", "Exported the envelope"),
+                                ("2026-12-02T10:00:00Z", "Pulled <dims>")):
+                srv.post("/api/overview", {
+                    "op": "sync", "id": "housing", "via": "MCP", "artifacts": 2,
+                    "message": message, "at": at})
+            dom = dump_dom(srv.url)
+        page = dom.split('id="overview"')[1].split('<div id="legend"')[0]
+        self.assertRegex(page, r'<option value="%s">Since Kickoff \(\d{4}-\d\d-\d\d\)'
+                               r'</option>' % baseline_id)
+        self.assertRegex(page, r'href="/api/overview/report\.pptx\?since=%s" '
+                               r'download=""[^>]*>Progress report \(PowerPoint\)</a>'
+                         % baseline_id)
+        card = page.split('data-connection="housing"')[1].split('id="ovAddConnBtn"')[0]
+        self.assertIn('<details class="ov-log"><summary>History · 2 reports</summary>',
+                      card)
+        log = re.findall(r'<li><code>([0-9a-f]{7})</code>'
+                         r'<span class="ov-msg">(.*?)</span>', card)
+        self.assertEqual([m for _id, m in log],
+                         ["Pulled &lt;dims&gt;", "Exported the envelope"])
 
 
 # ----------------------------------------------------------------------
@@ -13785,15 +15228,17 @@ class ContextEditTests(unittest.TestCase):
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
 class ContextEditDomTests(unittest.TestCase):
     """spec 0038: the Add external entity bar shows on a context view;
-    spec 0044: in Standard mode too."""
+    spec 0044: in Standard mode, which is how every page opens (spec
+    0047). Nothing gates the bar on Expert mode — see
+    ExpertModeRenderingTests.test_edit_bars_show_in_standard_mode."""
 
-    def render(self, view_name, expert=False):
+    def render(self, view_name):
         views = {"v": {"name": view_name, "elements": ["TestPkg::Motor"], "nodes": {},
                        "hiddenEdges": [], "view": None, "options": {}}}
         srv = ServerFixture(views=views)
         try:
             srv.layout_path.write_text(json.dumps(
-                {"activeView": "v", "expertMode": expert}), encoding="utf-8")
+                {"activeView": "v"}), encoding="utf-8")
             return dump_dom(srv.url)
         finally:
             srv.close()
@@ -13805,9 +15250,6 @@ class ContextEditDomTests(unittest.TestCase):
 
     def test_context_view_in_standard_mode_shows_the_bar(self):
         self.assertNotIn("hidden", self.bar(self.render("Context")))
-
-    def test_context_view_in_expert_mode_shows_the_bar(self):
-        self.assertNotIn("hidden", self.bar(self.render("Context", expert=True)))
 
     def test_other_view_hides_the_bar(self):
         self.assertIn("hidden", self.bar(self.render("Logical Architecture")))

@@ -35,7 +35,7 @@ system-explorer <folder> [--port 8199] [--no-open]
 
 Each View is saved to `<folder>/views/<id>.json` (including activity
 Views); everything else (documentation links, the element tree panel, the
-active View, expert mode) is saved to
+active View) is saved to
 `<folder>/layout.json`. Both formats carry a `version` field (currently
 `1`); older files without it are treated as version 1 on load. Keys older
 versions wrote to `layout.json` (`ibdOwner`, `mode`, `ucdOwner`,
@@ -278,6 +278,34 @@ diagnostics use the validators listed under CLI above.
 - drag elements to arrange them; drag to pan; mouse wheel zooms. On a
   touch screen a one-finger drag pans and a two-finger pinch zooms, including
   when the drag starts on an element and when the detail sheet is open
+- **One look for the controls** (spec 0046). Colors, radii and shadows
+  are CSS custom properties on `:root`. Every button has a hover state
+  and, on keyboard focus, a focus ring. A dialog's confirming button and
+  **Chat** are drawn as the primary action; a confirm that deletes is
+  red. The save status is a pill with a dot (green saved, blue saving,
+  amber unsaved, red error). An element gets a heavier outline under the
+  pointer, and a selected element or connection a soft halo; activity
+  steps and decisions show the selection too. The canvas is a dot grid
+  that pans and zooms with the diagram.
+- **Keys** (spec 0046), outside a text field and with no dialog open:
+  `+` or `=` zooms in, `-` zooms out, `0` fits the whole diagram, `1`
+  sets 100 %, `?` lists the keys, and `Delete` or `Backspace` deletes
+  the selected activity step or the selected stakeholder connection (the
+  same as the bar's **Delete** and **Delete connection**; nothing
+  happens when neither is selected). The **?** button on the zoom bar
+  opens the same list, with the mouse gestures. `Esc` clears the
+  selection and also closes an open header menu and a **Connect** that
+  is waiting for its second click.
+- **Messages** (spec 0046). A short message ("Link copied", "Changes
+  reverted") is a toast at the bottom of the diagram for about two and a
+  half seconds; the save status keeps its own word. **Revert**, **Delete
+  view** and the chat's **New conversation** ask in the page's own
+  dialog, because some embedded browsers block the browser's `confirm()`
+  and answer "no". Cancel, Esc and a click outside mean no; Enter
+  confirms.
+- **Connect** (activity view and Stakeholders view): while it waits for
+  the second click, elements show a crosshair pointer and the bar's hint
+  is drawn in the accent color.
 - **Click to highlight**: left-clicking an element outlines it (red) and
   outlines every connection touching it plus the elements on the other end
   (blue) — a quick way to trace what's wired to what. Left-clicking a
@@ -295,7 +323,7 @@ diagnostics use the validators listed under CLI above.
   pan/zoom, display options) and the global state (docs, tree panel, active
   View). The same write runs on its own about 400 ms after an edit, and
   as soon as an element drag ends: moving an element, changing membership,
-  display options, hidden connections, a documentation link, Expert mode,
+  display options, hidden connections, a documentation link,
   or the tree panel.   Pan, zoom, pinch, and Fit on a project that is not read-only
   are stored in the browser at once (`localStorage` key
   `sx-camera:<project id>:<view id>`) and written to the view with the
@@ -330,8 +358,8 @@ diagnostics use the validators listed under CLI above.
   edit and re-reads `layout.json` and `views/*.json` from disk (by re-running
   the viewer's normal boot path), so the canvas, the active View and the
   display options all return to what **Save** last wrote. The button is **disabled while there is nothing to go back to**
-  (`setDirty` drives it), and asks for confirmation before throwing work
-  away. Revert is the "start over from the last Save" action; Undo is the
+  (`setDirty` drives it), and asks for confirmation, in the page's own
+  dialog, before throwing work away. Revert is the "start over from the last Save" action; Undo is the
   step-by-step one.
 - auto-layout for elements without a saved position (layered: parents above
   children, wholes above parts). There is no manual "re-layout everything"
@@ -342,7 +370,12 @@ diagnostics use the validators listed under CLI above.
   **+** and **−** zoom around the center of the diagram that is still
   visible; **Fit** zooms to the whole diagram. The wheel still zooms toward
   the pointer, and a drag pans. The buttons stay above the detail sheet, and
-  below the header when the header wraps onto a second line (a phone)
+  below the header when the header wraps onto a second line (a phone).
+  Between **−** and **Fit** the bar shows the zoom as a percentage; a
+  click on it sets 100 %. Zoom stays between 10 % and 400 %. The wheel
+  zooms in proportion to how far it turned: a mouse notch is about 16 %,
+  and a trackpad's many small steps add up to the same instead of 10 %
+  each (spec 0046)
 - **Reload model** (under **More**) re-parses the folder's `.sysml` files
   without losing the arrangement (positions are keyed by qualified element
   name)
@@ -368,7 +401,7 @@ diagnostics use the validators listed under CLI above.
   - **docs on node** — show `doc` body text in a compartment (on by default;
     documentation *links* still use the 📄 marker / context menu)
 - The page chrome matches the published Viewer: a white header, the view
-  name (in the view dropdown, which is not repeated as a heading), a light
+  name (in the views panel, which is not repeated as a heading), a light
   grid on the canvas, and the same zoom buttons. It carries no app title
   and no version label. The *browser tab* title still tracks the active
   View. The header fits on one row at 1400 pixels in Expert mode and at
@@ -389,9 +422,9 @@ diagnostics use the validators listed under CLI above.
   refused value keeps the dialog open, with what was typed, and shows the
   reason inside it. The Decision and Fork dialogs suggest the lanes on
   the diagram; a new lane suggests the people already in the model.
-- **Standard** and **Expert** mode (the **Expert** header button,
-  `expertMode` in `layout.json`; spec 0044) — see *Standard and Expert
-  mode* below. Both modes edit. A tap on an element that does not move
+- **Standard** and **Expert** mode (the **Expert** header button;
+  specs 0044 and 0047) — see *Standard and Expert
+  mode* below. The page always opens in Standard mode. Both modes edit. A tap on an element that does not move
   it opens the detail sheet
   (the element's short id and kind, as in `NEED-1 · «requirement»`,
   its `doc`, its documentation link, **Stakeholders** (who states a
@@ -404,11 +437,15 @@ diagnostics use the validators listed under CLI above.
   sheet covers at most the bottom half of the screen and scrolls inside
   that half. Dragging the diagram does not close it, so the diagram can
   still be panned and pinched while the sheet is open. A tap on empty
-  canvas, or **×**, closes it.
+  canvas, or **×**, closes it. In a window at least 900 px wide the
+  sheet is a card 420 px wide at the bottom right (left of the chat
+  panel when that is open) and the legend stays in view; a narrower
+  window keeps the full-width bottom sheet (spec 0046).
 - An empty View shows a centered hint: the method activity that owns it
   adds its elements (spec 0036). In a project with no elements yet (a new
   project), the hint says where to begin instead: "This project is
-  empty. Open Chat to start with the stakeholders." (spec 0041).
+  empty. Open Chat to start with the stakeholders." (spec 0041), with an
+  **Open Chat** button that opens the chat panel (spec 0046).
 - An element an edit adds without a position (the context bar, the
   interview quick-add) goes beside the others on a side that is on
   screen: left, right, below, above, or else the free spot on screen
@@ -436,23 +473,24 @@ diagnostics use the validators listed under CLI above.
   and the published Viewer draw; this page describes behavior and points
   at the rule ids.
 
-## Standard and Expert mode (`viewer.html`, spec 0044)
+## Standard and Expert mode (`viewer.html`, specs 0044 and 0047)
 
 There is no reading mode. The page opens in **Standard** mode, which
 already changes the model and the diagram. The **Expert** button in the
 header (`#expertBtn`, `aria-pressed`) adds the building controls and
 switches back.
 
-- **Standard by default.** A folder with no `layout.json`, or one saved
-  before this existed, opens in Standard mode. A layout saved with
-  `expertMode: true` (the old Edit on) opens in Expert mode.
+- **Standard on every open.** The page always opens in Standard mode,
+  whatever the project's `layout.json` holds (spec 0047). **Expert** is
+  a choice for the page that is open: it lasts until the page is
+  reloaded or closed, and switching project or **Revert** keeps it.
 - **What Standard mode offers**: dragging elements; the activity bar and
   the activity direct edits (rename a step in place, move it between
   lanes, reorder it); the context bar (**Add external entity**); the
   Stakeholders-view bar; the right-click menu (open activity, show
   related elements, documentation link, hide connection, delete a
   stakeholder connection); the interview quick-add bar on a use-case
-  view; **Chat**; the **view** dropdown, **Copy link**, **Projects**,
+  view; **Chat**; the views panel, **Copy link**, **Projects**,
   **Example**, and renaming the project; **Undo** / **Redo** and the
   save-status word (writes are automatic); pan, zoom, **+** / **−** /
   **Fit**, and the detail sheet.
@@ -473,14 +511,149 @@ switches back.
   (`treeVisible()` in `viewer.html`).
 - The empty-View hint is the same in both modes: the method activity
   that owns the View adds its elements (spec 0036).
-- The state is saved in the layout file as `expertMode` (toggling it
-  marks the layout dirty, like the Tree button does).
+- Expert mode is not saved (spec 0047). `layout.json` belongs to the
+  project and is shared with whoever opens it, so a saved flag made
+  Expert mode the way the project opened for everyone. The **Expert**
+  button does not mark the layout as changed, and an `expertMode` key
+  an older version wrote is ignored on load and dropped on the next
+  save (`STALE_LAYOUT_KEYS`). The tree panel's own open/closed state
+  (`treeOpen`) is still saved.
+
+## Views panel and header (`viewer.html`, spec 0050)
+
+- **The panel on the left** (`#nav`) is there whenever a project is
+  open, on the Overview page and with any view open. It holds
+  **Overview** (`#overviewBtn`) and, under **Views**, every View by name
+  with its kind (Diagram, Activity, Traceability) in `#navViews`. The
+  open view is marked (`class="current"`, `aria-current="page"`). On the
+  Overview page **Overview** is marked and the view that was open last
+  keeps a quiet mark (`class="last"`).
+- Clicking a view opens it (an unsaved layout is saved first, and the
+  address follows). Clicking **Overview** opens the Overview page;
+  clicking it there does nothing, because a view is how one leaves the
+  page.
+- The canvas, the element tree, the legend, the bars of the guided
+  views, the quick-add box, the warnings and the Overview page all start
+  to the right of the panel (`--nav`, 212 px). The panel is not shown on
+  the project list or the lock screen.
+- **On a phone** (760 px and narrower) the panel is closed and the ☰
+  button at the left end of the header (`#navBtn`) slides it in over the
+  page. Choosing an entry or pressing Escape closes it.
+- **No view dropdown.** The header dropdown is gone; the panel is the
+  one list of views.
+- **Header order.** From the left: the project name, **Projects**,
+  **Example**, **Copy link**, undo, redo, the save status, in Expert
+  mode **Tree**, **+**, **Save**, **Revert**, **Display** and **More**,
+  and the warnings button when there are warnings. **Chat** and
+  **Expert** are alone on the right.
+
+## Project overview (`viewer.html`, `overview.py`, `report_pptx.py`, specs 0048 and 0049)
+
+A project opens on its **Overview** page: what the product is, how far
+the work is, what needs attention, and where the other models of the
+same product are.
+
+- **Opening and leaving.** The page shows when the address names no
+  view. A link with `?view=` opens that view, so a shared link, a reload
+  and **Revert** keep their place. **Overview** at the top of the
+  panel on the left (`#overviewBtn`, `aria-pressed`) opens it, and
+  picking a view in that panel leaves it (spec 0050). While it is open
+  the address has no `view`, so **Copy link** copies a link to the
+  overview, and Back and Forward move between the overview and the
+  views. The page covers the canvas (`body.overview-open` hides the
+  legend, the zoom bar, the edit bars, the tree and the detail sheet),
+  and the plain keys of spec 0046 do nothing.
+- **Views** are in the panel on the left, as on every page (spec
+  0050). **Open <the view that was open last>** in the product card
+  goes back to that view.
+- **The product**: a picture or logo, the project name, a short
+  description, and facts (elements, views, model files, when the model
+  text last changed). **Choose a picture** picks a PNG, JPEG, GIF or
+  WebP file that is already in the project folder, with the file browser
+  of the documentation link. With no picture the card shows the
+  project's initials. There is no upload through the browser, and an SVG
+  file is refused (opened on its own address it can run script).
+- **Status tiles**, counted from the model on every read with the
+  groups of the Traceability view: stakeholders with a need, needs with
+  a requirement derived from them, requirements satisfied by an element,
+  requirements verified, and the number of model warnings. A tile opens
+  the Traceability view.
+- **Connected models**: one card per discipline-specific model of the
+  product (code, CAD, electronics, simulation), with its name, tool,
+  discipline, and a link that opens it in its tool. **Add connected
+  model**, **Edit** and **Remove** change what a person typed. The
+  synchronization line is never typed. It is what a connector last
+  reported: *Not synchronized yet*; *Connected via MCP* with the time of
+  the last synchronization and the number of artifacts exchanged; or
+  *Model changed since the last synchronization* when the model text is
+  newer than the report.
+- **Model text** is a card the explorer works out itself when it serves
+  a folder on the same machine: it opens the project folder in VS Code
+  (`vscode://file/<folder>`) and reads *Same files*, because the editor
+  and the explorer read the same `.sysml` files. Hosted mode has no such
+  card.
+- **Needs attention** lists each connected model that is behind, each
+  gap in the trace ("1 of 5 needs has no requirement derived from
+  them"), and the first six model warnings.
+- **Links.** A link may be `http(s)://`, an application link
+  (`vscode://`, `fusion360://`), or a file in the project folder (opened
+  through `/api/doc`). `javascript:`, `data:`, `vbscript:`, `blob:` and
+  `about:` links, a path that leaves the folder, and a drive path are
+  refused by the server and again where the page builds the link.
+- **Storage.** `<folder>/overview.json` (`version`, `image`, `summary`,
+  `connections` with `id`, `name`, `tool`, `discipline`, `url`, and the
+  reported `via`, `lastSync`, `artifacts`). A missing or broken file
+  reads as empty; an entry that cannot be read is dropped. The counts
+  are not stored.
+- **For a connector.** `POST /api/overview` with
+  `{"op": "sync", "id": "<card id>", "via": "MCP", "artifacts": 12}`
+  records a synchronization at the server's time, or at `at` (ISO 8601).
+  A tool that works on the files may write the same fields into
+  `overview.json`. Nothing in the explorer talks to a CAD tool yet
+  (FEAT-003).
+- **Method progress** (spec 0049): the guided activities in order, each
+  Done, In progress (with the exit rules met), Next, or Not started,
+  read from the state files under `process/`. The first one that is not
+  done carries **Continue in Chat**; an activity that fills a view opens
+  it from its name. The section is absent where the assistant package
+  is not installed.
+- **What changed** (spec 0049): the elements added (`+`), changed (`~`)
+  and removed (`−`) since a reference, twelve rows and then "and N
+  more", with the counts that moved. An element is changed when its
+  parsed content changed or a link that leaves it was added or removed.
+  The reference is picked in a list. **Since my last visit** is kept by
+  the browser per project (`localStorage`, `sx-seen:<project id>`): a
+  visit ends after 30 minutes away, a reload keeps the list, the
+  reader's own edits count, and a first visit has nothing to compare
+  with. **Since <baseline>** compares with a baseline.
+- **Baselines** (spec 0049): **Set a baseline** asks for a name (a
+  meeting, a review) and writes
+  `<folder>/baselines/<date>-<time>-<name>.json` with the status counts
+  and a fingerprint of every element. Everyone who opens the project
+  sees them. A project keeps at most 60. The page does not delete one;
+  removing the file does.
+- **History of a connected model** (spec 0049): every report is kept,
+  newest first, and a card shows **History · N reports**: a
+  seven-character id, the message (`message` in the report, or
+  "Synchronized"), and how, how many artifacts, and when. The newest 50
+  are kept. The card's state is what the newest report said.
+- **Progress report (PowerPoint)** (spec 0049): downloads a six-slide
+  deck (title, the trace now and at the baseline, what changed, method
+  progress, the connected models with their reports in the period, what
+  needs attention) against the baseline picked in the list, or the
+  newest. With no baseline it is a **Status report** without a
+  comparison. The file is built on request with the standard library;
+  the explorer still has no dependency.
+- **Not offered yet**: test results, deleting a baseline from the page,
+  a company template for the deck, and the other ideas listed in
+  ROADMAP.md under FEAT-009.
 
 ## Opening a model (`viewer.html`)
 
-The page opens on the diagram. The **view** dropdown at the left of the
-header lists every View and switches to the one you pick. It stays
-available in both modes. **Copy link**, next to that dropdown, copies
+A project opens on its Overview page (above) unless the link names a
+view. The views panel on the left lists every View and
+switches to the one you pick (spec 0050). It stays
+available in both modes. **Copy link**, in the header, copies
 `/?project=<id>&view=<view-id>` for what is open. Changing the project or
 the view updates that query without reloading; Back and Forward follow
 it. **Save** drops a leftover `home` flag from older
@@ -498,13 +671,13 @@ stakeholder view shows every stakeholder, and so on). The explorer does
 not let you drop a member from a View, and the element tree is read-only
 (spec 0036).
 
-- The **view** dropdown switches between Views. It lists them in the
+- The views panel on the left switches between Views. It lists them in the
   order the guided activities make them (Stakeholders, Context, the
   use-case activity views, System requirements, Decomposition,
   Interconnections), then the team's own Views in the order they were
-  created; not alphabetically (spec 0030). **Copy link** beside it
-  copies the address of the open project and view. Alongside the
-  dropdown: **+**
+  created; not alphabetically (spec 0030). **Copy link** in the header
+  copies the address of the open project and view. In Expert mode the
+  header has **+**
   (asks for a name in a dialog, creates it empty, and switches to it).
   **Rename** / **Delete** live under **More ▾** (confirmation on delete;
   if it was the last View, a Traceability View is created so there's
@@ -682,7 +855,7 @@ chat or the register.
 - Opening a use case (double-click, the 🎬 marker, or **Open activity**
   on the node menu) shows its process. A `perform action` block still
   opens the same kind of View. The View is listed next to the others in
-  the view dropdown.
+  the views panel.
 - Each activity View file has `"kind": "activity"` and `"activityOwner"`
   (the owning def's id, or `<owner>::sub::<step>` for a sub-activity).
   Positions and pan/zoom are stored on that View like any other. If none
@@ -743,7 +916,7 @@ chat or the register.
   shape as the Decision tool). Each of these is one undo step and is
   committed in hosted mode through the same save as the activity bar.
 - A control node can still be nudged vertically until the next edit,
-  which lays the diagram out again. Switch away with the view dropdown or
+  which lays the diagram out again. Switch away with the views panel or
   Home, same as any other View; a saved session reopens it through
   `activeView` in `layout.json`.
 - There is no `activity` keyword and no `perform … by`. The older
@@ -766,6 +939,22 @@ not shown in the viewer UI; `GET /api/model` reports it as
   folder shows up on refresh/**Reload model** without restarting the server;
   the response includes the validation `warnings` array (see Validation)
   and `explorerVersion`
+- `GET /api/overview` — what the Overview page reads (spec 0048): the
+  content of `overview.json`, the status counts worked out from the
+  model, the model-file count and last change, each connected model's
+  `behind` flag, and, when the folder is on this machine, `folder`
+- `POST /api/overview` — one operation: `describe` (`summary`, `image`),
+  `connect` (add or change a card), `disconnect`, `sync` (a connector's
+  report, with an optional `message`), `baseline` (`name`). Each changes
+  only its own fields. A refused operation is 400 with
+  `{ok: false, error}` and writes nothing
+- `GET /api/overview?since=<baseline id>` — the same answer with
+  `changes` told against that baseline instead of the newest. Every
+  answer also carries `snapshot`, `baselines`, and `method`
+- `GET /api/overview/report.pptx?since=<baseline id>` — the progress
+  report as a PowerPoint file, sent as a download
+- `GET /api/overview/image` — the picture named in `overview.json`, only
+  when it is an image file inside the project folder
 - `GET /api/layout` / `POST /api/layout` — global state persistence, always
   at `<folder>/layout.json`
 - `GET /api/views` — list of `{id, name, description, elementCount, kind,
