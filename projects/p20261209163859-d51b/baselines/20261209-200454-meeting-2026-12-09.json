@@ -1,0 +1,177 @@
+{
+ "version": 1,
+ "name": "Meeting 2026-12-09",
+ "at": "2026-12-09T20:04:54Z",
+ "status": {
+  "elements": 30,
+  "stakeholders": {
+   "total": 8,
+   "done": 0
+  },
+  "needs": {
+   "total": 0,
+   "done": 0
+  },
+  "satisfied": {
+   "total": 0,
+   "done": 0
+  },
+  "verified": {
+   "total": 0,
+   "done": 0
+  },
+  "warnings": 0
+ },
+ "snapshot": {
+  "NewProject::CleanClassroom": [
+   "CleanClassroom",
+   "use case def",
+   "96428fde0b"
+  ],
+  "NewProject::LearnEnvironment": [
+   "LearnEnvironment",
+   "use case def",
+   "68a625be24"
+  ],
+  "Context::ExternalEntity": [
+   "ExternalEntity",
+   "part def",
+   "c6230d3fed"
+  ],
+  "Context::Person": [
+   "Person",
+   "part def",
+   "6c5fcf4f0e"
+  ],
+  "Context::ExternalSystem": [
+   "ExternalSystem",
+   "part def",
+   "8b1dffc670"
+  ],
+  "Context::Environment": [
+   "Environment",
+   "part def",
+   "358501e74d"
+  ],
+  "Context::FacilityTechnician": [
+   "FacilityTechnician",
+   "part def",
+   "0878316049"
+  ],
+  "Context::Classroom": [
+   "Classroom",
+   "part def",
+   "ef925cae50"
+  ],
+  "Context::Storage": [
+   "Storage",
+   "part def",
+   "14d3f296e2"
+  ],
+  "Context::Hallway": [
+   "Hallway",
+   "part def",
+   "5d4b10fe70"
+  ],
+  "Context::ChargingStation": [
+   "ChargingStation",
+   "part def",
+   "61c691f79e"
+  ],
+  "Context::MaintenanceApp": [
+   "MaintenanceApp",
+   "part def",
+   "126d611fbf"
+  ],
+  "Context::WasteDisposal": [
+   "WasteDisposal",
+   "part def",
+   "45185d840a"
+  ],
+  "Context::Toys": [
+   "Toys",
+   "part def",
+   "14d02fe452"
+  ],
+  "Context::Shelves": [
+   "Shelves",
+   "part def",
+   "72b7fdf97c"
+  ],
+  "Context::SystemContext": [
+   "SystemContext",
+   "part def",
+   "8fa4764842"
+  ],
+  "Stakeholders::Stakeholder": [
+   "Stakeholder",
+   "part def",
+   "bc16dab734"
+  ],
+  "Stakeholders::Customer": [
+   "Customer",
+   "part def",
+   "31471f0345"
+  ],
+  "Stakeholders::InternalStakeholder": [
+   "InternalStakeholder",
+   "part def",
+   "0fcbf23812"
+  ],
+  "Stakeholders::RegulatoryStakeholder": [
+   "RegulatoryStakeholder",
+   "part def",
+   "b54e9e68fe"
+  ],
+  "Stakeholders::Teacher": [
+   "Teacher",
+   "part def",
+   "7d0868a474"
+  ],
+  "Stakeholders::CleaningPersonnel": [
+   "CleaningPersonnel",
+   "part def",
+   "d929a242d4"
+  ],
+  "Stakeholders::Director": [
+   "Director",
+   "part def",
+   "3940b84967"
+  ],
+  "Stakeholders::FacilityHausmeister": [
+   "FacilityHausmeister",
+   "part def",
+   "c447438558"
+  ],
+  "Stakeholders::ServiceTeam": [
+   "ServiceTeam",
+   "part def",
+   "6e8d8c0cf0"
+  ],
+  "Stakeholders::ProductManager": [
+   "ProductManager",
+   "part def",
+   "699cf2fe2f"
+  ],
+  "Stakeholders::MechanicalEngineer": [
+   "MechanicalEngineer",
+   "part def",
+   "6046a840e0"
+  ],
+  "Stakeholders::SoftwareEngineer": [
+   "SoftwareEngineer",
+   "part def",
+   "a9909a0376"
+  ],
+  "Stakeholders::DayCareVacuumCleaner": [
+   "DayCareVacuumCleaner",
+   "part def",
+   "bd12596f4e"
+  ],
+  "Stakeholders::OperationalContext": [
+   "OperationalContext",
+   "part def",
+   "8986163187"
+  ]
+ }
+}

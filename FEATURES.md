@@ -1552,7 +1552,11 @@ one line of purpose. List everything outside it that interacts with it,
 taking the people from the stakeholder list, and tag each as `person`,
 `system`, or `environment`. For each, write one short line on what flows
 or happens across the boundary. Direction (`in`, `out`, or `both`) is
-optional.
+optional. The assistant does not ask about internal stakeholders (the
+developing, producing, or selling organisation, management, suppliers):
+they are not on the context unless the team asks. An organisational view
+for them is planned as its own activity (ROADMAP FEAT-047). Test:
+`test_prompt_offers_replies_and_skips_internal_stakeholders_on_context`.
 
 **Stakeholders and context (REQ-ACTV-003).** A stakeholder is anyone
 with an interest. A context entity is something that interacts with the
@@ -1878,7 +1882,23 @@ assistant works on the project that is open and on no other.
   first activity that is not done. A stakeholder with no need gives
   "What does `<name>` need?". An untraced need gives "Write a system
   requirement for `<need id>`". A finished project gives "Review the
-  requirements of `<system>`". A line names something only when it is
+  requirements of `<system>`". A new project gets "What is a stakeholder?
+  Give me an example", "Give me the 20 most common stakeholders", and
+  "Which method should I pick?". When the activity before is done and
+  this one has not started, the first chip moves on, such as
+  "Stakeholders are done for now, let's create the first context diagram
+  draft". After a reply, `POST /api/chat` returns `suggestions` too: a
+  reply that asks something ends with `[[replies: Yes | No, change it]]`,
+  which the server takes out of the text and sends as up to three chips
+  (Yes first for a yes-or-no question, the option names when the reply
+  lists options, and now and then one that moves on, such as "The context
+  looks good for now, move on to the next step"). A turn that finished an
+  activity puts the move-on chip first. The panel shows the chips under
+  that reply until the next message. Tests: `test_replies_line_becomes_chips`,
+  `test_finishing_an_activity_puts_the_move_on_chip_first`. A general
+  question like these gets a
+  general answer with generic examples, which go into the project only
+  when the team asks. A line names something only when it is
   in that state. `GET /api/session` returns them as `suggestions`.
   Switching project drops the previous project's lines.
 - `POST /api/chat` takes an optional `project`, the id the panel shows.
@@ -1913,8 +1933,20 @@ The key is never written to the page, transcript, or model files. Set
 the assistant; leave them unset to run the explorer without AI features.
 
 **First message.** A model folder with no activity state starts with the
-fixed greeting: a new project starts with the stakeholders, and the
-assistant asks what the system is called and who has a stake in it. The
+fixed greeting: a new project starts with the stakeholders. The two
+methods of Identify stakeholders follow as a bullet list (name in bold,
+when to choose it), and the message closes with one question: what the
+system is called and who uses it. Wherever an activity with more than
+one method is offered, the methods are listed the same way. The chat
+renders consecutive `- ` lines as one bullet list (not inside a code
+block). Tests: `test_new_folder_opens_with_the_greeting`,
+`test_dash_lines_become_one_bullet_list`. When an apply finishes an
+activity, the reply ends with a review line: read the diagram, check it,
+drag the elements to rearrange them if needed, and say when it looks
+right; then it names the next activity. The next activity starts only
+after the team confirms. The reply gives no explorer address: the chat
+is inside the explorer. Test:
+`test_a_finished_activity_asks_for_a_review_before_moving_on`. The
 activities are walked in order, and the first one that is not done is
 the current one. When it has started, the opening continues it and
 names the unmet exit rules. When it has not, the opening says which

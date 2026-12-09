@@ -31,6 +31,16 @@ package Stakeholders {
         attribute interacts : Boolean = true;
     }
 
+    part def SystemsEngineer :> InternalStakeholder {
+        doc /* Develops the product and keeps the model consistent with the design. Category: Internal stakeholder. Relation: Supports a life cycle stage. */
+        attribute interacts : Boolean = false;
+    }
+
+    part def NotifiedBody :> RegulatoryStakeholder {
+        doc /* Reviews the technical documentation before the device is placed on the market. Category: Regulatory. Relation: Able to influence the system. */
+        attribute interacts : Boolean = false;
+    }
+
     part def ServiceTechnician :> Stakeholder {
         doc /* Maintains the pump between procedures. Category: Other. Relation: Supports a life cycle stage. */
         attribute interacts : Boolean = true;
@@ -46,6 +56,8 @@ package Stakeholders {
         part surgeon : Surgeon;
         part nurse : Nurse;
         part patient : Patient;
+        part systemsEngineer : SystemsEngineer;
+        part notifiedBody : NotifiedBody;
         part serviceTechnician : ServiceTechnician;
     }
 }

@@ -12,41 +12,37 @@
   ],
   "nodes": {
     "Architecture::InfusionPumpArchitecture": {
-      "x": 589,
-      "y": 68
+      "x": 580,
+      "y": 60
     },
     "Architecture::OperatorPanel": {
-      "x": 17,
-      "y": 374
+      "x": 60,
+      "y": 380
     },
     "Architecture::Controller": {
-      "x": 363,
-      "y": 389
+      "x": 320,
+      "y": 380
     },
     "Architecture::ThermalUnit": {
-      "x": 624,
-      "y": 407
+      "x": 580,
+      "y": 380
     },
     "Architecture::FluidPath": {
-      "x": 896,
-      "y": 396
+      "x": 840,
+      "y": 380
     },
     "Architecture::PowerUnit": {
-      "x": 1222,
-      "y": 425
+      "x": 1100,
+      "y": 380
     }
   },
   "hiddenEdges": [],
-  "view": {
-    "tx": 304.0075464382391,
-    "ty": 171.78915926503004,
-    "s": 0.9085882918913485
-  },
+  "view": null,
   "options": {
     "attrs": true,
     "parts": false,
     "keywords": false,
-    "edgeLabels": false,
+    "edgeLabels": true,
     "packages": false,
     "docsOnNode": true
   }

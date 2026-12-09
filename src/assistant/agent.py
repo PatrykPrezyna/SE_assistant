@@ -17,10 +17,11 @@ from .tools import (
 )
 
 GREETING = (
-    "Hi, I am your SE assistant. A new project starts with the stakeholders. "
-    "What is the system called, and who has a stake in it? "
-    "Start with the people who use it."
+    "Hi, I am your SE assistant. A new project starts with the stakeholders: "
+    "everyone who has a stake in the system."
 )
+# The opening of a new project ends with this question, after the methods.
+GREETING_QUESTION = "What is the system called, and who uses it?"
 
 # A scenario of six steps is about ten edits. The model batches several
 # calls per round, so eight rounds is room for one use case and its apply.
@@ -171,20 +172,23 @@ _VIEW_BY_TOOL = {
 
 
 def _methods_sentence(activity, methodology_path=None):
-    """One sentence naming the methods, when the activity has more than one."""
+    """The methods as a bullet list, when the activity has more than one.
+
+    Starts with a blank line, so the list stands apart from the offer.
+    Text that follows it must start with a blank line too.
+    """
     methods = methods_of(activity.id, methodology_path or default_methodology())
     if len(methods) < 2:
         return ""
     words = {2: "two", 3: "three", 4: "four"}
-    parts = [f" There are {words.get(len(methods), len(methods))} methods."]
+    lines = [f"There are {words.get(len(methods), len(methods))} methods:"]
     for index, method in enumerate(methods):
-        label = f"{method['name']} (the default)" if index == 0 else method["name"]
+        label = f"**{method['name']}**"
+        if index == 0:
+            label += " (the default)"
         choose = method["choose"].strip()
-        parts.append(f"{label}: {choose}" if choose else f"{label}.")
-    parts.append(
-        "We can start with the default and change later without losing anything."
-    )
-    return " ".join(parts)
+        lines.append(f"- {label}: {choose}" if choose else f"- {label}")
+    return "\n\n" + "\n".join(lines)
 
 
 def _offer(activity, methodology_path=None):
@@ -192,22 +196,68 @@ def _offer(activity, methodology_path=None):
     return f"{activity.name}: {activity.offer}{_methods_sentence(activity, methodology_path)}"
 
 
+REVIEW_RESULT = (
+    "Please read the diagram and check that it is correct. If needed, drag "
+    "the elements to rearrange them."
+)
+
+
 def _handoff_for(activity, methodology_path=None):
-    """(marker, sentence, next activity) said when `activity` is done."""
+    """(marker, sentence, next activity) said when `activity` is done.
+
+    The team reviews the result first. The next activity is named, and it
+    starts only when the team confirms (the chip from `move_on_line`).
+    """
     nxt = activities.following(activity)
     if nxt is None:
         count = activities.count_word()
         return (
             f"{count} activities",
-            f"{activity.name} is complete. The {count} activities for this pass "
-            "are done. Tell me if you want to review or change one.",
+            f"{activity.name} is complete. {REVIEW_RESULT} The {count} "
+            "activities for this pass are done. Tell me if you want to review "
+            "or change one.",
             None,
         )
     return (
-        nxt.name.lower(),
-        f"{activity.name} is complete. Next is {_offer(nxt, methodology_path)}",
+        REVIEW_RESULT.lower(),
+        f"{activity.name} is complete. {REVIEW_RESULT} When it looks right, "
+        f"tell me and we move on. Next is {nxt.name}.",
         nxt,
     )
+
+
+# What the team says to leave a finished activity and start the next one,
+# keyed by the next activity: (what is done, what to start).
+_MOVE_ON = {
+    "define-system-context": (
+        "Stakeholders are done for now",
+        "create the first context diagram draft"),
+    "define-operational-scenarios": (
+        "The context is done for now",
+        "describe the first operational scenario"),
+    "define-stakeholder-needs": (
+        "The scenarios are done for now",
+        "collect the stakeholder needs"),
+    "benchmark-competitive-products": (
+        "The needs are done for now",
+        "compare the competing products"),
+    "define-system-requirements": (
+        "The benchmark is done for now",
+        "write the first system requirements"),
+    "decompose-the-system": (
+        "The requirements are done for now",
+        "draft the first decomposition"),
+    "define-the-interfaces": (
+        "The decomposition is done for now",
+        "define the interfaces between the chunks"),
+}
+
+
+def move_on_line(activity):
+    """The chip that starts `activity` after the one before it is done."""
+    done, start = _MOVE_ON.get(
+        activity.id, ("The last activity is done for now", activity.name.lower()))
+    return f"{done}, let's {start}"
 
 
 def _load_state(path):
@@ -307,12 +357,16 @@ def opening_text(model_folder, methodology_path=None):
         return _continue(state, methodology_path)
     index = ACTIVITIES.index(activity)
     if index == 0:
-        return GREETING + _methods_sentence(activity, methodology_path)
+        return (
+            GREETING + _methods_sentence(activity, methodology_path)
+            + "\n\n" + GREETING_QUESTION
+        )
     previous = ACTIVITIES[index - 1]
+    offer = _offer(activity, methodology_path)
+    after_offer = "\n\n" if "\n" in offer else " "
     return (
-        f"{previous.name} is finished for this folder. "
-        f"Next is {_offer(activity, methodology_path)} "
-        f"Tell me if you want to change an earlier activity first."
+        f"{previous.name} is finished for this folder. Next is {offer}"
+        f"{after_offer}Tell me if you want to change an earlier activity first."
     )
 
 
@@ -353,11 +407,20 @@ def suggestions(model_folder):
         lines += ["Which need does each requirement trace to?",
                   "What is still open in this project?"]
         return lines[:MAX_SUGGESTIONS]
+    if state is None and ACTIVITIES.index(activity) > 0:
+        # The one before is done and this one has not started.
+        lines.append(move_on_line(activity))
     if state and state.get("status") == "open" and activity.id != "identify-stakeholders":
         lines.append("Which exit rules are still open?")
     if activity.id == "identify-stakeholders":
-        lines += ["Who has a stake in the system?", "Who might be missing?"]
-        lines.append("That list is complete" if state else "What do you need to know first?")
+        if state:
+            lines += ["Who might be missing?",
+                      "Give me the 20 most common stakeholders",
+                      "That list is complete"]
+        else:
+            lines += ["What is a stakeholder? Give me an example",
+                      "Give me the 20 most common stakeholders",
+                      "Which method should I pick?"]
     elif activity.id == "define-system-context":
         lines += ["Who or what is outside the system?", "What crosses the boundary?"]
     elif activity.id == "define-operational-scenarios":
@@ -406,7 +469,9 @@ def _one_project_rule(settings):
         "in these instructions and in the tool descriptions (Nurse, Patient, "
         "Assess Patient, and the like) only show the form of an answer. Do not "
         "suggest them unless they are already in this project or the team said "
-        "them."
+        "them. A general question, such as what a stakeholder is or which "
+        "stakeholders are common, gets a general answer with generic examples. "
+        "Those examples go into the project only when the team asks for them."
     )
 
 
@@ -479,8 +544,22 @@ Activities already in the model:
 Rules for all activities:
 - The order is: {order}.
 - A new or empty project starts with the stakeholders. Work on the current
-  activity. Offer the next one only when an apply reports Status: done, and
-  do not offer it while the current one is still open.
+  activity. Do not offer the next one while the current one is still open.
+- When an apply reports Status: done, the explorer adds a closing line to
+  your reply: it asks the team to read the diagram, check it, and rearrange
+  it if needed, and it names the next activity. Do not write that line
+  yourself. Start the next activity only after the team confirms the result
+  or asks to move on. Then offer it with its question and its methods.
+- Replies to click. When your reply asks the team something, end it with
+  one line of two or three short replies, written as the team would say
+  them, in this exact form: [[replies: Yes | No, change it]]. The explorer
+  turns that line into buttons and removes it from the text.
+  For a yes-or-no question, the first reply is Yes. When you listed options
+  (use cases, names, methods), the replies are those options by name, plus
+  one such as Something else. When the current activity already has a
+  draft the team could accept, one reply may move on, such as: The context
+  looks good for now, move on to the next step. Leave the line out when
+  you ask nothing.
 - When the last apply reports Status: done, say the {count} activities are
   complete and ask if they want to review or change one.
 - The team may go back to an earlier activity at any time. Use that
@@ -521,8 +600,9 @@ Rules for all activities:
   if the team has not yet said what the person does. Do not call the tool in
   that same turn. After they answer, call the tool. The description must use
   only their words.
-- After a successful apply or add_model_element, tell the team the diagram
-  updates on its own. The explorer is at {settings.explorer_url}
+- After a successful apply or add_model_element, say in one sentence what
+  was written. The diagram updates on its own. Do not give the explorer's
+  address: the team is already in it.
 - A process step, lane, decision, or fork is an activity edit.
   Use edit_activity. Do not paste SysML in the chat.
 - If the use case, who does the step, where it goes, or either outcome of a
@@ -572,6 +652,28 @@ def _focus_and_handoff(name, output, settings):
     if nxt is not None and _is_done(activity_state(settings.model_folder, nxt)):
         return focus, None
     return focus, (marker, sentence)
+
+
+MAX_REPLIES = 3
+REPLY_CHARS = 80
+_REPLIES = re.compile(r"\[\[\s*replies\s*:(.*?)\]\]", re.IGNORECASE | re.DOTALL)
+
+
+def split_replies(text):
+    """(text without the replies line, the replies the team can click).
+
+    The model ends a question with [[replies: Yes | No, change it]]. The
+    line is taken out of the text, and the replies become buttons.
+    """
+    found = _REPLIES.findall(text or "")
+    cleaned = _REPLIES.sub("", text or "").strip()
+    replies = []
+    if found:
+        for item in found[-1].split("|"):
+            item = item.strip().strip("\"'“”").strip()
+            if item and len(item) <= REPLY_CHARS and item not in replies:
+                replies.append(item)
+    return cleaned, replies[:MAX_REPLIES]
 
 
 def _with_offer(text, handoff):
@@ -666,8 +768,13 @@ def run_turn(messages, settings, complete_fn=None):
                     working.append({"role": "user", "content": _CORRECTION})
                     continue
                 text = (text + "\n\n" + NOTHING_WRITTEN).strip()
+            text, replies = split_replies(text)
             text = _with_offer(text, handoff)
-            return messages + [{"role": "assistant", "content": text}], notes, focus
+            reply = {"role": "assistant", "content": text}
+            if replies:
+                # Taken off again by chat_payload, which sends them as chips.
+                reply["replies"] = replies
+            return messages + [reply], notes, focus
         working.append({
             "role": "assistant",
             "content": result.get("content") or "",
@@ -715,7 +822,7 @@ def run_turn(messages, settings, complete_fn=None):
         # The tools stay in the request: a provider may refuse a history of
         # tool calls without them. A tool call in this answer is ignored.
         }], tool_list)
-        text = (result.get("content") or "").strip()
+        text = split_replies(result.get("content") or "")[0]
     except Exception:  # a failed summary must not lose the work already done
         text = ""
     if not text:

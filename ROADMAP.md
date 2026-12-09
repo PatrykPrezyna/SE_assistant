@@ -125,6 +125,13 @@ decision.
 - **Requirements:** REQ-PUB-001, REQ-PUB-002. No wiki connector.
 - **Rationale:** Put views in the wiki (or the tool the team already opens), so diagrams stay in that place. The static published Viewer is the current step.
 
+### FEAT-047 — Organisational diagram with suppliers
+
+- **Priority:** P2
+- **Traces:** AB1, AB2. R1. REQ-STK-001, REQ-STK-003.
+- **Requirements:** none yet.
+- **Rationale:** A guided activity that leads to its own view: the organisation behind the product (the developing team, production, sales, service, the people who decide) and its suppliers, and who works with whom. The internal stakeholders and the suppliers belong there, not on the context diagram, which shows only who and what interacts with the system. Noted on 2026-12-09, when the context activity stopped asking about internal stakeholders. The method and its source are still to be chosen.
+
 ### FEAT-016 — Regulatory obligations for a medical device
 
 - **Priority:** P2 if the medical-device demonstration is in focus, otherwise P3

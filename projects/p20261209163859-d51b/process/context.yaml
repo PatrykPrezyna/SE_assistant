@@ -1,0 +1,40 @@
+# Written by the SE assistant after the team confirmed the list.
+system: DayCareVacuumCleaner
+purpose: Clean day care classrooms thoroughly, sort small toys, and detect defects and safety hazards for children.
+entities:
+  - name: Teacher
+    kind: person
+    interaction: Operates the robot
+  - name: CleaningPersonnel
+    kind: person
+    interaction: Operates the robot
+  - name: FacilityTechnician
+    kind: person
+    interaction: Maintains and repairs the robot
+  - name: ServiceTeam
+    kind: person
+    interaction: Performs major repairs
+  - name: Classroom
+    kind: environment
+    interaction: Robot cleans and operates
+  - name: Storage
+    kind: environment
+    interaction: Provides spare parts and tools
+  - name: Hallway
+    kind: environment
+    interaction: Robot moves through and charges
+  - name: ChargingStation
+    kind: system
+    interaction: Provides power
+  - name: MaintenanceApp
+    kind: system
+    interaction: Sends maintenance reminders and schedules
+  - name: WasteDisposal
+    kind: system
+    interaction: Receives dirt and debris
+  - name: Toys
+    kind: environment
+    interaction: Robot picks up and sorts
+  - name: Shelves
+    kind: environment
+    interaction: Robot places sorted toys

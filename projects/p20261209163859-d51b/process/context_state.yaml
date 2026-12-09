@@ -1,0 +1,66 @@
+# Written by context_diagram.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: define-system-context
+method: context-diagram
+status: done
+register: process/context.yaml
+system: DayCareVacuumCleaner
+purpose: Clean day care classrooms thoroughly, sort small toys, and detect defects and safety hazards for children.
+outputs:
+  - context.sysml
+  - views/context.json
+entities:
+  - name: Teacher
+    kind: person
+    direction: unset
+    definedIn: Stakeholders
+  - name: CleaningPersonnel
+    kind: person
+    direction: unset
+    definedIn: Stakeholders
+  - name: FacilityTechnician
+    kind: person
+    direction: unset
+  - name: ServiceTeam
+    kind: person
+    direction: unset
+    definedIn: Stakeholders
+  - name: Classroom
+    kind: environment
+    direction: unset
+  - name: Storage
+    kind: environment
+    direction: unset
+  - name: Hallway
+    kind: environment
+    direction: unset
+  - name: ChargingStation
+    kind: system
+    direction: unset
+  - name: MaintenanceApp
+    kind: system
+    direction: unset
+  - name: WasteDisposal
+    kind: system
+    direction: unset
+  - name: Toys
+    kind: environment
+    direction: unset
+  - name: Shelves
+    kind: environment
+    direction: unset
+hints:
+  - FacilityTechnician is on the context and not on the stakeholder list.
+exit:
+  - id: has-system
+    met: true
+    text: The system is named and has a one-line purpose.
+  - id: has-entity
+    met: true
+    text: At least one external entity is listed.
+  - id: each-has-kind
+    met: true
+    text: Every entity is tagged as person, system, or environment.
+  - id: each-has-interaction
+    met: true
+    text: Every entity has an interaction line.

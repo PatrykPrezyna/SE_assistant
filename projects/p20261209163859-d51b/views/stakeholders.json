@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "name": "Stakeholders",
+  "description": "Each stakeholder, and the stakeholder needs they stated. A need says why they care. It is not yet a system requirement.",
+  "elements": [
+    "Stakeholders::Stakeholder",
+    "Stakeholders::Customer",
+    "Stakeholders::InternalStakeholder",
+    "Stakeholders::RegulatoryStakeholder",
+    "Stakeholders::Teacher",
+    "Stakeholders::CleaningPersonnel",
+    "Stakeholders::Director",
+    "Stakeholders::FacilityHausmeister",
+    "Stakeholders::ServiceTeam",
+    "Stakeholders::ProductManager",
+    "Stakeholders::MechanicalEngineer",
+    "Stakeholders::SoftwareEngineer"
+  ],
+  "nodes": {
+    "Stakeholders::Stakeholder": {
+      "x": -840,
+      "y": 1300
+    },
+    "Stakeholders::Customer": {
+      "x": -400,
+      "y": 1480
+    },
+    "Stakeholders::InternalStakeholder": {
+      "x": -368,
+      "y": 1161
+    },
+    "Stakeholders::RegulatoryStakeholder": {
+      "x": -400,
+      "y": 1660
+    },
+    "Stakeholders::Teacher": {
+      "x": 40,
+      "y": 40
+    },
+    "Stakeholders::CleaningPersonnel": {
+      "x": 40,
+      "y": 220
+    },
+    "Stakeholders::Director": {
+      "x": 40,
+      "y": 400
+    },
+    "Stakeholders::FacilityHausmeister": {
+      "x": 40,
+      "y": 580
+    },
+    "Stakeholders::ServiceTeam": {
+      "x": 40,
+      "y": 760
+    },
+    "Stakeholders::ProductManager": {
+      "x": 40,
+      "y": 940
+    },
+    "Stakeholders::MechanicalEngineer": {
+      "x": 40,
+      "y": 1120
+    },
+    "Stakeholders::SoftwareEngineer": {
+      "x": 40,
+      "y": 1300
+    }
+  },
+  "hiddenEdges": [],
+  "view": {
+    "tx": 764.9122242579217,
+    "ty": -332.63703777462786,
+    "s": 0.7362103631520639
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
+}

@@ -10,6 +10,8 @@ package CompetitiveBenchmarking {
         attribute satisfiesStableTemperature : Integer = 2;
         attribute satisfiesStopWithoutDelay : Integer = 2;
         attribute satisfiesSafeTissueTemperature : Integer = 3;
+        attribute satisfiesTraceableNeeds : Integer = 1;
+        attribute satisfiesShownConformity : Integer = 2;
         attribute satisfiesReachWearParts : Integer = 5;
     }
 
@@ -19,6 +21,8 @@ package CompetitiveBenchmarking {
         attribute satisfiesStableTemperature : Integer = 2;
         attribute satisfiesStopWithoutDelay : Integer = 5;
         attribute satisfiesSafeTissueTemperature : Integer = 3;
+        attribute satisfiesTraceableNeeds : Integer = 3;
+        attribute satisfiesShownConformity : Integer = 4;
         attribute satisfiesReachWearParts : Integer = 4;
     }
 }

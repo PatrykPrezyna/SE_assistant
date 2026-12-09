@@ -10,6 +10,8 @@ products:
       NEED-2: 2
       NEED-6: 2
       NEED-5: 3
+      NEED-3: 1
+      NEED-4: 2
       NEED-7: 5
   - name: StandardInfusionPump
     description: A volumetric infusion pump that delivers fluid warmed beforehand in a cabinet.
@@ -19,4 +21,6 @@ products:
       NEED-2: 2
       NEED-6: 5
       NEED-5: 3
+      NEED-3: 3
+      NEED-4: 4
       NEED-7: 4

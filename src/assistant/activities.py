@@ -271,6 +271,11 @@ ACTIVITIES = [
   stakeholder list: ask which of the stakeholders interact with the system.
   Do not ask again who the stakeholders are. A stakeholder who never touches
   the system is not on the context.
+- Do not ask about the internal stakeholders (category internal, such as
+  the developing, producing, or selling organisation, management, or
+  suppliers). They are not on the context. An organisational view for them
+  is planned as an activity of its own. Put one on the context only when
+  the team asks for it.
 - If the team names a person who is not on the stakeholder list, say so and
   offer to add that person to the list with stakeholder_apply.
 - For each entity, one short line on what flows or happens across the

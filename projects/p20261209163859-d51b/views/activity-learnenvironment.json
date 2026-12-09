@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "Activity \u2014 LearnEnvironment",
+  "kind": "activity",
+  "activityOwner": "NewProject::LearnEnvironment",
+  "description": "Swimlane activity diagram.",
+  "elements": [],
+  "nodes": {},
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

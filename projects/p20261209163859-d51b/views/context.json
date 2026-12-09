@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "name": "Context",
+  "description": "The system of interest in the middle, and the people, systems, and places that interact with it.",
+  "elements": [
+    "Stakeholders::DayCareVacuumCleaner",
+    "Stakeholders::Teacher",
+    "Stakeholders::CleaningPersonnel",
+    "Context::FacilityTechnician",
+    "Stakeholders::ServiceTeam",
+    "Context::Classroom",
+    "Context::Storage",
+    "Context::Hallway",
+    "Context::ChargingStation",
+    "Context::MaintenanceApp",
+    "Context::WasteDisposal",
+    "Context::Toys",
+    "Context::Shelves"
+  ],
+  "nodes": {
+    "Stakeholders::DayCareVacuumCleaner": {
+      "x": 540,
+      "y": 372
+    },
+    "Stakeholders::Teacher": {
+      "x": 540,
+      "y": 32
+    },
+    "Stakeholders::CleaningPersonnel": {
+      "x": 796,
+      "y": 81
+    },
+    "Context::FacilityTechnician": {
+      "x": 886,
+      "y": 215
+    },
+    "Stakeholders::ServiceTeam": {
+      "x": 880,
+      "y": 372
+    },
+    "Context::Classroom": {
+      "x": 834,
+      "y": 542
+    },
+    "Context::Storage": {
+      "x": 710,
+      "y": 666
+    },
+    "Context::Hallway": {
+      "x": 540,
+      "y": 712
+    },
+    "Context::ChargingStation": {
+      "x": 370,
+      "y": 666
+    },
+    "Context::MaintenanceApp": {
+      "x": 246,
+      "y": 542
+    },
+    "Context::WasteDisposal": {
+      "x": 200,
+      "y": 372
+    },
+    "Context::Toys": {
+      "x": 246,
+      "y": 202
+    },
+    "Context::Shelves": {
+      "x": 370,
+      "y": 78
+    }
+  },
+  "hiddenEdges": [],
+  "view": {
+    "tx": -52.74135802469152,
+    "ty": 48.67777777777769,
+    "s": 1.0753086419753088
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
+}

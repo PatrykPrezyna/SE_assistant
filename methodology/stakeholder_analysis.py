@@ -1607,6 +1607,9 @@ def _stakeholders_sysml(activity, people, system, reused=None):
         else:
             super_name = person["category"]["sysml"]
         doc = person["description"]
+        if doc and doc.rstrip()[-1] not in ".!?":
+            # The category sentence follows: end the description first.
+            doc = doc.rstrip() + "."
         category_sentence = f"Category: {_category_label(person)}."
         if person.get("relation"):
             category_sentence += f" Relation: {person['relation']['label']}."

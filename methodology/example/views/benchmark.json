@@ -23,5 +23,12 @@
   },
   "hiddenEdges": [],
   "view": null,
-  "options": {}
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
 }

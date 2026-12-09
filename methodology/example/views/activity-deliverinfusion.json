@@ -7,7 +7,7 @@
   "elements": [],
   "nodes": {
     "Scenarios::DeliverInfusion::act::start": {
-      "x": 552,
+      "x": 442,
       "y": 68
     },
     "Scenarios::DeliverInfusion::act::Set Target Temperature": {
@@ -20,50 +20,26 @@
     },
     "Scenarios::DeliverInfusion::act::Hold Temperature": {
       "x": 272,
-      "y": 284
+      "y": 392
     },
     "Scenarios::DeliverInfusion::act::Stop Infusion": {
       "x": 52,
       "y": 500
     },
     "Scenarios::DeliverInfusion::act::done": {
-      "x": 550,
-      "y": 1148
+      "x": 440,
+      "y": 716
     },
     "Scenarios::DeliverInfusion::act::Test": {
       "x": 492,
-      "y": 1040
-    },
-    "Scenarios::DeliverInfusion::act::test2": {
-      "x": 272,
-      "y": 392
-    },
-    "Scenarios::DeliverInfusion::act::test 3": {
-      "x": 272,
-      "y": 932
-    },
-    "Scenarios::DeliverInfusion::act::fork1": {
-      "x": 52,
-      "y": 624
-    },
-    "Scenarios::DeliverInfusion::act::join1": {
-      "x": 52,
-      "y": 840
-    },
-    "Scenarios::DeliverInfusion::act::sterp1": {
-      "x": 52,
-      "y": 716
-    },
-    "Scenarios::DeliverInfusion::act::step2": {
-      "x": 492,
-      "y": 716
+      "y": 608
     }
   },
   "hiddenEdges": [],
   "view": {
-    "tx": 490.803808231555,
-    "ty": 119.97458514261172,
-    "s": 0.5550912028552247
+    "tx": 215.52245276366648,
+    "ty": 134.43687677779417,
+    "s": 0.7571634601035487
   },
   "options": {
     "attrs": true,

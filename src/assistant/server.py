@@ -10,7 +10,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .agent import opening_text, run_turn, suggestions
+from .agent import (
+    MAX_REPLIES,
+    current_activity,
+    move_on_line,
+    opening_text,
+    run_turn,
+    suggestions,
+)
 from .config import load_settings
 from .provider import ProviderError
 
@@ -138,6 +145,9 @@ def chat_payload(body, settings, complete_fn=None):
         messages = sanitize_messages(body.get("messages") if isinstance(body, dict) else None)
     except ValueError as exc:
         return {"notes": [], "error": str(exc)}
+    folder = settings.model_folder
+    has_folder = bool(folder) and Path(folder).is_dir()
+    before = current_activity(folder)[0] if has_folder else None
     try:
         updated, notes, focus = run_turn(messages, settings, complete_fn)
     except ProviderError as exc:
@@ -152,7 +162,23 @@ def chat_payload(body, settings, complete_fn=None):
             "view": "",
             "error": f"The assistant failed: {exc}",
         }
-    return {"messages": updated, "notes": notes, "view": focus, "error": ""}
+    # The replies the model offered become chips. A turn that finished an
+    # activity puts the step to the next one first.
+    replies = []
+    if updated and isinstance(updated[-1], dict):
+        last = dict(updated[-1])
+        replies = last.pop("replies", None) or []
+        updated = updated[:-1] + [last]
+    offered = []
+    if has_folder:
+        after = current_activity(folder)[0]
+        if after is not before:
+            offered = [move_on_line(after)] if after is not None else suggestions(folder)
+    for reply in replies:
+        if reply not in offered:
+            offered.append(reply)
+    return {"messages": updated, "notes": notes, "view": focus, "error": "",
+            "suggestions": offered[:MAX_REPLIES]}
 
 
 def _is_loopback(host):

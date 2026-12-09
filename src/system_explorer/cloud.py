@@ -108,8 +108,18 @@ class GitSync:
         # disappear with the short-lived test repos.
         cmd += ["-c", "commit.gpgsign=false", "-c", "core.fsmonitor=false"]
         cmd += list(args)
-        res = subprocess.run(cmd, cwd=self.repo_dir if self.repo_dir.exists()
-                             else None, capture_output=True, text=True)
+        if args[0] != "clone" and not self.repo_dir.is_dir():
+            # Without its folder, git would run in the process's working
+            # directory and pull, add, or push in whatever repository is
+            # there (a background push after a test removed its checkout
+            # once staged files in the developer's own clone). Only a
+            # clone, which names its target, runs without the folder.
+            res = subprocess.CompletedProcess(
+                cmd, 128, "", f"the checkout {self.repo_dir} does not exist")
+        else:
+            res = subprocess.run(
+                cmd, cwd=self.repo_dir if args[0] != "clone" else None,
+                capture_output=True, text=True)
         if check and res.returncode != 0:
             # stderr never contains the token: it isn't in the URL
             raise RuntimeError(f"git {args[0]} failed: {res.stderr.strip()}")

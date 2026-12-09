@@ -7,27 +7,37 @@ package StakeholderNeeds {
     }
 
     requirement <'NEED-1'> SetTargetTemperature : StakeholderNeed {
-        doc /* The surgeon needs to set the target temperature for the infusion. Stakeholder: Surgeon (Customer). */
+        doc /* The surgeon needs to set the target temperature without looking away from the surgical field. Stakeholder: Surgeon (Customer). */
         stakeholder surgeon : Surgeon;
     }
 
     requirement <'NEED-2'> StableTemperature : StakeholderNeed {
-        doc /* The surgeon needs the temperature to remain stable during the procedure. Stakeholder: Surgeon (Customer). */
+        doc /* The surgeon needs the delivered temperature to stay at the set value for the whole procedure. Stakeholder: Surgeon (Customer). */
         stakeholder surgeon : Surgeon;
     }
 
     requirement <'NEED-6'> StopWithoutDelay : StakeholderNeed {
-        doc /* The nurse needs to stop the infusion immediately when commanded. Stakeholder: Nurse (Customer). */
+        doc /* The nurse needs to stop the infusion at once when the surgeon asks for it. Stakeholder: Nurse (Customer). */
         stakeholder nurse : Nurse;
     }
 
     requirement <'NEED-5'> SafeTissueTemperature : StakeholderNeed {
-        doc /* The patient needs the infused fluid to be at a safe temperature to avoid tissue damage. Stakeholder: Patient (Customer). */
+        doc /* The patient needs the treated tissue to stay at a safe temperature for the whole procedure. Stakeholder: Patient (Customer). */
         stakeholder patient : Patient;
     }
 
+    requirement <'NEED-3'> TraceableNeeds : StakeholderNeed {
+        doc /* The systems engineer needs every later requirement to trace to a stakeholder need. Stakeholder: SystemsEngineer (Internal stakeholder). */
+        stakeholder systemsEngineer : SystemsEngineer;
+    }
+
+    requirement <'NEED-4'> ShownConformity : StakeholderNeed {
+        doc /* The notified body needs each applicable requirement to have traceable evidence of conformity. Stakeholder: NotifiedBody (Regulatory). */
+        stakeholder notifiedBody : NotifiedBody;
+    }
+
     requirement <'NEED-7'> ReachWearParts : StakeholderNeed {
-        doc /* The service technician needs to access wear parts for replacement. Stakeholder: ServiceTechnician (Other). */
+        doc /* The service technician needs to reach the parts that wear without taking the pump apart. Stakeholder: ServiceTechnician (Other). */
         stakeholder serviceTechnician : ServiceTechnician;
     }
 }

@@ -3413,6 +3413,22 @@ def viewer_js(start_marker, end_marker):
     return src[start:src.index(end_marker, start)]
 
 
+def _without_options(name, text):
+    """A generated file for comparing with the example.
+
+    Spec 0033: a generator leaves a new View's options empty, and the
+    example Views carry the display defaults. The options are the
+    reader's display choice, not generated content, so a View is
+    compared without them.
+    """
+    name = str(name).replace("\\", "/")
+    if not (name.startswith("views/") and name.endswith(".json")):
+        return text
+    data = json.loads(text)
+    data.pop("options", None)
+    return data
+
+
 def run_js(setup, expr):
     """Evaluate `expr` in a headless page with `setup` JS run first.
 
@@ -3421,7 +3437,9 @@ def run_js(setup, expr):
     normally drive (which --dump-dom can't simulate).
     """
     page = (
-        "<!doctype html><body><pre id=\"out\"></pre><script>\n"
+        # The file is written as UTF-8. Say so, or the browser may guess
+        # another encoding and a character such as "·" comes back changed.
+        "<!doctype html><meta charset=\"utf-8\"><body><pre id=\"out\"></pre><script>\n"
         + setup
         + "\ndocument.getElementById('out').textContent = "
         + f"JSON.stringify({expr});\n</script></body>"
@@ -6509,7 +6527,8 @@ class StakeholderAnalysisTests(unittest.TestCase):
             ):
                 got = (folder / name).read_text(encoding="utf-8").replace("\r\n", "\n")
                 expected = (self.example / name).read_text(encoding="utf-8").replace("\r\n", "\n")
-                self.assertEqual(got, expected, name)
+                self.assertEqual(
+                    _without_options(name, got), _without_options(name, expected), name)
 
     def test_the_list_is_done_before_any_need_is_written(self):
         register = """
@@ -6738,6 +6757,20 @@ stakeholders:
             self.assertEqual(state["status"], "open")
             unmet = [rule["id"] for rule in state["exit"] if not rule["met"]]
             self.assertEqual(unmet, ["each-has-need"])
+
+    def test_a_description_without_a_full_stop_ends_before_the_category(self):
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    description: Uses the device on a patient
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            self.tool.execute("apply", folder, self.methodology)
+            text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
+        self.assertIn("Uses the device on a patient. Category: not set.", text)
 
     def test_missing_category_specializes_the_base_stakeholder(self):
         register = """
@@ -7261,7 +7294,6 @@ class SystemRequirementsTests(unittest.TestCase):
                 self.example / "stakeholders.sysml",
                 self.example / "stakeholder_needs.sysml",
                 self.example / "views" / "system-requirements.json",
-                self.example / "views" / "default.json",
             )
         }
         result = self.tool.execute("check", self.example, self.methodology)
@@ -7297,7 +7329,8 @@ class SystemRequirementsTests(unittest.TestCase):
             ):
                 got = (folder / name).read_text(encoding="utf-8").replace("\r\n", "\n")
                 expected = (self.example / name).read_text(encoding="utf-8").replace("\r\n", "\n")
-                self.assertEqual(got, expected, name)
+                self.assertEqual(
+                    _without_options(name, got), _without_options(name, expected), name)
             text = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
             self.assertIn("requirement def SystemRequirement", text)
             self.assertIn("subject system : InfusionPump;", text)
@@ -7623,7 +7656,6 @@ class ContextDiagramTests(unittest.TestCase):
             self.example / "context.sysml",
             self.example / "stakeholders.sysml",
             self.example / "views" / "context.json",
-            self.example / "views" / "default.json",
         ]
         before = {path: path.read_bytes() for path in watched}
         result = self.tool.execute("check", self.example, self.methodology)
@@ -7663,7 +7695,8 @@ class ContextDiagramTests(unittest.TestCase):
             ):
                 got = (folder / name).read_text(encoding="utf-8").replace("\r\n", "\n")
                 expected = (self.example / name).read_text(encoding="utf-8").replace("\r\n", "\n")
-                self.assertEqual(got, expected, name)
+                self.assertEqual(
+                    _without_options(name, got), _without_options(name, expected), name)
 
     def test_example_parses_with_labelled_connections(self):
         names = ["stakeholders.sysml", "stakeholder_needs.sysml", "context.sysml"]
@@ -8238,7 +8271,8 @@ class CompetitiveBenchmarkingTests(unittest.TestCase):
             ))
             result = self.tool.execute("apply", folder, self.methodology)
             self.assertEqual(result.code, 2, result.report)
-            self.assertIn("PlainPump has no rating for NEED-2, NEED-6, NEED-5, NEED-7.",
+            self.assertIn("PlainPump has no rating for NEED-2, NEED-6, NEED-5, NEED-3, "
+                          "NEED-4, NEED-7.",
                           result.report)
             self.assertIn("PlainPump has no note on what the team takes from it.",
                           result.report)
@@ -8306,7 +8340,8 @@ class CompetitiveBenchmarkingTests(unittest.TestCase):
                 "description": "A pump without temperature control.",
                 "lesson": "Its stop is the standard to match.",
                 "ratings": [{"need": need, "rating": 3}
-                            for need in ("NEED-1", "NEED-2", "NEED-6", "NEED-5", "NEED-7")],
+                            for need in ("NEED-1", "NEED-2", "NEED-6", "NEED-5", "NEED-3",
+                                         "NEED-4", "NEED-7")],
             }
             refused = run_tool("benchmark_apply", {"products": [
                 dict(product, ratings=[{"need": "NEED-1", "rating": 7}]),
@@ -8465,7 +8500,8 @@ class SystemArchitectureTests(unittest.TestCase):
             ):
                 got = (folder / name).read_text(encoding="utf-8").replace("\r\n", "\n")
                 expected = (self.example / name).read_text(encoding="utf-8").replace("\r\n", "\n")
-                self.assertEqual(got, expected, name)
+                self.assertEqual(
+                    _without_options(name, got), _without_options(name, expected), name)
 
     def test_example_parses_with_parts_and_labelled_connections(self):
         names = ["stakeholders.sysml", "architecture.sysml"]
@@ -8766,14 +8802,18 @@ class AssistantTests(unittest.TestCase):
         self.assertIsNone(captured["auth"])
 
     def test_new_folder_opens_with_the_greeting(self):
-        from assistant.agent import GREETING, opening_text
+        from assistant.agent import GREETING, GREETING_QUESTION, opening_text
         with tempfile.TemporaryDirectory() as tmp:
             opening = opening_text(Path(tmp))
-        # The greeting, then the two methods of Identify stakeholders (spec 0027).
+        # The greeting, the two methods of Identify stakeholders as bullets
+        # (spec 0027), then one question to close.
         self.assertTrue(opening.startswith(GREETING), opening)
-        self.assertIn("There are two methods.", opening)
-        self.assertIn("Stakeholder list from guiding questions (the default)", opening)
-        self.assertIn("Classify and rank the stakeholders:", opening)
+        self.assertIn("There are two methods:", opening)
+        self.assertIn(
+            "\n- **Stakeholder list from guiding questions** (the default):", opening)
+        self.assertIn("\n- **Classify and rank the stakeholders**:", opening)
+        self.assertTrue(opening.endswith("\n\n" + GREETING_QUESTION), opening)
+        self.assertTrue(GREETING_QUESTION.endswith("?"))
 
     def _done(self, folder, *names):
         process = Path(folder) / "process"
@@ -9364,6 +9404,64 @@ class AssistantTests(unittest.TestCase):
             )
         self.assertEqual(updated[-1]["content"], "What is the product called?")
         self.assertEqual(notes, ["Checked: Identify stakeholders."])
+
+    def test_replies_line_becomes_chips(self):
+        from assistant.agent import split_replies
+        from assistant.server import chat_payload
+
+        text, replies = split_replies(
+            "Which use first?\n\n"
+            '[[replies: "CleanClassroom" | PerformMaintenance | Something else | Fourth]]')
+        self.assertEqual(text, "Which use first?")
+        self.assertEqual(replies, ["CleanClassroom", "PerformMaintenance", "Something else"])
+        self.assertEqual(split_replies("No question here."), ("No question here.", []))
+
+        def fake(messages, tools):
+            return {"content": "Is that list right?\n[[replies: Yes | No, change it]]",
+                    "tool_calls": []}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = chat_payload(
+                {"messages": [{"role": "user", "content": "Hello"}]},
+                self.settings(Path(tmp)), fake)
+        self.assertEqual(payload["messages"][-1],
+                         {"role": "assistant", "content": "Is that list right?"})
+        self.assertEqual(payload["suggestions"], ["Yes", "No, change it"])
+
+    def test_finishing_an_activity_puts_the_move_on_chip_first(self):
+        from assistant.server import chat_payload
+
+        def fake(messages, tools):
+            if not any(item["role"] == "tool" for item in messages):
+                return {"content": "", "tool_calls": [{
+                    "id": "1", "name": "stakeholder_apply",
+                    "arguments": {"system": "GreenhouseBox", "stakeholders": [
+                        {"name": "Gardener", "category": "customer"}]},
+                }]}
+            return {"content": "The list is written.\n[[replies: Yes | Add someone]]",
+                    "tool_calls": []}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = chat_payload(
+                {"messages": [{"role": "user", "content": "Gardener. Complete."}]},
+                self.settings(Path(tmp)), fake)
+        self.assertEqual(payload["error"], "", payload)
+        self.assertEqual(payload["suggestions"], [
+            "Stakeholders are done for now, let's create the first context "
+            "diagram draft",
+            "Yes",
+            "Add someone",
+        ])
+        self.assertIn("check that it is correct", payload["messages"][-1]["content"])
+        self.assertNotIn("[[", payload["messages"][-1]["content"])
+
+    def test_prompt_offers_replies_and_skips_internal_stakeholders_on_context(self):
+        from assistant.agent import system_message
+        with tempfile.TemporaryDirectory() as tmp:
+            content = system_message(self.settings(Path(tmp)))["content"]
+        self.assertIn("[[replies: Yes | No, change it]]", content)
+        self.assertIn("move on to the next step", content)
+        self.assertIn("Do not ask about the internal stakeholders", content)
 
     def test_turn_stops_when_tools_do_not_finish(self):
         from assistant.agent import run_turn
@@ -13050,6 +13148,22 @@ class GitSyncFlushTests(unittest.TestCase):
         sync.push_delay = 30
         return bare, work, sync
 
+    def test_no_git_command_runs_outside_a_removed_checkout(self):
+        # A push timer that fires after a test removed its checkout once
+        # ran git in the process's working directory: the developer's
+        # own clone, where it staged files.
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            gone = Path(tmp) / "removed-checkout"
+        sync = cloud_mod.GitSync("unused", gone, "main", async_push=False)
+        with patch.object(cloud_mod.subprocess, "run") as run:
+            sync.pull(force=True)
+            with self.assertRaises(RuntimeError):
+                sync.push()
+            with self.assertRaises(RuntimeError):
+                sync.commit_and_push([gone / "a.txt"], "Add", None)
+        run.assert_not_called()
+
     def test_flush_pushes_a_commit_still_waiting_on_the_timer(self):
         bare, work, sync = self._pair()
         (work / "note.txt").write_text("hello\n", encoding="utf-8")
@@ -13604,6 +13718,12 @@ class EndToEndFlowTests(unittest.TestCase):
         people, reply = say(_E2E_PEOPLE)
         self.assertEqual(people["view"], "stakeholders")
         self.assertIn("Next is Define the system context", reply)
+        self.assertIn("check that it is correct", reply)
+        # The turn that finished the list offers the step to the context.
+        self.assertEqual(
+            people["suggestions"][0],
+            "Stakeholders are done for now, let's create the first context "
+            "diagram draft")
         self.assertNotIn("Define stakeholder needs", reply)
         self._assert_stakeholders(port, cookie, folder)
 
@@ -14260,6 +14380,25 @@ class ChatReplyRenderingTests(unittest.TestCase):
         got = self.render("It's **bold** and `code`, said \"twice\".")
         self.assertEqual(got["text"], "It's bold and code, said \"twice\".")
 
+    def html(self, text):
+        js = (SRC / "system_explorer" / "assistant_panel.js").read_text(
+            encoding="utf-8")
+        start = js.index("function renderMarkdown")
+        setup = js[start:js.index("function storageKey", start)]
+        return run_js(setup, f"renderMarkdown({json.dumps(text)})")
+
+    def test_dash_lines_become_one_bullet_list(self):
+        # The opening message lists the methods this way.
+        self.assertEqual(
+            self.html("Intro.\n\nTwo methods:\n- **A**: quick.\n- **B**: thorough.\n\nWhich one?"),
+            "<p>Intro.</p><p>Two methods:</p>"
+            "<ul><li><strong>A</strong>: quick.</li><li><strong>B</strong>: thorough.</li></ul>"
+            "<p>Which one?</p>",
+        )
+        self.assertEqual(self.html("- a\n- b"), "<ul><li>a</li><li>b</li></ul>")
+        # A code block keeps its dashes.
+        self.assertNotIn("<li>", self.html("```\n- a\n- b\n```"))
+
 
 # ----------------------------------------------------------------------
 # One project at a time (spec 0022)
@@ -14332,12 +14471,14 @@ class OneProjectAssistantTests(unittest.TestCase):
             folder = Path(tmp)
             first = suggestions(folder)
             self.assertEqual(first, [
-                "Who has a stake in the system?",
-                "Who might be missing?",
-                "What do you need to know first?",
+                "What is a stakeholder? Give me an example",
+                "Give me the 20 most common stakeholders",
+                "Which method should I pick?",
             ])
             _write_state(folder, "stakeholders_state.yaml", GREENHOUSE_STAKEHOLDERS_DONE)
-            self.assertEqual(suggestions(folder)[:2], [
+            self.assertEqual(suggestions(folder), [
+                "Stakeholders are done for now, let's create the first "
+                "context diagram draft",
                 "Who or what is outside the system?",
                 "What crosses the boundary?",
             ])
@@ -14348,7 +14489,8 @@ class OneProjectAssistantTests(unittest.TestCase):
                 "Why does each stakeholder care?",
             ])
             _write_state(folder, "needs_state.yaml", GREENHOUSE_STAKEHOLDERS_DONE)
-            self.assertEqual(suggestions(folder)[:2], [
+            self.assertEqual(suggestions(folder), [
+                "The needs are done for now, let's compare the competing products",
                 "Which products do we compete with?",
                 "How well does each one satisfy our needs?",
             ])
@@ -14360,10 +14502,17 @@ class OneProjectAssistantTests(unittest.TestCase):
             _write_state(
                 folder, "system_requirements_state.yaml",
                 GREENHOUSE_REQUIREMENTS_OPEN.replace("status: open", "status: done"))
-            self.assertEqual(
-                suggestions(folder)[0], "Which elements does the system need?")
+            self.assertEqual(suggestions(folder)[:2], [
+                "The requirements are done for now, let's draft the first "
+                "decomposition",
+                "Which elements does the system need?",
+            ])
             _write_state(folder, "decomposition_state.yaml", "status: done\n")
-            self.assertEqual(suggestions(folder)[0], "Which chunks work together?")
+            self.assertEqual(suggestions(folder)[:2], [
+                "The decomposition is done for now, let's define the "
+                "interfaces between the chunks",
+                "Which chunks work together?",
+            ])
             _write_state(folder, "interfaces_state.yaml", "status: done\n")
             self.assertEqual(
                 suggestions(folder)[0], "Review the requirements of GreenhouseBox")
@@ -14887,13 +15036,43 @@ class ActivityMethodAssistantTests(unittest.TestCase):
         self.assertIn("Changing a method.", content)
         self.assertIn("Do not invent the data a method", content)
         self.assertIn("five-step (Ulrich and", content)
+        from assistant.agent import _offer
+        needs = [a for a in ACTIVITIES if a.id == "define-stakeholder-needs"][0]
+        offer = _offer(needs, self.settings.methodology)
+        self.assertIn("There are two methods:", offer)
+        self.assertIn("- **Five steps of Ulrich and Eppinger**:", offer)
+        # The handoff asks for a review first. The methods come when the
+        # team moves on.
         scenarios = [a for a in ACTIVITIES if a.id == "define-operational-scenarios"][0]
         sentence = _handoff_for(scenarios, self.settings.methodology)[1]
-        self.assertIn("There are two methods.", sentence)
-        self.assertIn("Five steps of Ulrich and Eppinger:", sentence)
-        context = [a for a in ACTIVITIES if a.id == "identify-stakeholders"][0]
-        sentence = _handoff_for(context, self.settings.methodology)[1]
         self.assertNotIn("methods", sentence)
+        self.assertIn("Next is Define stakeholder needs.", sentence)
+
+    def test_a_finished_activity_asks_for_a_review_before_moving_on(self):
+        from assistant.agent import (
+            ACTIVITIES, REVIEW_RESULT, _handoff_for, _with_offer, move_on_line,
+            system_message,
+        )
+        first = ACTIVITIES[0]
+        marker, sentence, nxt = _handoff_for(first, self.settings.methodology)
+        assert nxt is not None
+        self.assertEqual(nxt.id, "define-system-context")
+        self.assertIn(REVIEW_RESULT, sentence)
+        self.assertIn("drag the elements to rearrange them", sentence)
+        self.assertIn("Next is Define the system context.", sentence)
+        self.assertEqual(
+            move_on_line(nxt),
+            "Stakeholders are done for now, let's create the first context "
+            "diagram draft")
+        # The review line is added once, even when the model wrote it too.
+        reply = _with_offer("The list is written.", (marker, sentence))
+        self.assertTrue(reply.endswith(sentence), reply)
+        self.assertEqual(_with_offer(reply, (marker, sentence)), reply)
+        # The team is in the explorer already: no address in the prompt.
+        content = system_message(self.settings)["content"]
+        self.assertNotIn("The explorer is at", content)
+        self.assertIn("Do not give the explorer's", content)
+        self.assertIn("only after the team confirms", content)
 
     def test_open_activity_names_its_method(self):
         from assistant.agent import opening_text

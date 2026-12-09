@@ -45,6 +45,7 @@ itself, use an editable install from a checkout: `pip install -e .`.
 ```
 system-explorer  <folder> [--port 8199] [--no-open]
 
+system-explorer C:\sources\SE_assistant --workspace
 system-explorer C:\sources\SE_assistant\methodology\example
 ```
 

@@ -1,0 +1,38 @@
+# Written by the SE assistant after the team confirmed the list.
+system: DayCareVacuumCleaner
+stakeholders:
+  - name: Teacher
+    needs: []
+    description: End user who operates the vacuum cleaner at the end of the day
+    interacts: true
+  - name: CleaningPersonnel
+    needs: []
+    description: End user who operates the vacuum cleaner daily
+    interacts: true
+  - name: Director
+    needs: []
+    description: Decides whether to buy or rent the vacuum cleaner for the day care center
+    interacts: false
+  - name: FacilityHausmeister
+    needs: []
+    description: Maintains the vacuum cleaner, cleans it weekly, makes small repairs and changes wear parts
+    interacts: true
+  - name: ServiceTeam
+    needs: []
+    description: Handles bigger repairs when the customer sends the device
+    interacts: true
+  - name: ProductManager
+    category: internal
+    needs: []
+    description: Internal stakeholder who handles product management, marketing, and sales
+    interacts: false
+  - name: MechanicalEngineer
+    category: internal
+    needs: []
+    description: Internal stakeholder who develops mechanical and electronic components
+    interacts: false
+  - name: SoftwareEngineer
+    category: internal
+    needs: []
+    description: Internal stakeholder who develops software
+    interacts: false

@@ -145,6 +145,19 @@ body.assistant-open #zoombar {
   margin-bottom: 0;
 }
 
+.assistant-message.assistant ul {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.assistant-message.assistant li {
+  margin-bottom: 4px;
+}
+
+.assistant-message.assistant ul:last-child {
+  margin-bottom: 0;
+}
+
 .assistant-message.assistant code {
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   font-size: 12.5px;

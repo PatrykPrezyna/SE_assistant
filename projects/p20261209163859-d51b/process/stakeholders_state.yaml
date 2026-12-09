@@ -1,0 +1,47 @@
+# Written by stakeholder_analysis.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: identify-stakeholders
+method: guiding-questions
+status: done
+register: process/stakeholders.yaml
+system: DayCareVacuumCleaner
+outputs:
+  - stakeholders.sysml
+  - views/stakeholders.json
+stakeholders:
+  - name: Teacher
+    category: unset
+    interacts: true
+    needs: []
+  - name: CleaningPersonnel
+    category: unset
+    interacts: true
+    needs: []
+  - name: Director
+    category: unset
+    interacts: false
+    needs: []
+  - name: FacilityHausmeister
+    category: unset
+    interacts: true
+    needs: []
+  - name: ServiceTeam
+    category: unset
+    interacts: true
+    needs: []
+  - name: ProductManager
+    category: internal
+    interacts: false
+    needs: []
+  - name: MechanicalEngineer
+    category: internal
+    interacts: false
+    needs: []
+  - name: SoftwareEngineer
+    category: internal
+    interacts: false
+    needs: []
+exit:
+  - id: has-stakeholder
+    met: true
+    text: The list contains at least one stakeholder.

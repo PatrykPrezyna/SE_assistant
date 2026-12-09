@@ -17,6 +17,10 @@ needs:
     name: StopWithoutDelay
   - id: NEED-5
     name: SafeTissueTemperature
+  - id: NEED-3
+    name: TraceableNeeds
+  - id: NEED-4
+    name: ShownConformity
   - id: NEED-7
     name: ReachWearParts
 products:
@@ -26,6 +30,8 @@ products:
       - NEED-2
       - NEED-6
       - NEED-5
+      - NEED-3
+      - NEED-4
       - NEED-7
   - name: StandardInfusionPump
     rated:
@@ -33,6 +39,8 @@ products:
       - NEED-2
       - NEED-6
       - NEED-5
+      - NEED-3
+      - NEED-4
       - NEED-7
 exit:
   - id: has-product

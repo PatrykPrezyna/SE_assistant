@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "name": "Traceability",
+  "description": "From each stakeholder to the needs, the system requirements, the elements that satisfy them, and their verification.",
+  "kind": "traceability",
+  "elements": [
+    "Stakeholders::Teacher",
+    "Stakeholders::CleaningPersonnel",
+    "Stakeholders::Director",
+    "Stakeholders::FacilityHausmeister",
+    "Stakeholders::ServiceTeam",
+    "Stakeholders::ProductManager",
+    "Stakeholders::MechanicalEngineer",
+    "Stakeholders::SoftwareEngineer"
+  ],
+  "nodes": {
+    "Stakeholders::Teacher": {
+      "x": 40,
+      "y": 40
+    },
+    "Stakeholders::CleaningPersonnel": {
+      "x": 40,
+      "y": 190
+    },
+    "Stakeholders::Director": {
+      "x": 40,
+      "y": 340
+    },
+    "Stakeholders::FacilityHausmeister": {
+      "x": 40,
+      "y": 490
+    },
+    "Stakeholders::ServiceTeam": {
+      "x": 40,
+      "y": 640
+    },
+    "Stakeholders::ProductManager": {
+      "x": 40,
+      "y": 790
+    },
+    "Stakeholders::MechanicalEngineer": {
+      "x": 40,
+      "y": 940
+    },
+    "Stakeholders::SoftwareEngineer": {
+      "x": 40,
+      "y": 1090
+    }
+  },
+  "hiddenEdges": [],
+  "view": {
+    "tx": 658.4154457193292,
+    "ty": 65.22074139452786,
+    "s": 0.6918799646954986
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  },
+  "created": "2026-12-09T16:38:59.137046Z"
+}

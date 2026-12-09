@@ -11,32 +11,28 @@
   ],
   "nodes": {
     "Architecture::OperatorPanel": {
-      "x": 1018,
-      "y": 326
+      "x": 540,
+      "y": 72
     },
     "Architecture::Controller": {
-      "x": 542,
-      "y": 336
+      "x": 825,
+      "y": 279
     },
     "Architecture::ThermalUnit": {
-      "x": 759,
-      "y": 618
+      "x": 716,
+      "y": 615
     },
     "Architecture::FluidPath": {
-      "x": 245,
-      "y": 599
+      "x": 364,
+      "y": 615
     },
     "Architecture::PowerUnit": {
-      "x": 120,
-      "y": 185
+      "x": 255,
+      "y": 279
     }
   },
   "hiddenEdges": [],
-  "view": {
-    "tx": 171.14086849471778,
-    "ty": -86.04429064525561,
-    "s": 1.1066317274742994
-  },
+  "view": null,
   "options": {
     "attrs": true,
     "parts": false,

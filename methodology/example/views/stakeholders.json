@@ -14,29 +14,33 @@
     "StakeholderNeeds::StopWithoutDelay",
     "Stakeholders::Patient",
     "StakeholderNeeds::SafeTissueTemperature",
+    "Stakeholders::SystemsEngineer",
+    "StakeholderNeeds::TraceableNeeds",
+    "Stakeholders::NotifiedBody",
+    "StakeholderNeeds::ShownConformity",
     "Stakeholders::ServiceTechnician",
     "StakeholderNeeds::ReachWearParts"
   ],
   "nodes": {
     "Stakeholders::Stakeholder": {
-      "x": -659,
-      "y": 523
+      "x": -840,
+      "y": 490
     },
     "Stakeholders::Customer": {
-      "x": -373,
-      "y": 334
+      "x": -400,
+      "y": 40
     },
     "Stakeholders::InternalStakeholder": {
-      "x": -496,
-      "y": 742
+      "x": -400,
+      "y": 760
     },
     "Stakeholders::RegulatoryStakeholder": {
-      "x": -816,
-      "y": 751
+      "x": -400,
+      "y": 940
     },
     "Stakeholders::Surgeon": {
-      "x": 43,
-      "y": 113
+      "x": 40,
+      "y": 40
     },
     "StakeholderNeeds::SetTargetTemperature": {
       "x": 480,
@@ -62,21 +66,33 @@
       "x": 480,
       "y": 580
     },
+    "Stakeholders::SystemsEngineer": {
+      "x": 40,
+      "y": 760
+    },
+    "StakeholderNeeds::TraceableNeeds": {
+      "x": 480,
+      "y": 760
+    },
+    "Stakeholders::NotifiedBody": {
+      "x": 40,
+      "y": 940
+    },
+    "StakeholderNeeds::ShownConformity": {
+      "x": 480,
+      "y": 940
+    },
     "Stakeholders::ServiceTechnician": {
-      "x": 46,
-      "y": 729
+      "x": 40,
+      "y": 1120
     },
     "StakeholderNeeds::ReachWearParts": {
-      "x": 497,
-      "y": 731
+      "x": 480,
+      "y": 1120
     }
   },
   "hiddenEdges": [],
-  "view": {
-    "tx": 707.1298514467719,
-    "ty": 99.82932795433351,
-    "s": 0.6188904098558661
-  },
+  "view": null,
   "options": {
     "attrs": true,
     "parts": false,

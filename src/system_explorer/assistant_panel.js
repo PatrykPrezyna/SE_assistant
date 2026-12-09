@@ -36,15 +36,21 @@
     "What should we do next?"
   ];
   let serverSuggestions = [];
+  // Chips under the last reply, from a turn that finished an activity
+  // (such as moving on to the context diagram). Gone with the next message.
+  let turnSuggestions = [];
 
   function suggestionList() {
     return serverSuggestions.length ? serverSuggestions : NEUTRAL_SUGGESTIONS;
   }
 
-  function takeSuggestions(data) {
+  function stringsFrom(data) {
     const list = data && Array.isArray(data.suggestions) ? data.suggestions : [];
-    serverSuggestions = list.filter(item => typeof item === "string" && item)
-      .slice(0, 3);
+    return list.filter(item => typeof item === "string" && item).slice(0, 3);
+  }
+
+  function takeSuggestions(data) {
+    serverSuggestions = stringsFrom(data);
   }
 
   // Whether the chat can be used for the project that is open. With no
@@ -75,12 +81,23 @@
       return '<a href="' + target + '" target="_blank" rel="noopener noreferrer">' +
         label + "</a>";
     });
+    // Consecutive lines that start with "- " become one bullet list.
+    // The newlines around it are taken with it: a list is its own block.
+    // A code block keeps its dashes.
+    text = text.split(/(<pre>[\s\S]*?<\/pre>)/).map(function(part) {
+      if (part.startsWith("<pre>")) return part;
+      return part.replace(/(?:^|\n+)((?:- [^\n]*(?:\n|$))+)\n*/g, function(whole, block) {
+        const items = block.replace(/\n$/, "").split("\n")
+          .map(line => "<li>" + line.slice(2) + "</li>").join("");
+        return "</p><ul>" + items + "</ul><p>";
+      });
+    }).join("");
     text = text.replace(/\n\n/g, "</p><p>");
     text = text.replace(/\n/g, "<br>");
     if (!text.startsWith("<pre>") && !text.startsWith("<p>")) {
       text = "<p>" + text + "</p>";
     }
-    return text;
+    return text.replace(/<p><\/p>/g, "");
   }
 
   function storageKey() {
@@ -141,6 +158,7 @@
 
   function showOpening() {
     messages = openingMessages.slice();
+    turnSuggestions = [];
     renderMessages();
     updateInputState();
   }
@@ -182,6 +200,7 @@
     // The suggestions were built for the project that was open. Drop
     // them now; the neutral ones show until this project's list arrives.
     serverSuggestions = [];
+    turnSuggestions = [];
     const stored = readTranscript();
     if (stored && stored.length) {
       messages = stored;
@@ -233,6 +252,7 @@
   function clearConversation() {
     if (!haveSession || isLoading) return;
     messages = openingMessages.slice();
+    turnSuggestions = [];
     try { localStorage.removeItem(storageKey()); } catch (err) { /* ignore */ }
     renderMessages();
     updateInputState();
@@ -252,11 +272,15 @@
   }
 
   function showSuggestions() {
+    if (isLoading) return;
     const onlyGreeting = messages.length === 1 && messages[0].role === "assistant";
-    if (!onlyGreeting || isLoading) return;
+    const last = messages[messages.length - 1];
+    const afterReply = turnSuggestions.length && last &&
+      (last.role === "assistant" || last.role === "note");
+    if (!onlyGreeting && !afterReply) return;
     const $row = document.createElement("div");
     $row.className = "assistant-suggestions";
-    for (const prompt of suggestionList()) {
+    for (const prompt of (onlyGreeting ? suggestionList() : turnSuggestions)) {
       const $btn = document.createElement("button");
       $btn.type = "button";
       $btn.className = "assistant-suggestion";
@@ -326,6 +350,7 @@
     if (!text) return;
 
     messages.push({ role: "user", content: text });
+    turnSuggestions = [];
     if ($input) {
       $input.value = "";
       $input.style.height = "auto";
@@ -365,6 +390,7 @@
         const notes = data.notes || [];
         messages = data.messages || messages;
         notes.forEach(note => messages.push({ role: "note", content: note }));
+        turnSuggestions = stringsFrom(data);
         focusView = typeof data.view === "string" ? data.view : "";
         changed = !!focusView || notes.some(note => /model|sysml/i.test(note));
       }
