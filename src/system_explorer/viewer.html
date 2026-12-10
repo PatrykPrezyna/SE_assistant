@@ -73,14 +73,19 @@
     border-color: var(--accent-strong); }
   #toolbar #assistantToggle[aria-expanded="true"] { background: var(--accent-soft);
     border-color: var(--accent-line); color: var(--accent); }
-  #projectMenu { right: 0; left: auto; min-width: 260px; max-height: 70vh;
-    overflow: auto; }
+  /* Projects sits near the left edge, so its menu opens to the right of
+     the button. fitMenuToWindow() then keeps it inside the window. */
+  #projectMenu { left: 0; right: auto; box-sizing: border-box;
+    min-width: min(260px, calc(100vw - 16px)); max-width: calc(100vw - 16px);
+    max-height: calc(100vh - var(--bar) - 16px); overflow: auto; }
   #projectMenu button.item { height: auto; white-space: normal; }
   #projectMenu button.item small { display: block; color: #667; font-size: 12px;
     font-weight: 400; }
   #projectMenu button.item.current { font-weight: 650; }
   #projectMenu .lock { margin-right: 6px; }
-  #exampleMenu { min-width: 320px; right: 0; left: auto; }
+  #projectMenu .menu-label { padding: 4px 10px 2px; color: var(--muted);
+    font-size: 11.5px; font-weight: 650; letter-spacing: .04em;
+    text-transform: uppercase; }
   #lockScreen { position: fixed; top: var(--bar); left: 0; right: 0; bottom: 0;
     z-index: 8; display: flex; align-items: center; justify-content: center;
     background: #f3f5f8; }
@@ -155,6 +160,9 @@
     border-radius: 10px; padding: 6px; min-width: 200px; z-index: 30;
     box-shadow: var(--shadow-2); }
   .menu-panel.open { display: block; }
+  /* An open menu is above everything under the header (the notices, the
+     bars, the chat), and below a toast and a dialog. */
+  #toolbar:has(.menu-panel.open) { z-index: 40; }
   .menu-panel .item { display: block; width: 100%; text-align: left;
     border: none; background: none; padding: 7px 10px; font-size: 13px;
     cursor: pointer; box-sizing: border-box; border-radius: var(--r-sm); }
@@ -162,8 +170,10 @@
   .menu-panel label.item { display: flex; align-items: center; gap: 8px;
     cursor: pointer; }
   .menu-panel label.item input { margin: 0; accent-color: var(--accent); }
-  .menu-panel .sep { border-top: 1px solid var(--line); margin: 6px 4px;
-    height: 0; width: auto; background: none; }
+  /* `#toolbar .sep` is the upright divider between header buttons; a
+     divider inside a header menu is a line across the menu. */
+  .menu-panel .sep, #toolbar .menu-panel .sep { border-top: 1px solid var(--line);
+    margin: 6px 4px; height: 0; width: auto; background: none; }
   #error { position: fixed; top: var(--bar); left: 0; right: 0; z-index: 10;
     background: #fdd; color: #900; padding: 6px 12px; display: none; }
   #linkNotice { position: fixed; top: var(--bar); left: 0; right: 0; z-index: 11;
@@ -290,7 +300,7 @@
   .node.dragging { filter: drop-shadow(0 6px 10px rgba(16,24,40,.22)); }
   /* Connect is waiting for its second click (spec 0046). */
   body.connecting .node { cursor: crosshair; }
-  body.connecting #activityHint, body.connecting #stakeholderHint {
+  body.connecting .editbar-hint {
     color: var(--accent); font-weight: 650; }
   .lane rect.lane-body { stroke: #d5dbe3; stroke-width: 1; rx: 12; }
   .lane text { fill: #1c2430; font-size: 13px; font-weight: 650;
@@ -314,40 +324,29 @@
     padding: 4px 10px; border-radius: 8px; border: 1px solid #d5d8de;
     background: #fff; cursor: pointer; }
   #edgePopover button:hover { background: var(--accent-soft); border-color: var(--accent-line); }
-  #activityBar, #stakeholderBar { position: fixed; bottom: 16px; left: 16px; top: auto;
-    z-index: 16; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
-    max-width: min(720px, calc(100% - 80px));
+  /* One edit bar for every diagram (spec 0057): top centre, under the
+     header, clear of the legend in the bottom-left corner. */
+  .editbar { position: fixed; top: calc(var(--bar) + 10px); bottom: auto;
+    left: 50%; transform: translateX(-50%); z-index: 16;
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    width: max-content; max-width: min(760px, calc(100% - 140px));
     background: rgba(255,255,255,.96); border: 1px solid #d5dbe3;
     border-radius: 12px; padding: 6px; box-shadow: 0 2px 10px rgba(20,30,50,.08); }
-  #activityBar.hidden { display: none; }
-  #contextBar { position: fixed; bottom: 16px; left: 16px; z-index: 16;
-    display: flex; gap: 6px; align-items: center;
-    background: rgba(255,255,255,.96); border: 1px solid #d5dbe3;
-    border-radius: 12px; padding: 6px; box-shadow: 0 2px 10px rgba(20,30,50,.08); }
-  #contextBar.hidden { display: none; }
-  #contextBar button { font: inherit; font-size: 13px; min-height: 32px;
-    padding: 4px 10px; border-radius: 8px; border: 1px solid #d5d8de;
-    background: #fff; cursor: pointer; }
-  #contextBar button:hover { background: var(--accent-soft); border-color: var(--accent-line); }
-  #contextHint { color: #5c6b7a; font-size: 12px; padding: 0 6px; }
-  #contextHint.err { color: #b3261e; }
-  #stakeholderBar.hidden { display: none; }
-  /* top centre: the legend and the bars of other views use the bottom-left corner */
-  #stakeholderBar { top: calc(var(--bar) + 10px); bottom: auto; left: 50%;
-    transform: translateX(-50%); max-width: min(720px, calc(100% - 140px)); }
+  .editbar.hidden { display: none; }
   /* the chat panel takes the right 400px: centre the bar in what is left,
      clear of the zoom bar that moved beside the panel */
-  body.assistant-open #stakeholderBar { left: calc((100vw - min(400px, 100vw)) / 2);
-    max-width: min(720px, calc(100vw - min(400px, 100vw) - 160px)); }
-  #activityBar button, #stakeholderBar button { font: inherit; font-size: 13px; min-height: 32px;
+  body.assistant-open .editbar { left: calc((100vw - min(400px, 100vw)) / 2);
+    max-width: min(760px, calc(100vw - min(400px, 100vw) - 160px)); }
+  .editbar button { font: inherit; font-size: 13px; min-height: 32px;
     padding: 4px 10px; border-radius: 8px; border: 1px solid #d5d8de;
     background: #fff; cursor: pointer; }
-  #activityBar button:hover:not(:disabled), #stakeholderBar button:hover:not(:disabled) {
+  .editbar button:hover:not(:disabled) {
     background: var(--accent-soft); border-color: var(--accent-line); }
-  #activityBar button:disabled, #stakeholderBar button:disabled { color: #9aa3ad;
-    background: #f8f9fb; cursor: default; }
-  #activityHint, #stakeholderHint { color: #5c6b7a; font-size: 12px; padding: 0 6px; }
-  #stakeholderHint.bad { color: #a12622; }
+  .editbar button:disabled { color: #9aa3ad; background: #f8f9fb; cursor: default; }
+  .editbar-sep { width: 1px; align-self: stretch; margin: 2px 2px;
+    background: #d5dbe3; }
+  .editbar-hint { color: #5c6b7a; font-size: 12px; padding: 0 6px; }
+  .editbar-hint.bad { color: #a12622; }
   #actInline { position: fixed; z-index: 24; font: inherit; font-size: 14px;
     padding: 6px 8px; border-radius: 8px; border: 1px solid #1a6bbf;
     min-width: 160px; box-shadow: 0 4px 16px rgba(20,30,50,.16); }
@@ -457,11 +456,13 @@
   #modalBody { padding: 6px 20px 4px; overflow-y: auto; flex: 1; }
   #modalBody p { margin: 0 0 8px; color: #475467; line-height: 1.45; }
   #modalBody label { font-size: 13px; font-weight: 600; color: #344054; }
-  #modalBody input[type=text], #modalBody select { width: 100%;
+  #modalBody input[type=text], #modalBody select, #modalBody textarea { width: 100%;
     box-sizing: border-box; font: inherit; font-size: 14px; min-height: 38px;
     padding: 6px 10px; border: 1px solid var(--line-strong);
     border-radius: var(--r); background: var(--surface); color: var(--ink); }
-  #modalBody input[type=text]:focus, #modalBody select:focus { outline: none;
+  #modalBody textarea { resize: vertical; line-height: 1.45; }
+  #modalBody input[type=text]:focus, #modalBody select:focus,
+  #modalBody textarea:focus { outline: none;
     border-color: var(--accent); box-shadow: var(--focus); }
   #modalFoot { padding: 14px 20px 18px;
     display: flex; justify-content: flex-end; gap: 8px; }
@@ -489,6 +490,20 @@
     font: inherit; font-size: 12px; background: #f1f3f6;
     border: 1px solid var(--line-strong); border-bottom-width: 2px;
     border-radius: 5px; }
+  /* documentation from a cloud drive (spec 0064) */
+  #docClouds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+  #docClouds .docCloudBtn.active { border-color: var(--accent);
+    background: var(--accent-soft); }
+  #docCloudSteps { margin: 0 0 12px; padding: 10px 12px 10px 30px;
+    background: #f6f8fb; border-radius: var(--r); color: #344054;
+    line-height: 1.45; }
+  #docCloudSteps li { margin: 2px 0; }
+  #docCloudSteps.hidden { display: none; }
+  #docLinkHint { min-height: 18px; margin: 4px 0 8px; font-size: 12px;
+    color: var(--muted); }
+  #modalBody p.docLocal { font-size: 13px; }
+  #modalBody p.docLocal button { margin-left: 6px; min-height: 30px;
+    padding: 3px 10px; }
   #browsePath { color: #666; font-size: 12px; margin: 10px 0 4px;
     word-break: break-all; }
   #browseList { border: 1px solid var(--line); border-radius: var(--r); max-height: 260px;
@@ -518,7 +533,8 @@
   }
   #sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: #ddd;
     margin: 4px auto 10px; }
-  #sheet h2 { font-size: 18px; margin: 0 8px 2px 0; }
+  #sheet h2 { font-size: 18px; margin: 0 8px 2px 0; padding-right: 92px;
+    overflow-wrap: anywhere; }
   #sheet .kind { color: #777; font-size: 12px; margin: 0 0 10px; }
   #sheet .doc { white-space: pre-wrap; font-size: 15px; line-height: 1.45; margin: 0 0 12px; }
   #sheet .doc:empty, #sheet .doc.hidden { display: none; }
@@ -533,6 +549,12 @@
     border: 1px solid #e4e6eb; background: #fafbfc; min-height: 44px; cursor: pointer; }
   #sheet button.row small { display: block; color: #555; font-size: 13px;
     white-space: pre-wrap; margin-top: 2px; }
+  /* Edit the element's name and description (spec 0072) */
+  #editSheet { position: absolute; top: 14px; right: 52px; font: inherit;
+    font-size: 13px; padding: 4px 12px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--line-strong); background: #fff; color: var(--accent); }
+  #editSheet:hover { background: var(--accent-soft); }
+  #editSheet[hidden] { display: none; }
   #closeSheet { position: absolute; top: 10px; right: 12px; border: none;
     background: none; font-size: 22px; line-height: 1; padding: 8px; color: #666;
     cursor: pointer; }
@@ -562,15 +584,12 @@
     color: var(--muted); white-space: nowrap; }
   /* everything on the canvas starts to the right of the panel */
   #canvas { margin-left: var(--nav); width: calc(100% - var(--nav)); }
-  #tree, #legend, #activityBar, #contextBar, #quickAdd, #warnings, #error,
+  #tree, #legend, #quickAdd, #warnings, #error,
   #linkNotice { margin-left: var(--nav); }
-  #stakeholderBar, #emptyHint { margin-left: calc(var(--nav) / 2); }
+  #activityBar, #contextBar, #stakeholderBar, #emptyHint { margin-left: calc(var(--nav) / 2); }
   body.has-nav #quickAdd { max-width: min(680px, calc(100vw - 88px - var(--nav))); }
-  body.has-nav #activityBar, body.has-nav #stakeholderBar {
-    max-width: min(720px, calc(100% - 80px - var(--nav))); }
-  /* centred bars size to their buttons, not to the half of the page
-     that is left of their anchor */
-  #stakeholderBar { width: max-content; }
+  body.has-nav .editbar {
+    max-width: min(760px, calc(100% - 140px - var(--nav))); }
   @media (max-width: 899.98px) { body.has-nav #sheet { left: var(--nav); } }
   #toolbar #navBtn { display: none; }
   /* A phone has no room for a panel: the header button slides it in. */
@@ -602,12 +621,27 @@
   #overview .ov-card { background: var(--surface); border: 1px solid var(--line);
     border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
   #ovHero { display: flex; gap: 22px; align-items: center; padding: 20px 22px; }
-  #ovPicture { flex: none; width: 172px; height: 128px; border-radius: var(--r);
+  #ovPicture { flex: none; width: 258px; height: 192px; border-radius: var(--r);
     background: var(--accent-soft); border: 1px solid var(--accent-line);
     display: flex; align-items: center; justify-content: center; overflow: hidden;
-    font-size: 40px; font-weight: 650; color: var(--accent-strong); }
+    font-size: 60px; font-weight: 650; color: var(--accent-strong); }
+  /* editable: the picture's place opens the picture popup (spec 0056) */
+  #ovPicture.ov-pickable { cursor: pointer; }
+  #ovPicture.ov-pickable:hover { border-color: var(--accent); }
+  #ovPicture.ov-empty { border-style: dashed; font-size: 72px; font-weight: 400; }
+  #ovPictureDrop { border: 2px dashed var(--line-strong); border-radius: var(--r);
+    padding: 28px 16px; text-align: center; color: var(--muted); font-size: 14px; }
+  #ovPictureDrop.ov-drop { border-color: var(--accent); background: var(--accent-soft);
+    color: var(--ink); }
+  #ovPictureDrop p { margin: 0 0 12px; }
   #ovPicture img { width: 100%; height: 100%; object-fit: contain;
     background: var(--surface); }
+  /* a picture dragged over the product card (spec 0051) */
+  #ovHero.ov-drop { outline: 2px dashed var(--accent); outline-offset: -6px; }
+  #ovHero.ov-drop #ovPicture { background: var(--accent-soft);
+    border-style: dashed; border-color: var(--accent); }
+  #ovHero.ov-drop #ovPicture img { opacity: .35; }
+  #ovPicture.busy { opacity: .5; }
   #ovIntro { min-width: 0; }
   #ovName { font-size: 24px; font-weight: 650; margin: 0 0 4px; line-height: 1.2;
     overflow-wrap: anywhere; }
@@ -673,7 +707,13 @@
   .ov-step.open .ov-mark { border-color: var(--accent);
     background: radial-gradient(var(--accent) 45%, transparent 50%); }
   .ov-step.next .ov-mark { border-color: var(--accent); }
-  .ov-step.later { color: var(--muted); }
+  .ov-step.later, .ov-step.optional { color: var(--muted); }
+  .ov-step.ov-free .ov-mark { border-color: var(--accent); color: var(--accent);
+    font-size: 12px; line-height: 1; }
+  #ovMethodList .ov-step-group { padding: 8px 16px 4px; font-size: 12px;
+    font-weight: 600; color: var(--muted); text-transform: uppercase;
+    letter-spacing: .04em; border-top: 1px solid var(--line); }
+  .ov-step .ov-act { flex: none; }
   .ov-step .ov-step-name { font: inherit; color: inherit; background: none;
     border: none; padding: 0; text-align: left; cursor: pointer; }
   .ov-step button.ov-step-name:hover { color: var(--accent);
@@ -698,9 +738,16 @@
   .ov-diff.changed .ov-sign { color: var(--accent); }
   .ov-diff.removed .ov-sign { color: var(--danger); }
   .ov-diff.removed .ov-name { text-decoration: line-through; color: var(--muted); }
+  .ov-diff .ov-what { min-width: 0; display: flex; flex-wrap: wrap;
+    column-gap: 8px; align-items: baseline; }
+  .ov-diff .ov-context { font-size: 12.5px; color: var(--muted); }
   .ov-diff .ov-kind { margin-left: auto; font-size: 12px; color: var(--muted);
     white-space: nowrap; }
   .ov-diff.more { color: var(--muted); }
+  #ovChangeList button.ov-diff.more { width: 100%; font: inherit; font-size: 13.5px;
+    text-align: left; background: none; border: 0; border-top: 1px solid var(--line);
+    padding: 6px 16px 6px 40px; cursor: pointer; color: var(--accent); }
+  #ovChangeList button.ov-diff.more:hover { text-decoration: underline; }
   /* the reports of one connected model, newest first, like a commit log */
   .ov-conn details.ov-log { margin-top: 6px; font-size: 12.5px; }
   .ov-conn details.ov-log summary { cursor: pointer; color: var(--muted);
@@ -741,15 +788,8 @@
   <button type="button" id="navBtn" class="icon" aria-label="Overview and views" aria-expanded="false" title="Overview and views">&#9776;</button>
   <button type="button" id="projectLabel" title="Rename this project" disabled></button>
   <div class="menu-wrap" id="projectWrap">
-    <button type="button" id="projectsBtn" title="Open a recent project">Projects</button>
+    <button type="button" id="projectsBtn" title="Open a project or an example">Projects</button>
     <div id="projectMenu" class="menu-panel" role="menu"></div>
-  </div>
-  <div class="menu-wrap" id="exampleWrap">
-    <button type="button" id="exampleBtn" title="Open an example project">Example</button>
-    <div id="exampleMenu" class="menu-panel" role="menu">
-      <button type="button" class="item" id="exampleInsulin" data-example="example">Insulin pump</button>
-      <button type="button" class="item" id="exampleInfusion" data-example="infusion">Infusion pump (SysML v2 Masterclass)</button>
-    </div>
   </div>
   <span class="sep"></span>
   <button type="button" id="copyLinkBtn" title="Copy a link to this project and view">Copy link</button>
@@ -841,26 +881,30 @@
   </form>
   <p id="qaMsg" role="status"></p>
 </div>
-<div id="activityBar" class="hidden">
+<!-- Every diagram's edit bar is the same toolbar (spec 0057): add
+     buttons, a divider, selection buttons, then the hint. -->
+<div id="activityBar" class="editbar hidden" role="toolbar" aria-label="Edit activity">
   <button type="button" id="addLaneBtn">Add stakeholder</button>
   <button type="button" id="addActivityBtn">New activity</button>
-  <button type="button" id="actRenameBtn" disabled>Rename</button>
-  <button type="button" id="actDeleteBtn" disabled>Delete</button>
+  <span class="editbar-sep" aria-hidden="true"></span>
   <button type="button" id="actConnectBtn" disabled>Connect</button>
   <button type="button" id="actDecisionBtn" disabled>Decision</button>
   <button type="button" id="actForkBtn" disabled>Fork</button>
-  <span id="activityHint">Click a lane to add a step</span>
+  <button type="button" id="actRenameBtn" disabled>Rename</button>
+  <button type="button" id="actDeleteBtn" disabled>Delete</button>
+  <span id="activityHint" class="editbar-hint" role="status">Click a lane to add a step</span>
 </div>
-<div id="stakeholderBar" class="hidden" aria-label="Edit stakeholders">
+<div id="stakeholderBar" class="editbar hidden" role="toolbar" aria-label="Edit stakeholders">
   <button type="button" id="shAddBtn">Add stakeholder</button>
   <button type="button" id="shNeedBtn">Add need</button>
+  <span class="editbar-sep" aria-hidden="true"></span>
   <button type="button" id="shConnectBtn" disabled>Connect</button>
   <button type="button" id="shDisconnectBtn" disabled>Delete connection</button>
-  <span id="stakeholderHint" role="status"></span>
+  <span id="stakeholderHint" class="editbar-hint" role="status"></span>
 </div>
-<div id="contextBar" class="hidden">
+<div id="contextBar" class="editbar hidden" role="toolbar" aria-label="Edit context">
   <button type="button" id="addEntityBtn">Add external entity</button>
-  <span id="contextHint" role="status"></span>
+  <span id="contextHint" class="editbar-hint" role="status">Right-click the canvas to add an entity there</span>
 </div>
 <input id="actInline" type="text" hidden autocomplete="off" aria-label="Step name">
 <div id="edgePopover" class="hidden" role="menu">
@@ -935,6 +979,7 @@
 </div>
 <aside id="sheet" aria-live="polite">
   <div class="grab"></div>
+  <button type="button" id="editSheet" title="Edit the name and description">Edit</button>
   <button type="button" id="closeSheet" aria-label="Close">×</button>
   <h2 id="sheetName"></h2>
   <p class="kind" id="sheetKind"></p>
@@ -1072,6 +1117,16 @@ if (window.ResizeObserver) {
   const bar = document.getElementById("toolbar");
   if (bar) new ResizeObserver(() => chromeTop()).observe(bar);
 }
+// Where the drawing may start: below the header and below the edit bar
+// that sits at the top centre (spec 0057), when one is shown.
+function canvasTop() {
+  let top = chromeTop();
+  for (const bar of document.querySelectorAll(".editbar")) {
+    if (bar.classList.contains("hidden") || !bar.getClientRects().length) continue;
+    top = Math.max(top, bar.getBoundingClientRect().bottom + 8);
+  }
+  return top;
+}
 const TREE_WIDTH = 260;
 
 const svg = document.getElementById("canvas");
@@ -1118,6 +1173,7 @@ let overviewData = null;           // last /api/overview answer
 let overviewSince = "visit";       // what "What changed" compares with:
                                    // "visit" or a baseline id (spec 0049)
 let overviewVisit = null;          // this browser's record of the last visit
+let overviewChangesAll = false;    // "What changed" shows every row (spec 0070)
 let expertMode = false;            // Expert mode: tree, Display, More (spec 0044).
                                    // A choice for this page, never saved (spec 0047)
 let treeQuery = "";                // filter text for the element tree
@@ -1143,13 +1199,23 @@ function isContextView(v) {
   return text.includes("context");
 }
 
-// A decomposition view shows the system and its chunks: composition only.
-// The connections between chunks belong on the interconnections view, so
-// connector edges are not drawn here (spec 0035). Same name/id test.
+// A decomposition view shows the system, its subsystems and their
+// components: composition only. The connections between them belong on the interconnections view, so
+// connector edges are not drawn here (spec 0035), and the lines that are
+// drawn carry no label (spec 0073). Same name/id test.
 function isDecompositionView(v) {
   if (!v || v.kind === "activity") return false;
   const text = ((v.name || "") + " " + (v.id || "")).toLowerCase();
   return text.includes("decomposition");
+}
+
+// An interconnections view shows what the parts of the system exchange:
+// connectors. The composition between a subsystem and its components belongs on the
+// decomposition view, so composition edges are not drawn here (spec 0068).
+function isInterconnectionsView(v) {
+  if (!v || v.kind === "activity") return false;
+  const text = ((v.name || "") + " " + (v.id || "")).toLowerCase();
+  return text.includes("interconnection");
 }
 
 // Context and use-case views are where an interview captures people and
@@ -1604,29 +1670,175 @@ function rectAnchor(n, tx, ty) {
   return { x: cx + dx * t, y: cy + dy * t };
 }
 
-function activityRoute(a, b) {
-  const x1 = a.x + a.w / 2;
-  const y1 = a.y + a.h;
-  const x2 = b.x + b.w / 2;
-  const y2 = b.y;
-  if (y2 >= y1 + 10) {
-    const mid = y1 + Math.max(16, (y2 - y1) / 2);
-    return {
-      d: `M ${x1} ${y1} L ${x1} ${mid} L ${x2} ${mid} L ${x2} ${y2}`,
-      lx: (x1 + x2) / 2, ly: mid - 6,
-    };
-  }
-  const side = x2 >= x1 ? Math.max(a.x + a.w, b.x + b.w) + 18
-                         : Math.min(a.x, b.x) - 18;
-  const top = y2 - 16;
-  const bot = y1 + 16;
-  return {
-    d: `M ${x1} ${y1} L ${x1} ${bot} L ${side} ${bot} L ${side} ${top} L ${x2} ${top} L ${x2} ${y2}`,
-    lx: side + (x2 >= x1 ? 8 : -8), ly: (bot + top) / 2,
-  };
+// Activity arrows are orthogonal and never cross a step or lie on top of
+// another arrow (spec 0054). Every arrow first tries a short route: straight
+// down, out of a decision's side, into a merge's side, across one row, or
+// down-across-down. An arrow none of those fit (it would pass through a
+// step in its column) goes round the side: out of the source's side, down a
+// channel just clear of the steps, into the target's side. Channels and
+// side ports are handed out once per redraw so two detours never share one.
+function actBox(n) {
+  return { l: n.x, r: n.x + n.w, t: n.y, b: n.y + n.h,
+           cx: n.x + n.w / 2, cy: n.y + n.h / 2 };
 }
 
-function updateEdge(e) {
+function actSegHitsNode(p, q, n, pad) {
+  const l = Math.min(p[0], q[0]), r = Math.max(p[0], q[0]);
+  const t = Math.min(p[1], q[1]), b = Math.max(p[1], q[1]);
+  return r > n.x - pad && l < n.x + n.w + pad
+      && b > n.y - pad && t < n.y + n.h + pad;
+}
+
+// two axis-aligned segments on the same line that share more than a point
+function actSegsOverlap(p, q, s, u) {
+  const vert1 = p[0] === q[0], vert2 = s[0] === u[0];
+  const horiz1 = p[1] === q[1], horiz2 = s[1] === u[1];
+  if (vert1 && vert2 && Math.abs(p[0] - s[0]) < 3) {
+    const lo = Math.max(Math.min(p[1], q[1]), Math.min(s[1], u[1]));
+    const hi = Math.min(Math.max(p[1], q[1]), Math.max(s[1], u[1]));
+    return hi - lo > 2;
+  }
+  if (horiz1 && horiz2 && Math.abs(p[1] - s[1]) < 3) {
+    const lo = Math.max(Math.min(p[0], q[0]), Math.min(s[0], u[0]));
+    const hi = Math.min(Math.max(p[0], q[0]), Math.max(s[0], u[0]));
+    return hi - lo > 2;
+  }
+  return false;
+}
+
+function actPathClear(pts, a, b, plan) {
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i - 1], q = pts[i];
+    for (const n of Object.values(nodes)) {
+      if (n === a || n === b) continue;
+      if (actSegHitsNode(p, q, n, 4)) return false;
+    }
+    for (const [s, u] of plan.segs) {
+      if (actSegsOverlap(p, q, s, u)) return false;
+    }
+  }
+  return true;
+}
+
+function actPathD(pts) {
+  return pts.map((p, i) => (i ? "L " : "M ") + p[0] + " " + p[1]).join(" ");
+}
+
+function actTake(plan, e, pts, label, ports) {
+  for (let i = 1; i < pts.length; i++) plan.segs.push([pts[i - 1], pts[i]]);
+  for (const p of ports) plan.ports.add(p);
+  plan.routes.set(e, { d: actPathD(pts), lx: label[0], ly: label[1],
+                       anchor: label[2] || "middle" });
+}
+
+// the short routes, in order of preference
+function actShortRoutes(a, b) {
+  const A = actBox(a), B = actBox(b);
+  const ida = a.data.id, idb = b.data.id;
+  // a fork or join bar is met right above or below the other node
+  const isBar = n => n.data.kind === "fork" || n.data.kind === "join";
+  const clamp = (v, n) => Math.min(Math.max(v, n.x + 4), n.x + n.w - 4);
+  const ax = isBar(a) ? clamp(B.cx, a) : A.cx;
+  const bx = isBar(b) ? clamp(ax, b) : B.cx;
+  const out = [];
+  if (B.t >= A.b + 10) {
+    if (Math.abs(ax - bx) < 1) {
+      const pts = [[ax, A.b], [ax, B.t]];
+      out.push({ pts, ports: [ida + ":B", idb + ":T"],
+                 label: [ax, A.b + Math.max(16, (B.t - A.b) / 2) - 6] });
+      return out;
+    }
+    const right = bx > ax;
+    if (a.data.kind === "decision" && (bx > A.r || bx < A.l)) {
+      const sx = right ? A.r : A.l;
+      out.push({ pts: [[sx, A.cy], [bx, A.cy], [bx, B.t]],
+                 ports: [ida + (right ? ":R" : ":L"), idb + ":T"],
+                 label: [(sx + bx) / 2, A.cy - 6] });
+    }
+    if (b.data.kind === "merge" && (ax > B.r || ax < B.l)) {
+      const ex = right ? B.l : B.r;
+      out.push({ pts: [[ax, A.b], [ax, B.cy], [ex, B.cy]],
+                 ports: [ida + ":B", idb + (right ? ":L" : ":R")],
+                 label: [ax, (A.b + B.cy) / 2] });
+    }
+    const span = B.t - A.b;
+    for (const mid of [A.b + span / 2, A.b + Math.min(14, span / 2),
+                       B.t - Math.min(14, span / 2)]) {
+      const m = Math.round(mid);
+      out.push({ pts: [[ax, A.b], [ax, m], [bx, m], [bx, B.t]],
+                 ports: [ida + ":B", idb + ":T"],
+                 label: [(ax + bx) / 2, m - 6] });
+    }
+  } else if (Math.abs(A.cy - B.cy) < 1 && (B.l > A.r || B.r < A.l)) {
+    const right = B.l > A.r;
+    const sx = right ? A.r : A.l, ex = right ? B.l : B.r;
+    out.push({ pts: [[sx, A.cy], [ex, B.cy]],
+               ports: [ida + (right ? ":R" : ":L"), idb + (right ? ":L" : ":R")],
+               label: [(sx + ex) / 2, A.cy - 6] });
+  }
+  return out;
+}
+
+// round the side: source side -> channel -> target side
+function actDetour(a, b, plan) {
+  const A = actBox(a), B = actBox(b);
+  const ida = a.data.id, idb = b.data.id;
+  const top = Math.min(A.t, B.t), bot = Math.max(A.b, B.b);
+  const left = Math.min(A.l, B.l), right = Math.max(A.r, B.r);
+  const inBand = Object.values(nodes).filter(n =>
+    n.y < bot && n.y + n.h > top && n.x < right && n.x + n.w > left);
+  const edgeR = Math.max(...inBand.map(n => n.x + n.w));
+  const edgeL = Math.min(...inBand.map(n => n.x));
+  let prefer;
+  if (a.data.kind === "decision") prefer = 1;
+  else if (b.data.kind === "merge") prefer = -1;
+  else if (B.t < A.b) prefer = B.cx >= A.cx ? 1 : -1;
+  else prefer = -1;
+  let best = null;
+  for (const s of [prefer, -prefer]) {
+    const pa = ida + (s > 0 ? ":R" : ":L"), pb = idb + (s > 0 ? ":R" : ":L");
+    const sx = s > 0 ? A.r : A.l, ex = s > 0 ? B.r : B.l;
+    let score = (s === prefer ? 0 : 1)
+      + (plan.ports.has(pa) ? 4 : 0) + (plan.ports.has(pb) ? 4 : 0);
+    let x = s > 0 ? edgeR + 16 : edgeL - 16;
+    let pts = null;
+    for (let k = 0; k < 8; k++, x += s * 12) {
+      const cand = [[sx, A.cy], [x, A.cy], [x, B.cy], [ex, B.cy]];
+      if (actPathClear(cand, a, b, plan)) { pts = cand; break; }
+      score += 2;
+    }
+    if (!pts) { pts = [[sx, A.cy], [x, A.cy], [x, B.cy], [ex, B.cy]]; score += 8; }
+    if (!best || score < best.score) {
+      const down = B.cy > A.cy;
+      best = { score, pts, ports: [pa, pb],
+               label: [pts[1][0] + s * 5, A.cy + (down ? 14 : -6),
+                       s > 0 ? "start" : "end"] };
+    }
+  }
+  return best;
+}
+
+function planActivityRoutes() {
+  const plan = { segs: [], ports: new Set(), routes: new Map() };
+  const pending = [];
+  for (const e of edges) {
+    if (!e.path) continue;
+    const a = nodes[e.data.from], b = nodes[e.data.to];
+    if (!a || !b || a === b) continue;
+    const ok = actShortRoutes(a, b).find(c =>
+      c.ports.every(p => !plan.ports.has(p) || p.endsWith(":T") || p.endsWith(":B"))
+      && actPathClear(c.pts, a, b, plan));
+    if (ok) actTake(plan, e, ok.pts, ok.label, ok.ports);
+    else pending.push([e, a, b]);
+  }
+  for (const [e, a, b] of pending) {
+    const r = actDetour(a, b, plan);
+    actTake(plan, e, r.pts, r.label, r.ports);
+  }
+  return plan.routes;
+}
+
+function updateEdge(e, routes) {
   const a = nodes[e.data.from], b = nodes[e.data.to];
   if (!a || !b) return;
   if (a === b) {
@@ -1652,13 +1864,14 @@ function updateEdge(e) {
     return;
   }
   if (e.path) {
-    const route = activityRoute(a, b);
+    const route = (routes && routes.get(e)) || planActivityRoutes().get(e);
+    if (!route) return;
     e.path.setAttribute("d", route.d);
     e.hit.setAttribute("d", route.d);
     if (e.label) {
       e.label.setAttribute("x", route.lx);
       e.label.setAttribute("y", route.ly);
-      e.label.setAttribute("text-anchor", "middle");
+      e.label.setAttribute("text-anchor", route.anchor || "middle");
     }
     return;
   }
@@ -1762,12 +1975,15 @@ function createEdgeEl(data) {
   // stay exempt from the edge-labels Display toggle below. Flow guards
   // (yes/no after a decide) are also always shown. The exception is the
   // context view (spec 0034): its lines only say who touches the system,
-  // so connectors there carry no label at all.
+  // so connectors there carry no label at all. The decomposition view
+  // (spec 0073) labels no line: the box at the far end already names
+  // the part, so the role name on the line only repeats it.
   const traceLabel = isTraceView(activeView) && (
     data.kind === "satisfy" || data.kind === "verify" || data.kind === "derive"
     || data.kind === "refine" || data.kind === "trace"
     || data.kind === "stakeholder" || data.kind === "association");
-  const labelText = data.kind === "stakeholder"
+  const labelText = isDecompositionView(activeView) ? ""
+    : data.kind === "stakeholder"
     ? stakeholderEdgeLabel(data, model && model.nodes)
     : data.kind === "connector" && isContextView(activeView) ? ""
     : data.label;
@@ -1792,7 +2008,10 @@ function stakeholderEdgeLabel(data, nodes) {
     ? "«stakeholder» " + role : "«stakeholder»";
 }
 
-function updateAllEdges() { for (const e of edges) updateEdge(e); }
+function updateAllEdges() {
+  const routes = mode === "activity" ? planActivityRoutes() : null;
+  for (const e of edges) updateEdge(e, routes);
+}
 
 // ---------------------------------------------------------------- legend
 
@@ -1894,30 +2113,58 @@ function autoPlace(force) {
   }
 }
 
-function fitView() {
+// The extent of what is drawn, in diagram coordinates: the boxes and, on
+// an activity diagram, the swimlanes, which reach past the steps.
+function diagramBounds() {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const grow = (x, y, w, h) => {
+    minX = Math.min(minX, x); minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + w); maxY = Math.max(maxY, y + h);
+  };
   for (const id in nodes) {
     const n = nodes[id];
-    minX = Math.min(minX, n.x); minY = Math.min(minY, n.y);
-    maxX = Math.max(maxX, n.x + n.w); maxY = Math.max(maxY, n.y + n.h);
+    grow(n.x, n.y, n.w, n.h);
   }
-  if (minX === Infinity) return;
-  const treeW = treeVisible() ? TREE_WIDTH : 0;
-  const top = chromeTop();
-  const cw = svg.clientWidth - treeW, ch = svg.clientHeight - top;
+  if (minX === Infinity) return null;
+  if (mode === "activity") {
+    for (const b of laneBoxes) grow(b.x, b.y, b.w, b.h);
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+function fitView() {
+  const b = diagramBounds();
+  if (!b) return;
+  const { minX, minY, maxX, maxY } = b;
+  // fit in the part no panel covers: beside the tree, below the header,
+  // left of the zoom buttons and of the open chat (spec 0052)
+  const a = visibleArea();
+  const cw = a.right - a.left, ch = a.bottom - a.top;
   const s = Math.min(1.5, 0.9 * Math.min(cw / (maxX - minX + 1), ch / (maxY - minY + 1)));
   view.s = s;
-  view.tx = treeW + cw / 2 - s * (minX + maxX) / 2;
-  view.ty = top + ch / 2 - s * (minY + maxY) / 2;
+  view.tx = a.left + cw / 2 - s * (minX + maxX) / 2;
+  view.ty = a.top + ch / 2 - s * (minY + maxY) / 2;
   applyView();
 }
 
+// How much of the canvas's right side the open chat panel covers, in
+// pixels (spec 0052). On a screen so narrow that the panel covers nearly
+// all of it, the canvas is treated as uncovered: there is no room beside.
+function chatCover() {
+  if (!document.body.classList.contains("assistant-open")) return 0;
+  const panel = document.getElementById("assistantPanel");
+  const w = panel ? panel.offsetWidth : 0;
+  const treeW = treeVisible() ? TREE_WIDTH : 0;
+  return svg.clientWidth - treeW - w >= 240 ? w : 0;
+}
+
 // The part of the canvas no panel covers: right of the tree, below the
-// header, left of the zoom buttons. In svg client coordinates.
+// header, left of the zoom buttons and of the chat. In svg client coordinates.
 function visibleArea() {
   const left = treeVisible() ? TREE_WIDTH : 0;
-  const top = chromeTop();
-  return { left, top, right: svg.clientWidth - 64, bottom: svg.clientHeight };
+  const top = canvasTop();
+  return { left, top, right: svg.clientWidth - chatCover() - 64,
+           bottom: svg.clientHeight };
 }
 
 // A camera is stored as a pan in pixels, so one saved in a wider window,
@@ -1928,13 +2175,9 @@ function visibleArea() {
 //   that fits it): fit it, the saved camera was an overview;
 // - otherwise the user zoomed in on purpose, and the camera stays.
 function recenterIfClipped() {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const id in nodes) {
-    const n = nodes[id];
-    minX = Math.min(minX, n.x); minY = Math.min(minY, n.y);
-    maxX = Math.max(maxX, n.x + n.w); maxY = Math.max(maxY, n.y + n.h);
-  }
-  if (minX === Infinity || !svg.clientWidth) return;
+  const b = diagramBounds();
+  if (!b || !svg.clientWidth) return;
+  const { minX, minY, maxX, maxY } = b;
   const a = visibleArea();
   const aw = a.right - a.left, ah = a.bottom - a.top;
   const w = (maxX - minX) * view.s, h = (maxY - minY) * view.s;
@@ -2216,13 +2459,19 @@ async function openActivity(ownerId) {
 }
 
 // vertical swimlanes: each stakeholder is a column; succession goes downward
-const ACT_COL_W = 220, ACT_ROW_H = 108, ACT_MARGIN = 24;
-const ACT_LANE_HEADER = 44, ACT_NODE_INSET = 28;
+const ACT_COL_W = 220, ACT_MARGIN = 24, ACT_LANE_HEADER = 44;
+// Rows are as tall as their tallest node, and the gap between two rows is
+// 1.5 times the height of a step (spec 0054). ACT_STEP_H is a one-line
+// step, used when the diagram has no step to measure yet.
+const ACT_STEP_H = 30, ACT_ROW_GAP = 1.5;
+const ACT_ROW_H = ACT_STEP_H * (1 + ACT_ROW_GAP);
 const LANE_COLORS = ["#e7f0fb", "#e7f6ee", "#fbf3e0", "#f3eefe", "#fdecea", "#e7f7f6"];
 const LANE_HEADS = ["#c5daf6", "#c6ead4", "#f3e2b8", "#ddd4f6", "#f6d0cb", "#c9ebe6"];
 
-function activityLaneX(col) {
-  return ACT_MARGIN + col * ACT_COL_W + ACT_NODE_INSET;
+// nodes sit centred in their lane, so an arrow between two steps of one
+// lane is a straight line
+function activityLaneCenter(col) {
+  return ACT_MARGIN - 8 + col * ACT_COL_W + ACT_COL_W / 2;
 }
 
 function activityNodeKind(name, act) {
@@ -2330,6 +2579,12 @@ function autoPlaceActivity() {
   for (const name of ordered) {
     const kind = activityNodeKind(name, act);
     let depth = depths[name] || 0;
+    // below every step that leads into it, including one pushed down
+    // because its cell was taken (a back edge of a loop does not count)
+    for (const p of preds[name] || []) {
+      if (placedDepth[p] != null && (depths[p] || 0) < (depths[name] || 0))
+        depth = Math.max(depth, placedDepth[p] + 1);
+    }
     if (kind === "action" || kind === "decision" || kind === "merge") {
       const col = colFor(name);
       while (occupied[col + ":" + depth]) depth += 1;
@@ -2339,22 +2594,45 @@ function autoPlaceActivity() {
     maxDepth = Math.max(maxDepth, depth);
   }
 
+  // row heights, then row tops: each row is as tall as its tallest node
+  // and rows are ACT_ROW_GAP step heights apart; empty rows take no room
+  const rowH = {};
+  let stepH = Infinity;
+  for (const name of act.flow || []) {
+    const n = nodes[activityNodeId(activityOwner, name)];
+    if (!n) continue;
+    const r = placedDepth[name] || 0;
+    rowH[r] = Math.max(rowH[r] || 0, n.h);
+    if (activityNodeKind(name, act) === "action") stepH = Math.min(stepH, n.h);
+  }
+  if (!isFinite(stepH)) stepH = ACT_STEP_H;
+  const gap = Math.round(ACT_ROW_GAP * stepH);
+  const rowTop = {};
+  let rowY = ACT_MARGIN + ACT_LANE_HEADER;
+  let bottom = rowY;
+  for (let r = 0; r <= maxDepth; r++) {
+    if (rowH[r] == null) continue;
+    rowTop[r] = rowY;
+    bottom = rowY + rowH[r];
+    rowY = bottom + gap;
+  }
+
   for (const name of act.flow || []) {
     const id = activityNodeId(activityOwner, name);
     const n = nodes[id];
     if (!n) continue;
     const kind = activityNodeKind(name, act);
-    let laneX = activityLaneX(colFor(name));
+    let center = activityLaneCenter(colFor(name));
     if (kind === "start" || kind === "end") {
-      const mid = laneOrder.length
+      center = laneOrder.length
         ? (ACT_MARGIN - 8) + (laneOrder.length * ACT_COL_W) / 2
-        : ACT_MARGIN + 90;
-      laneX = mid - n.w / 2;
+        : activityLaneCenter(0);
     }
+    const laneX = Math.round(center - n.w / 2);
+    const r = placedDepth[name] || 0;
     n.laneX = laneX;
     n.x = laneX;
-    n.y = ACT_MARGIN + ACT_LANE_HEADER + (placedDepth[name] || 0) * ACT_ROW_H;
-    if (kind === "fork" || kind === "join") n.y += 16;
+    n.y = rowTop[r] + Math.round((rowH[r] - n.h) / 2);
     n.el.dataset.laneX = String(laneX);
     n.el.setAttribute("transform", `translate(${n.x},${n.y})`);
   }
@@ -2375,8 +2653,8 @@ function autoPlaceActivity() {
     if (cols.length < 2) continue;
     const left = Math.min(...cols);
     const right = Math.max(...cols);
-    const x = activityLaneX(left);
-    const w = Math.max(72, activityLaneX(right) + 148 - x);
+    const x = Math.round(activityLaneCenter(left) - 74);
+    const w = Math.max(72, Math.round(activityLaneCenter(right) + 74 - x));
     n.x = x;
     n.w = w;
     n.laneX = x;
@@ -2388,7 +2666,7 @@ function autoPlaceActivity() {
   laneLayer.innerHTML = "";
   laneBoxes = [];
   if (!laneOrder.length) return;
-  const height = ACT_MARGIN + ACT_LANE_HEADER + (maxDepth + 1) * ACT_ROW_H + 48;
+  const height = bottom + 32 - (ACT_MARGIN - 8);
   laneOrder.forEach((role, i) => {
     const x = ACT_MARGIN + i * ACT_COL_W - 8;
     const y = ACT_MARGIN - 8;
@@ -2455,6 +2733,7 @@ function syncActivityBar() {
     hint.textContent = connectFrom
       ? "Click the step this connects to"
       : "Click a lane to add a step";
+    hint.classList.remove("bad");
   }
   if (typeof syncStakeholderBar === "function") syncStakeholderBar();
   if (typeof syncConnecting === "function") syncConnecting();
@@ -2500,13 +2779,16 @@ async function activityEdit(body) {
   } catch (err) {
     setSaveStatus("error");
     const hint = document.getElementById("activityHint");
-    if (hint) hint.textContent = "Could not update the diagram";
+    if (hint) { hint.textContent = "Could not update the diagram"; hint.classList.add("bad"); }
     return;
   }
   if (!res.ok || data.error) {
     setSaveStatus("error");
     const hint = document.getElementById("activityHint");
-    if (hint) hint.textContent = data.error || "Could not update the diagram";
+    if (hint) {
+      hint.textContent = data.error || "Could not update the diagram";
+      hint.classList.add("bad");
+    }
     if (switchedAway(data)) return;
     return;
   }
@@ -2544,6 +2826,8 @@ function formModal(title, fields, onSubmit, validate) {
           `<option value="${escapeHtml(o.value)}"`
           + (o.value === (f.value || "") ? " selected" : "")
           + `>${escapeHtml(o.label)}</option>`).join("") + `</select>`
+      : f.multiline
+      ? `<textarea id="fld-${f.id}" rows="${f.rows || 4}">${escapeHtml(f.value || "")}</textarea>`
       : `<input type="text" id="fld-${f.id}" autocomplete="off"`
         + (f.suggestions ? ` list="fld-${f.id}-list"` : "")
         + ` value="${escapeHtml(f.value || "")}">`
@@ -2882,10 +3166,14 @@ function buildBddNodesEdges() {
   // connector between two types duplicates the one between their usages.
   // Connectors belong on the interconnections view: the decomposition view
   // (spec 0035) and the traceability view (spec 0045) draw none.
+  // Composition belongs on the decomposition view: the interconnections
+  // view (spec 0068) draws none.
   const noConnectors = isDecompositionView(activeView) || isTraceView(activeView);
+  const noComposition = isInterconnectionsView(activeView);
   const shown = model.edges.filter(d =>
     d.from in nodes && d.to in nodes && !hiddenEdges.has(edgeKey(d))
     && !(noConnectors && d.kind === "connector")
+    && !(noComposition && d.kind === "composition")
     && !(d.usageId && d.usageId in nodes)
     && !(d.fromUsage && d.fromUsage in nodes && d.toUsage in nodes));
   const pairCount = {};
@@ -3070,22 +3358,16 @@ function applyTreePanel() {
   layoutChrome();
 }
 
-// The tree panel, the legend, the activity and context bars, and the
-// warnings banner share the left edge (spec 0041). Keep them all right of
-// the tree, and lift the legend above an edit bar along the bottom.
+// The tree panel, the legend, the quick-add forms and the warnings banner
+// share the left edge (spec 0041). Keep them all right of the tree.
 function layoutChrome() {
   const left = (treeVisible() ? TREE_WIDTH : 0) + 12;
   const legend = document.getElementById("legend");
-  let lift = 10;
-  for (const id of ["activityBar", "contextBar"]) {
-    const bar = document.getElementById(id);
-    if (!bar) continue;
-    bar.style.left = left + "px";
-    if (bar.getClientRects().length) lift = Math.max(lift, 16 + bar.offsetHeight + 8);
-  }
+  // The edit bars sit at the top centre (spec 0057), so the legend keeps
+  // its place in the corner.
   if (legend) {
     legend.style.left = left + "px";
-    legend.style.bottom = lift + "px";
+    legend.style.bottom = "10px";
   }
   const qa = document.getElementById("quickAdd");
   if (qa) qa.style.left = left + "px";
@@ -3876,22 +4158,104 @@ function showShortcuts() {
   close.focus();
 }
 
+// Cloud drives a documentation link can come from (spec 0064). The dialog
+// opens the drive's own page in a new tab, where the user signs in as
+// usual, and walks them through copying a share link. No token or app
+// registration is involved: the stored link is a plain https URL.
+const DOC_CLOUDS = [
+  { id: "gdrive", name: "Google Drive",
+    open: "https://drive.google.com/drive/my-drive",
+    hosts: /(^|\.)(drive|docs)\.google\.com$/,
+    share: "Right-click the file → <b>Share</b> → <b>Copy link</b>. Under "
+      + "<i>General access</i>, choose who may open it." },
+  { id: "sharepoint", name: "SharePoint / OneDrive",
+    open: "https://www.office.com/launch/sharepoint",
+    hosts: /(\.sharepoint\.com|(^|\.)onedrive\.live\.com|^1drv\.ms)$/,
+    share: "Select the file → <b>Share</b> (or <b>Copy link</b>). Check the "
+      + "link setting says who may open it, then copy the link." },
+  { id: "dropbox", name: "Dropbox",
+    open: "https://www.dropbox.com/home",
+    hosts: /((^|\.)dropbox\.com|^db\.tt)$/,
+    share: "Hover over the file → <b>Share</b> → <b>Copy link</b>." },
+];
+
+// the DOC_CLOUDS entry whose share links look like `link`, or null
+function docCloudOf(link) {
+  if (!/^https?:\/\//i.test(String(link || "").trim())) return null;
+  let host;
+  try { host = new URL(String(link).trim()).hostname.toLowerCase(); }
+  catch (e) { return null; }
+  return DOC_CLOUDS.find(c => c.hosts.test(host)) || null;
+}
+
+// what a stored documentation link is called on the menu and the sheet:
+// the drive's name for a cloud link, the file name for a path, nothing
+// for another web link (its last segment is rarely a name)
+function docLinkLabel(link) {
+  const cloud = docCloudOf(link);
+  if (cloud) return cloud.name;
+  if (/^https?:\/\//i.test(link)) return "";
+  return String(link).split(/[\\/]/).pop();
+}
+
+// the hint under the dialog's field: what the typed value will link to
+function docLinkHint(value) {
+  const v = String(value || "").trim();
+  if (!v) return "";
+  const cloud = docCloudOf(v);
+  if (cloud) return `✓ ${cloud.name} link`;
+  if (/^https?:\/\//i.test(v)) return "✓ Web link";
+  return "File in the model folder (or a path from it)";
+}
+
 // Opens the "Add/Edit documentation link" dialog for element `id`, with
 // `initial` pre-filled in the path/URL field (the existing link, or a path
 // just picked via the folder browser).
 function openDocDialog(id, initial) {
   modalHead.textContent = initial ? "Edit documentation link" : "Add documentation link";
+  const clouds = DOC_CLOUDS.map(c =>
+    `<button type="button" class="docCloudBtn" data-cloud="${c.id}">${c.name}</button>`
+  ).join("");
   modalBody.innerHTML = `
-    <p>Path or URL of the documentation (e.g. a PDF). Relative paths are
-    resolved from the model file's folder. Leave empty to remove the link.</p>
-    <input type="text" id="docPathInput" value="${escapeHtml(initial || "")}">
-    <div style="margin-top:8px"><button type="button" id="browseBtn">Browse folder…</button></div>
+    <p>Link a file from your cloud drive: choose the drive, sign in there,
+    and copy the file's share link.</p>
+    <div id="docClouds">${clouds}</div>
+    <ol id="docCloudSteps" class="hidden"></ol>
+    <label for="docPathInput">Share link, web address or file path</label>
+    <input type="text" id="docPathInput" value="${escapeHtml(initial || "")}"
+      placeholder="Paste the share link here">
+    <div id="docLinkHint"></div>
+    <p class="docLocal">Or link a file next to the model (relative paths are
+    resolved from the model folder):
+    <button type="button" id="browseBtn">Browse folder…</button></p>
+    <p class="docLocal">Leave the field empty to remove the link.</p>
   `;
   modalFoot.innerHTML = `
     <button type="button" id="docCancelBtn">Cancel</button>
     <button type="button" id="docOkBtn">OK</button>
   `;
   const input = document.getElementById("docPathInput");
+  const hint = document.getElementById("docLinkHint");
+  const showHint = () => { hint.textContent = docLinkHint(input.value); };
+  input.addEventListener("input", showHint);
+  showHint();
+  modalBody.querySelectorAll(".docCloudBtn").forEach(btn => {
+    btn.onclick = () => {
+      const cloud = DOC_CLOUDS.find(c => c.id === btn.dataset.cloud);
+      window.open(cloud.open, "_blank", "noopener");
+      modalBody.querySelectorAll(".docCloudBtn").forEach(b =>
+        b.classList.toggle("active", b === btn));
+      const steps = document.getElementById("docCloudSteps");
+      steps.innerHTML = `
+        <li>Sign in to <b>${cloud.name}</b> in the tab that just opened
+        (if it did not open, allow pop-ups for this page and click again).</li>
+        <li>Find the documentation file.</li>
+        <li>${cloud.share}</li>
+        <li>Come back here, paste the link into the field and click <b>OK</b>.</li>`;
+      steps.classList.remove("hidden");
+      input.focus();
+    };
+  });
   const submit = () => {
     const v = input.value.trim();
     if (v) layout.docs[id] = v; else delete layout.docs[id];
@@ -4137,7 +4501,8 @@ function nodeMenuItems(id) {
   const doc = layout.docs[id];
   if (doc)
     items.push({
-      label: `Open documentation (${doc.split(/[\\/]/).pop()})`,
+      label: docLinkLabel(doc)
+        ? `Open documentation (${docLinkLabel(doc)})` : "Open documentation",
       action: () => {
         const url = /^https?:\/\//i.test(doc)
           ? doc
@@ -4279,6 +4644,17 @@ async function save(opts) {
         try { data = await res.json(); } catch (err) { data = {}; }
         if (!res.ok) { ok = false; break; }
         if (switchedAway(data)) { switched = true; return; }
+        if (url !== "/api/layout") {
+          // the file as it is now: the next save is measured against it
+          if (data.revision) body.revision = data.revision;
+          // The file had changed since this copy was read (the assistant
+          // regenerated the view, or another tab saved it). The server
+          // kept its elements and this tab's positions: draw that.
+          if (data.merged && data.view && body === activeView) {
+            activeView = { ...data.view, revision: data.revision };
+            rebuild();
+          }
+        }
       }
       // An edit that arrived during the request bumped the epoch. Leave
       // it dirty so the follow-up write still runs.
@@ -4461,8 +4837,11 @@ function updateTitle() {
 // The same panel the published Viewer opens on a tap: the element's doc,
 // its documentation link, and the requirements it satisfies or is
 // satisfied by. It only shows; a tap that does not move the element opens it.
+let sheetId = null;  // the element the detail sheet shows
+
 function hideSheet() {
   document.body.classList.remove("sheet");
+  sheetId = null;
 }
 
 function sheetPeers(id, end, kinds) {
@@ -4508,6 +4887,11 @@ function showSheet(id) {
   const n = model.nodes.find(x => x.id === id);
   if (!n) { hideSheet(); return; }
   document.body.classList.add("sheet");
+  sheetId = id;
+  const editBtn = document.getElementById("editSheet");
+  if (editBtn) {
+    editBtn.hidden = typeof overviewEditable === "function" && !overviewEditable();
+  }
   document.getElementById("sheetName").textContent = n.name;
   // The short name is an id such as NEED-1, not a stereotype (spec 0041).
   document.getElementById("sheetKind").textContent =
@@ -4520,9 +4904,9 @@ function showSheet(id) {
   if (href) {
     link.href = /^https?:\/\//i.test(href)
       ? href : "/api/doc?path=" + encodeURIComponent(href);
-    const leaf = String(href).split(/[\\/]/).pop();
-    link.textContent = /^https?:\/\//i.test(href)
-      ? "Open documentation" : "Open documentation (" + leaf + ")";
+    const label = docLinkLabel(href);
+    link.textContent = label
+      ? "Open documentation (" + label + ")" : "Open documentation";
     link.classList.remove("hidden");
   } else {
     link.removeAttribute("href");
@@ -4537,6 +4921,105 @@ function showSheet(id) {
   fillSheetLinks("reqList", "reqHead", sheetPeers(id, "from", ["satisfy", "verify"]));
   fillSheetLinks("byList", "byHead", sheetPeers(id, "to", ["satisfy"]));
   fillSheetLinks("verList", "verHead", sheetPeers(id, "to", ["verify"]));
+}
+
+// ------------------------------------------------- edit name and description
+// The sheet's Edit button (spec 0072). The server writes the change where
+// the element comes from: a register (and runs its activity again), the
+// SysML a person writes, or the project's system. A rename moves the ids
+// in the views; the page moves its own copy the same way.
+async function editSheetElement() {
+  const id = sheetId;
+  if (!id || qaBusy) return;
+  let info = null;
+  try {
+    const res = await fetch("/api/element?id=" + encodeURIComponent(id));
+    info = await res.json();
+  } catch (err) { info = null; }
+  if (!info || !info.editable) {
+    flash((info && info.reason) || "This element cannot be edited here.");
+    return;
+  }
+  openElementDialog(id, info, { name: info.name, doc: info.doc || "" }, "");
+}
+
+function openElementDialog(id, info, values, error) {
+  formModal("Edit " + info.name, [
+    { id: "name", label: "Name", value: values.name, required: "Enter a name." },
+    { id: "doc", label: "Description", value: values.doc, multiline: true },
+  ], next => commitElementEdit(id, info, next), next =>
+    /^[A-Za-z][A-Za-z0-9]*$/.test(next.name) ? null
+      : { field: "name", message: "Use letters and digits only, starting with a letter." });
+  if (error) {
+    const el = document.getElementById("formError");
+    if (el) el.textContent = error;
+  }
+}
+
+// A rename moved these ids in the view files and the layout: move the
+// page's copy the same way so the next save does not put the old ids back.
+function remapIds(value, ids) {
+  if (typeof value === "string") {
+    if (ids[value]) return ids[value];
+    return value.includes("|")
+      ? value.split("|").map(p => ids[p] || p).join("|") : value;
+  }
+  if (Array.isArray(value)) return value.map(v => remapIds(v, ids));
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) out[remapIds(k, ids)] = remapIds(v, ids);
+    return out;
+  }
+  return value;
+}
+
+async function moveRenamedIds(ids) {
+  if (activeView) {
+    for (const key of Object.keys(activeView)) {
+      if (key !== "revision") activeView[key] = remapIds(activeView[key], ids);
+    }
+    if (activeViewId) {
+      // the server rewrote the file: save against what it has now
+      try {
+        const res = await fetch(`/api/views/${activeViewId}`);
+        if (res.ok) {
+          const fresh = await res.json();
+          if (fresh.revision) activeView.revision = fresh.revision;
+        }
+      } catch (err) { /* the save merges */ }
+    }
+  }
+  hiddenEdges = new Set(remapIds([...hiddenEdges], ids));
+  layout.docs = remapIds(layout.docs || {}, ids);
+}
+
+async function commitElementEdit(id, info, values) {
+  const same = values.name === info.name
+    && values.doc.split(/\s+/).join(" ") === (info.doc || "");
+  if (same || qaBusy) return;
+  qaBusy = true;
+  setSaveStatus("saving");
+  try {
+    const data = await postModelEdit({
+      action: "edit_element", id, name: values.name, doc: values.doc,
+    });
+    if (!data) return;
+    if (data.reload) { location.reload(); return; }
+    const ids = data.renamed || {};
+    if (Object.keys(ids).length) await moveRenamedIds(ids);
+    await loadModel();
+    const now = data.id || id;
+    if (nodes[now]) selectNode(now);
+    showSheet(now);
+    finishHistory(data.files);
+    await save();
+    flash(data.message || "Saved");
+  } catch (err) {
+    setSaveStatus("error");
+    openElementDialog(id, info, values, err.message || "Could not update the model.");
+  } finally {
+    qaBusy = false;
+  }
 }
 // ------------------------------------------------------- detail sheet end
 
@@ -4671,6 +5154,15 @@ async function showActivityView(id) {
 // add_model_element has no preferView: put the new definitions on the
 // diagram that is already open.
 async function refreshAfterAssistantEdit(preferView) {
+  // the chat may have renamed the system, and with it the project and
+  // the ids in the views (spec 0063): then the page loads again
+  const systemBefore = currentProject ? (currentProject.system || "") : "";
+  await loadProjectChrome();
+  if (currentProject && (currentProject.system || "") !== systemBefore) {
+    location.reload();
+    return;
+  }
+  if (typeof loadOverview === "function") loadOverview();
   const before = new Set((model && model.nodes || []).map(n => n.id));
   const beforeActs = {};
   for (const act of (model && model.activities) || []) {
@@ -5017,9 +5509,16 @@ async function renameProject(name) {
   });
   if (!res.ok) {
     setSaveStatus("error");
+    // a refused name says why: taken by another part def, for one
+    flash(res.statusText || "The project could not be renamed.");
     return;
   }
   setSaveStatus("saved");
+  let data = {};
+  try { data = await res.json(); } catch (err) { data = {}; }
+  // the system part def was renamed in the model and the views
+  // (spec 0063): load them again
+  if (data.modelChanged) { location.reload(); return; }
   await loadProjectChrome();
 }
 
@@ -5106,6 +5605,31 @@ async function loadProjectChrome() {
       btn.addEventListener("click", () => openProject(project.id));
       menu.appendChild(btn);
     }
+    // The packaged examples are in the same menu, under their own heading
+    // (spec 0053). There is no separate Example button.
+    const examples = data.examples || [];
+    if (examples.length) {
+      if (menu.children.length) {
+        const sep = document.createElement("div");
+        sep.className = "sep";
+        menu.appendChild(sep);
+      }
+      const heading = document.createElement("div");
+      heading.className = "menu-label";
+      heading.id = "projectMenuExamples";
+      heading.textContent = "Examples";
+      menu.appendChild(heading);
+      for (const example of examples) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "item"
+          + (data.current && example.id === data.current.id ? " current" : "");
+        btn.dataset.example = example.id;
+        btn.textContent = example.name;
+        btn.addEventListener("click", () => openProject(example.id));
+        menu.appendChild(btn);
+      }
+    }
     return data;
   } catch (e) {
     return null; // the diagram still loads without the project menu
@@ -5118,20 +5642,33 @@ document.getElementById("projectsBtn").addEventListener("click", evt => {
   const menu = document.getElementById("projectMenu");
   const wasOpen = menu.classList.contains("open");
   closeMenus();
-  if (!wasOpen) menu.classList.add("open");
+  if (!wasOpen) {
+    menu.classList.add("open");
+    fitMenuToWindow(menu);
+  }
 });
-document.getElementById("exampleBtn").addEventListener("click", evt => {
-  evt.stopPropagation();
-  const menu = document.getElementById("exampleMenu");
-  const wasOpen = menu.classList.contains("open");
-  closeMenus();
-  if (!wasOpen) menu.classList.add("open");
+window.addEventListener("resize", () => {
+  const menu = document.getElementById("projectMenu");
+  if (menu && menu.classList.contains("open")) fitMenuToWindow(menu);
 });
-document.getElementById("exampleMenu").addEventListener("click", evt => {
-  const btn = evt.target.closest("[data-example]");
-  if (!btn) return;
-  openProject(btn.dataset.example);
-});
+
+// Move an open menu so that all of it is inside the window, and let it
+// scroll when the window is shorter than its list. `left` is measured from
+// the menu's button, so the menu is first put back under the button.
+function fitMenuToWindow(menu) {
+  const pad = 8;
+  menu.style.left = "0px";
+  menu.style.right = "auto";
+  menu.style.maxHeight = "";
+  const width = document.documentElement.clientWidth;
+  const height = document.documentElement.clientHeight;
+  const box = menu.getBoundingClientRect();
+  let shift = Math.min(0, width - pad - box.right);
+  if (box.left + shift < pad) shift = pad - box.left;
+  menu.style.left = shift + "px";
+  menu.style.maxHeight = Math.max(96, height - pad - box.top) + "px";
+}
+// end of the menu placement
 
 function showLockScreen(name) {
   document.body.classList.add("locked");
@@ -5275,6 +5812,7 @@ async function init() {
   overviewData = null;
   overviewVisit = null;
   overviewSince = "visit";
+  overviewChangesAll = false;
   setOverviewOpen(!(linkQuery().view && !ignoreLinkView), { keepUrl: true });
   syncDeepLink(false);
 }
@@ -5311,6 +5849,7 @@ document.getElementById("zoomLevel").addEventListener("click", zoomToActual);
 document.getElementById("helpBtn").addEventListener("click", showShortcuts);
 document.getElementById("emptyChatBtn").addEventListener("click", openChat);
 document.getElementById("closeSheet").addEventListener("click", hideSheet);
+document.getElementById("editSheet").addEventListener("click", editSheetElement);
 document.getElementById("reloadBtn").addEventListener("click", async () => {
   closeMenus();
   if (typeof flushPendingSave === "function") await flushPendingSave();
@@ -5338,8 +5877,6 @@ function closeMenus() {
   document.getElementById("moreMenu").classList.remove("open");
   const projects = document.getElementById("projectMenu");
   if (projects) projects.classList.remove("open");
-  const examples = document.getElementById("exampleMenu");
-  if (examples) examples.classList.remove("open");
 }
 function toggleMenu(id, evt) {
   evt.stopPropagation();
@@ -5565,22 +6102,51 @@ function viewKindLabel(kind) {
 
 // ---- what changed, method progress, a card's history (spec 0049) ----
 
+const CONTEXT_FACTS = 2;     // facts beside an added or removed element
+const CONTEXT_CHANGES = 3;   // links gained or lost beside a changed one
+
+// The facts that place an element ("part of Pump", "need of Nurse"),
+// or null for a snapshot taken before spec 0070.
+function snapshotFacts(entry) {
+  return Array.isArray(entry) && Array.isArray(entry[3])
+    ? entry[3].filter(f => typeof f === "string") : null;
+}
+
+// What a changed element gained and lost, in words. overview.py's
+// change_context says the same.
+function changeContext(oldFacts, newFacts) {
+  if (!oldFacts || !newFacts) return (newFacts || []).slice(0, CONTEXT_FACTS).join(", ");
+  let parts = newFacts.filter(f => !oldFacts.includes(f)).map(f => "now " + f)
+    .concat(oldFacts.filter(f => !newFacts.includes(f)).map(f => "no longer " + f));
+  if (!parts.length) return "details edited";
+  if (parts.length > CONTEXT_CHANGES)
+    parts = parts.slice(0, CONTEXT_CHANGES - 1).concat(
+      [(parts.length - CONTEXT_CHANGES + 1) + " more link changes"]);
+  return parts.join(", ");
+}
+
 // Elements added, removed and changed between two snapshots
-// (`{id: [name, kind, hash]}` from /api/overview). overview.py has the
-// same comparison for a baseline and for the report.
+// (`{id: [name, kind, hash, facts]}` from /api/overview), each with a
+// `context` (spec 0070). overview.py has the same comparison for a
+// baseline and for the report.
 function diffSnapshots(old, cur) {
   old = old || {};
   cur = cur || {};
-  const rows = (ids, source) => ids
-    .map(id => ({ id, name: source[id][0], kind: source[id][1] }))
+  const placed = entry => (snapshotFacts(entry) || []).slice(0, CONTEXT_FACTS).join(", ");
+  const rows = (ids, source, context) => ids
+    .map(id => ({ id, name: source[id][0], kind: source[id][1],
+                  context: context(id) }))
     .sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1
       : a.name.toLowerCase() < b.name.toLowerCase() ? -1
       : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : 0));
   return {
-    added: rows(Object.keys(cur).filter(id => !(id in old)), cur),
-    removed: rows(Object.keys(old).filter(id => !(id in cur)), old),
+    added: rows(Object.keys(cur).filter(id => !(id in old)), cur,
+                id => placed(cur[id])),
+    removed: rows(Object.keys(old).filter(id => !(id in cur)), old,
+                  id => placed(old[id])),
     changed: rows(Object.keys(cur).filter(
-      id => id in old && cur[id][2] !== old[id][2]), cur),
+      id => id in old && cur[id][2] !== old[id][2]), cur,
+      id => changeContext(snapshotFacts(old[id]), snapshotFacts(cur[id]))),
   };
 }
 
@@ -5619,16 +6185,24 @@ function statusDeltas(then, now) {
 const OVERVIEW_DIFF_ROWS = 12;
 
 // The rows of the "What changed" list, the way a diff reads: + added,
-// ~ changed, − removed.
-function changeRows(diff) {
+// ~ changed, − removed. Twelve rows, the last one "and N more", which
+// opens the whole list; opened, the list ends with "Show fewer"
+// (spec 0070).
+function changeRows(diff, expanded) {
   const all = [];
   for (const [key, sign] of [["added", "+"], ["changed", "~"], ["removed", "−"]]) {
     for (const item of (diff && diff[key]) || [])
-      all.push({ tone: key, sign, name: item.name, kind: item.kind, id: item.id });
+      all.push({ tone: key, sign, name: item.name, kind: item.kind, id: item.id,
+                 context: item.context || "" });
   }
   if (all.length <= OVERVIEW_DIFF_ROWS) return all;
+  if (expanded) {
+    all.push({ tone: "more", sign: "", kind: "", context: "", toggle: "less",
+               name: "Show fewer" });
+    return all;
+  }
   const rows = all.slice(0, OVERVIEW_DIFF_ROWS - 1);
-  rows.push({ tone: "more", sign: "", kind: "",
+  rows.push({ tone: "more", sign: "", kind: "", context: "", toggle: "more",
               name: "and " + (all.length - rows.length) + " more" });
   return rows;
 }
@@ -5655,10 +6229,11 @@ function historyRows(card, now) {
 }
 
 const METHOD_WORDS = { done: "Done", open: "In progress", next: "Next",
-                       later: "Not started" };
+                       later: "Not started", optional: "Optional" };
 
-// One line per guided activity. The first one that is not done is where
-// the work continues.
+// One line per guided activity. The first core one that is not done is
+// where the work continues; every row can be started, continued or
+// reviewed in the chat (spec 0059). An optional addition is never current.
 function methodRows(method) {
   let current = true;
   return (method || []).map(step => {
@@ -5666,10 +6241,15 @@ function methodRows(method) {
     const rules = step.rules || {};
     if (step.status === "open" && rules.total)
       word += " · " + (rules.met || 0) + " of " + rules.total + " exit rules met";
-    const here = step.status !== "done" && current;
+    const optional = !!step.optional;
+    const here = !optional && step.status !== "done" && current;
     if (here) current = false;
+    const verb = step.status === "done" ? "review"
+      : step.status === "open" ? "continue" : "start";
+    const label = verb.charAt(0).toUpperCase() + verb.slice(1) + " in Chat";
     return { id: step.id, name: step.name, status: step.status, word,
-             view: step.view || "", current: here };
+             view: step.view || "", current: here, optional, label,
+             say: "Let's " + verb + " " + step.name + "." };
   });
 }
 
@@ -5754,17 +6334,29 @@ function renderOverview() {
   // the product
   const picture = document.getElementById("ovPicture");
   picture.replaceChildren();
+  picture.classList.toggle("ov-pickable", editable);
+  picture.classList.toggle("ov-empty", editable && !data.image);
+  if (editable) {
+    picture.setAttribute("role", "button");
+    picture.tabIndex = 0;
+    picture.setAttribute("aria-label", data.image ? "Change the picture" : "Add a picture");
+  } else {
+    picture.removeAttribute("role");
+    picture.removeAttribute("tabindex");
+    picture.removeAttribute("aria-label");
+  }
   if (data.image) {
     const img = document.createElement("img");
     img.alt = name;
     img.src = "/api/overview/image?v=" + encodeURIComponent(data.image);
     // a file that has gone, or is not a picture, falls back to the initials
     img.addEventListener("error", () => {
-      picture.textContent = projectInitials(name);
+      picture.textContent = editable ? "+" : projectInitials(name);
     });
     picture.appendChild(img);
   } else {
-    picture.textContent = projectInitials(name);
+    // nothing to show: a "+" that adds one, or the initials when read-only
+    picture.textContent = editable ? "+" : projectInitials(name);
   }
   document.getElementById("ovName").textContent = name;
   const summary = document.getElementById("ovSummary");
@@ -5773,6 +6365,7 @@ function renderOverview() {
   const status = data.status || {};
   const files = data.files || {};
   const facts = [];
+  if (data.system && data.system.name) facts.push("system " + data.system.name);
   if (typeof status.elements === "number")
     facts.push(countText(status.elements, "element", "elements"));
   facts.push(countText(views.length, "view", "views"));
@@ -5798,19 +6391,10 @@ function renderOverview() {
     describe.id = "ovDescribeBtn";
     describe.addEventListener("click", describeProject);
     actions.appendChild(describe);
-    const pick = ovEl("button", "ov-act",
-                      data.image ? "Change picture" : "Choose a picture");
-    pick.type = "button";
-    pick.id = "ovPictureBtn";
-    pick.addEventListener("click", choosePicture);
-    actions.appendChild(pick);
-    if (data.image) {
-      const drop = ovEl("button", "ov-act", "Remove picture");
-      drop.type = "button";
-      drop.addEventListener("click", () => postOverview({ op: "describe", image: "" }));
-      actions.appendChild(drop);
-    }
   }
+  picture.title = editable
+    ? (data.image ? "Click or drop a picture to change it" : "Add a picture")
+    : "";
 
   // the status
   const tiles = document.getElementById("ovTiles");
@@ -5955,13 +6539,20 @@ function renderMethod(data) {
   const rows = methodRows(data.method);
   section.hidden = !rows.length;
   if (!rows.length) return;
-  const done = rows.filter(r => r.status === "done").length;
-  document.getElementById("ovMethodSub").textContent = done === rows.length
-    ? "All " + rows.length + " activities are done."
-    : done + " of " + rows.length + " activities done.";
+  // the optional additions are listed, not counted (spec 0059)
+  const core = rows.filter(r => !r.optional);
+  const done = core.filter(r => r.status === "done").length;
+  document.getElementById("ovMethodSub").textContent = done === core.length
+    ? "All " + core.length + " activities are done."
+    : done + " of " + core.length + " activities done.";
   const list = document.getElementById("ovMethodList");
   list.replaceChildren();
+  let optionalHead = false;
   for (const row of rows) {
+    if (row.optional && !optionalHead) {
+      list.appendChild(ovEl("div", "ov-step-group", "Optional additions"));
+      optionalHead = true;
+    }
     const line = ovEl("div", "ov-step " + row.status);
     line.dataset.activity = row.id;
     line.appendChild(ovEl("span", "ov-mark", row.status === "done" ? "✓" : ""));
@@ -5976,15 +6567,35 @@ function renderMethod(data) {
       line.appendChild(ovEl("span", "ov-step-name", row.name));
     }
     line.appendChild(ovEl("span", "ov-word", row.word));
-    if (row.current) {
-      const go = ovEl("button", "ov-act", "Continue in Chat");
-      go.type = "button";
-      go.id = "ovContinueBtn";
-      go.addEventListener("click", openChat);
-      line.appendChild(go);
-    }
+    // any activity can be started or picked up at any time (spec 0059)
+    const go = ovEl("button", "ov-act" + (row.current ? " primary" : ""), row.label);
+    go.type = "button";
+    if (row.current) go.id = "ovContinueBtn";
+    go.addEventListener("click", () => chatAbout(row.say));
+    line.appendChild(go);
     list.appendChild(line);
   }
+  // a way into the chat that is not about an activity
+  const free = ovEl("div", "ov-step ov-free");
+  free.id = "ovFreeChat";
+  free.appendChild(ovEl("span", "ov-mark", "…"));
+  free.appendChild(ovEl("span", "ov-step-name", "Just chat"));
+  free.appendChild(ovEl("span", "ov-word", "Ask anything, outside the activities"));
+  const talk = ovEl("button", "ov-act", "Open Chat");
+  talk.type = "button";
+  talk.id = "ovFreeChatBtn";
+  talk.addEventListener("click", () => {
+    if (typeof window.assistantFocus === "function") window.assistantFocus();
+    else openChat();
+  });
+  free.appendChild(talk);
+  list.appendChild(free);
+}
+
+// Open the chat on an activity: the sentence is sent as the team's own.
+function chatAbout(text) {
+  if (typeof window.assistantSay === "function") window.assistantSay(text);
+  else openChat();
 }
 
 // What the list compares with: this browser's last visit, or a baseline.
@@ -6028,6 +6639,7 @@ function renderChanges(data, editable, now) {
   pick.value = overviewSince;
   pick.addEventListener("change", () => {
     overviewSince = pick.value;
+    overviewChangesAll = false;
     renderOverview();
     if (overviewSince !== "visit") loadOverview();
   });
@@ -6078,10 +6690,26 @@ function renderChanges(data, editable, now) {
   const notes = [ref.when].concat(statusDeltas(ref.status, data.status));
   head.appendChild(ovEl("small", "", notes.filter(Boolean).join(" · ")));
   list.appendChild(head);
-  for (const row of changeRows(ref)) {
+  for (const row of changeRows(ref, overviewChangesAll)) {
+    if (row.toggle) {
+      // "and N more" opens the whole list; "Show fewer" closes it
+      const btn = ovEl("button", "ov-diff more", row.name);
+      btn.type = "button";
+      btn.id = "ovChangesToggle";
+      btn.setAttribute("aria-expanded", row.toggle === "less" ? "true" : "false");
+      btn.addEventListener("click", () => {
+        overviewChangesAll = row.toggle === "more";
+        renderOverview();
+      });
+      list.appendChild(btn);
+      continue;
+    }
     const line = ovEl("div", "ov-diff " + row.tone);
     line.appendChild(ovEl("span", "ov-sign", row.sign));
-    line.appendChild(ovEl("span", "ov-name", row.name));
+    const what = ovEl("span", "ov-what");
+    what.appendChild(ovEl("span", "ov-name", row.name));
+    if (row.context) what.appendChild(ovEl("span", "ov-context", row.context));
+    line.appendChild(what);
     if (row.kind) line.appendChild(ovEl("span", "ov-kind", row.kind));
     list.appendChild(line);
   }
@@ -6140,8 +6768,12 @@ async function removeConnection(card) {
 }
 
 function describeProject() {
+  // spec 0063: the description is the doc of the system part def
+  const system = overviewData && overviewData.system;
   formModal("Describe the project", [
-    { id: "summary", label: "One or two sentences about the product",
+    { id: "summary", label: system
+        ? "One or two sentences about " + system.name + " (its doc in the model)"
+        : "One or two sentences about the product",
       value: (overviewData && overviewData.summary) || "" },
   ], values => {
     postOverview({ op: "describe", summary: values.summary });
@@ -6149,12 +6781,150 @@ function describeProject() {
     ? { field: "summary", message: "Keep it under 400 characters." } : null));
 }
 
-function choosePicture() {
-  openFileBrowser(picked => {
+// The picture popup (spec 0056): drop a picture, or browse the computer
+// with the system's own file dialog, which opens where the system opens
+// it (not in the project folder).
+function openPicturePopup() {
+  if (!overviewEditable()) return;
+  const hasPicture = !!(overviewData && overviewData.image);
+  modalHead.textContent = hasPicture ? "Change the picture" : "Add a picture";
+  document.getElementById("modalBox").classList.add("compact");
+  modalBody.innerHTML =
+    `<div id="ovPictureDrop"><p>Drop a picture here</p>`
+    + `<button type="button" id="ovPictureBrowse">Browse your computer…</button>`
+    + `<input type="file" id="ovPictureFile" hidden `
+    + `accept="image/png,image/jpeg,image/gif,image/webp,.png,.jpg,.jpeg,.gif,.webp">`
+    + `<p style="margin:12px 0 0;font-size:12px">PNG, JPEG, GIF or WebP, at most 5 MB</p></div>`;
+  modalFoot.innerHTML = `<button type="button" id="ovPictureCancel">Cancel</button>`;
+  const zone = document.getElementById("ovPictureDrop");
+  const input = document.getElementById("ovPictureFile");
+  const take = file => {
+    const problem = droppedPictureProblem(file);
+    if (problem) { flash(problem); return; }
     closeModal();
-    postOverview({ op: "describe", image: picked });
-  }, closeModal);
+    uploadPicture(file);
+  };
+  document.getElementById("ovPictureBrowse").onclick = () => input.click();
+  input.addEventListener("change", () => { if (input.files[0]) take(input.files[0]); });
+  document.getElementById("ovPictureCancel").onclick = closeModal;
+  let depth = 0;
+  zone.addEventListener("dragenter", ev => {
+    if (!dragHasFiles(ev)) return;
+    ev.preventDefault();
+    depth += 1;
+    zone.classList.add("ov-drop");
+  });
+  zone.addEventListener("dragover", ev => {
+    if (!dragHasFiles(ev)) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = "copy";
+  });
+  zone.addEventListener("dragleave", () => {
+    depth = Math.max(0, depth - 1);
+    if (!depth) zone.classList.remove("ov-drop");
+  });
+  zone.addEventListener("drop", ev => {
+    if (!dragHasFiles(ev)) return;
+    ev.preventDefault();
+    take(ev.dataTransfer.files[0]);
+  });
+  modalOverlay.classList.remove("hidden");
+  document.getElementById("ovPictureBrowse").focus();
 }
+
+// Dropping a picture on the product card (spec 0051): the file is sent
+// to the server, kept under pictures/ in the project, and shown.
+const OVERVIEW_PICTURE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const OVERVIEW_PICTURE_MAX = 5 * 1024 * 1024;
+
+function droppedPictureProblem(file) {
+  if (!file) return "Drop a picture file.";
+  const okName = /\.(png|jpe?g|gif|webp)$/i.test(file.name || "");
+  if (!OVERVIEW_PICTURE_TYPES.includes(file.type) && !okName)
+    return "The picture must be a PNG, JPEG, GIF or WebP file.";
+  if (file.size > OVERVIEW_PICTURE_MAX) return "The picture is larger than 5 MB.";
+  return null;
+}
+
+function dragHasFiles(ev) {
+  const types = ev.dataTransfer && ev.dataTransfer.types;
+  return !!types && Array.from(types).includes("Files");
+}
+
+async function uploadPicture(file) {
+  const problem = droppedPictureProblem(file);
+  if (problem) { flash(problem); return false; }
+  const picture = document.getElementById("ovPicture");
+  picture.classList.add("busy");
+  try {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+    const data = String(dataUrl).split(",")[1] || "";
+    const result = await postOverview({ op: "picture", name: file.name, data });
+    if (result) flash("Picture added");
+    return result;
+  } catch (err) {
+    flash("The picture could not be read");
+    return false;
+  } finally {
+    picture.classList.remove("busy");
+  }
+}
+
+(function setupPictureDrop() {
+  const hero = document.getElementById("ovHero");
+  if (!hero) return;
+  const picture = document.getElementById("ovPicture");
+  picture.addEventListener("click", openPicturePopup);
+  picture.addEventListener("keydown", ev => {
+    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openPicturePopup(); }
+  });
+  // a file dropped in the popup beside its drop zone must not open in the page
+  for (const kind of ["dragover", "drop"]) {
+    modalOverlay.addEventListener(kind, ev => {
+      if (dragHasFiles(ev)) ev.preventDefault();
+    });
+  }
+  let depth = 0;
+  const clear = () => { depth = 0; hero.classList.remove("ov-drop"); };
+  hero.addEventListener("dragenter", ev => {
+    if (!dragHasFiles(ev) || !overviewEditable()) return;
+    ev.preventDefault();
+    depth += 1;
+    hero.classList.add("ov-drop");
+  });
+  hero.addEventListener("dragover", ev => {
+    if (!dragHasFiles(ev) || !overviewEditable()) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = "copy";
+  });
+  hero.addEventListener("dragleave", () => {
+    depth = Math.max(0, depth - 1);
+    if (!depth) hero.classList.remove("ov-drop");
+  });
+  hero.addEventListener("drop", ev => {
+    if (!dragHasFiles(ev)) return;
+    ev.preventDefault();
+    clear();
+    if (!overviewEditable()) return;
+    uploadPicture(ev.dataTransfer.files[0]);
+  });
+  // a file dropped just beside the card must not replace the page with it
+  const overviewPage = document.getElementById("overview");
+  for (const kind of ["dragover", "drop"]) {
+    overviewPage.addEventListener(kind, ev => {
+      if (dragHasFiles(ev) && !hero.contains(ev.target)) {
+        ev.preventDefault();
+        if (kind === "dragover") ev.dataTransfer.dropEffect = "none";
+        if (kind === "drop") clear();
+      }
+    });
+  }
+})();
 
 window.addEventListener("popstate", () => {
   followDeepLink();
@@ -6636,11 +7406,12 @@ wireStakeholderEditing();
 // kind, a part in SystemContext, and a connection to the system. The
 // server adds it to process/context.yaml and runs the context tool again,
 // so the next run of the activity keeps it.
+const CONTEXT_IDLE_HINT = "Right-click the canvas to add an entity there";
 function setContextHint(text, isErr) {
   const el = document.getElementById("contextHint");
   if (!el) return;
-  el.textContent = text || "";
-  el.classList.toggle("err", !!isErr);
+  el.textContent = text || CONTEXT_IDLE_HINT;
+  el.classList.toggle("bad", !!isErr);
 }
 
 async function addExternalEntity(at) {

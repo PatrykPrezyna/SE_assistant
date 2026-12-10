@@ -8,7 +8,7 @@ system: InfusionPump
 outputs:
   - architecture.sysml
   - views/decomposition.json
-chunks:
+subsystems:
   - name: OperatorPanel
     described: true
     requirements:
@@ -102,9 +102,9 @@ interfaces:
 hints:
   - PowerUnit covers no system requirement.
 exit:
-  - id: has-chunks
+  - id: has-subsystems
     met: true
-    text: The system has at least two chunks.
-  - id: each-chunk-described
+    text: The system has at least two subsystems.
+  - id: each-part-described
     met: true
-    text: Every chunk has a one-line description.
+    text: Every subsystem and component has a one-line description.

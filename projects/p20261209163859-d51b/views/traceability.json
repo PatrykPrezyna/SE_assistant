@@ -9,9 +9,27 @@
     "Stakeholders::Director",
     "Stakeholders::FacilityHausmeister",
     "Stakeholders::ServiceTeam",
-    "Stakeholders::ProductManager",
-    "Stakeholders::MechanicalEngineer",
-    "Stakeholders::SoftwareEngineer"
+    "StakeholderNeeds::QuickCleanup",
+    "StakeholderNeeds::ReducedWorkload",
+    "StakeholderNeeds::SafetyAndCompliance",
+    "StakeholderNeeds::BudgetEfficiency",
+    "StakeholderNeeds::TeacherSatisfaction",
+    "StakeholderNeeds::IntuitiveMaintenance",
+    "StakeholderNeeds::RepairInstructions",
+    "StakeholderNeeds::DiagnosticSupport",
+    "StakeholderNeeds::RemoteSupport",
+    "SystemRequirements::AutonomousCleanup",
+    "SystemRequirements::ToyDetection",
+    "SystemRequirements::EfficientCleaning",
+    "SystemRequirements::SafetyHazardDetection",
+    "SystemRequirements::DefectDocumentation",
+    "SystemRequirements::CostEffective",
+    "SystemRequirements::TeacherWorkloadReduction",
+    "SystemRequirements::IntuitiveParts",
+    "SystemRequirements::QuarterlyMaintenance",
+    "SystemRequirements::ServiceRepairGuide",
+    "SystemRequirements::FaultDiagnosis",
+    "SystemRequirements::RemoteTroubleshooting"
   ],
   "nodes": {
     "Stakeholders::Teacher": {
@@ -34,24 +52,96 @@
       "x": 40,
       "y": 640
     },
-    "Stakeholders::ProductManager": {
-      "x": 40,
+    "StakeholderNeeds::QuickCleanup": {
+      "x": 460,
+      "y": 40
+    },
+    "StakeholderNeeds::ReducedWorkload": {
+      "x": 460,
+      "y": 190
+    },
+    "StakeholderNeeds::SafetyAndCompliance": {
+      "x": 460,
+      "y": 340
+    },
+    "StakeholderNeeds::BudgetEfficiency": {
+      "x": 460,
+      "y": 490
+    },
+    "StakeholderNeeds::TeacherSatisfaction": {
+      "x": 460,
+      "y": 640
+    },
+    "StakeholderNeeds::IntuitiveMaintenance": {
+      "x": 460,
       "y": 790
     },
-    "Stakeholders::MechanicalEngineer": {
-      "x": 40,
+    "StakeholderNeeds::RepairInstructions": {
+      "x": 460,
       "y": 940
     },
-    "Stakeholders::SoftwareEngineer": {
-      "x": 40,
+    "StakeholderNeeds::DiagnosticSupport": {
+      "x": 460,
       "y": 1090
+    },
+    "StakeholderNeeds::RemoteSupport": {
+      "x": 460,
+      "y": 1240
+    },
+    "SystemRequirements::AutonomousCleanup": {
+      "x": 876,
+      "y": 36
+    },
+    "SystemRequirements::ToyDetection": {
+      "x": 880,
+      "y": 190
+    },
+    "SystemRequirements::EfficientCleaning": {
+      "x": 880,
+      "y": 340
+    },
+    "SystemRequirements::SafetyHazardDetection": {
+      "x": 880,
+      "y": 490
+    },
+    "SystemRequirements::DefectDocumentation": {
+      "x": 880,
+      "y": 640
+    },
+    "SystemRequirements::CostEffective": {
+      "x": 880,
+      "y": 790
+    },
+    "SystemRequirements::TeacherWorkloadReduction": {
+      "x": 880,
+      "y": 940
+    },
+    "SystemRequirements::IntuitiveParts": {
+      "x": 880,
+      "y": 1090
+    },
+    "SystemRequirements::QuarterlyMaintenance": {
+      "x": 880,
+      "y": 1240
+    },
+    "SystemRequirements::ServiceRepairGuide": {
+      "x": 880,
+      "y": 1390
+    },
+    "SystemRequirements::FaultDiagnosis": {
+      "x": 880,
+      "y": 1540
+    },
+    "SystemRequirements::RemoteTroubleshooting": {
+      "x": 880,
+      "y": 1690
     }
   },
   "hiddenEdges": [],
   "view": {
-    "tx": 658.4154457193292,
-    "ty": 65.22074139452786,
-    "s": 0.6918799646954986
+    "tx": 91.92665290230912,
+    "ty": 114.15313039437302,
+    "s": 0.5473287569658818
   },
   "options": {
     "attrs": true,

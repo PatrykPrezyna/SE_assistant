@@ -52,7 +52,7 @@ decision.
 - **Priority:** P1
 - **Traces:** AB1, AB2. R1, R3. REQ-STK-001, REQ-STK-003.
 - **Requirements:** REQ-ASSIST-007. Stakeholder analysis is REQ-ASSIST-005. System requirements is REQ-SYSREQ-001 through REQ-SYSREQ-005 (spec 0013). The context diagram is REQ-CTX-001 through REQ-CTX-006 (spec 0014).
-- **Rationale:** Eight guided activities exist, in the order of the INCOSE handbook (specs 0025, 0026 and 0042): identify stakeholders, define the system context, define operational scenarios, define stakeholder needs, benchmark competitive products, define system requirements, decompose the system, and define the interfaces. Each names its entry in the Reference Activity Repository and the source of its method. The list is provisional until the selection in thesis Chapter 4 is made. An empty project is walked through all eight, with the diagram updating and the next activity offered when the current one is done. The worked conversation is `docs/examples/e2e-walkthrough.md` (a greenhouse box). Still open: tradespace, risk, and verification. Stakeholder requirements as an activity of their own, the five-step needs method of Ulrich and Eppinger, and the context as an input of the system requirements are open as well. This replaces the earlier "further methodology steps" item.
+- **Rationale:** Eight guided activities exist: seven in the order of the INCOSE handbook (specs 0025 and 0026), identify stakeholders, define the system context, define operational scenarios, define stakeholder needs, define system requirements, decompose the system, and define the interfaces, and benchmark competitive products as an optional addition (specs 0042 and 0059). The order is suggested, not enforced: any activity can be started, continued or reviewed at any time, from the chat or from its row on the Overview, and a Just chat row opens the chat outside the activities. Each names its entry in the Reference Activity Repository and the source of its method. The list is provisional until the selection in thesis Chapter 4 is made. An empty project is walked through all eight, with the diagram updating and the next core activity offered when the current one is done. The worked conversation is `docs/examples/e2e-walkthrough.md` (a greenhouse box). Still open: tradespace, risk, and verification. Stakeholder requirements as an activity of their own, the five-step needs method of Ulrich and Eppinger, and the context as an input of the system requirements are open as well. This replaces the earlier "further methodology steps" item.
 
 ### FEAT-006 — Views a non-SysML reader can trust
 
@@ -73,7 +73,7 @@ decision.
 - **Priority:** P2
 - **Traces:** DP5. Activities X07, X08. REQ-STK-015.
 - **Requirements:** REQ-PARSE-004, REQ-PARSE-015, REQ-VIEW-004, and REQ-VIEW-020 exist. No impact or baseline requirement yet.
-- **Rationale:** Satisfy, verify, derive, refine, trace, and the traceability view exist. The Traceability View (spec 0040) lays out stakeholders, needs, requirements, elements, and verification from the model. The architecture activity records what a chunk covers only in its doc text, so the elements column has no `satisfy` lines yet. The book spellings are read (REQ-PARSE-015). Still missing: what a change affects, and a baseline.
+- **Rationale:** Satisfy, verify, derive, refine, trace, and the traceability view exist. The Traceability View (spec 0040) lays out stakeholders, needs, requirements, elements, and verification from the model. The architecture activity records what a chunk covers only in its doc text, so no `satisfy` line reaches a chunk yet; the chunks are off the Traceability View until one does (spec 0062), and its elements column is empty for a model the activities wrote. The book spellings are read (REQ-PARSE-015). Still missing: what a change affects, and a baseline.
 
 ### FEAT-009 — Progress across disciplines
 
@@ -131,6 +131,13 @@ decision.
 - **Traces:** AB1, AB2. R1. REQ-STK-001, REQ-STK-003.
 - **Requirements:** none yet.
 - **Rationale:** A guided activity that leads to its own view: the organisation behind the product (the developing team, production, sales, service, the people who decide) and its suppliers, and who works with whom. The internal stakeholders and the suppliers belong there, not on the context diagram, which shows only who and what interacts with the system. Noted on 2026-12-09, when the context activity stopped asking about internal stakeholders. The method and its source are still to be chosen.
+
+### FEAT-048 — Pick documentation inside the explorer
+
+- **Priority:** P3
+- **Traces:** AB6. REQ-STK-009.
+- **Requirements:** none yet. Follows REQ-VIEW-044 (spec 0064).
+- **Rationale:** The documentation-link dialog now sends the user to Google Drive, SharePoint / OneDrive or Dropbox to copy a share link. An embedded picker (Google Picker, Microsoft File Picker, Dropbox Chooser) would let them choose the file without leaving the page. Each needs an app registered with the provider and its keys on the server, local and hosted. Noted on 2026-12-09.
 
 ### FEAT-016 — Regulatory obligations for a medical device
 
@@ -277,8 +284,9 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 
 - **Priority:** P2
 - **Traces:** AB8. R7. REQ-STK-007.
-- **Requirements:** none yet. Spec 0044 lists it as out of scope.
-- **Rationale:** Standard mode (spec 0044) is meant for renaming elements, changing their `doc` text, and adding or removing elements. Only activity steps can be renamed or deleted today, and only documentation links can be edited. Stakeholders, needs, and external entities come from method registers, so a rename, doc change, or delete has to change the register and rerun the method, as the Stakeholders-view bar does for adds (spec 0037).
+- **Requirements:** REQ-VIEW-047 (rename and document, spec 0072). Delete: none yet.
+- **Status:** Rename and document are done: the detail sheet's **Edit** button writes the register or the SysML and reruns the method (spec 0072). Delete is still open.
+- **Rationale:** Standard mode (spec 0044) is meant for renaming elements, changing their `doc` text, and adding or removing elements. Before spec 0072 only activity steps could be renamed or deleted, and only documentation links could be edited. Stakeholders, needs, and external entities come from method registers, so a rename, doc change, or delete has to change the register and rerun the method, as the Stakeholders-view bar does for adds (spec 0037).
 
 ## Later, or waiting on a thesis decision
 
@@ -367,6 +375,7 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Unresolved-reference warning.** REQ-VAL-002. Skipped known constructs are still silent (FEAT-006, BUG-010).
 - **Sidecar views and documentation links.** REQ-VIEW-002, REQ-VIEW-008.
 - **Hosted browser.** REQ-HOST-001. The extension idea is FEAT-035.
+- **Guest sign-in.** Spec 0054, REQ-HOST-014. Anyone with the URL signs in with a name, and their saves are committed under that name with no GitHub account. `GUEST_SIGN_IN=0` keeps it collaborators only.
 - **Guided activities.** Eight, from the stakeholder list to the interfaces (specs 0025, 0026 and 0042, REQ-ACTV). Further activities are FEAT-005. Adapting the development process to the project (CA01) and planning the project (CA02) are future work in the Tailored Activity Repository.
 - **Two packaged examples.** REQ-PROJ-004, REQ-PROJ-005. The thesis end-to-end example is FEAT-011.
 - **Chat transcript and prompt save.** Spec 0015. The conversation survives a reload (REQ-ASSIST-012, REQ-ASSIST-013). Diagram edits are written without a separate Save click. Pan, zoom, and fit are kept in the browser and committed at most once per 30 seconds, with the next edit, or on leave (REQ-VIEW-014). A hosted shutdown pushes a commit that was still waiting (REQ-HOST-009).
@@ -385,6 +394,11 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Project overview.** Spec 0048. A project opens on an Overview page: the views, the product picture and description, trace counts from the model, the connected models with what a connector last reported, and what needs attention (REQ-VIEW-033, REQ-VIEW-034, REQ-LINK-002). The CAD connector is still FEAT-003.
 - **Progress on the overview.** Spec 0049. Method progress, what changed since the last visit or a baseline, the history of each connected model's synchronizations, and a progress report as a PowerPoint file (REQ-VIEW-035, REQ-VIEW-036, REQ-VIEW-037, REQ-LINK-003).
 - **Views panel and header order.** Spec 0050. A panel on the left holds Overview and the views on every page and replaces the header view dropdown; Chat and Expert are alone on the right of the header (REQ-VIEW-038, REQ-VIEW-039).
+- **Drop a picture on the overview.** Spec 0051. A picture dragged onto the product card is kept under `pictures/` in the project and becomes the project's picture (REQ-VIEW-040).
+- **Chat open by default.** Spec 0052. The chat panel is open when the page opens (wider than a phone), and **Fit** fits the diagram to the canvas beside it (REQ-VIEW-041).
+- **Examples in the Projects menu.** Spec 0053. The **Example** button is gone; the **Projects** menu lists the examples under their own heading and is placed inside the window each time it opens (REQ-PROJ-009).
+- **What changed, in context and in full.** Spec 0070. Each row of the Overview's "What changed" list says where the element sits or which links it gained and lost, and "and N more" opens the whole list (REQ-VIEW-036).
+- **No relationships in the doc text.** Spec 0071. A generated stakeholder or need description no longer repeats the category, the stakeholder, or the primary need that the model holds as relationships (REQ-ASSIST-026).
 - **Exploratory test fixes.** Spec 0041. Activity deletes keep the lane and a new lane defines its person once (REQ-ACT-006); the bars and the warnings banner stay clear of the tree (REQ-VIEW-021); dialogs keep what was typed and show why a value is refused (REQ-VIEW-022); views open in sight and new elements land on screen (REQ-VIEW-023, REQ-CTX-009); the detail sheet follows the stakeholder-to-requirement thread (REQ-VIEW-024). Still open from that test: the example no longer matches its tests (BUG-041), a regenerated view is saved over by the explorer's copy (BUG-042), the tree crowds a phone with Edit on, a context name is made an identifier without saying so, and Delete view removes a view a method owns.
 
 ## Former ids

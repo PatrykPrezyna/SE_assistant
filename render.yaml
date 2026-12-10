@@ -36,6 +36,10 @@ services:
         generateValue: true
       - key: ALLOWED_USERS
         sync: false
+      # Guest sign-in (a typed name, no GitHub account) is on by default.
+      # Set 0 to allow GitHub collaborators only.
+      - key: GUEST_SIGN_IN
+        sync: false
       # Locks the workspace-root model (Cool Spine) in the hosted app.
       # Leave it unset to keep that model readable. Set it in the Render
       # dashboard; do not commit the password.

@@ -18,6 +18,8 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import system_element
+
 EXAMPLE_ID = "example"
 INFUSION_ID = "infusion"
 REPOSITORY_ID = "repository"
@@ -67,19 +69,29 @@ _PACKAGE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]*$")
 _RESERVED = frozenset({EXAMPLE_ID, INFUSION_ID, REPOSITORY_ID})
 
 
-def _model_sources(package):
-    """An empty package file and an empty context file.
+def _model_sources(package, system=None):
+    """A package file and an empty context file.
 
     ``package`` is a SysML package name (``NewProject``, ``PeritasAI``),
-    not the display name and not the folder id.
+    not the display name and not the folder id. ``system`` is the part def
+    of the system of interest (spec 0063): the project's name as a SysML
+    name. Its doc is the description the overview shows.
     """
-    model = (
-        f"package {package} {{\n"
-        "    doc /*\n"
-        "    A new project. Say what the system is, in a sentence or two.\n"
-        "    */\n"
-        "}\n"
-    )
+    if system:
+        model = (
+            f"package {package} {{\n"
+            f"    part def {system} {{\n"
+            "    }\n"
+            "}\n"
+        )
+    else:
+        model = (
+            f"package {package} {{\n"
+            "    doc /*\n"
+            "    A new project. Say what the system is, in a sentence or two.\n"
+            "    */\n"
+            "}\n"
+        )
     context = (
         f"package {package}Context {{\n"
         f"    private import {package}::*;\n"
@@ -108,7 +120,7 @@ def infusion_dir() -> Path:
 
 
 def bundled_examples():
-    """The examples the Example menu offers, insulin pump first."""
+    """The examples the Projects menu lists, insulin pump first."""
     return (
         {
             "id": EXAMPLE_ID,
@@ -241,8 +253,10 @@ class ProjectLibrary:
         """Write a package plus an empty context file. Does not commit.
 
         ``name`` is the display name. Omit it for the sign-in default.
-        The SysML package stays ``NewProject``; the name is not written
-        into the model. A rejected name raises before any folder exists.
+        The SysML package stays ``NewProject``. The name, as a SysML name,
+        is the part def of the system (spec 0063), recorded in
+        ``project.json`` as ``system``. A rejected name raises before any
+        folder exists.
         """
         display = (
             DEFAULT_PROJECT_NAME if name is None
@@ -257,9 +271,10 @@ class ProjectLibrary:
             "created": _now(),
             "owner": owner or "",
             "kind": "empty",
+            "system": system_element.identifier(display),
         }
         files = []
-        for filename, text in _model_sources("NewProject").items():
+        for filename, text in _model_sources("NewProject", meta["system"]).items():
             path = dest / filename
             path.write_text(text, encoding="utf-8")
             files.append(self.assert_project_file(path))
@@ -329,23 +344,39 @@ class ProjectLibrary:
         return {**meta, "dir": dest, "files": files, "readOnly": False}
 
     def rename(self, project_id, name):
-        """Set the display name. The folder id and the SysML files stay.
+        """Set the display name. The folder id stays.
 
-        Does not commit. The caller passes the returned ``files`` (just
-        ``project.json``) to the same save path as any other project write.
+        A project with a system (spec 0063) renames that part def too, in
+        every model file, register and view of the project. A project
+        without one (a copied example) keeps its SysML files. Does not
+        commit. The caller passes the returned ``files`` to the same save
+        path as any other project write. Raises ProjectNameError when the
+        new SysML name is refused, before anything is written.
         """
         display = normalize_project_name(name)
         if not self._is_project(project_id):
             raise FileNotFoundError(project_id)
         folder = self.projects_dir / project_id
         meta = self._read_meta(folder)
+        files = []
+        old = system_element.name_of(folder)
+        if old:
+            taken = system_element.identifiers(folder) - system_element._derived(old)
+            new = system_element.identifier(display, taken=taken)
+            try:
+                files = system_element.rename(folder, old, new)
+            except system_element.SystemError_ as exc:
+                raise ProjectNameError(str(exc)) from None
+            meta["system"] = new
         meta["id"] = folder.name
         meta["name"] = display
         if not meta.get("created"):
             meta["created"] = _now()
         path = self._store_meta(folder, meta)
         described = self._describe(folder)
-        return {**described, "dir": folder, "files": [path], "readOnly": False}
+        return {**described, "dir": folder,
+                "files": [self.assert_project_file(p) for p in files] + [path],
+                "readOnly": False}
 
     def list_projects(self):
         """Newest saved project first, then Cool Spine when the root has a model."""
@@ -424,6 +455,8 @@ class ProjectLibrary:
             "owner": meta.get("owner") or "",
             "kind": meta.get("kind") or "project",
             "readOnly": False,
+            # the system part def the project is about (spec 0063)
+            "system": system_element.name_of(folder) or "",
         }
 
     def _is_project(self, project_id):

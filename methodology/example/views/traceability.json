@@ -18,13 +18,7 @@
     "SystemRequirements::StopOnCommand",
     "SystemRequirements::KeepTissueTemperatureSafe",
     "SystemRequirements::ShowDerivedNeed",
-    "SystemRequirements::KeepConformityEvidence",
-    "Architecture::OperatorPanel",
-    "Architecture::Controller",
-    "Architecture::ThermalUnit",
-    "Architecture::FluidPath",
-    "Architecture::PowerUnit",
-    "Architecture::InfusionPumpArchitecture"
+    "SystemRequirements::KeepConformityEvidence"
   ],
   "nodes": {
     "Stakeholders::Surgeon": {
@@ -86,30 +80,6 @@
     "SystemRequirements::KeepConformityEvidence": {
       "x": 880,
       "y": 790
-    },
-    "Architecture::OperatorPanel": {
-      "x": 1359,
-      "y": -20
-    },
-    "Architecture::Controller": {
-      "x": 1364,
-      "y": 203
-    },
-    "Architecture::ThermalUnit": {
-      "x": 1360,
-      "y": 429
-    },
-    "Architecture::FluidPath": {
-      "x": 1371,
-      "y": 572
-    },
-    "Architecture::PowerUnit": {
-      "x": 1348,
-      "y": 774
-    },
-    "Architecture::InfusionPumpArchitecture": {
-      "x": 1359,
-      "y": 915
     }
   },
   "hiddenEdges": [],

@@ -37,9 +37,9 @@ EXIT_IDS = ("needs-present", "each-need-addressed")
 
 VAGUE_WORDS = (
     "adequate", "appropriate", "approximately", "easy", "efficient",
-    "etc", "fast", "flexible", "quick", "reasonable", "robust",
-    "several", "some", "sufficient", "user-friendly", "user friendly",
-    "various",
+    "etc", "fast", "flexible", "normal", "quick", "reasonable", "robust",
+    "several", "some", "sufficient", "typical", "user-friendly",
+    "user friendly", "usual", "various",
 )
 
 # Ubiquitous, with an optional Where / When / While / If-then prefix.

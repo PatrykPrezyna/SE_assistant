@@ -3,11 +3,18 @@
 Two activities share this script and one register, process/architecture.yaml
 (spec 0026). Both are defined in product-development.yaml:
 
-    decompose-the-system     chunks of the system       (--activity decomposition)
-    define-the-interfaces    what the chunks exchange   (--activity interfaces)
+    decompose-the-system     subsystems and components   (--activity decomposition)
+    define-the-interfaces    what they exchange          (--activity interfaces)
+
+The register lists the system's subsystems; each subsystem lists its
+components, which may list components of their own (spec 0069). A
+subsystem is a "chunk" in Ulrich and Eppinger's method; in this file a
+"chunk" is any subsystem or component, flattened into one list with a
+parent. Registers written before spec 0069 (`chunks:` with `elements:`)
+are still read.
 
 The team fills in the register in a model folder. This script does not
-invent a chunk or an interface. It checks the register against the exit
+invent a subsystem, a component, or an interface. It checks the register against the exit
 rules of the chosen activity and, on `apply`, writes architecture.sysml,
 that activity's view, and its process state.
 
@@ -18,9 +25,9 @@ that activity's view, and its process state.
 Exit codes: 0 when every exit rule is met, 2 when the activity is still
 open, 1 when the register or the methodology file is malformed.
 
-An interface between two chunks is written as a SysML connection. An
-interface between a chunk and something outside the system is kept in the
-chunk's text and in the process state, and is not drawn as a connection:
+An interface between two parts of the system is written as a SysML
+connection. An interface between a part and something outside the system
+is kept in the part's text and in the process state, and is not drawn as a connection:
 the outside thing is part of the context, not of the system.
 """
 
@@ -44,8 +51,8 @@ CONTEXT_REGISTER = "process/context.yaml"
 REQUIREMENTS_FILE = "system_requirements.sysml"
 
 IDENT = re.compile(r"^[A-Z][A-Za-z0-9]*$")
-DECOMPOSITION_EXIT_IDS = ("has-chunks", "each-chunk-described")
-INTERFACES_EXIT_IDS = ("each-chunk-connected", "each-context-interaction-assigned")
+DECOMPOSITION_EXIT_IDS = ("has-subsystems", "each-part-described")
+INTERFACES_EXIT_IDS = ("each-subsystem-connected", "each-context-interaction-assigned")
 KINDS = ("material", "energy", "signal")
 MIN_CHUNKS = 2
 
@@ -56,8 +63,8 @@ GENERATED_NOTE = (
 
 VIEW_NAMES = {"decomposition": "Decomposition", "interfaces": "Interconnections"}
 VIEW_DESCRIPTIONS = {
-    "decomposition": "The system and the chunks it is split into.",
-    "interfaces": "The chunks of the system and what they exchange.",
+    "decomposition": "The system, its subsystems, and their components.",
+    "interfaces": "The subsystems and components of the system and what they exchange.",
 }
 CENTER_X = 640
 CENTER_Y = 420
@@ -71,6 +78,11 @@ TOP = 60
 
 _PART_DEF = re.compile(r"(?m)^[ \t]*part def ([A-Z][A-Za-z0-9]*)\b")
 _PACKAGE = re.compile(r"(?m)^[ \t]*package\s+(\w+)\b")
+# Any other named definition, and a requirement usage such as a need:
+# `requirement def X`, `use case def X`, `requirement <'NEED-6'> X : ...`.
+_OTHER_NAME = re.compile(
+    r"(?m)^[ \t]*(?:abstract[ \t]+)?((?:[a-z]+[ \t]+)*?[a-z]+[ \t]+def|requirement)"
+    r"[ \t]+(?:<'[^']*'>[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)\b")
 _REQUIREMENT = re.compile(r"requirement\s+<'([^']+)'>\s+([A-Z][A-Za-z0-9]*)\b")
 
 _SA = None
@@ -240,6 +252,29 @@ def _defined_elsewhere(model_folder, own_file):
     return found
 
 
+def _names_elsewhere(model_folder, own_file):
+    """Every other named element -> "kind in package", from files this script does not write.
+
+    A chunk must not take one of these names: the explorer would find two
+    elements with one name, and a reference (a need a requirement is
+    derived from) could resolve to the chunk.
+    """
+    found = {}
+    for path in sorted(model_folder.glob("*.sysml"), key=lambda item: item.name):
+        if path.name == own_file:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        package = _PACKAGE.search(text)
+        package_name = package.group(1) if package else ""
+        for kind, name in _OTHER_NAME.findall(text):
+            kind = " ".join(kind.split())
+            found.setdefault(name, f"a {kind} in package {package_name or 'another file'}")
+    return found
+
+
 def _context(model_folder):
     """(system, {entity name: interaction}) from the context register, or (None, None)."""
     path = model_folder / CONTEXT_REGISTER
@@ -374,7 +409,7 @@ def _analyse(model_folder, methodology_id, activity, phase, command):
         files.append((sysml_rel, _architecture_sysml(system, chunks, interfaces, defined)))
         files.append((
             view_rel,
-            _view_text(model_folder / view_rel, phase, system, chunks, defined),
+            _view_text(model_folder / view_rel, phase, system, chunks, defined, interfaces),
         ))
         wrote_model = True
     files.append((state_rel, _state_text(_state(
@@ -413,9 +448,22 @@ def _register_template(model_folder, system):
         "#   python methodology/system_architecture.py apply <model-folder>",
         "#   python methodology/system_architecture.py apply <model-folder> --activity interfaces",
         "#",
-        "# A chunk has an UpperCamelCase name and a one-line description. elements",
-        "# (what was grouped into it) and requirements (the ids it covers) are optional.",
-        "# An interface has from, to, and item. from and to are chunk names; one of",
+        "# A subsystem has an UpperCamelCase name and a one-line description.",
+        "# requirements (the ids it covers) and components are optional. A component",
+        "# is written like a subsystem and becomes a part of it; a component that is",
+        "# only a word (a thermostat) is noted in the subsystem's text.",
+        "#",
+        "# subsystems:",
+        "#   - name: Heating",
+        "#     description: Keeps the box warm",
+        "#     requirements: [REQ-1]",
+        "#     components:",
+        "#       - name: Heater",
+        "#         description: Turns power into heat",
+        "#       - a thermostat",
+        "#",
+        "# An interface has from, to, and item. from and to are subsystem or",
+        "# component names; one of",
         "# them may be a name from the context. kind is optional: material, energy,",
         "# or signal. incidental is optional: true for an interaction nobody intended.",
         "#",
@@ -428,7 +476,7 @@ def _register_template(model_folder, system):
         lines.append("# Names on the context: " + ", ".join(entities))
     lines.append("")
     lines.append(f"system: {system}")
-    lines.append("chunks: []")
+    lines.append("subsystems: []")
     lines.append("interfaces: []")
     lines.append("")
     return "\n".join(lines)
@@ -467,22 +515,31 @@ def _read_register(register, model_folder):
     else:
         system = raw_system
     defined = _defined_elsewhere(model_folder, OUTPUT_FILE)
+    others = _names_elsewhere(model_folder, OUTPUT_FILE)
     requirement_ids = _requirement_ids(model_folder)
     _context_system, entities = _context(model_folder)
     entities = entities or {}
     reserved = {PACKAGE}
     if system:
         reserved.update({system, system + ARCHITECTURE_SUFFIX})
-    raw_chunks = register.get("chunks", [])
-    if raw_chunks is None:
-        raw_chunks = []
-    if not isinstance(raw_chunks, list):
-        errors.append("chunks must be a list")
-        raw_chunks = []
+    if "subsystems" in register and "chunks" in register:
+        errors.append("the register has both subsystems and chunks: keep subsystems")
+    if "subsystems" in register or "chunks" not in register:
+        raw_chunks = _flatten(register.get("subsystems", []), errors)
+        list_key = "components"
+    else:
+        # a register written before spec 0069
+        raw_chunks = register.get("chunks", [])
+        list_key = "elements"
+        if raw_chunks is None:
+            raw_chunks = []
+        if not isinstance(raw_chunks, list):
+            errors.append("chunks must be a list")
+            raw_chunks = []
     chunks = []
     seen = set()
     for index, raw in enumerate(raw_chunks):
-        where = f"chunks[{index}]"
+        where = raw.get("_where", f"chunks[{index}]") if isinstance(raw, dict) else f"chunks[{index}]"
         if not isinstance(raw, dict):
             errors.append(f"{where} must be a mapping")
             continue
@@ -491,27 +548,33 @@ def _read_register(register, model_folder):
             errors.append(f"{where}.name must be UpperCamelCase, got {name!r}")
             continue
         if name in seen:
-            errors.append(f"duplicate chunk '{name}'")
+            errors.append(f"'{name}' is listed twice: a subsystem or component is listed once")
             continue
         if name in reserved:
-            errors.append(f"chunk name '{name}' is used by the generated model")
+            errors.append(f"the name '{name}' is used by the generated model")
             continue
         if name in defined:
             errors.append(
-                f"chunk name '{name}' is already a part def in package {defined[name] or 'another file'}"
+                f"the name '{name}' is already a part def in package {defined[name] or 'another file'}"
+            )
+            continue
+        if name in others:
+            errors.append(
+                f"the name '{name}' is already {others[name]}: choose another name, "
+                f"such as {name}Module"
             )
             continue
         seen.add(name)
         description = _one_line(raw.get("description"), f"{name}.description", errors)
         elements = []
-        raw_elements = raw.get("elements", [])
+        raw_elements = raw.get(list_key, [])
         if raw_elements is None:
             raw_elements = []
         if not isinstance(raw_elements, list):
-            errors.append(f"{name}.elements must be a list")
+            errors.append(f"{name}.{list_key} must be a list")
             raw_elements = []
         for position, element in enumerate(raw_elements):
-            text = _one_line(element, f"{name}.elements[{position}]", errors, required=True)
+            text = _one_line(element, f"{name}.{list_key}[{position}]", errors, required=True)
             if text:
                 elements.append(text)
         covered = []
@@ -540,6 +603,7 @@ def _read_register(register, model_folder):
             "requirements": covered,
         })
     chunk_names = {chunk["name"] for chunk in chunks}
+    _nest(chunks, errors)
     raw_interfaces = register.get("interfaces", [])
     if raw_interfaces is None:
         raw_interfaces = []
@@ -557,12 +621,13 @@ def _read_register(register, model_folder):
         for key in ("from", "to"):
             end = raw.get(key)
             if not isinstance(end, str) or not end:
-                errors.append(f"{where}.{key} must name a chunk or something on the context")
+                errors.append(
+                    f"{where}.{key} must name a subsystem, a component, or something on the context")
                 bad = True
                 continue
             if end not in chunk_names and end not in entities:
                 errors.append(
-                    f"{where}.{key} {end!r} is neither a chunk nor a name on the context"
+                    f"{where}.{key} {end!r} is neither a subsystem, a component, nor a name on the context"
                 )
                 bad = True
                 continue
@@ -574,7 +639,8 @@ def _read_register(register, model_folder):
             errors.append(f"{where} connects {source} to itself")
             continue
         if source not in chunk_names and target not in chunk_names:
-            errors.append(f"{where} has no chunk: {source} and {target} are both outside the system")
+            errors.append(
+                f"{where} has no part of the system: {source} and {target} are both outside it")
             continue
         item = _one_line(raw.get("item"), f"{where}.item", errors, required=True)
         if item and not re.search(r"[A-Za-z]", item):
@@ -609,48 +675,157 @@ def _read_register(register, model_folder):
     return [], chunks, interfaces, system
 
 
+def _flatten(raw_subsystems, errors):
+    """The subsystems and their components as one list, in reading order.
+
+    A component written as a mapping becomes an entry of its own, and its
+    parent's component list keeps its name, so _nest makes it a part of
+    the parent. A component written as a word stays a word in the list.
+    """
+    if raw_subsystems is None:
+        return []
+    if not isinstance(raw_subsystems, list):
+        errors.append("subsystems must be a list")
+        return []
+    out = []
+
+    def walk(items, where):
+        for index, raw in enumerate(items):
+            here = f"{where}[{index}]"
+            if not isinstance(raw, dict):
+                out.append(raw)  # reported as "must be a mapping"
+                continue
+            entry = {key: value for key, value in raw.items() if key != "components"}
+            entry["_where"] = here
+            components = raw.get("components", [])
+            names = []
+            nested = []
+            if components is None:
+                components = []
+            if isinstance(components, list):
+                for item in components:
+                    if isinstance(item, dict):
+                        names.append(item.get("name"))
+                        nested.append(item)
+                    else:
+                        names.append(item)
+                entry["components"] = names
+            else:
+                entry["components"] = components  # reported as "must be a list"
+            out.append(entry)
+            if nested:
+                walk(nested, f"{here}.components")
+
+    walk(raw_subsystems, "subsystems")
+    return out
+
+
+def _nest(chunks, errors):
+    """An element that is itself a chunk is a part of the chunk that lists it.
+
+    Sets each chunk's ``parent`` (a chunk name or None) and ``children``
+    (chunk names, in the order the register lists them). An element in
+    two chunks, or a chunk inside itself, is an error.
+    """
+    by_name = {chunk["name"]: chunk for chunk in chunks}
+    for chunk in chunks:
+        chunk["parent"] = None
+        chunk["children"] = []
+    for chunk in chunks:
+        for element in chunk["elements"]:
+            child = by_name.get(element)
+            if child is None:
+                continue
+            if child is chunk:
+                errors.append(f"'{chunk['name']}' lists itself as a component")
+                continue
+            if child["parent"] is not None:
+                errors.append(
+                    f"'{element}' is a component of both "
+                    f"'{child['parent']}' and '{chunk['name']}'"
+                )
+                continue
+            child["parent"] = chunk["name"]
+            chunk["children"].append(element)
+    for chunk in chunks:
+        seen = {chunk["name"]}
+        parent = chunk["parent"]
+        while parent is not None:
+            if parent in seen:
+                errors.append(f"'{chunk['name']}' is inside itself through '{parent}'")
+                break
+            seen.add(parent)
+            parent = by_name[parent]["parent"]
+    for chunk in chunks:
+        depth, parent, hops = 0, chunk["parent"], 0
+        while parent is not None and hops < len(chunks):
+            depth += 1
+            hops += 1
+            parent = by_name[parent]["parent"]
+        chunk["depth"] = depth
+        chunk["kind"] = "subsystem" if depth == 0 else "component"
+
+
+def _path(chunk_name, chunks):
+    """The usage path of a chunk inside the whole: cleaningMechanism.vacuumMotor."""
+    by_name = {chunk["name"]: chunk for chunk in chunks}
+    names = []
+    current = by_name.get(chunk_name)
+    while current is not None:
+        names.append(_role(current["name"]))
+        current = by_name.get(current.get("parent"))
+    return ".".join(reversed(names))
+
+
 # ---------------------------------------------------------------- rules and notes
 
 
 def _exit_rules(activity, chunks, interfaces, entities):
     by_id = {rule["id"]: rule["text"] for rule in activity["method"]["exit"]}
+    subsystems = [chunk for chunk in chunks if not chunk.get("parent")]
+    by_name = {chunk["name"]: chunk for chunk in chunks}
     undescribed = [chunk["name"] for chunk in chunks if not chunk["description"]]
     connected = set()
     carried = set()
-    chunk_names = {chunk["name"] for chunk in chunks}
     for interface in interfaces:
         for end in (interface["from"], interface["to"]):
-            if end in chunk_names:
-                connected.add(end)
+            if end in by_name:
+                # an interface of a component is one of its subsystem too
+                current = by_name[end]
+                while current is not None:
+                    connected.add(current["name"])
+                    current = by_name.get(current.get("parent"))
             else:
                 carried.add(end)
-    alone = [chunk["name"] for chunk in chunks if chunk["name"] not in connected]
+    alone = [chunk["name"] for chunk in subsystems if chunk["name"] not in connected]
     interacting = [
         name for name, interaction in (entities or {}).items() if interaction
     ]
     unassigned = [name for name in interacting if name not in carried]
-    if len(chunks) >= MIN_CHUNKS:
+    if len(subsystems) >= MIN_CHUNKS:
         count_detail = []
-    elif chunks:
-        count_detail = [f"The register has one chunk. A decomposition has at least {MIN_CHUNKS}."]
+    elif subsystems:
+        count_detail = [
+            f"The register has one subsystem. A decomposition has at least {MIN_CHUNKS}."]
     else:
-        count_detail = ["The register has no chunks."]
-    nothing = ["There are no chunks to check."]
+        count_detail = ["The register has no subsystems."]
+    nothing = ["There are no subsystems to check."]
     checks = {
-        "has-chunks": (len(chunks) >= MIN_CHUNKS, count_detail),
-        "each-chunk-described": (
+        "has-subsystems": (len(subsystems) >= MIN_CHUNKS, count_detail),
+        "each-part-described": (
             bool(chunks) and not undescribed,
             [f"{name} has no description." for name in undescribed]
             or ([] if chunks else nothing),
         ),
-        "each-chunk-connected": (
+        "each-subsystem-connected": (
             bool(chunks) and not alone,
-            [f"{name} has no interface." for name in alone]
+            [f"{name} has no interface, and none of its components has one." for name in alone]
             or ([] if chunks else nothing),
         ),
         "each-context-interaction-assigned": (
             bool(chunks) and not unassigned,
-            [f"No chunk carries the interaction with {name}." for name in unassigned]
+            [f"No subsystem or component carries the interaction with {name}."
+             for name in unassigned]
             or ([] if chunks else nothing),
         ),
     }
@@ -670,12 +845,19 @@ def _notes(phase, chunks, requirement_ids):
         return []
     covered = {item for chunk in chunks for item in chunk["requirements"]}
     notes = [
-        f"{requirement} is covered by no chunk."
+        f"{requirement} is covered by no subsystem or component."
         for requirement in requirement_ids if requirement not in covered
     ]
+    # a subsystem covers what its components cover
+    by_name = {chunk["name"]: chunk for chunk in chunks}
+
+    def covers(chunk):
+        return bool(chunk["requirements"]) or any(
+            covers(by_name[child]) for child in chunk.get("children", []))
+
     notes.extend(
         f"{chunk['name']} covers no system requirement."
-        for chunk in chunks if not chunk["requirements"]
+        for chunk in chunks if not chunk.get("parent") and not covers(chunk)
     )
     return notes
 
@@ -723,8 +905,10 @@ def _connection_name(item, used):
 
 def _chunk_doc(chunk, interfaces):
     bits = [_sentence(chunk["description"]) if chunk["description"] else "Description: not set."]
-    if chunk["elements"]:
-        bits.append("Elements: " + ", ".join(chunk["elements"]) + ".")
+    # components with a name are parts of this one; the others are words
+    others = [e for e in chunk["elements"] if e not in chunk.get("children", [])]
+    if others:
+        bits.append("Components not modeled yet: " + ", ".join(others) + ".")
     if chunk["requirements"]:
         bits.append("Covers: " + ", ".join(chunk["requirements"]) + ".")
     outside = []
@@ -745,8 +929,9 @@ def _architecture_sysml(system, chunks, interfaces, defined):
     owner = defined.get(system_name)
     lines = [
         f"// {GENERATED_NOTE}",
-        f"// {system_name}{ARCHITECTURE_SUFFIX} is {system_name} with its chunks. An interface between two chunks",
-        "// is a connection. An interface to something outside the system is in the chunk's text.",
+        f"// {system_name}{ARCHITECTURE_SUFFIX} is {system_name} with its subsystems; a subsystem holds its",
+        "// components. An interface inside the system is a connection. An interface to something",
+        "// outside the system is in the text of the subsystem or component that carries it.",
         f"package {PACKAGE} {{",
     ]
     if owner:
@@ -760,22 +945,27 @@ def _architecture_sysml(system, chunks, interfaces, defined):
     for chunk in chunks:
         lines.append(f"    part def {chunk['name']} {{")
         lines.append(f"        doc /* {_chunk_doc(chunk, interfaces)} */")
+        # its components are parts of it
+        for child in chunk.get("children", []):
+            lines.append(f"        part {_role(child)} : {child};")
         lines.append("    }")
         lines.append("")
     lines.append(f"    part def {system_name}{ARCHITECTURE_SUFFIX} :> {system_name} {{")
     lines.append(
-        f"        doc /* The chunks of {system_name} and the interfaces between them. */"
+        f"        doc /* The subsystems of {system_name} and the interfaces between its parts. */"
     )
-    for chunk in chunks:
+    top = [chunk for chunk in chunks if not chunk.get("parent")]
+    for chunk in top:
         lines.append(f"        part {_role(chunk['name'])} : {chunk['name']};")
-    used = {_role(chunk["name"]) for chunk in chunks}
+    used = {_role(chunk["name"]) for chunk in top}
     internal = [interface for interface in interfaces if not interface["external"]]
     if internal:
         lines.append("")
     for interface in internal:
         cname = _connection_name(interface["item"], used)
         lines.append(
-            f"        connection {cname} connect {_role(interface['from'])} to {_role(interface['to'])} {{"
+            f"        connection {cname} connect {_path(interface['from'], chunks)} "
+            f"to {_path(interface['to'], chunks)} {{"
         )
         lines.append(f"            doc /* {_interface_text(interface)} */")
         lines.append("        }")
@@ -795,21 +985,47 @@ def _top_left(center_x, center_y):
     }
 
 
-def _view_text(path, phase, system, chunks, defined):
+def _view_text(path, phase, system, chunks, defined, interfaces=None):
     system_name = system or SYSTEM_DEFAULT
     elements = []
     positions = {}
     count = len(chunks)
     if phase == "decomposition":
+        # a tree: the whole on top, its chunks below it, and the parts of
+        # a chunk below that chunk
         whole = f"{PACKAGE}::{system_name}{ARCHITECTURE_SUFFIX}"
         elements.append(whole)
-        width = max(count - 1, 0) * COLUMN
-        positions[whole] = {"x": LEFT + width // 2, "y": TOP}
-        for index, chunk in enumerate(chunks):
-            element_id = f"{PACKAGE}::{chunk['name']}"
-            elements.append(element_id)
-            positions[element_id] = {"x": LEFT + index * COLUMN, "y": TOP + ROW_Y}
+        children = {}
+        for chunk in chunks:
+            children.setdefault(chunk.get("parent"), []).append(chunk["name"])
+        column = [0]
+
+        def place(name, depth):
+            kids = children.get(name, [])
+            xs = [place(kid, depth + 1) for kid in kids]
+            if xs:
+                x = (xs[0] + xs[-1]) // 2
+            else:
+                x = LEFT + column[0] * COLUMN
+                column[0] += 1
+            positions[f"{PACKAGE}::{name}"] = {"x": x, "y": TOP + (depth + 1) * ROW_Y}
+            return x
+
+        xs = [place(name, 0) for name in children.get(None, [])]
+        positions[whole] = {"x": (xs[0] + xs[-1]) // 2 if xs else LEFT, "y": TOP}
+        for chunk in chunks:
+            elements.append(f"{PACKAGE}::{chunk['name']}")
     else:
+        # only the chunks a connection touches (spec 0074): a chunk with
+        # no connection would stand alone on the circle. With no connection
+        # yet, every chunk is listed, so there is something to connect.
+        attached = set()
+        for interface in interfaces or []:
+            if not interface["external"]:
+                attached.update((interface["from"], interface["to"]))
+        if attached:
+            chunks = [chunk for chunk in chunks if chunk["name"] in attached]
+            count = len(chunks)
         for index, chunk in enumerate(chunks):
             element_id = f"{PACKAGE}::{chunk['name']}"
             elements.append(element_id)
@@ -836,7 +1052,17 @@ def _merge_view(existing, existed, elements, positions, phase):
     merged = {}
     for element_id in elements:
         kept = _point(nodes.get(element_id))
-        merged[element_id] = kept if kept is not None else positions[element_id]
+        if kept is not None:
+            merged[element_id] = kept
+    # a new element does not go on top of one whose position was kept
+    for element_id in elements:
+        if element_id in merged:
+            continue
+        spot = dict(positions[element_id])
+        while any(abs(spot["x"] - p["x"]) < BOX_W and abs(spot["y"] - p["y"]) < BOX_H
+                  for p in merged.values()):
+            spot["x"] += COLUMN
+        merged[element_id] = spot
     name = current.get("name")
     if not isinstance(name, str) or not name.strip():
         name = VIEW_NAMES[phase]
@@ -894,14 +1120,25 @@ def _state(methodology_id, activity, status, system, chunks, interfaces, rules, 
             activity["outputs"]["view"],
         ]
     if chunks:
-        state["chunks"] = [
-            {
-                "name": chunk["name"],
-                "described": bool(chunk["description"]),
-                "requirements": chunk["requirements"],
-            }
-            for chunk in chunks
-        ]
+        by_parent = {}
+        for chunk in chunks:
+            by_parent.setdefault(chunk.get("parent"), []).append(chunk)
+
+        def rows(parent):
+            out = []
+            for chunk in by_parent.get(parent, []):
+                row = {
+                    "name": chunk["name"],
+                    "described": bool(chunk["description"]),
+                    "requirements": chunk["requirements"],
+                }
+                below = rows(chunk["name"])
+                if below:
+                    row["components"] = below
+                out.append(row)
+            return out
+
+        state["subsystems"] = rows(None)
     if interfaces:
         rows = []
         for interface in interfaces:
@@ -939,11 +1176,15 @@ def _report(activity, phase, status, chunks, interfaces, rules, notes, files, co
         lines.append("")
     lines.extend(_sa().method_lines(activity, command))
     if chunks:
-        lines.append(f"Chunks: {len(chunks)}")
+        subsystems = [chunk for chunk in chunks if not chunk.get("parent")]
+        components = len(chunks) - len(subsystems)
+        lines.append(f"Subsystems: {len(subsystems)}"
+                     + (f", components: {components}" if components else ""))
         for chunk in chunks:
             covers = ", ".join(chunk["requirements"]) or "no requirement"
             described = chunk["description"] or "no description"
-            lines.append(f"  {chunk['name']} — {described} — {covers}")
+            indent = "  " * (chunk.get("depth", 0) + 1)
+            lines.append(f"{indent}{chunk['name']} — {described} — {covers}")
         lines.append("")
     elif missing:
         lines.append("Register: missing.")

@@ -4,6 +4,7 @@ Stakeholders are `part def` elements in the context file. Use cases are
 `use case def` elements with `actor` usages. See specs/0003.
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -11,6 +12,9 @@ _UPPER = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 _FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\.sysml$")
 # A register or a state file the stakeholder edits write (spec 0037).
 _PROCESS_FILE = re.compile(r"^process/[A-Za-z0-9][A-Za-z0-9_.-]*\.yaml$")
+# A view file or the layout an element rename rewrites (spec 0072).
+_VIEW_FILE = re.compile(r"^(?:views/[a-z0-9-]+\.json|layout\.json)$")
+_MAX_RESTORE = 80
 _MAX_TEXT = 1_000_000
 
 
@@ -33,6 +37,9 @@ def apply_edit(folder, body):
         return link_actor(folder, body.get("stakeholder"), body.get("useCase"))
     if action == "restore_files":
         return restore_files(folder, body.get("files"))
+    if action == "edit_element":
+        from .element_edit import apply_edit as edit_element
+        return edit_element(folder, body)
     return _err("Unknown edit.")
 
 
@@ -109,10 +116,10 @@ def restore_files(folder, files):
     """Put listed files back. An empty text deletes the file.
 
     Used by undo/redo. Names must be bare `*.sysml` files in the folder,
-    or `process/*.yaml` files.
+    `process/*.yaml` files, `views/*.json` files, or `layout.json`.
     """
     folder = Path(folder).resolve()
-    if not isinstance(files, list) or not files or len(files) > 20:
+    if not isinstance(files, list) or not files or len(files) > _MAX_RESTORE:
         return _err("Nothing to restore.")
     planned = []
     for item in files:
@@ -120,13 +127,21 @@ def restore_files(folder, files):
             return _err("Invalid file.")
         name = item.get("name") or ""
         if not isinstance(name, str) or not (
-                _FILE.match(name) or _PROCESS_FILE.match(name)):
+                _FILE.match(name) or _PROCESS_FILE.match(name)
+                or _VIEW_FILE.match(name)):
             return _err("Invalid file name.")
         text = item.get("text")
         if not isinstance(text, str) or len(text) > _MAX_TEXT:
             return _err("Invalid file text.")
+        if _VIEW_FILE.match(name) and text:
+            # a view or the layout goes back only as the JSON it was
+            try:
+                if not isinstance(json.loads(text), dict):
+                    return _err("Invalid file text.")
+            except ValueError:
+                return _err("Invalid file text.")
         path = (folder / name).resolve()
-        if path.parent not in (folder, folder / "process"):
+        if path.parent not in (folder, folder / "process", folder / "views"):
             return _err("Invalid file name.")
         planned.append((path, text))
     changed = []

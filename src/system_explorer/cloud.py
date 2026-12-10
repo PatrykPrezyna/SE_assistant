@@ -8,8 +8,9 @@ stays the single source of truth:
   show up on refresh;
 - every View/layout save is committed — authored by the signed-in user —
   and pushed back to the branch;
-- everyone must sign in with GitHub, and only collaborators on the repo (or
-  an explicit ALLOWED_USERS list) get in.
+- everyone must sign in: with GitHub, where only collaborators on the
+  repo (or an explicit ALLOWED_USERS list) get in, or as a guest with a
+  name, unless GUEST_SIGN_IN=0 turns guests off (spec 0054).
 
 Configured entirely by environment variables (see cloud_main / FEATURES.md),
 started with `system-explorer-cloud`. Stdlib only, plus the `git` binary.
@@ -52,6 +53,14 @@ NEXT_COOKIE = "sx_next"
 SESSION_SECONDS = 7 * 24 * 3600
 BOT_NAME = "System Explorer"
 BOT_EMAIL = "system-explorer@users.noreply.github.com"
+# A guest's commits carry this address. ".invalid" is a reserved domain, so
+# GitHub links the commit to no account (spec 0054).
+GUEST_EMAIL = "guest@system-explorer.invalid"
+# Remembers the last guest name in that browser, to fill in the form.
+GUEST_NAME_COOKIE = "sx_guest_name"
+GUEST_NAME_SECONDS = 365 * 24 * 3600
+GUEST_NAME_MAX = 60
+GUEST_FORM_MAX_BYTES = 4096
 
 
 class CloudContext:
@@ -159,7 +168,10 @@ class GitSync:
             if staged.returncode == 0:
                 return  # saved content identical to what's committed
             args = ["commit", "-q", "-m", message]
-            if user:
+            if user and user.get("guest"):
+                name = clean_guest_name(user.get("name")) or "Guest"
+                args += ["--author", f"{name} (guest) <{GUEST_EMAIL}>"]
+            elif user:
                 args += ["--author", f"{user.get('name') or user['login']} "
                                      f"<{_noreply_email(user)}>"]
             self._git(*args)
@@ -234,22 +246,40 @@ def _noreply_email(user):
     return f"{user['login']}@users.noreply.github.com"
 
 
+def clean_guest_name(raw):
+    """The name a guest typed, safe for a git author line and a page.
+
+    Control characters, ``<``, ``>`` and ``"`` are dropped, white space is
+    collapsed, and the result is cut to GUEST_NAME_MAX. '' when nothing
+    usable is left.
+    """
+    text = "".join(ch for ch in str(raw or "")
+                   if ch.isprintable() and ch not in '<>"')
+    return " ".join(text.split())[:GUEST_NAME_MAX].strip()
+
+
+def guest_login(name):
+    """``guest:<name>``. A GitHub login cannot contain ``:``."""
+    return "guest:" + "-".join(name.lower().split())
+
+
 # ----------------------------------------------------------------------
-# Sign-in with GitHub
+# Sign-in with GitHub, or as a named guest
 # ----------------------------------------------------------------------
 
 
 class GitHubAuth:
     """GitHub OAuth sign-in plus a signed, stateless session cookie.
 
-    Who may sign in: the ALLOWED_USERS list when given, otherwise anyone
-    GitHub reports as a collaborator on `repo` (checked with the server's
-    token at sign-in time). The network calls are separate methods so tests
-    can stub them.
+    Who may sign in with GitHub: the ALLOWED_USERS list when given,
+    otherwise anyone GitHub reports as a collaborator on `repo` (checked
+    with the server's token at sign-in time). With `guests` on, anyone may
+    also sign in as a guest by typing a name (spec 0054). The network calls
+    are separate methods so tests can stub them.
     """
 
     def __init__(self, client_id, client_secret, session_secret, public_url,
-                 repo, token=None, allowed_users=None):
+                 repo, token=None, allowed_users=None, guests=True):
         self.client_id = client_id
         self.client_secret = client_secret
         self.key = session_secret.encode("utf-8")
@@ -259,6 +289,7 @@ class GitHubAuth:
         self.token = token
         self.allowed = {u.strip().lower() for u in (allowed_users or [])
                         if u.strip()}
+        self.guests = guests
 
     # -- session cookie -------------------------------------------------
 
@@ -286,6 +317,11 @@ class GitHubAuth:
                           "id": user.get("id"),
                           "exp": int(time.time()) + SESSION_SECONDS})
 
+    def make_guest_session(self, name) -> str:
+        return self.sign({"login": guest_login(name), "name": name,
+                          "guest": True,
+                          "exp": int(time.time()) + SESSION_SECONDS})
+
     def session_with_unlock(self, user, project_id) -> str:
         """Same session, plus the flag that ``project_id`` was unlocked.
 
@@ -303,13 +339,16 @@ class GitHubAuth:
             unlocked[REPOSITORY_ID] = True
         if isinstance(project_id, str) and project_id:
             unlocked[project_id] = True
-        return self.sign({
+        payload = {
             "login": user.get("login"),
             "name": user.get("name"),
             "id": user.get("id"),
             "exp": user.get("exp"),
             "unlocked": unlocked,
-        })
+        }
+        if user.get("guest") is True:
+            payload["guest"] = True
+        return self.sign(payload)
 
     def session_with_cool_spine(self, user) -> str:
         """Unlock Cool Spine. Prefer ``session_with_unlock`` for other projects."""
@@ -376,15 +415,14 @@ class GitHubAuth:
 
     def handle(self, h, path):
         if path == "/auth/login":
-            state = secrets.token_urlsafe(16)
-            query = urlencode({"client_id": self.client_id,
-                               "redirect_uri": self.public_url + "/auth/callback",
-                               "state": state, "allow_signup": "false"})
-            h.send_response(302)
-            h.send_header("Location",
-                          "https://github.com/login/oauth/authorize?" + query)
-            h.send_header("Set-Cookie", self._cookie(STATE_COOKIE, state, 600))
-            h.end_headers()
+            if self.guests:
+                self._login_page(h)
+            else:
+                self._github_redirect(h)
+        elif path == "/auth/github":
+            self._github_redirect(h)
+        elif path == "/auth/guest" and self.guests:
+            self._guest(h)
         elif path == "/auth/callback":
             self._callback(h)
         elif path == "/auth/logout":
@@ -400,10 +438,74 @@ class GitHubAuth:
             if user is None:
                 h.send_error(401, "sign in required")
             else:
-                h._send(json.dumps({"login": user["login"],
-                                    "name": user.get("name")}))
+                me = {"login": user["login"], "name": user.get("name")}
+                if user.get("guest") is True:
+                    me["guest"] = True
+                h._send(json.dumps(me))
         else:
             h.send_error(404)
+
+    def _github_redirect(self, h):
+        state = secrets.token_urlsafe(16)
+        query = urlencode({"client_id": self.client_id,
+                           "redirect_uri": self.public_url + "/auth/callback",
+                           "state": state, "allow_signup": "false"})
+        h.send_response(302)
+        h.send_header("Location",
+                      "https://github.com/login/oauth/authorize?" + query)
+        h.send_header("Set-Cookie", self._cookie(STATE_COOKIE, state, 600))
+        h.end_headers()
+
+    def _login_page(self, h, status=200, name=None, error=""):
+        if name is None:
+            name = clean_guest_name(unquote(
+                _read_cookie(h.headers.get("Cookie"), GUEST_NAME_COOKIE) or ""))
+        note = f'<p style="color:#b00020">{_esc(error)}</p>' if error else ""
+        _page(h, status, "Sign in",
+              f'{note}<form method="post" action="/auth/guest">'
+              f'<p><label>Your name<br><input name="name" required '
+              f'maxlength="{GUEST_NAME_MAX}" autofocus autocomplete="name" '
+              f'value="{_esc(name)}" style="font-size:1em;padding:.4em;'
+              f'width:18em"></label></p>'
+              f'<p><button type="submit" style="font-size:1em;padding:.4em 1em">'
+              f'Continue as guest</button></p></form>'
+              f'<p style="color:#555">Your name is recorded on every change '
+              f'you save.</p>'
+              f'<p>Collaborators on the repo: '
+              f'<a href="/auth/github">Sign in with GitHub</a></p>')
+
+    def _guest(self, h):
+        if h.command != "POST":
+            h.send_error(405)
+            return
+        origin = h.headers.get("Origin")
+        if origin is not None and origin.rstrip("/") != self.public_url:
+            h._discard_body()
+            _page(h, 403, "Sign-in refused",
+                  '<p>That sign-in came from another site. '
+                  '<a href="/auth/login">Sign in here</a></p>')
+            return
+        try:
+            length = int(h.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if length < 0 or length > GUEST_FORM_MAX_BYTES:
+            h.send_error(413)
+            return
+        raw = h.rfile.read(length).decode("utf-8", "replace") if length else ""
+        name = clean_guest_name(parse_qs(raw).get("name", [""])[0])
+        if not name:
+            self._login_page(h, 400, name="", error="Enter your name.")
+            return
+        print(f"Guest sign-in: {name}", flush=True)
+        h.send_response(302)
+        h.send_header("Location", self.login_destination(h.headers.get("Cookie")))
+        h.send_header("Set-Cookie", self._cookie(
+            SESSION_COOKIE, self.make_guest_session(name), SESSION_SECONDS))
+        h.send_header("Set-Cookie", self._cookie(
+            GUEST_NAME_COOKIE, quote(name, safe=""), GUEST_NAME_SECONDS))
+        h.send_header("Set-Cookie", self.clear_next_cookie())
+        h.end_headers()
 
     def _callback(self, h):
         qs = parse_qs(urlsplit(h.path).query)
@@ -465,7 +567,7 @@ def _http_json(url, data=None, token=None):
 
 def _esc(text):
     return (str(text).replace("&", "&amp;").replace("<", "&lt;")
-            .replace(">", "&gt;"))
+            .replace(">", "&gt;").replace('"', "&quot;"))
 
 
 def _page(h, status, title, body_html):
@@ -574,7 +676,11 @@ def cloud_main():
             public_url=_env("PUBLIC_URL", required=True),
             repo=repo, token=token,
             allowed_users=(_env("ALLOWED_USERS", "") or "").split(","),
+            guests=_env("GUEST_SIGN_IN", "1") != "0",
         )
+        print("Guest sign-in is " + ("on: anyone with the URL can sign in "
+              "with a name and edit (GUEST_SIGN_IN=0 turns it off)."
+              if auth.guests else "off."), flush=True)
 
     # Assistant configuration (optional). The methodology file ships with
     # this tool. The cloned model repo does not contain it.

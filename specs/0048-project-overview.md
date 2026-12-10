@@ -119,7 +119,8 @@ refuses the write like any other.
 
 - The connector itself (FEAT-003): nothing here talks to a CAD tool.
 - Uploading a picture through the browser. The picture is a file that
-  is already in the project folder.
+  is already in the project folder. (Spec 0051 later added dropping a
+  picture on the card.)
 - Test results, baselines, a change feed, and the other ideas noted in
   ROADMAP.md under FEAT-009.
 - The published static viewer.

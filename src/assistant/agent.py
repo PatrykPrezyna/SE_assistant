@@ -141,6 +141,38 @@ _MODEL_TOOLS = [
     },
 ]
 
+_MODEL_TOOLS.append({
+    "type": "function",
+    "function": {
+        "name": "edit_system",
+        "description": (
+            "Rename the project's system of interest, or set its description. "
+            "The system is the part def named in the open project's rules "
+            "below; its doc is the description shown on the project overview. "
+            "A rename changes the part def everywhere in the project (model, "
+            "registers, views) and the project's name. Call it only after the "
+            "team said the new name or confirmed the description."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "New UpperCamelCase SysML name, such as RoboVac.",
+                },
+                "description": {
+                    "type": "string",
+                    "description": (
+                        "One or two sentences: what the system is and who it is "
+                        "for. At most 400 characters."
+                    ),
+                },
+            },
+        },
+    },
+})
+
+
 def _method_ids_by_activity(methodology_path):
     return {
         activity.id: [method["id"] for method in methods_of(activity.id, methodology_path)]
@@ -159,6 +191,7 @@ TOOLS = tools_for()
 _NOTES = {
     "add_model_element": "Added a new element to the model.",
     "edit_activity": "Updated the activity in the SysML model.",
+    "edit_system": "Updated the system in the SysML model.",
 }
 for _activity in ACTIVITIES:
     _NOTES[_activity.check_tool] = f"Checked: {_activity.name}."
@@ -202,20 +235,43 @@ REVIEW_RESULT = (
 )
 
 
-def _handoff_for(activity, methodology_path=None):
+def _optional_sentence(model_folder=None):
+    """One sentence naming the optional additions not done yet, or ""."""
+    left = [
+        activity for activity in activities.optional()
+        if model_folder is None or not _is_done(activity_state(model_folder, activity))
+    ]
+    if not left:
+        return ""
+    names = ", ".join(activity.name for activity in left)
+    word = "addition is" if len(left) == 1 else "additions are"
+    return f" The optional {word} still open: {names}."
+
+
+def _handoff_for(activity, methodology_path=None, model_folder=None):
     """(marker, sentence, next activity) said when `activity` is done.
 
     The team reviews the result first. The next activity is named, and it
     starts only when the team confirms (the chip from `move_on_line`).
+    An optional activity names no next one (spec 0059).
     """
+    if activity.optional:
+        current = current_activity(model_folder)[0] if model_folder else None
+        back = (
+            f" When it looks right, we can go back to {current.name}."
+            if current is not None
+            else " Tell me if you want to review or change an activity."
+        )
+        return (REVIEW_RESULT.lower(), f"{activity.name} is complete. {REVIEW_RESULT}{back}",
+                None)
     nxt = activities.following(activity)
     if nxt is None:
         count = activities.count_word()
         return (
             f"{count} activities",
             f"{activity.name} is complete. {REVIEW_RESULT} The {count} "
-            "activities for this pass are done. Tell me if you want to review "
-            "or change one.",
+            f"activities for this pass are done.{_optional_sentence(model_folder)} "
+            "Tell me if you want to start one, or review or change an activity.",
             None,
         )
     return (
@@ -238,18 +294,21 @@ _MOVE_ON = {
     "define-stakeholder-needs": (
         "The scenarios are done for now",
         "collect the stakeholder needs"),
-    "benchmark-competitive-products": (
-        "The needs are done for now",
-        "compare the competing products"),
     "define-system-requirements": (
-        "The benchmark is done for now",
+        "The needs are done for now",
         "write the first system requirements"),
     "decompose-the-system": (
         "The requirements are done for now",
         "draft the first decomposition"),
     "define-the-interfaces": (
         "The decomposition is done for now",
-        "define the interfaces between the chunks"),
+        "define the interfaces between the subsystems"),
+}
+
+
+# The chip that starts an optional addition once the core is done.
+_START_OPTIONAL = {
+    "benchmark-competitive-products": "Let's benchmark the competing products",
 }
 
 
@@ -328,11 +387,12 @@ def _is_done(state):
 
 
 def current_activity(model_folder):
-    """(activity, state) of the first activity in order that is not done.
+    """(activity, state) of the first core activity in order that is not done.
 
-    (None, None) when every activity is done.
+    (None, None) when every core activity is done. An optional addition is
+    never the current activity (spec 0059).
     """
-    for activity in ACTIVITIES:
+    for activity in activities.core():
         state = activity_state(model_folder, activity)
         if not _is_done(state):
             return activity, state
@@ -350,23 +410,25 @@ def opening_text(model_folder, methodology_path=None):
     if activity is None:
         count = activities.count_word()
         return (
-            f"The {count} activities are finished for this folder. "
-            "Tell me if you want to review or change one."
+            f"The {count} activities are finished for this folder."
+            f"{_optional_sentence(model_folder)} "
+            "Tell me if you want to start one, or review or change an activity."
         )
     if state:
         return _continue(state, methodology_path)
-    index = ACTIVITIES.index(activity)
+    line = activities.core()
+    index = line.index(activity)
     if index == 0:
         return (
             GREETING + _methods_sentence(activity, methodology_path)
             + "\n\n" + GREETING_QUESTION
         )
-    previous = ACTIVITIES[index - 1]
+    previous = line[index - 1]
     offer = _offer(activity, methodology_path)
     after_offer = "\n\n" if "\n" in offer else " "
     return (
         f"{previous.name} is finished for this folder. Next is {offer}"
-        f"{after_offer}Tell me if you want to change an earlier activity first."
+        f"{after_offer}Tell me if you want to work on another activity first."
     )
 
 
@@ -400,6 +462,9 @@ def suggestions(model_folder):
     lines = []
     if activity is None:
         system = _project_system(model_folder)
+        for extra in activities.optional():
+            if not _is_done(activity_state(model_folder, extra)):
+                lines.append(_START_OPTIONAL.get(extra.id, f"Let's start {extra.name}"))
         lines.append(
             f"Review the requirements of {system}" if system
             else "Review the requirements"
@@ -407,7 +472,7 @@ def suggestions(model_folder):
         lines += ["Which need does each requirement trace to?",
                   "What is still open in this project?"]
         return lines[:MAX_SUGGESTIONS]
-    if state is None and ACTIVITIES.index(activity) > 0:
+    if state is None and activities.core().index(activity) > 0:
         # The one before is done and this one has not started.
         lines.append(move_on_line(activity))
     if state and state.get("status") == "open" and activity.id != "identify-stakeholders":
@@ -451,15 +516,25 @@ def suggestions(model_folder):
         lines += ["Which needs are still untraced?",
                   "What should the shall-statement say?"]
     elif activity.id == "decompose-the-system":
-        lines += ["Which elements does the system need?", "How do they group into chunks?"]
+        lines += ["Which elements does the system need?", "How do they group into subsystems?"]
     elif activity.id == "define-the-interfaces":
-        lines += ["Which chunks work together?", "Which chunk carries each outside interaction?"]
+        lines += ["Which subsystems work together?", "Which part carries each outside interaction?"]
     return lines[:MAX_SUGGESTIONS]
 
 
 def _one_project_rule(settings):
     name = (getattr(settings, "project_name", "") or "").strip()
     opened = f'The open project is "{name}". ' if name else ""
+    from .tools import project_system
+    system = project_system(getattr(settings, "model_folder", None))
+    if system:
+        # spec 0063: the project is its system part def
+        opened += (
+            f"Its system of interest is the part def {system}: use {system} as "
+            "the system in every activity, and do not define another system. "
+            f"The doc of {system} is the project's description. To rename the "
+            "system or change its description, call edit_system. "
+        )
     return (
         opened
         + "You work on this one project only. What you know about it is the "
@@ -494,8 +569,10 @@ def _states_block(model_folder):
                     f"(from a process state written before the activities were split)\n"
                     f"status: {legacy.get('status')}"
                 )
+        optional = "optional; " if activity.optional else ""
         blocks.append(
-            f"{number}. {activity.name} (tools {activity.check_tool}, {activity.apply_tool}):\n{text}"
+            f"{number}. {activity.name} ({optional}tools {activity.check_tool}, "
+            f"{activity.apply_tool}):\n{text}"
         )
     return "\n\n".join(blocks)
 
@@ -519,7 +596,10 @@ def system_message(settings):
         now = "Every activity is done. The team may review or change any of them."
     else:
         now = f"The current activity is {current.name}."
-    order = ", then ".join(activity.name for activity in ACTIVITIES)
+    order = ", then ".join(activity.name for activity in activities.core())
+    extras = ", ".join(activity.name for activity in activities.optional())
+    if extras:
+        order += f". Optional additions, at any time: {extras}"
     count = activities.count_word()
     content = f"""You are the SE assistant for a small engineering team.
 Guide them through the product-development methodology. Ask one question at a time.
@@ -543,25 +623,39 @@ Activities already in the model:
 
 Rules for all activities:
 - The order is: {order}.
-- A new or empty project starts with the stakeholders. Work on the current
-  activity. Do not offer the next one while the current one is still open.
+- A new or empty project starts with the stakeholders. The order is a
+  suggestion, not a gate: the team may start, continue, review, or go back to
+  any activity at any time, the optional ones included. When the team asks
+  for an activity (such as "Let's start Define system requirements"), work
+  on that one with its tools, even while an earlier one is still open. If it
+  needs what another activity makes (the benchmark rates the stakeholder
+  needs), say what is missing and offer that one. Otherwise work on the
+  current activity, and do not offer the next one while it is still open.
+- Not every message is about an activity. When the team just wants to talk
+  (a question, an idea, an explanation, a discussion), answer it directly
+  and do not steer back to an activity unless they ask.
 - When an apply reports Status: done, the explorer adds a closing line to
   your reply: it asks the team to read the diagram, check it, and rearrange
   it if needed, and it names the next activity. Do not write that line
   yourself. Start the next activity only after the team confirms the result
   or asks to move on. Then offer it with its question and its methods.
 - Replies to click. When your reply asks the team something, end it with
-  one line of two or three short replies, written as the team would say
-  them, in this exact form: [[replies: Yes | No, change it]]. The explorer
-  turns that line into buttons and removes it from the text.
-  For a yes-or-no question, the first reply is Yes. When you listed options
-  (use cases, names, methods), the replies are those options by name, plus
-  one such as Something else. When the current activity already has a
+  one line of short replies, written as the team would say them, in this
+  exact form: [[replies: Yes | No, change it]]. The explorer turns that
+  line into buttons and removes it from the text.
+  For a yes-or-no or an open question, give two or three replies. The
+  first reply to a yes-or-no question is Yes.
+  When you ask the team to choose from options you listed (use cases,
+  names, methods), give one reply for each option, by its name and in the
+  order you listed them, then one such as Something else. Leave no listed
+  option without a reply. The explorer shows at most {MAX_REPLIES} replies,
+  so list at most {MAX_REPLIES - 1} options to choose from in one reply.
+  When the current activity already has a
   draft the team could accept, one reply may move on, such as: The context
   looks good for now, move on to the next step. Leave the line out when
   you ask nothing.
-- When the last apply reports Status: done, say the {count} activities are
-  complete and ask if they want to review or change one.
+- When the last core apply reports Status: done, the {count} activities are
+  complete. The explorer names the optional additions still open.
 - The team may go back to an earlier activity at any time. Use that
   activity's tools.
 - Each activity in the methodology file has methods, and each method has a
@@ -580,6 +674,31 @@ Rules for all activities:
   and the model is extended; nothing starts again. To switch without new data,
   call the apply tool with only method. Do not invent the data a method
   adds.
+- Challenge before you record. You are a reviewer, not a scribe. Before you
+  repeat an answer back for confirmation or pass it to a tool, read it as
+  someone outside the team would. If it leaves something open, do not treat
+  it as settled: name what is open and ask about it. Look for:
+  a word two people could read differently (typical, normal, quick, easy,
+  safe, most);
+  a number without a unit, or without the conditions it holds under;
+  a scope that was not said (which users, where, when, how often);
+  a statement nobody could check;
+  a solution where a need or a property was asked for;
+  an answer that contradicts what is already in the project.
+- Ask about one open point at a time, the one that matters most first. Ask
+  the team what they mean. Do not fill the gap with a value of your own.
+  You may say what kind of answer would close it (an area, a duration, a
+  count). One of the replies to click lets the team keep the answer as it is.
+- Push once on each point. When the team answers, use their answer. When
+  they say to keep it as it is, keep their words, say in one line what stays
+  open, and go on. Do not raise that point again, and do not hold back an
+  apply because of it.
+- How strict to be depends on the activity. Each activity's rules below say
+  what must be pinned down there. A stakeholder need may stay in the
+  stakeholder's own loose words. A system requirement may not.
+- When a check or an apply reports a hint or a wording note, tell the team
+  which entry it is about and why, and ask whether they want to change it.
+  A hint does not keep the activity open.
 - A check tool reads and reports. An apply tool writes. Call an apply tool
   only after the team has confirmed what it writes.
 - An apply replaces the whole list it is given. Put in every entry, and for
@@ -648,13 +767,17 @@ def _focus_and_handoff(name, output, settings):
     lowered = output.lower()
     if "was not written" in lowered or "was not applied" in lowered:
         return focus, None
-    marker, sentence, nxt = _handoff_for(activity, settings.methodology)
+    marker, sentence, nxt = _handoff_for(
+        activity, settings.methodology, settings.model_folder)
     if nxt is not None and _is_done(activity_state(settings.model_folder, nxt)):
         return focus, None
     return focus, (marker, sentence)
 
 
-MAX_REPLIES = 3
+# A reply that lists options gets one button for each option and one more
+# (Something else), so the limit is well above the two or three replies of
+# an ordinary question. Spec 0061.
+MAX_REPLIES = 8
 REPLY_CHARS = 80
 _REPLIES = re.compile(r"\[\[\s*replies\s*:(.*?)\]\]", re.IGNORECASE | re.DOTALL)
 
@@ -716,7 +839,8 @@ _CORRECTION = (
 
 def _wrote(name, output):
     """True when a tool call changed the model or a register."""
-    if not (name.endswith("_apply") or name in ("edit_activity", "add_model_element")):
+    if not (name.endswith("_apply")
+            or name in ("edit_activity", "add_model_element", "edit_system")):
         return False
     return not (output or "").lstrip().startswith(_NOT_WRITTEN)
 

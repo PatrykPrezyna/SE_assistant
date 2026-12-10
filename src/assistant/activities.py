@@ -1,5 +1,8 @@
 """The guided activities, in the order the assistant offers them.
 
+The optional additions (the benchmark) come last and are never the
+current activity; the team may start any activity at any time (spec 0059).
+
 One entry per activity: the script that checks and applies it, the tool
 names the model may call, the files it keeps, the view it opens, the
 rules that go into the prompt, and the sentence that offers it. The
@@ -30,6 +33,7 @@ class Activity:
         view_id="",
         legacy_state_file=None,
         writes_activity_views=False,
+        optional=False,
     ):
         self.id = id
         self.name = name
@@ -42,6 +46,9 @@ class Activity:
         self.view_id = view_id
         # True for the activity that writes one activity view per use case
         self.writes_activity_views = writes_activity_views
+        # An optional addition (spec 0059): never the current activity, not
+        # in the count, offered once the core activities are done
+        self.optional = optional
         self.offer = offer
         self.rules = rules
         self.check_description = check_description
@@ -316,7 +323,8 @@ ACTIVITIES = [
 - Start a new scenario with edit_activity, op add-activity: name is the use
   (UpperCamelCase, such as DeliverInfusion) and actors are the lanes. Take
   the lanes from the stakeholder list and the context. The system itself can
-  have a lane.
+  have a lane. Do not offer the internal stakeholders (category internal) as
+  lanes; use one only when the team asks for it.
 - Add each step with edit_activity, op add-action, with its lane and the step
   it follows. Use start for the first step, and set splice to true so the
   steps stay in one line.
@@ -339,12 +347,13 @@ ACTIVITIES = [
         register_file="process/stakeholders.yaml",
         view_id="stakeholders",
         offer=(
-            "for each stakeholder on the list, why do they care? "
-            "At least one need each."
+            "for each stakeholder on the list outside the team, why do they "
+            "care? At least one need each."
         ),
         check_description=(
             "Read the stakeholder register and report which stakeholders have "
-            "no stakeholder need yet. Also reports need-wording notes; those "
+            "no stakeholder need yet (internal stakeholders are not asked). "
+            "Also reports need-wording notes; those "
             "notes do not mean the activity is open. Does not write files."
         ),
         apply_description=(
@@ -406,9 +415,17 @@ ACTIVITIES = [
             },
         },
         rules="""- Every stakeholder on the list needs at least one stakeholder need before
-  this activity is done.
+  this activity is done, except the internal stakeholders.
+- Do not ask the internal stakeholders (category internal: the team that
+  develops, produces, or sells the product, such as product management or
+  the engineers) for needs, and do not send needs for them: needs_apply
+  refuses them. They are not drawn on the Stakeholders or Traceability
+  views. Go through the other stakeholders only.
 - A stakeholder need says why the stakeholder cares. Do not require the word
   shall, units, or EARS.
+- Challenge a need that names a solution, hides two needs in one, or does
+  not say why the stakeholder cares. Do not ask for numbers or test
+  conditions here: they come with the system requirements.
 - Need names are UpperCamelCase. Need ids look like NEED-1.
 - Do not invent a need, and do not add or remove a stakeholder here. A new
   stakeholder goes on the list with stakeholder_apply first.
@@ -424,98 +441,6 @@ ACTIVITIES = [
   five-step the activity is done only when every need has both. Ask the team
   for the groups and the importance; do not make them up. A need sent without
   primary, importance, or statement keeps what is recorded.""",
-    ),
-    Activity(
-        id="benchmark-competitive-products",
-        name="Benchmark competitive products",
-        prefix="benchmark",
-        script="competitive_benchmarking.py",
-        state_file="process/benchmark_state.yaml",
-        register_file="process/benchmark.yaml",
-        view_id="benchmark",
-        offer=(
-            "which products do you compete with, including what a customer "
-            "would use instead? Then, for each stakeholder need, how well "
-            "does each one satisfy it, from 1 to 5?"
-        ),
-        check_description=(
-            "Read the benchmark register and report which exit rules are "
-            "still open: a product, a description and a lesson for each, and "
-            "a rating for every stakeholder need. Does not write files."
-        ),
-        apply_description=(
-            "Write the confirmed competing products with their ratings and "
-            "generate benchmark.sysml and the Competitive benchmark view. "
-            "Pass the whole list of products. Call this only after the team "
-            "has confirmed it. Omit the arguments to regenerate from the "
-            "register already saved in the model folder."
-        ),
-        apply_schema={
-            "type": "object",
-            "properties": {
-                "system": _SYSTEM,
-                "products": {
-                    "type": "array",
-                    "description": "Every competing product, not only the new ones.",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "name": {"type": "string", "description": "UpperCamelCase name."},
-                            "description": {
-                                "type": "string",
-                                "description": "One line on what the product is.",
-                            },
-                            "lesson": {
-                                "type": "string",
-                                "description": (
-                                    "What the team takes from it: an idea worth "
-                                    "reusing, or a gap the new product can fill."
-                                ),
-                            },
-                            "ratings": {
-                                "type": "array",
-                                "description": "How well it satisfies each stakeholder need.",
-                                "items": {
-                                    "type": "object",
-                                    "properties": {
-                                        "need": {
-                                            "type": "string",
-                                            "description": "Need id from stakeholder_needs.sysml, such as NEED-1.",
-                                        },
-                                        "rating": {
-                                            "type": "integer",
-                                            "minimum": 1,
-                                            "maximum": 5,
-                                            "description": (
-                                                "1 not satisfied, 2 a little, 3 partly, "
-                                                "4 mostly, 5 fully, as the customers perceive it."
-                                            ),
-                                        },
-                                    },
-                                    "required": ["need", "rating"],
-                                },
-                            },
-                        },
-                        "required": ["name"],
-                    },
-                },
-            },
-        },
-        rules="""- The benchmark comes after the stakeholder needs. It rates the products
-  the team competes with against those needs. Do not invent a need.
-- Ask for the products first: those the team competes with, and what a
-  customer would use instead, even a product of another kind. Product names
-  are UpperCamelCase, with one line on what each is.
-- Then go need by need and ask how well each product satisfies it, from 1
-  (not satisfied) to 5 (fully satisfied). The rating is what the customers
-  perceive, not what a datasheet says.
-- For each product, ask what the team takes from it: an idea worth reusing,
-  or a gap the new product can fill.
-- Do not invent a product, a rating, or a lesson the team did not state.
-- benchmark_apply takes the whole list. Include the products already
-  recorded, or they are removed.
-- Use benchmark_check to see which exit rules are still open.
-- Call benchmark_apply only after the team has confirmed the list.""",
     ),
     Activity(
         id="define-system-requirements",
@@ -595,6 +520,15 @@ ACTIVITIES = [
   If <unwanted>, then the <system> shall ...;
   Where <feature>, the <system> shall ....
   Keep each requirement singular and verifiable.
+- Before you propose the sentence, test the team's answer: could two people
+  run the same test on it and agree on pass or fail? Every term needs a
+  meaning that can be observed or measured, and every number its unit and
+  the conditions it holds under (the size of the job, the starting state,
+  the environment). Ask about what is missing first, one point at a time.
+  Propose the sentence when the answer passes, or when the team says to
+  keep a point open.
+- A requirement the team keeps open is still written, in their words. Say
+  in one line that it cannot be verified yet, and why.
 - A need that is not a system requirement yet needs an explicit deferred
   reason. Do not leave it untraced, and do not invent the reason.
 - Call system_requirements_apply only after the team has confirmed the list.
@@ -614,46 +548,77 @@ ACTIVITIES = [
         view_id="decomposition",
         offer=(
             "which elements does the system need, and how do they group into "
-            "a few chunks? One line on what each chunk does."
+            "a few subsystems? One line on what each subsystem and component does."
         ),
         check_description=(
             "Read the architecture register and report whether the system has "
-            "at least two chunks and each has a description. Also reports "
-            "which system requirements no chunk covers; that note does not "
-            "mean the activity is open. Does not write files."
+            "at least two subsystems and each subsystem and component has a "
+            "description. Also reports which system requirements nothing "
+            "covers; that note does not mean the activity is open. Does not "
+            "write files."
         ),
         apply_description=(
-            "Write the confirmed chunks and generate architecture.sysml and "
-            "the Decomposition view. Pass the whole list of chunks. "
-            "Interfaces already recorded are kept when both ends still exist. "
-            "Call this only after the team has confirmed the chunks. Omit the "
-            "arguments to regenerate from the register already saved in the "
-            "model folder."
+            "Write the confirmed subsystems, each with its components, and "
+            "generate architecture.sysml and the Decomposition view. Pass the "
+            "whole list of subsystems. A component is a part of its subsystem "
+            "and is drawn below it. Interfaces already recorded are kept when "
+            "both ends still exist. Call this only after the team has "
+            "confirmed the subsystems. Omit the arguments to regenerate from "
+            "the register already saved in the model folder."
         ),
         apply_schema={
             "type": "object",
             "properties": {
                 "system": _SYSTEM,
-                "chunks": {
+                "subsystems": {
                     "type": "array",
-                    "description": "Every chunk of the system. At least two.",
+                    "description": "Every subsystem of the system. At least two.",
                     "items": {
                         "type": "object",
                         "properties": {
                             "name": {"type": "string", "description": "UpperCamelCase name."},
                             "description": {
                                 "type": "string",
-                                "description": "One line on what the chunk does.",
-                            },
-                            "elements": {
-                                "type": "array",
-                                "items": {"type": "string"},
-                                "description": "Functions or known components grouped into this chunk.",
+                                "description": "One line on what the subsystem does.",
                             },
                             "requirements": {
                                 "type": "array",
                                 "items": {"type": "string"},
-                                "description": "Ids of the system requirements this chunk covers, such as REQ-1.",
+                                "description": "Ids of the system requirements it covers, such as REQ-1.",
+                            },
+                            "components": {
+                                "type": "array",
+                                "description": (
+                                    "The components of this subsystem. Each one is a part "
+                                    "of the subsystem, with its own box below it. List a "
+                                    "component here only, not as a subsystem too."
+                                ),
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "name": {"type": "string",
+                                                 "description": "UpperCamelCase name."},
+                                        "description": {
+                                            "type": "string",
+                                            "description": "One line on what the component does.",
+                                        },
+                                        "requirements": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                            "description": "Ids of the system requirements it covers.",
+                                        },
+                                    },
+                                    "required": ["name", "description"],
+                                },
+                            },
+                            "unmodeled": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": (
+                                    "Other elements grouped into this subsystem that are "
+                                    "not components of their own yet, as words (a function, "
+                                    "a part nobody has named). They go into its text."
+                                ),
                             },
                         },
                         "required": ["name", "description"],
@@ -661,17 +626,27 @@ ACTIVITIES = [
                 },
             },
         },
-        rules="""- A chunk is a part of the system that groups elements. An element is a
-  function the system performs or a component that is already known.
-- Ask for the elements first, then how they group. A decomposition has at
-  least two chunks. A handful is usual.
-- Chunk names are UpperCamelCase. Each chunk has one line on what it does.
-- Ask which system requirements each chunk covers. Use the requirement ids
-  that are already in the model. Do not invent an id.
-- Do not invent a chunk, an element, or a description the team did not state.
-- A requirement no chunk covers is a note. It does not keep the activity open.
+        rules="""- A subsystem is a part of the system that groups elements (a chunk in
+  Ulrich and Eppinger's method). An element is a function the system
+  performs or a component that is already known.
+- Ask for the elements first, then how they group into subsystems. A
+  decomposition has at least two subsystems. A handful is usual.
+- The elements of a subsystem that the team names as parts are its
+  components: list them under that subsystem's components, once. Each gets
+  a box below its subsystem. A component belongs to one subsystem only. Do
+  not list a component as a subsystem as well.
+- Names are UpperCamelCase. Each subsystem and component has one line on
+  what it does.
+- A name is new in the model: not the name of a stakeholder, a need, a
+  requirement, or anything else. If the team's word is taken (a need
+  called RemoteSupport), propose RemoteSupportModule and ask.
+- Ask which system requirements each subsystem or component covers. Use
+  the requirement ids that are already in the model. Do not invent an id.
+- Do not invent a subsystem, a component, or a description the team did
+  not state.
+- A requirement nothing covers is a note. It does not keep the activity open.
 - Use decomposition_check to see which exit rules are still open.
-- Call decomposition_apply only after the team has confirmed the chunks.""",
+- Call decomposition_apply only after the team has confirmed the subsystems.""",
     ),
     Activity(
         id="define-the-interfaces",
@@ -683,18 +658,18 @@ ACTIVITIES = [
         register_file="process/architecture.yaml",
         view_id="interconnections",
         offer=(
-            "which chunks work together, and what does each pair exchange? "
-            "Then which chunk carries each interaction of the context."
+            "which subsystems and components work together, and what does each "
+            "pair exchange? Then which one carries each interaction of the context."
         ),
         check_description=(
-            "Read the architecture register and report which chunks have no "
-            "interface and which interactions of the context no chunk carries. "
+            "Read the architecture register and report which subsystems have no "
+            "interface and which interactions of the context nothing carries. "
             "Does not write files."
         ),
         apply_description=(
             "Write the confirmed interfaces and generate architecture.sysml "
             "and the Interconnections view. Pass the whole list of interfaces. "
-            "The chunks are kept as they are. Call this only after the team "
+            "The subsystems are kept as they are. Call this only after the team "
             "has confirmed the interfaces. Omit the arguments to regenerate "
             "from the register already saved in the model folder."
         ),
@@ -709,11 +684,11 @@ ACTIVITIES = [
                         "properties": {
                             "from": {
                                 "type": "string",
-                                "description": "A chunk, or a name on the context.",
+                                "description": "A subsystem or component, or a name on the context.",
                             },
                             "to": {
                                 "type": "string",
-                                "description": "A chunk, or a name on the context.",
+                                "description": "A subsystem or component, or a name on the context.",
                             },
                             "item": {
                                 "type": "string",
@@ -733,20 +708,116 @@ ACTIVITIES = [
                 },
             },
         },
-        rules="""- An interface is what two chunks exchange, in one line. Kind is optional:
-  material, energy, or signal.
-- from and to are chunk names. One of them may be a name on the context: that
-  is how a chunk carries an interaction with something outside the system.
-- First the pairs of chunks that work together. Then go through the
-  interactions of the context and ask which chunk carries each.
+        rules="""- An interface is what two parts of the system exchange, in one line. Kind
+  is optional: material, energy, or signal.
+- from and to are subsystem or component names. One of them may be a name on
+  the context: that is how a part carries an interaction with something
+  outside the system.
+- First the pairs of subsystems or components that work together. Then go
+  through the interactions of the context and ask which one carries each.
 - Ask once about interactions nobody intended, such as heat or vibration
-  between neighbouring chunks. Mark those incidental.
+  between neighbouring parts. Mark those incidental.
 - Do not invent an interface, an item, or a kind the team did not state, and
-  do not add or remove a chunk here.
+  do not add or remove a subsystem or component here.
 - interfaces_apply takes the whole list. Include the interfaces that were
   already recorded, or they are removed.
 - Use interfaces_check to see which exit rules are still open.
 - Call interfaces_apply only after the team has confirmed the interfaces.""",
+    ),
+    Activity(
+        id="benchmark-competitive-products",
+        name="Benchmark competitive products",
+        prefix="benchmark",
+        script="competitive_benchmarking.py",
+        state_file="process/benchmark_state.yaml",
+        register_file="process/benchmark.yaml",
+        view_id="benchmark",
+        optional=True,
+        offer=(
+            "which products do you compete with, including what a customer "
+            "would use instead? Then, for each stakeholder need, how well "
+            "does each one satisfy it, from 1 to 5?"
+        ),
+        check_description=(
+            "Read the benchmark register and report which exit rules are "
+            "still open: a product, a description and a lesson for each, and "
+            "a rating for every stakeholder need. Does not write files."
+        ),
+        apply_description=(
+            "Write the confirmed competing products with their ratings and "
+            "generate benchmark.sysml and the Competitive benchmark view. "
+            "Pass the whole list of products. Call this only after the team "
+            "has confirmed it. Omit the arguments to regenerate from the "
+            "register already saved in the model folder."
+        ),
+        apply_schema={
+            "type": "object",
+            "properties": {
+                "system": _SYSTEM,
+                "products": {
+                    "type": "array",
+                    "description": "Every competing product, not only the new ones.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string", "description": "UpperCamelCase name."},
+                            "description": {
+                                "type": "string",
+                                "description": "One line on what the product is.",
+                            },
+                            "lesson": {
+                                "type": "string",
+                                "description": (
+                                    "What the team takes from it: an idea worth "
+                                    "reusing, or a gap the new product can fill."
+                                ),
+                            },
+                            "ratings": {
+                                "type": "array",
+                                "description": "How well it satisfies each stakeholder need.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "need": {
+                                            "type": "string",
+                                            "description": "Need id from stakeholder_needs.sysml, such as NEED-1.",
+                                        },
+                                        "rating": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 5,
+                                            "description": (
+                                                "1 not satisfied, 2 a little, 3 partly, "
+                                                "4 mostly, 5 fully, as the customers perceive it."
+                                            ),
+                                        },
+                                    },
+                                    "required": ["need", "rating"],
+                                },
+                            },
+                        },
+                        "required": ["name"],
+                    },
+                },
+            },
+        },
+        rules="""- The benchmark is an optional addition. The team may start it at any time
+  once there are stakeholder needs: it rates the products the team competes
+  with against those needs. Without needs, say so and offer to collect them
+  first. Do not invent a need.
+- Ask for the products first: those the team competes with, and what a
+  customer would use instead, even a product of another kind. Product names
+  are UpperCamelCase, with one line on what each is.
+- Then go need by need and ask how well each product satisfies it, from 1
+  (not satisfied) to 5 (fully satisfied). The rating is what the customers
+  perceive, not what a datasheet says.
+- For each product, ask what the team takes from it: an idea worth reusing,
+  or a gap the new product can fill.
+- Do not invent a product, a rating, or a lesson the team did not state.
+- benchmark_apply takes the whole list. Include the products already
+  recorded, or they are removed.
+- Use benchmark_check to see which exit rules are still open.
+- Call benchmark_apply only after the team has confirmed the list.""",
     ),
 ]
 
@@ -763,11 +834,28 @@ def for_tool(name):
     return None, None
 
 
+def core():
+    """The activities that are not optional, in order."""
+    return [activity for activity in ACTIVITIES if not activity.optional]
+
+
+def optional():
+    """The optional additions, in order (spec 0059)."""
+    return [activity for activity in ACTIVITIES if activity.optional]
+
+
 def following(activity):
-    """The activity after this one, or None when it is the last."""
+    """The core activity after this one, or None after the last core one.
+
+    An optional activity has no following one: it is an addition, not a
+    step in the line.
+    """
+    if activity.optional:
+        return None
     index = ACTIVITIES.index(activity)
-    if index + 1 < len(ACTIVITIES):
-        return ACTIVITIES[index + 1]
+    for nxt in ACTIVITIES[index + 1:]:
+        if not nxt.optional:
+            return nxt
     return None
 
 
@@ -813,8 +901,10 @@ def state_path(model_folder, activity):
 
 
 def count_word():
+    """The number of core activities, in words."""
     words = {
         1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six",
         7: "seven", 8: "eight", 9: "nine", 10: "ten",
     }
-    return words.get(len(ACTIVITIES), str(len(ACTIVITIES)))
+    count = len(core())
+    return words.get(count, str(count))

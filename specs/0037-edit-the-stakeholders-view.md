@@ -57,7 +57,8 @@ register lists each need under one stakeholder. A need may add
 ```
 
 The tool writes one `stakeholder <role> : <Name>;` line for each, and
-the doc says "Stakeholders: Surgeon (Customer), Nurse (Customer)." A name
+the doc said "Stakeholders: Surgeon (Customer), Nurse (Customer)." (spec
+0071 drops that sentence: the `stakeholder` lines say it). A name
 that is not on the list is a register error. A stakeholder who only
 shares a need counts as having one for the exit rule "each stakeholder
 has a need".

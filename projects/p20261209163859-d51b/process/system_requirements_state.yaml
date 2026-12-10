@@ -1,0 +1,109 @@
+# Written by system_requirements.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: define-system-requirements
+method: ears
+status: done
+register: process/system_requirements.yaml
+system: DayCareVacuumCleaner
+outputs:
+  - system_requirements.sysml
+  - views/system-requirements.json
+needs:
+  - id: NEED-1
+    name: QuickCleanup
+    requirements:
+      - REQ-1
+      - REQ-3
+  - id: NEED-2
+    name: ReducedWorkload
+    requirements:
+      - REQ-2
+  - id: NEED-7
+    name: SafetyAndCompliance
+    requirements:
+      - REQ-4
+      - REQ-5
+  - id: NEED-8
+    name: BudgetEfficiency
+    requirements:
+      - REQ-11
+  - id: NEED-9
+    name: TeacherSatisfaction
+    requirements:
+      - REQ-12
+  - id: NEED-3
+    name: IntuitiveMaintenance
+    requirements:
+      - REQ-6
+      - REQ-7
+  - id: NEED-4
+    name: RepairInstructions
+    requirements:
+      - REQ-8
+  - id: NEED-5
+    name: DiagnosticSupport
+    requirements:
+      - REQ-9
+  - id: NEED-6
+    name: RemoteSupport
+    requirements:
+      - REQ-10
+  - id: NEED-10
+    name: ProductManagerSupport
+    requirements: []
+    deferred: Internal stakeholder, not a direct user of the system.
+  - id: NEED-11
+    name: MechanicalEngineerSupport
+    requirements: []
+    deferred: Internal stakeholder, not a direct user of the system.
+  - id: NEED-12
+    name: SoftwareEngineerSupport
+    requirements: []
+    deferred: Internal stakeholder, not a direct user of the system.
+requirements:
+  - id: REQ-1
+    name: AutonomousCleanup
+    need: NEED-1
+  - id: REQ-2
+    name: EfficientCleaning
+    need: NEED-2
+  - id: REQ-3
+    name: ToyDetection
+    need: NEED-1
+  - id: REQ-4
+    name: SafetyHazardDetection
+    need: NEED-7
+  - id: REQ-5
+    name: DefectDocumentation
+    need: NEED-7
+  - id: REQ-6
+    name: IntuitiveParts
+    need: NEED-3
+  - id: REQ-7
+    name: QuarterlyMaintenance
+    need: NEED-3
+  - id: REQ-8
+    name: ServiceRepairGuide
+    need: NEED-4
+  - id: REQ-9
+    name: FaultDiagnosis
+    need: NEED-5
+  - id: REQ-10
+    name: RemoteTroubleshooting
+    need: NEED-6
+  - id: REQ-11
+    name: CostEffective
+    need: NEED-8
+  - id: REQ-12
+    name: TeacherWorkloadReduction
+    need: NEED-9
+hints:
+  - "REQ-6: vague word 'easy'."
+  - "REQ-9: vague word 'quick'."
+exit:
+  - id: needs-present
+    met: true
+    text: Stakeholder needs from the previous activity are available.
+  - id: each-need-addressed
+    met: true
+    text: Every stakeholder need has at least one system requirement or an explicit deferred reason.

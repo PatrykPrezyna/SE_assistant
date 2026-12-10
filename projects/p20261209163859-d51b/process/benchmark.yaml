@@ -1,0 +1,35 @@
+# Written by the SE assistant after the team confirmed the list.
+products:
+  - name: TraditionalManualCleaning
+    description: Broom, mop, and dustpan cleaning by hand.
+    lesson: Time-consuming and labor-intensive; the new system should automate this.
+    ratings:
+      NEED-1: 1
+      NEED-2: 1
+      NEED-3: 2
+      NEED-4: 1
+      NEED-5: 1
+      NEED-6: 1
+      NEED-7: 1
+      NEED-8: 1
+      NEED-9: 2
+      NEED-10: 1
+      NEED-11: 1
+      NEED-12: 1
+  - name: CommercialVacuumCleaner
+    description: Standard industrial upright or canister vacuum cleaner.
+    lesson: Effective at cleaning but requires manual operation and maintenance; the new system should add automation and safety detection.
+    ratings:
+      NEED-1: 3
+      NEED-2: 3
+      NEED-3: 2
+      NEED-4: 2
+      NEED-5: 2
+      NEED-6: 2
+      NEED-7: 2
+      NEED-8: 1
+      NEED-9: 1
+      NEED-10: 1
+      NEED-11: 1
+      NEED-12: 1
+system: DayCareVacuumCleaner

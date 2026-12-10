@@ -151,7 +151,8 @@ such as "When" / "While" / "Where".
 ## Categories and the example
 
 `other` is a recognized tag and not a fourth abstract part def. The doc
-line says `Category: Other.` or `Category: not set.` The three category
+line says `Category: Other.` or `Category: not set.` (spec 0071 keeps
+only `Category: Other.`). The three category
 part defs are unchanged.
 
 The worked example adds `Patient`. The surgeon uses the device on a

@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "name": "Decomposition",
+  "description": "The system, its subsystems, and their components.",
+  "elements": [
+    "Architecture::DayCareVacuumCleanerArchitecture",
+    "Architecture::CleaningMechanism",
+    "Architecture::VacuumMotor",
+    "Architecture::BrushAssembly",
+    "Architecture::DustBin",
+    "Architecture::DetectionSystem",
+    "Architecture::Camera",
+    "Architecture::LidarSensor",
+    "Architecture::ProcessingUnit",
+    "Architecture::ImageDatabase",
+    "Architecture::NavigationSystem",
+    "Architecture::WheelMotors",
+    "Architecture::PositioningSystem",
+    "Architecture::MappingAlgorithm",
+    "Architecture::ControlSystem",
+    "Architecture::DecisionEngine",
+    "Architecture::MaintenanceInterface",
+    "Architecture::RemoteSupportModule"
+  ],
+  "nodes": {
+    "Architecture::DayCareVacuumCleanerArchitecture": {
+      "x": 1620,
+      "y": 60
+    },
+    "Architecture::CleaningMechanism": {
+      "x": 320,
+      "y": 380
+    },
+    "Architecture::VacuumMotor": {
+      "x": 60,
+      "y": 700
+    },
+    "Architecture::BrushAssembly": {
+      "x": 320,
+      "y": 700
+    },
+    "Architecture::DustBin": {
+      "x": 580,
+      "y": 700
+    },
+    "Architecture::DetectionSystem": {
+      "x": 1230,
+      "y": 380
+    },
+    "Architecture::Camera": {
+      "x": 840,
+      "y": 700
+    },
+    "Architecture::LidarSensor": {
+      "x": 1100,
+      "y": 700
+    },
+    "Architecture::ProcessingUnit": {
+      "x": 1360,
+      "y": 700
+    },
+    "Architecture::ImageDatabase": {
+      "x": 1620,
+      "y": 700
+    },
+    "Architecture::NavigationSystem": {
+      "x": 2140,
+      "y": 380
+    },
+    "Architecture::WheelMotors": {
+      "x": 1880,
+      "y": 700
+    },
+    "Architecture::PositioningSystem": {
+      "x": 2140,
+      "y": 700
+    },
+    "Architecture::MappingAlgorithm": {
+      "x": 2400,
+      "y": 700
+    },
+    "Architecture::ControlSystem": {
+      "x": 2920,
+      "y": 380
+    },
+    "Architecture::DecisionEngine": {
+      "x": 2660,
+      "y": 700
+    },
+    "Architecture::MaintenanceInterface": {
+      "x": 2920,
+      "y": 700
+    },
+    "Architecture::RemoteSupportModule": {
+      "x": 3180,
+      "y": 700
+    }
+  },
+  "hiddenEdges": [],
+  "view": {
+    "tx": -793.7012873330225,
+    "ty": 34.88863273057717,
+    "s": 0.7607781527732285
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
+}

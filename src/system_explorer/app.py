@@ -20,6 +20,8 @@ Without installing, from a checkout of this repo:
 """
 
 import argparse
+import base64
+import binascii
 import copy
 import hashlib
 import hmac
@@ -50,7 +52,7 @@ from .projects import (
     read_project_cookie,
 )
 from .request_guard import BadRequestBody, local_refusal, read_json_body
-from . import overview, traceability
+from . import overview, system_element, traceability
 from .version import __version__
 
 # Assistant imports are done on-demand to avoid circular dependencies
@@ -1364,8 +1366,8 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
 
     `library` is a ProjectLibrary when `folder` is a workspace (hosted
     mode, or local ``--workspace``). Without it, `folder` is the single
-    model, as before. The Example button still serves the packaged
-    insulin pump, read-only, in that mode.
+    model, as before. The Projects menu still lists the packaged
+    examples, read-only, in that mode.
     """
 
     class Handler(BaseHTTPRequestHandler):
@@ -1766,6 +1768,10 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 self._send(json.dumps({
                     "id": info["id"],
                     "name": info["name"],
+                    "system": info.get("system") or "",
+                    # the system part def was renamed in the model files
+                    # too (spec 0063): the page reloads them
+                    "modelChanged": len(info["files"]) > 1,
                     "readOnly": False,
                 }))
                 return
@@ -2190,6 +2196,15 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     return
                 from .context_edit import options as context_options
                 self._send(json.dumps(context_options(self.model_folder)))
+            elif path == "/api/element":
+                # What the detail sheet's Edit dialog starts from (spec 0072).
+                if self.model_folder is None:
+                    self.send_error(409, "no project")
+                    return
+                from .element_edit import info as element_info
+                query = parse_qs(urlsplit(self.path).query)
+                element_id = (query.get("id") or [""])[0]
+                self._send(json.dumps(element_info(self.model_folder, element_id)))
             elif path == "/api/layout":
                 if self.layout_path and self.layout_path.exists():
                     self._send(self.layout_path.read_text(encoding="utf-8"))
@@ -2255,14 +2270,20 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             elif path.startswith("/api/views/"):
                 p = self._view_path(path[len("/api/views/"):])
                 if p and p.is_file():
-                    text = p.read_text(encoding="utf-8")
+                    raw = p.read_bytes()
+                    text = raw.decode("utf-8")
                     try:
                         data = json.loads(text)
                     except ValueError:
                         data = None
                     if traceability.is_traceability(data):
-                        text = json.dumps(traceability.compute(
-                            self._model_or_none(), data), indent=2)
+                        data = traceability.compute(self._model_or_none(), data)
+                    if isinstance(data, dict):
+                        # the file this copy was read from: a save made
+                        # from an older copy is merged, not written over
+                        # what the assistant or another tab wrote since
+                        data = {**data, "revision": view_revision(raw)}
+                        text = json.dumps(data, indent=2)
                     self._send(text)
                 else:
                     self.send_error(404, "view not found")
@@ -2461,6 +2482,16 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                             continue
                         if kind == "activity":
                             sysml_files.append(view_path)
+                    # edit_system renamed the system (spec 0063): the
+                    # project's name and every view that named it changed
+                    if any("Updated the system" in str(note)
+                           for note in payload.get("notes") or []):
+                        for extra in [self.model_folder / "project.json",
+                                      self.model_folder / "layout.json",
+                                      *(sorted(views_dir.glob("*.json"))
+                                        if views_dir.is_dir() else [])]:
+                            if extra.is_file() and extra not in sysml_files:
+                                sysml_files.append(extra)
                     if sysml_files:
                         self._saved(sysml_files, "Assistant: update model")
                 status = 200 if not payload.get("error") else 400
@@ -2534,14 +2565,50 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 # one operation: each changes only its own fields, so a
                 # connector's report and a person's edit do not collide
                 since = None
+                written = []
                 try:
-                    if body.get("op") == "baseline":
+                    if body.get("op") == "picture":
+                        # a picture dropped on the page (spec 0051): the
+                        # file goes into the folder, then the overview names it
+                        try:
+                            raw = base64.b64decode(str(body.get("data") or ""),
+                                                   validate=True)
+                        except (binascii.Error, ValueError):
+                            raise overview.OverviewError(
+                                "The picture could not be read.") from None
+                        image = overview.save_picture(
+                            self.model_folder, body.get("name"), raw)
+                        written.append(self.model_folder / image)
+                        data = overview.apply(overview.load(self.model_folder),
+                                              {"op": "describe", "image": image})
+                        target = overview.save(self.model_folder, data)
+                        message = "Add overview picture"
+                    elif body.get("op") == "baseline":
                         # the state of the model now, kept beside the project
                         model, _paths = load_folder(self.model_folder)
                         record, target = overview.create_baseline(
                             self.model_folder, body.get("name"), model)
                         since = record["id"]
                         message = f"Set baseline {record['name']}"
+                    elif (body.get("op") == "describe" and "summary" in body
+                          and system_element.name_of(self.model_folder)
+                          and overview.system_info(
+                              self.model_folder,
+                              load_folder(self.model_folder)[0])):
+                        # the description is the doc of the system part
+                        # def (spec 0063): it is written into the model
+                        name = system_element.name_of(self.model_folder)
+                        try:
+                            target = system_element.write_doc(
+                                self.model_folder, name, body.get("summary"))
+                        except system_element.SystemError_ as exc:
+                            raise overview.OverviewError(str(exc)) from None
+                        if target is None:
+                            result = self._overview_payload(self._overview_since())
+                            result["ok"] = True
+                            self._send(json.dumps(self._note_switch(result)))
+                            return
+                        message = f"Describe {name}"
                     else:
                         data = overview.apply(overview.load(self.model_folder), body)
                         target = overview.save(self.model_folder, data)
@@ -2550,7 +2617,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     self._send(json.dumps({"ok": False, "error": str(exc)}),
                                status=400)
                     return
-                self._saved([target], message)
+                self._saved(written + [target], message)
                 result = self._overview_payload(since or self._overview_since())
                 result["ok"] = True
                 self._send(json.dumps(self._note_switch(result)))
@@ -2646,10 +2713,29 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             # the example, so the view path is taken after it.
             p = self._view_path(view_id)
             self.views_dir.mkdir(parents=True, exist_ok=True)
-            p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            base = data.pop("revision", None)
+            merged = False
+            if isinstance(base, str) and p.is_file():
+                current = p.read_bytes()
+                if view_revision(current) != base:
+                    # the file changed after this copy was read (an
+                    # activity regenerated it, or another tab saved)
+                    try:
+                        on_disk = json.loads(current.decode("utf-8"))
+                    except ValueError:
+                        on_disk = None
+                    if isinstance(on_disk, dict):
+                        data = merge_stale_view(on_disk, data)
+                        merged = True
+            text = json.dumps(data, indent=2) + "\n"
+            p.write_text(text, encoding="utf-8")
             name = data.get("name", p.stem)
             self._saved([p], f"Update view '{name}'")
-            self._send(json.dumps(self._note_switch({"ok": True})))
+            result = {"ok": True, "revision": view_revision(p.read_bytes())}
+            if merged:
+                result["merged"] = True
+                result["view"] = data
+            self._send(json.dumps(self._note_switch(result)))
 
         def do_DELETE(self):
             if self._gate():
@@ -2676,6 +2762,38 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             pass  # keep the console quiet
 
     return Handler
+
+
+def view_revision(raw):
+    """A short fingerprint of a view file's bytes."""
+    return hashlib.sha1(raw).hexdigest()[:16]
+
+
+def merge_stale_view(on_disk, stale):
+    """A save made from an older copy of a view, merged into the file.
+
+    The file decides which elements are on the view: an activity may have
+    regenerated it, or another tab may have added or removed one. The
+    save keeps what the person did to the view: positions, pan and zoom,
+    display options, hidden connections, name and description.
+    """
+    merged = dict(on_disk)
+    for key in ("view", "options", "hiddenEdges", "name", "description"):
+        if key in stale:
+            merged[key] = stale[key]
+    elements = on_disk.get("elements")
+    elements = elements if isinstance(elements, list) else []
+    disk_nodes = on_disk.get("nodes") if isinstance(on_disk.get("nodes"), dict) else {}
+    mine = stale.get("nodes") if isinstance(stale.get("nodes"), dict) else {}
+    nodes = {}
+    for element_id in elements:
+        if not isinstance(element_id, str):
+            continue
+        point = mine.get(element_id) or disk_nodes.get(element_id)
+        if point is not None:
+            nodes[element_id] = point
+    merged["nodes"] = nodes
+    return merged
 
 
 def main():

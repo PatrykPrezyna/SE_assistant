@@ -481,9 +481,13 @@ function renderView(view, selected) {
   const viewText = ((view.name || "") + " " + (view.id || "")).toLowerCase();
   const noConnectors = viewText.includes("decomposition")
     || viewText.includes("trace");
+  // composition belongs on the decomposition view: an interconnections
+  // view (spec 0068) draws none
+  const noComposition = viewText.includes("interconnection");
   const shown = (model.edges || []).filter(d =>
     nodes[d.from] && nodes[d.to] && !hidden.has(edgeKey(d))
     && !(noConnectors && d.kind === "connector")
+    && !(noComposition && d.kind === "composition")
     && !(d.usageId && nodes[d.usageId])
     && !(d.fromUsage && nodes[d.fromUsage] && d.toUsage && nodes[d.toUsage]));
   let maxX = 320, maxY = 200;

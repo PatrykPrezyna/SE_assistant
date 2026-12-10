@@ -5,16 +5,21 @@
   "elements": [
     "Stakeholders::Stakeholder",
     "Stakeholders::Customer",
-    "Stakeholders::InternalStakeholder",
     "Stakeholders::RegulatoryStakeholder",
     "Stakeholders::Teacher",
+    "StakeholderNeeds::QuickCleanup",
     "Stakeholders::CleaningPersonnel",
+    "StakeholderNeeds::ReducedWorkload",
     "Stakeholders::Director",
+    "StakeholderNeeds::SafetyAndCompliance",
+    "StakeholderNeeds::BudgetEfficiency",
+    "StakeholderNeeds::TeacherSatisfaction",
     "Stakeholders::FacilityHausmeister",
+    "StakeholderNeeds::IntuitiveMaintenance",
     "Stakeholders::ServiceTeam",
-    "Stakeholders::ProductManager",
-    "Stakeholders::MechanicalEngineer",
-    "Stakeholders::SoftwareEngineer"
+    "StakeholderNeeds::RepairInstructions",
+    "StakeholderNeeds::DiagnosticSupport",
+    "StakeholderNeeds::RemoteSupport"
   ],
   "nodes": {
     "Stakeholders::Stakeholder": {
@@ -22,55 +27,75 @@
       "y": 1300
     },
     "Stakeholders::Customer": {
-      "x": -400,
-      "y": 1480
-    },
-    "Stakeholders::InternalStakeholder": {
-      "x": -368,
-      "y": 1161
+      "x": -1124,
+      "y": 1015
     },
     "Stakeholders::RegulatoryStakeholder": {
-      "x": -400,
-      "y": 1660
+      "x": -1134,
+      "y": 1491
     },
     "Stakeholders::Teacher": {
-      "x": 40,
+      "x": -175,
+      "y": 461
+    },
+    "StakeholderNeeds::QuickCleanup": {
+      "x": 480,
       "y": 40
     },
     "Stakeholders::CleaningPersonnel": {
-      "x": 40,
+      "x": -158,
+      "y": 606
+    },
+    "StakeholderNeeds::ReducedWorkload": {
+      "x": 480,
       "y": 220
     },
     "Stakeholders::Director": {
-      "x": 40,
+      "x": -178,
+      "y": 750
+    },
+    "StakeholderNeeds::SafetyAndCompliance": {
+      "x": 480,
       "y": 400
     },
-    "Stakeholders::FacilityHausmeister": {
-      "x": 40,
+    "StakeholderNeeds::BudgetEfficiency": {
+      "x": 480,
       "y": 580
     },
-    "Stakeholders::ServiceTeam": {
-      "x": 40,
-      "y": 760
+    "StakeholderNeeds::TeacherSatisfaction": {
+      "x": 482,
+      "y": 752
     },
-    "Stakeholders::ProductManager": {
-      "x": 40,
+    "Stakeholders::FacilityHausmeister": {
+      "x": -191,
+      "y": 888
+    },
+    "StakeholderNeeds::IntuitiveMaintenance": {
+      "x": 480,
       "y": 940
     },
-    "Stakeholders::MechanicalEngineer": {
-      "x": 40,
+    "Stakeholders::ServiceTeam": {
+      "x": -198,
+      "y": 1019
+    },
+    "StakeholderNeeds::RepairInstructions": {
+      "x": 480,
       "y": 1120
     },
-    "Stakeholders::SoftwareEngineer": {
-      "x": 40,
+    "StakeholderNeeds::DiagnosticSupport": {
+      "x": 480,
       "y": 1300
+    },
+    "StakeholderNeeds::RemoteSupport": {
+      "x": 480,
+      "y": 1480
     }
   },
   "hiddenEdges": [],
   "view": {
-    "tx": 764.9122242579217,
-    "ty": -332.63703777462786,
-    "s": 0.7362103631520639
+    "tx": 615.0728662427957,
+    "ty": 109.39355299077118,
+    "s": 0.6216207984828872
   },
   "options": {
     "attrs": true,

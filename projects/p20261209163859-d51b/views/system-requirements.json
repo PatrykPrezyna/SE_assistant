@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "name": "System requirements",
+  "description": "Each stakeholder need, and the system requirements derived from it.",
+  "elements": [
+    "StakeholderNeeds::QuickCleanup",
+    "SystemRequirements::AutonomousCleanup",
+    "SystemRequirements::ToyDetection",
+    "StakeholderNeeds::ReducedWorkload",
+    "SystemRequirements::EfficientCleaning",
+    "StakeholderNeeds::SafetyAndCompliance",
+    "SystemRequirements::SafetyHazardDetection",
+    "SystemRequirements::DefectDocumentation",
+    "StakeholderNeeds::BudgetEfficiency",
+    "SystemRequirements::CostEffective",
+    "StakeholderNeeds::TeacherSatisfaction",
+    "SystemRequirements::TeacherWorkloadReduction",
+    "StakeholderNeeds::IntuitiveMaintenance",
+    "SystemRequirements::IntuitiveParts",
+    "SystemRequirements::QuarterlyMaintenance",
+    "StakeholderNeeds::RepairInstructions",
+    "SystemRequirements::ServiceRepairGuide",
+    "StakeholderNeeds::DiagnosticSupport",
+    "SystemRequirements::FaultDiagnosis",
+    "StakeholderNeeds::RemoteSupport",
+    "SystemRequirements::RemoteTroubleshooting",
+    "StakeholderNeeds::ProductManagerSupport",
+    "StakeholderNeeds::MechanicalEngineerSupport",
+    "StakeholderNeeds::SoftwareEngineerSupport"
+  ],
+  "nodes": {
+    "StakeholderNeeds::QuickCleanup": {
+      "x": 40,
+      "y": 40
+    },
+    "SystemRequirements::AutonomousCleanup": {
+      "x": 480,
+      "y": 40
+    },
+    "SystemRequirements::ToyDetection": {
+      "x": 480,
+      "y": 220
+    },
+    "StakeholderNeeds::ReducedWorkload": {
+      "x": 40,
+      "y": 400
+    },
+    "SystemRequirements::EfficientCleaning": {
+      "x": 480,
+      "y": 400
+    },
+    "StakeholderNeeds::SafetyAndCompliance": {
+      "x": 40,
+      "y": 580
+    },
+    "SystemRequirements::SafetyHazardDetection": {
+      "x": 480,
+      "y": 580
+    },
+    "SystemRequirements::DefectDocumentation": {
+      "x": 480,
+      "y": 760
+    },
+    "StakeholderNeeds::BudgetEfficiency": {
+      "x": 40,
+      "y": 940
+    },
+    "SystemRequirements::CostEffective": {
+      "x": 480,
+      "y": 940
+    },
+    "StakeholderNeeds::TeacherSatisfaction": {
+      "x": 40,
+      "y": 1120
+    },
+    "SystemRequirements::TeacherWorkloadReduction": {
+      "x": 480,
+      "y": 1120
+    },
+    "StakeholderNeeds::IntuitiveMaintenance": {
+      "x": 40,
+      "y": 1300
+    },
+    "SystemRequirements::IntuitiveParts": {
+      "x": 480,
+      "y": 1300
+    },
+    "SystemRequirements::QuarterlyMaintenance": {
+      "x": 480,
+      "y": 1480
+    },
+    "StakeholderNeeds::RepairInstructions": {
+      "x": 40,
+      "y": 1660
+    },
+    "SystemRequirements::ServiceRepairGuide": {
+      "x": 480,
+      "y": 1660
+    },
+    "StakeholderNeeds::DiagnosticSupport": {
+      "x": 40,
+      "y": 1840
+    },
+    "SystemRequirements::FaultDiagnosis": {
+      "x": 480,
+      "y": 1840
+    },
+    "StakeholderNeeds::RemoteSupport": {
+      "x": 40,
+      "y": 2020
+    },
+    "SystemRequirements::RemoteTroubleshooting": {
+      "x": 480,
+      "y": 2020
+    },
+    "StakeholderNeeds::ProductManagerSupport": {
+      "x": 40,
+      "y": 2200
+    },
+    "StakeholderNeeds::MechanicalEngineerSupport": {
+      "x": 40,
+      "y": 2380
+    },
+    "StakeholderNeeds::SoftwareEngineerSupport": {
+      "x": 40,
+      "y": 2560
+    }
+  },
+  "hiddenEdges": [],
+  "view": {
+    "tx": 331.08326851214275,
+    "ty": -731.7741812363877,
+    "s": 1.1765569312667523
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
+}

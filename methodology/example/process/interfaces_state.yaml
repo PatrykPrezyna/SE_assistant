@@ -8,7 +8,7 @@ system: InfusionPump
 outputs:
   - architecture.sysml
   - views/interconnections.json
-chunks:
+subsystems:
   - name: OperatorPanel
     described: true
     requirements:
@@ -101,9 +101,9 @@ interfaces:
     external: true
 hints: []
 exit:
-  - id: each-chunk-connected
+  - id: each-subsystem-connected
     met: true
-    text: Every chunk has at least one interface.
+    text: Every subsystem has at least one interface, its own or one of its components'.
   - id: each-context-interaction-assigned
     met: true
-    text: Every interaction of the context is carried by a chunk.
+    text: Every interaction of the context is carried by a subsystem or component.

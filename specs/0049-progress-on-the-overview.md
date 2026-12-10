@@ -35,7 +35,8 @@ A section lists the elements added (`+`), changed (`~`) and removed
 (`−`) since a reference, with the counts that moved ("Needs with a
 requirement: 4 of 5 (was 0 of 5)"). An element counts as changed when
 its parsed content changed or a link that leaves it was added or
-removed. The list shows twelve rows and then "and N more".
+removed. The list shows twelve rows and then "and N more". (Spec 0070 makes
+"and N more" open the whole list and adds context to each row.)
 
 The reference is chosen in a list:
 

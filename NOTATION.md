@@ -94,7 +94,8 @@ legend (N6) explains the arrow styles. Connector labels (which connection, which
 (yes/no after a decide), and state-transition labels (the accepted
 event) stay on the line. On the context view, connectors carry no label
 (spec 0034). On the decomposition view, connectors are not drawn
-(spec 0035).
+(spec 0035), and no line carries a label, whatever the Display option
+says (spec 0073).
 
 **Published Viewer.** Same. Connector labels and flow guards stay; other
 edge labels are hidden.

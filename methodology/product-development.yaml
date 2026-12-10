@@ -23,20 +23,22 @@
 # The order follows the INCOSE handbook: stakeholders (p. 107), context
 # and scenarios (p. 108), needs (p. 109), system requirements (p. 113),
 # architecture and interfaces (pp. 120-121). The benchmark of competing
-# products is not in the handbook. It comes after the needs, which it
-# rates the products against, and before the system requirements, as the
-# textbook uses it to set the target specifications (Ulrich and Eppinger,
-# p. 99). Spec 0042.
+# products is not in the handbook. It is an optional addition (spec 0059,
+# `optional: true`): listed last, never the current activity, and started
+# by the team at any time once there are needs, which it rates the
+# products against. The textbook uses it to set the target specifications
+# (Ulrich and Eppinger, p. 99). Spec 0042. Any activity may be started or
+# picked up at any time; the order is the suggested one.
 #
 # Worked example:
 #   python methodology/stakeholder_analysis.py apply methodology/example
 #   python methodology/context_diagram.py apply methodology/example
 #   python methodology/operational_scenarios.py apply methodology/example
 #   python methodology/stakeholder_analysis.py apply methodology/example --activity needs
-#   python methodology/competitive_benchmarking.py apply methodology/example
 #   python methodology/system_requirements.py apply methodology/example
 #   python methodology/system_architecture.py apply methodology/example
 #   python methodology/system_architecture.py apply methodology/example --activity interfaces
+#   python methodology/competitive_benchmarking.py apply methodology/example   (optional)
 
 id: product-development
 name: Product development
@@ -247,7 +249,7 @@ activities:
   - id: define-stakeholder-needs
     name: Define stakeholder needs
     order: 4
-    summary: Write at least one stakeholder need for each stakeholder on the list. A need says why they care. It does not have to say shall, give units, or use EARS.
+    summary: Write at least one stakeholder need for each stakeholder on the list, except the internal ones (the team itself). A need says why they care. It does not have to say shall, give units, or use EARS.
     reference:
       repository: systems-engineering-task-map
       activity: CA06
@@ -269,7 +271,7 @@ activities:
             text: Read the wording notes. Split a need that hides two, and move a component or a technology to the design.
         exit:
           - id: each-has-need
-            text: Every stakeholder has at least one stakeholder need.
+            text: Every stakeholder outside the team (not internal) has at least one stakeholder need.
       - id: five-step
         name: Five steps of Ulrich and Eppinger
         extends: need-per-stakeholder
@@ -308,9 +310,130 @@ activities:
       needs: stakeholder_needs.sysml
       view: views/stakeholders.json
       state: process/needs_state.yaml
+  - id: define-system-requirements
+    name: Define system requirements
+    order: 5
+    summary: A need says why. A system requirement says an observable property of the system. The design, later, says how.
+    reference:
+      repository: systems-engineering-task-map
+      activity: CA08
+      tasks:
+        - INCOSE-050
+        - INCOSE-054
+    methods:
+      - id: ears
+        name: EARS statement for each need
+        source: "The tool's own steps. The INCOSE handbook names the work (p. 113). The EARS patterns are in neither the handbook nor Ulrich and Eppinger."
+        steps:
+          - id: pick
+            text: Pick a stakeholder need from stakeholder_needs.sysml.
+          - id: write
+            text: Write one or more system requirements for that need. The subject is the system. Use 'The <system> shall ...' and an EARS pattern. Keep each requirement singular and verifiable, and do not prescribe a design.
+          - id: trace
+            text: Record the derive trace from the requirement back to the need.
+        patterns:
+          - id: ubiquitous
+            text: "The <system> shall <response>."
+          - id: event
+            text: "When <trigger>, the <system> shall <response>."
+          - id: state
+            text: "While <state>, the <system> shall <response>."
+          - id: unwanted
+            text: "If <unwanted>, then the <system> shall <response>."
+          - id: optional
+            text: "Where <feature>, the <system> shall <response>."
+        exit:
+          - id: needs-present
+            text: Stakeholder needs from the previous activity are available.
+          - id: each-need-addressed
+            text: Every stakeholder need has at least one system requirement or an explicit deferred reason.
+    tool: methodology/system_requirements.py
+    register: process/system_requirements.yaml
+    inputs:
+      needs: stakeholder_needs.sysml
+    outputs:
+      requirements: system_requirements.sysml
+      view: views/system-requirements.json
+      state: process/system_requirements_state.yaml
+  - id: decompose-the-system
+    name: Decompose the system
+    order: 6
+    summary: Split the system into a small number of subsystems, each with its components, and say in one line what each does. The result is the logical decomposition.
+    reference:
+      repository: systems-engineering-task-map
+      activity: CA38
+      tasks:
+        - INCOSE-074
+        - INCOSE-081
+      steps:
+        - PDD6-079
+        - PDD6-080
+    inputs:
+      requirements: system_requirements.sysml
+    methods:
+      - id: schematic-and-chunks
+        name: Schematic and subsystems
+        source: "Ulrich and Eppinger, Product Design and Development, 6th edition, pp. 193-196 (establishing the product architecture, steps 1 and 2); INCOSE Systems Engineering Handbook, 5th edition, pp. 120-121"
+        steps:
+          - id: list-elements
+            text: List the elements the system needs. An element is a function the system performs or a component that is already known.
+          - id: cluster
+            text: Group the elements into subsystems (the chunks of the method). Start with one element per subsystem and merge where that helps. The elements of a subsystem are its components.
+          - id: describe
+            text: Name each subsystem and component and write one line on what it does.
+          - id: cover-requirements
+            text: Say which system requirements each subsystem or component covers.
+        exit:
+          - id: has-subsystems
+            text: The system has at least two subsystems.
+          - id: each-part-described
+            text: Every subsystem and component has a one-line description.
+    tool: methodology/system_architecture.py
+    register: process/architecture.yaml
+    outputs:
+      architecture: architecture.sysml
+      view: views/decomposition.json
+      state: process/decomposition_state.yaml
+  - id: define-the-interfaces
+    name: Define the interfaces
+    order: 7
+    summary: For each pair of subsystems or components that work together, and for each one that meets something outside the system, write down what is exchanged.
+    reference:
+      repository: systems-engineering-task-map
+      activity: CA39
+      tasks:
+        - INCOSE-082
+        - INCOSE-103
+      steps:
+        - PDD6-082
+    inputs:
+      context: process/context.yaml
+    methods:
+      - id: interactions
+        name: Fundamental and incidental interactions
+        source: "Ulrich and Eppinger, Product Design and Development, 6th edition, p. 198 (establishing the product architecture, step 4); INCOSE Systems Engineering Handbook, 5th edition, pp. 121 and 126"
+        steps:
+          - id: internal
+            text: For each pair of subsystems or components that work together, write one line on what is exchanged. It is material, energy, or a signal.
+          - id: external
+            text: For each interaction in the context, name the subsystem or component that carries it.
+          - id: incidental
+            text: Note interactions that are not intended, such as heat or vibration between parts placed next to each other.
+        exit:
+          - id: each-subsystem-connected
+            text: Every subsystem has at least one interface, its own or one of its components'.
+          - id: each-context-interaction-assigned
+            text: Every interaction of the context is carried by a subsystem or component.
+    tool: methodology/system_architecture.py
+    register: process/architecture.yaml
+    outputs:
+      architecture: architecture.sysml
+      view: views/interconnections.json
+      state: process/interfaces_state.yaml
   - id: benchmark-competitive-products
     name: Benchmark competitive products
-    order: 5
+    order: 8
+    optional: true
     summary: List the products the team competes with, and rate how well each one satisfies each stakeholder need. The result shows where the product can stand out and which ideas are worth taking.
     reference:
       repository: systems-engineering-task-map
@@ -358,123 +481,3 @@ activities:
       benchmark: benchmark.sysml
       view: views/benchmark.json
       state: process/benchmark_state.yaml
-  - id: define-system-requirements
-    name: Define system requirements
-    order: 6
-    summary: A need says why. A system requirement says an observable property of the system. The design, later, says how.
-    reference:
-      repository: systems-engineering-task-map
-      activity: CA08
-      tasks:
-        - INCOSE-050
-        - INCOSE-054
-    methods:
-      - id: ears
-        name: EARS statement for each need
-        source: "The tool's own steps. The INCOSE handbook names the work (p. 113). The EARS patterns are in neither the handbook nor Ulrich and Eppinger."
-        steps:
-          - id: pick
-            text: Pick a stakeholder need from stakeholder_needs.sysml.
-          - id: write
-            text: Write one or more system requirements for that need. The subject is the system. Use 'The <system> shall ...' and an EARS pattern. Keep each requirement singular and verifiable, and do not prescribe a design.
-          - id: trace
-            text: Record the derive trace from the requirement back to the need.
-        patterns:
-          - id: ubiquitous
-            text: "The <system> shall <response>."
-          - id: event
-            text: "When <trigger>, the <system> shall <response>."
-          - id: state
-            text: "While <state>, the <system> shall <response>."
-          - id: unwanted
-            text: "If <unwanted>, then the <system> shall <response>."
-          - id: optional
-            text: "Where <feature>, the <system> shall <response>."
-        exit:
-          - id: needs-present
-            text: Stakeholder needs from the previous activity are available.
-          - id: each-need-addressed
-            text: Every stakeholder need has at least one system requirement or an explicit deferred reason.
-    tool: methodology/system_requirements.py
-    register: process/system_requirements.yaml
-    inputs:
-      needs: stakeholder_needs.sysml
-    outputs:
-      requirements: system_requirements.sysml
-      view: views/system-requirements.json
-      state: process/system_requirements_state.yaml
-  - id: decompose-the-system
-    name: Decompose the system
-    order: 7
-    summary: Split the system into a small number of chunks and say in one line what each does. The result is the logical decomposition.
-    reference:
-      repository: systems-engineering-task-map
-      activity: CA38
-      tasks:
-        - INCOSE-074
-        - INCOSE-081
-      steps:
-        - PDD6-079
-        - PDD6-080
-    inputs:
-      requirements: system_requirements.sysml
-    methods:
-      - id: schematic-and-chunks
-        name: Schematic and chunks
-        source: "Ulrich and Eppinger, Product Design and Development, 6th edition, pp. 193-196 (establishing the product architecture, steps 1 and 2); INCOSE Systems Engineering Handbook, 5th edition, pp. 120-121"
-        steps:
-          - id: list-elements
-            text: List the elements the system needs. An element is a function the system performs or a component that is already known.
-          - id: cluster
-            text: Group the elements into chunks. Start with one element per chunk and merge where that helps.
-          - id: describe
-            text: Name each chunk and write one line on what it does.
-          - id: cover-requirements
-            text: Say which system requirements each chunk covers.
-        exit:
-          - id: has-chunks
-            text: The system has at least two chunks.
-          - id: each-chunk-described
-            text: Every chunk has a one-line description.
-    tool: methodology/system_architecture.py
-    register: process/architecture.yaml
-    outputs:
-      architecture: architecture.sysml
-      view: views/decomposition.json
-      state: process/decomposition_state.yaml
-  - id: define-the-interfaces
-    name: Define the interfaces
-    order: 8
-    summary: For each pair of chunks that work together, and for each chunk that meets something outside the system, write down what is exchanged.
-    reference:
-      repository: systems-engineering-task-map
-      activity: CA39
-      tasks:
-        - INCOSE-082
-        - INCOSE-103
-      steps:
-        - PDD6-082
-    inputs:
-      context: process/context.yaml
-    methods:
-      - id: interactions
-        name: Fundamental and incidental interactions
-        source: "Ulrich and Eppinger, Product Design and Development, 6th edition, p. 198 (establishing the product architecture, step 4); INCOSE Systems Engineering Handbook, 5th edition, pp. 121 and 126"
-        steps:
-          - id: internal
-            text: For each pair of chunks that work together, write one line on what is exchanged. It is material, energy, or a signal.
-          - id: external
-            text: For each interaction in the context, name the chunk that carries it.
-          - id: incidental
-            text: Note interactions that are not intended, such as heat or vibration between chunks placed next to each other.
-        exit:
-          - id: each-chunk-connected
-            text: Every chunk has at least one interface.
-          - id: each-context-interaction-assigned
-            text: Every interaction of the context is carried by a chunk.
-    tool: methodology/system_architecture.py
-    register: process/architecture.yaml
-    outputs:
-      architecture: architecture.sysml
-      view: views/interconnections.json
-      state: process/interfaces_state.yaml

@@ -50,4 +50,4 @@ stakeholders:
 exit:
   - id: each-has-need
     met: true
-    text: Every stakeholder has at least one stakeholder need.
+    text: Every stakeholder outside the team (not internal) has at least one stakeholder need.

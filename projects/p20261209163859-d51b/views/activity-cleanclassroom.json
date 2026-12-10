@@ -5,8 +5,100 @@
   "activityOwner": "NewProject::CleanClassroom",
   "description": "Swimlane activity diagram.",
   "elements": [],
-  "nodes": {},
+  "nodes": {
+    "NewProject::CleanClassroom::act::decide1": {
+      "x": 326,
+      "y": 666
+    },
+    "NewProject::CleanClassroom::act::decide2": {
+      "x": 326,
+      "y": 1049
+    },
+    "NewProject::CleanClassroom::act::merge1": {
+      "x": 332,
+      "y": 901
+    },
+    "NewProject::CleanClassroom::act::merge2": {
+      "x": 332,
+      "y": 1284
+    },
+    "NewProject::CleanClassroom::act::start": {
+      "x": 442,
+      "y": 68
+    },
+    "NewProject::CleanClassroom::act::OpenCloset": {
+      "x": 48,
+      "y": 141
+    },
+    "NewProject::CleanClassroom::act::RetrieveVacuum": {
+      "x": 48,
+      "y": 216
+    },
+    "NewProject::CleanClassroom::act::StartVacuum": {
+      "x": 268,
+      "y": 291
+    },
+    "NewProject::CleanClassroom::act::ScanClassroom": {
+      "x": 268,
+      "y": 366
+    },
+    "NewProject::CleanClassroom::act::FindObject": {
+      "x": 268,
+      "y": 441
+    },
+    "NewProject::CleanClassroom::act::TakePicture": {
+      "x": 268,
+      "y": 516
+    },
+    "NewProject::CleanClassroom::act::CheckDatabase": {
+      "x": 268,
+      "y": 591
+    },
+    "NewProject::CleanClassroom::act::GrabAndPlace": {
+      "x": 268,
+      "y": 751
+    },
+    "NewProject::CleanClassroom::act::PlaceOnUnknownShelf": {
+      "x": 268,
+      "y": 826
+    },
+    "NewProject::CleanClassroom::act::CheckForDamage": {
+      "x": 268,
+      "y": 974
+    },
+    "NewProject::CleanClassroom::act::SendPictureToDirector": {
+      "x": 268,
+      "y": 1134
+    },
+    "NewProject::CleanClassroom::act::PlaceOnDangerousShelf": {
+      "x": 267,
+      "y": 1209
+    },
+    "NewProject::CleanClassroom::act::ContinueScanning": {
+      "x": 268,
+      "y": 1357
+    },
+    "NewProject::CleanClassroom::act::ReturnToChargingStation": {
+      "x": 264,
+      "y": 1432
+    },
+    "NewProject::CleanClassroom::act::done": {
+      "x": 440,
+      "y": 1507
+    }
+  },
   "hiddenEdges": [],
-  "view": null,
-  "options": {}
+  "view": {
+    "tx": 188.9187714096554,
+    "ty": -6.964292736828213,
+    "s": 0.7273761940065138
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
 }

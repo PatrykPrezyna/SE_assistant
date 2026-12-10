@@ -1,0 +1,180 @@
+# Written by system_architecture.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: decompose-the-system
+method: schematic-and-chunks
+status: done
+register: process/architecture.yaml
+system: DayCareVacuumCleaner
+outputs:
+  - architecture.sysml
+  - views/decomposition.json
+subsystems:
+  - name: CleaningMechanism
+    described: true
+    requirements:
+      - REQ-1
+      - REQ-2
+    components:
+      - name: VacuumMotor
+        described: true
+        requirements:
+          - REQ-1
+          - REQ-2
+      - name: BrushAssembly
+        described: true
+        requirements:
+          - REQ-1
+          - REQ-2
+      - name: DustBin
+        described: true
+        requirements:
+          - REQ-1
+          - REQ-2
+  - name: DetectionSystem
+    described: true
+    requirements:
+      - REQ-3
+      - REQ-4
+      - REQ-5
+    components:
+      - name: Camera
+        described: true
+        requirements:
+          - REQ-3
+          - REQ-4
+          - REQ-5
+      - name: LidarSensor
+        described: true
+        requirements:
+          - REQ-3
+          - REQ-4
+          - REQ-5
+      - name: ProcessingUnit
+        described: true
+        requirements:
+          - REQ-3
+          - REQ-4
+          - REQ-5
+      - name: ImageDatabase
+        described: true
+        requirements:
+          - REQ-3
+          - REQ-4
+          - REQ-5
+  - name: NavigationSystem
+    described: true
+    requirements:
+      - REQ-1
+    components:
+      - name: WheelMotors
+        described: true
+        requirements:
+          - REQ-1
+      - name: PositioningSystem
+        described: true
+        requirements:
+          - REQ-1
+      - name: MappingAlgorithm
+        described: true
+        requirements:
+          - REQ-1
+  - name: ControlSystem
+    described: true
+    requirements:
+      - REQ-6
+      - REQ-7
+      - REQ-8
+      - REQ-9
+      - REQ-10
+      - REQ-11
+      - REQ-12
+    components:
+      - name: DecisionEngine
+        described: true
+        requirements:
+          - REQ-6
+          - REQ-7
+          - REQ-8
+          - REQ-9
+          - REQ-10
+          - REQ-11
+          - REQ-12
+      - name: MaintenanceInterface
+        described: true
+        requirements:
+          - REQ-6
+          - REQ-7
+          - REQ-8
+          - REQ-9
+          - REQ-10
+          - REQ-11
+          - REQ-12
+      - name: RemoteSupportModule
+        described: true
+        requirements:
+          - REQ-6
+          - REQ-7
+          - REQ-8
+          - REQ-9
+          - REQ-10
+          - REQ-11
+          - REQ-12
+interfaces:
+  - from: CleaningMechanism
+    to: ControlSystem
+    item: Control signals to start/stop vacuum and brush
+    kind: signal
+  - from: DetectionSystem
+    to: ControlSystem
+    item: Sensor data (toys, hazards, defects detected)
+    kind: signal
+  - from: NavigationSystem
+    to: ControlSystem
+    item: Navigation commands and location feedback
+    kind: signal
+  - from: CleaningMechanism
+    to: NavigationSystem
+    item: Coordination signals for movement during cleaning
+    kind: signal
+  - from: DetectionSystem
+    to: NavigationSystem
+    item: Object locations to guide navigation
+    kind: signal
+  - from: CleaningMechanism
+    to: Classroom
+    item: Debris removed from floor
+    kind: material
+    external: true
+  - from: NavigationSystem
+    to: Classroom
+    item: Movement through space
+    kind: energy
+    external: true
+  - from: DetectionSystem
+    to: Classroom
+    item: Visual/sensor scanning of environment
+    kind: signal
+    external: true
+  - from: ControlSystem
+    to: ChargingStation
+    item: Power received
+    kind: energy
+    external: true
+  - from: ControlSystem
+    to: MaintenanceApp
+    item: Diagnostic data and remote commands
+    kind: signal
+    external: true
+  - from: CleaningMechanism
+    to: WasteDisposal
+    item: Collected debris disposed
+    kind: material
+    external: true
+hints: []
+exit:
+  - id: has-subsystems
+    met: true
+    text: The system has at least two subsystems.
+  - id: each-part-described
+    met: true
+    text: Every subsystem and component has a one-line description.

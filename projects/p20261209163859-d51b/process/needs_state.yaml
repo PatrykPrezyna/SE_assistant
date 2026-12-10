@@ -1,0 +1,60 @@
+# Written by stakeholder_analysis.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: define-stakeholder-needs
+method: need-per-stakeholder
+status: done
+register: process/stakeholders.yaml
+system: DayCareVacuumCleaner
+outputs:
+  - stakeholders.sysml
+  - stakeholder_needs.sysml
+  - views/stakeholders.json
+stakeholders:
+  - name: Teacher
+    category: unset
+    interacts: true
+    needs:
+      - NEED-1
+  - name: CleaningPersonnel
+    category: unset
+    interacts: true
+    needs:
+      - NEED-2
+  - name: Director
+    category: unset
+    interacts: false
+    needs:
+      - NEED-7
+      - NEED-8
+      - NEED-9
+  - name: FacilityHausmeister
+    category: unset
+    interacts: true
+    needs:
+      - NEED-3
+  - name: ServiceTeam
+    category: unset
+    interacts: true
+    needs:
+      - NEED-4
+      - NEED-5
+      - NEED-6
+  - name: ProductManager
+    category: internal
+    interacts: false
+    needs:
+      - NEED-10
+  - name: MechanicalEngineer
+    category: internal
+    interacts: false
+    needs:
+      - NEED-11
+  - name: SoftwareEngineer
+    category: internal
+    interacts: false
+    needs:
+      - NEED-12
+exit:
+  - id: each-has-need
+    met: true
+    text: Every stakeholder outside the team (not internal) has at least one stakeholder need.

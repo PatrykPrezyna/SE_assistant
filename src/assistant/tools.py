@@ -42,8 +42,51 @@ def benchmark_module():
     return methodology_module("competitive_benchmarking.py")
 
 
+_WRITING_TOOLS = ("add_model_element", "edit_activity", "edit_system")
+
+
 def run_tool(name, arguments, settings):
-    """Run one allowed tool. Any other name is rejected and nothing is written."""
+    """Run one allowed tool. Any other name is rejected and nothing is written.
+
+    After a tool that writes, the explorer's new warnings about the model
+    are added to the result (spec 0067). Two elements with one name, for
+    one, make a reference resolve to the wrong element; the assistant
+    sees it and can fix it in the same turn.
+    """
+    activity, command = activities.for_tool(name)
+    writes = name in _WRITING_TOOLS or (activity is not None and command == "apply")
+    before = _model_warnings(settings) if writes else None
+    output = _run_tool(name, arguments, settings)
+    if before is None:
+        return output
+    added = [w for w in _model_warnings(settings) or [] if w not in before]
+    if not added:
+        return output
+    return (
+        output.rstrip()
+        + "\n\nThe explorer now warns about the model:\n"
+        + "\n".join(f"- {warning}" for warning in added[:10])
+        + "\nTell the team, and fix it before going on (for example, rename "
+        "the element you just added so that no two elements share a name)."
+    )
+
+
+def _model_warnings(settings):
+    """The explorer's warnings for the model folder, or None when it cannot be read."""
+    folder = getattr(settings, "model_folder", None)
+    if not folder:
+        return None
+    try:
+        from system_explorer.app import load_folder
+        model, _paths = load_folder(Path(folder))
+    except Exception:  # a model that does not parse is reported by the tool
+        return None
+    if not isinstance(model, dict):
+        return []
+    return [str(w) for w in model.get("warnings") or []]
+
+
+def _run_tool(name, arguments, settings):
     arguments = arguments or {}
     if not isinstance(arguments, dict):
         return "Rejected: tool arguments must be an object."
@@ -63,6 +106,9 @@ def run_tool(name, arguments, settings):
             refusal = _check_method(activity, method, settings)
             if refusal:
                 return refusal
+            refusal = _check_system(arguments, settings)
+            if refusal:
+                return refusal
             refusal = writer(arguments, settings)
             if refusal:
                 return refusal
@@ -71,6 +117,8 @@ def run_tool(name, arguments, settings):
         return _add_model_element(arguments, settings)
     if name == "edit_activity":
         return _edit_activity(arguments, settings)
+    if name == "edit_system":
+        return _edit_system(arguments, settings)
     return f"Rejected unknown tool '{name}'."
 
 
@@ -160,7 +208,8 @@ def _write_context_register(arguments, settings):
     """Validate and write process/context.yaml. Return an error string, or ''."""
     module = context_module()
     register = {
-        "system": arguments.get("system") or "SystemOfInterest",
+        "system": (arguments.get("system") or project_system(settings.model_folder)
+                   or "SystemOfInterest"),
         "purpose": arguments.get("purpose") or "",
         "entities": _clean_entities(arguments.get("entities")),
     }
@@ -260,7 +309,8 @@ def _write_register(arguments, settings):
         if isinstance(person, dict) and isinstance(person.get("name"), str):
             kept[person["name"]] = person
     register = {
-        "system": arguments.get("system") or existing.get("system") or "SystemOfInterest",
+        "system": (arguments.get("system") or existing.get("system")
+                   or project_system(settings.model_folder) or "SystemOfInterest"),
         "stakeholders": _clean_stakeholders(arguments.get("stakeholders"), kept),
     }
     try:
@@ -277,7 +327,8 @@ def _write_needs_register(arguments, settings):
     """Validate and write the stakeholder needs. Return an error string, or ''.
 
     The stakeholder list is not changed here. A need for someone who is
-    not on the list is refused.
+    not on the list, or a new need for an internal stakeholder (spec 0058),
+    is refused. A need already recorded for one is kept.
     """
     module = stakeholder_module()
     existing = _load_register(settings, STAKEHOLDER_REGISTER)
@@ -293,6 +344,11 @@ def _write_needs_register(arguments, settings):
     if not isinstance(raw, list):
         return _refusal(["needs must be a list"])
     by_name = {person["name"]: [] for person in people}
+    internal = {
+        person["name"] for person in people
+        if isinstance(person.get("category"), str)
+        and person["category"].strip().lower() == "internal"
+    }
     # Fields of the five-step method already recorded, by need id. A need
     # sent again without them keeps them, so a later apply under either
     # method does not drop what the team confirmed (spec 0027).
@@ -311,6 +367,17 @@ def _write_needs_register(arguments, settings):
             errors.append(
                 f"needs[{index}].stakeholder {owner!r} is not on the stakeholder list. "
                 "Add them in Identify stakeholders first."
+            )
+            continue
+        already = any(
+            isinstance(need, dict) and need.get("id") == item.get("id")
+            for person in people if person["name"] == owner
+            for need in person.get("needs") or []
+        )
+        if owner in internal and not already:
+            errors.append(
+                f"needs[{index}].stakeholder {owner!r} is an internal stakeholder. "
+                "Internal stakeholders are not asked for needs: leave this need out."
             )
             continue
         need = {
@@ -345,45 +412,70 @@ def _write_needs_register(arguments, settings):
     return ""
 
 
-def _write_chunks(arguments, settings):
-    """Validate and write the chunks. Interfaces whose ends still exist are kept."""
+def _architecture_names(register):
+    """Every subsystem and component name in a register, old or new form."""
+    names = set()
+
+    def walk(items, key):
+        for item in items or []:
+            if isinstance(item, dict):
+                names.add(item.get("name"))
+                walk([c for c in item.get(key) or [] if isinstance(c, dict)], key)
+
+    if isinstance(register, dict):
+        walk(register.get("subsystems"), "components")
+        walk(register.get("chunks"), "elements")
+    names.discard(None)
+    return names
+
+
+def _clean_part(item, depth):
+    """One subsystem or component from the tool's arguments, in register form."""
+    if not isinstance(item, dict):
+        return item  # refused by the register check, with its position
+    part = {"name": item.get("name"), "description": item.get("description") or ""}
+    if item.get("requirements"):
+        part["requirements"] = item.get("requirements")
+    components = []
+    if depth == 0:
+        for component in item.get("components") or []:
+            components.append(_clean_part(component, depth + 1))
+    # words: grouped here, not a component of their own yet
+    for word in item.get("unmodeled") or []:
+        components.append(word)
+    if components:
+        part["components"] = components
+    return part
+
+
+def _write_subsystems(arguments, settings):
+    """Validate and write the subsystems and their components (spec 0069).
+
+    Interfaces whose ends still exist are kept.
+    """
+    if "chunks" in arguments and "subsystems" not in arguments:
+        return ("Rejected: pass subsystems, each with its components. "
+                "chunks is the old name and is not read.")
     module = architecture_module()
     existing = _load_register(settings, ARCHITECTURE_REGISTER) or {}
-    raw = arguments.get("chunks")
-    chunks = []
-    if isinstance(raw, list):
-        for item in raw:
-            if not isinstance(item, dict):
-                chunks.append(item)
-                continue
-            chunk = {"name": item.get("name"), "description": item.get("description") or ""}
-            if item.get("elements"):
-                chunk["elements"] = item.get("elements")
-            if item.get("requirements"):
-                chunk["requirements"] = item.get("requirements")
-            chunks.append(chunk)
-    else:
-        chunks = raw
-    names = {
-        chunk.get("name") for chunk in chunks or []
-        if isinstance(chunk, dict)
-    } if isinstance(chunks, list) else set()
-    before = {
-        chunk.get("name") for chunk in existing.get("chunks") or []
-        if isinstance(chunk, dict)
-    }
+    raw = arguments.get("subsystems")
+    subsystems = ([_clean_part(item, 0) for item in raw]
+                  if isinstance(raw, list) else raw)
+    names = _architecture_names({"subsystems": subsystems}) if isinstance(subsystems, list) else set()
+    before = _architecture_names(existing)
     interfaces = []
     for interface in existing.get("interfaces") or []:
         if not isinstance(interface, dict):
             continue
-        # An end that was a chunk and is gone takes its interfaces with it.
+        # An end that was a part of the system and is gone takes its interfaces with it.
         gone = [
             end for end in (interface.get("from"), interface.get("to"))
             if end in before and end not in names
         ]
         if not gone:
             interfaces.append(interface)
-    register = {"chunks": chunks if chunks is not None else [], "interfaces": interfaces}
+    register = {"subsystems": subsystems if subsystems is not None else [],
+                "interfaces": interfaces}
     system = arguments.get("system") or existing.get("system")
     if isinstance(system, str) and system.strip():
         register = {"system": system.strip(), **register}
@@ -391,11 +483,11 @@ def _write_chunks(arguments, settings):
 
 
 def _write_interfaces(arguments, settings):
-    """Validate and write the interfaces. The chunks are kept as they are."""
+    """Validate and write the interfaces. The subsystems are kept as they are."""
     module = architecture_module()
     existing = _load_register(settings, ARCHITECTURE_REGISTER)
-    if not existing or not existing.get("chunks"):
-        return _refusal(["There are no chunks yet. Finish Decompose the system first."])
+    if not existing or not (existing.get("subsystems") or existing.get("chunks")):
+        return _refusal(["There are no subsystems yet. Finish Decompose the system first."])
     raw = arguments.get("interfaces")
     interfaces = []
     if isinstance(raw, list):
@@ -433,7 +525,8 @@ def _validate_architecture(module, register, settings):
         return _refusal(errors)
     if "system" not in register:
         register = {
-            "system": module._system_fallback(Path(settings.model_folder)),
+            "system": (project_system(settings.model_folder)
+                   or module._system_fallback(Path(settings.model_folder))),
             **register,
         }
     _save_register(settings, ARCHITECTURE_REGISTER, register)
@@ -463,7 +556,8 @@ def _write_requirements_register(arguments, settings):
     if errors:
         return "Register was not written.\n" + "\n".join(f"- {error}" for error in errors)
     if "system" not in register:
-        register["system"] = module._system_fallback(Path(settings.model_folder))
+        register["system"] = (project_system(settings.model_folder)
+                   or module._system_fallback(Path(settings.model_folder)))
     text = (
         "# Written by the SE assistant after the team confirmed the list.\n"
         + module.dump_yaml(register)
@@ -606,7 +700,8 @@ def _write_benchmark_register(arguments, settings):
     if errors:
         return _refusal(errors)
     if "system" not in register:
-        register["system"] = module._system_fallback(Path(settings.model_folder))
+        register["system"] = (project_system(settings.model_folder)
+                   or module._system_fallback(Path(settings.model_folder)))
     _save_register(settings, module.register_path(settings.methodology), register)
     return ""
 
@@ -643,7 +738,7 @@ _WRITERS = {
     "define-stakeholder-needs": _write_needs_register,
     "benchmark-competitive-products": _write_benchmark_register,
     "define-system-requirements": _write_requirements_register,
-    "decompose-the-system": _write_chunks,
+    "decompose-the-system": _write_subsystems,
     "define-the-interfaces": _write_interfaces,
 }
 
@@ -687,6 +782,47 @@ def _edit_activity(arguments, settings):
     except ActivityEditError as exc:
         return "Not written. Ask the user this before trying again: " + str(exc)
     return result.get("message") or "Updated the activity in the SysML model."
+
+
+def _edit_system(arguments, settings):
+    """Rename the project's system part def, or set its doc (spec 0063)."""
+    from system_explorer import system_element
+    name = arguments.get("name")
+    description = arguments.get("description")
+    if name is not None and not isinstance(name, str):
+        return "Rejected: name must be text."
+    if description is not None and not isinstance(description, str):
+        return "Rejected: description must be text."
+    try:
+        message, _files = system_element.edit(
+            settings.model_folder, name=name, description=description)
+    except system_element.SystemError_ as exc:
+        return "Not written. " + str(exc)
+    return message
+
+
+def _check_system(arguments, settings):
+    """Refuse a register that names another system than the project's.
+
+    A project made from the Projects menu has one system part def (spec
+    0063). A register that named a different one would define a second
+    system. Renaming it is edit_system's job.
+    """
+    asked = arguments.get("system")
+    own = project_system(settings.model_folder)
+    if own and isinstance(asked, str) and asked.strip() and asked.strip() != own:
+        return (
+            f"Rejected: the system of this project is {own}. Pass system={own} "
+            f"or leave system out. To rename the system, call edit_system "
+            f"with name={asked.strip()} first, after the team agrees."
+        )
+    return ""
+
+
+def project_system(folder):
+    """The project's system part def name, or None."""
+    from system_explorer import system_element
+    return system_element.name_of(folder) if folder else None
 
 
 def _report(result):

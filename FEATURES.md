@@ -368,7 +368,9 @@ diagnostics use the validators listed under CLI above.
   bigger foot-gun than it is a convenience
 - **+**, **−**, and **Fit** sit on the diagram, as on the published Viewer.
   **+** and **−** zoom around the center of the diagram that is still
-  visible; **Fit** zooms to the whole diagram. The wheel still zooms toward
+  visible; **Fit** zooms to the whole diagram, in the part of the canvas
+  that neither the tree, the zoom buttons nor the open chat covers, swimlanes
+  included on an activity diagram (spec 0052). The wheel still zooms toward
   the pointer, and a drag pans. The buttons stay above the detail sheet, and
   below the header when the header wraps onto a second line (a phone).
   Between **−** and **Fit** the bar shows the zoom as a percentage; a
@@ -396,7 +398,12 @@ diagnostics use the validators listed under CLI above.
     except on the context view, where connectors have no label). A
     decomposition view (spec 0035) and a traceability view (spec 0045)
     draw no connector edges at all: the connections between logical
-    elements are shown on the interconnections view
+    elements are shown on the interconnections view. A decomposition
+    view also labels none of its lines, whatever this option says
+    (spec 0073): the box at the end of a line already names the part.
+    In turn, an
+    interconnections view (spec 0068) draws no composition edges: a
+    subsystem's components are shown on the decomposition view
   - **package paths** — show the package line under the name (off by default)
   - **docs on node** — show `doc` body text in a compartment (on by default;
     documentation *links* still use the 📄 marker / context menu)
@@ -406,10 +413,18 @@ diagnostics use the validators listed under CLI above.
   and no version label. The *browser tab* title still tracks the active
   View. The header fits on one row at 1400 pixels in Expert mode and at
   1280 in Standard mode; narrower, it wraps (spec 0041).
-- The element tree, the legend, the activity and context bars, and the
+- The element tree, the legend, the Interview quick-add forms and the
   warnings banner share the left edge. With the tree open they all sit
-  right of it, and the legend moves up above an edit bar along the
-  bottom (spec 0041).
+  right of it (spec 0041).
+- **One edit bar for every diagram (spec 0057).** The Activity,
+  Stakeholders and Context views each show their edit bar at the top
+  centre of the canvas, under the header and centred in the space the
+  chat leaves free. Every bar looks and works the same: the buttons
+  that add something come first, then a thin divider, then the buttons
+  that act on the selection (disabled until something is selected), and
+  last a hint that says what to do next. The hint turns the accent color
+  while Connect waits for its second click and red on an error. Fit
+  leaves room below a shown bar, so it does not cover the diagram.
 - **Opening a view keeps it in sight.** The saved camera is a pan in
   pixels, so it can come from a wider window or a closed tree. When it
   would leave part of the diagram out of sight, a diagram that fits at the
@@ -431,6 +446,24 @@ diagnostics use the validators listed under CLI above.
   need), **Needs stated** (on a stakeholder), **Derived from**, **Derived
   requirements**, **Requirements**, **Satisfied by**, and **Verified
   by**; a list with nothing in it is left out); a drag moves the element.
+  The sheet's **Edit** button (spec 0072; hidden when the project is
+  read-only or locked) opens a dialog with the element's **Name** and
+  **Description**. OK writes them where the element comes from: for a
+  generated element, the entry in its register (`process/*.yaml`; a
+  need's or requirement's `text`, a context entity's `interaction`,
+  otherwise `description`), after which the activities that read the
+  register run again; for an element in a hand-written `.sysml` file,
+  its `doc` comment and its identifier in every `.sysml` file; for the
+  project's system, the same edit as the chat's `edit_system` (the
+  project is renamed too and the page reloads). A rename carries into
+  other registers that name the element (a context entity reusing a
+  stakeholder def, `also_stated_by`, interface ends) and renames the
+  element's ids, and those of the usages derived from it, in every view
+  and in `layout.json`, so it keeps its place and documentation link.
+  The dialog starts from the register's value, not the generated `doc`.
+  A name that is not a SysML name or is taken, or a description with
+  `/*` or `*/` (or over 2000 characters), keeps the dialog open with
+  the reason. Undo and redo put the files back.
   On a traceability view the tap only highlights the thread, and on an
   activity view a tap on a step renames it.
   The
@@ -490,8 +523,8 @@ switches back.
   Stakeholders-view bar; the right-click menu (open activity, show
   related elements, documentation link, hide connection, delete a
   stakeholder connection); the interview quick-add bar on a use-case
-  view; **Chat**; the views panel, **Copy link**, **Projects**,
-  **Example**, and renaming the project; **Undo** / **Redo** and the
+  view; **Chat**; the views panel, **Copy link**, **Projects** (which
+  also lists the examples), and renaming the project; **Undo** / **Redo** and the
   save-status word (writes are automatic); pan, zoom, **+** / **−** /
   **Fit**, and the detail sheet.
 - **What Expert mode adds.** Controls marked `expert-only` and hidden by
@@ -542,7 +575,7 @@ switches back.
 - **No view dropdown.** The header dropdown is gone; the panel is the
   one list of views.
 - **Header order.** From the left: the project name, **Projects**,
-  **Example**, **Copy link**, undo, redo, the save status, in Expert
+  **Copy link**, undo, redo, the save status, in Expert
   mode **Tree**, **+**, **Save**, **Revert**, **Display** and **More**,
   and the warnings button when there are warnings. **Chat** and
   **Expert** are alone on the right.
@@ -567,12 +600,22 @@ same product are.
   0050). **Open <the view that was open last>** in the product card
   goes back to that view.
 - **The product**: a picture or logo, the project name, a short
-  description, and facts (elements, views, model files, when the model
-  text last changed). **Choose a picture** picks a PNG, JPEG, GIF or
-  WebP file that is already in the project folder, with the file browser
-  of the documentation link. With no picture the card shows the
-  project's initials. There is no upload through the browser, and an SVG
-  file is refused (opened on its own address it can run script).
+  description, and facts (the system part def, elements, views, model
+  files, when the model text last changed). Where the project has a
+  system part def (spec 0063), the description is that def's doc:
+  **Add a description** / **Edit description** writes `doc /* … */`
+  into it in `NewProject.sysml` (one line, at most 400 characters, no
+  `/*` or `*/`; empty removes it). Otherwise the description is stored
+  in `overview.json`. The picture is 258 × 192 px. While the project
+  can be edited, an empty picture place shows a **+**; clicking it (or
+  the picture, to change it) opens a popup to drop a picture or
+  **Browse your computer…** with the system's own file dialog (spec
+  0056). A picture file dragged from the computer
+  onto the product card is kept under `pictures/` in the project and
+  becomes the picture (spec 0051; at most 5 MB, the type read from the
+  file's content). With no picture a read-only project shows its
+  initials. An SVG file is refused (opened on its own address it can run
+  script).
 - **Status tiles**, counted from the model on every read with the
   groups of the Traceability view: stakeholders with a need, needs with
   a requirement derived from them, requirements satisfied by an element,
@@ -611,15 +654,33 @@ same product are.
   A tool that works on the files may write the same fields into
   `overview.json`. Nothing in the explorer talks to a CAD tool yet
   (FEAT-003).
-- **Method progress** (spec 0049): the guided activities in order, each
-  Done, In progress (with the exit rules met), Next, or Not started,
-  read from the state files under `process/`. The first one that is not
-  done carries **Continue in Chat**; an activity that fills a view opens
-  it from its name. The section is absent where the assistant package
-  is not installed.
+- **Method progress** (specs 0049 and 0059): the guided activities in
+  order, each Done, In progress (with the exit rules met), Next, or Not
+  started, read from the state files under `process/`. Every row has a
+  chat button: **Start in Chat**, **Continue in Chat** or **Review in
+  Chat**. It opens the chat and sends "Let's start <activity>."
+  (continue, review); while a reply is on its way, or the chat is not
+  available, the sentence waits in the input box. The first core
+  activity that is not done has the highlighted button
+  (`ovContinueBtn`). The optional additions come under **Optional
+  additions**, marked Optional until started, and are not counted in
+  "N of 7 activities done". The last row, **Just chat**, opens the chat
+  with the cursor in the input box for anything outside the activities
+  (`ovFreeChatBtn`); it sends nothing. An activity that fills a view
+  opens it from its name. The section is absent where the assistant
+  package is not installed.
 - **What changed** (spec 0049): the elements added (`+`), changed (`~`)
   and removed (`−`) since a reference, twelve rows and then "and N
-  more", with the counts that moved. An element is changed when its
+  more", with the counts that moved. "and N more" is a button that
+  opens every row (`ovChangesToggle`); the list then ends with **Show
+  fewer** (spec 0070). Each row has context in muted text (spec 0070):
+  an added or removed element shows up to two phrases that place it
+  (`need of Teacher`, `derived from QuickCleanup`, `satisfies Noise`,
+  `part of CleaningMechanism`, `has part dustBin`, ...); a changed one
+  shows the links it gained and lost (`now has part vacuumMotor`, `no
+  longer satisfies Noise`), or `details edited` when no link moved. A
+  snapshot entry is `[name, kind, hash, facts]`; a baseline from before
+  has no facts, and a changed element then shows where it sits now. An element is changed when its
   parsed content changed or a link that leaves it was added or removed.
   The reference is picked in a list. **Since my last visit** is kept by
   the browser per project (`localStorage`, `sx-seen:<project id>`): a
@@ -694,12 +755,17 @@ not let you drop a member from a View, and the element tree is read-only
   to right:
   1. **Stakeholders**: what a need names with `stakeholder`, and every
      concrete part or actor def that specializes `Stakeholder` (the
-     abstract categories are left out);
+     abstract categories are left out). A stakeholder that specializes
+     `InternalStakeholder` is left out, and so is a need that only
+     internal stakeholders state, even when the saved view still lists
+     them (spec 0058);
   2. **Stakeholder needs**: requirements that name a stakeholder or sit
      in a package whose name contains "Need";
   3. **Requirements**: every other requirement;
-  4. **Elements**: whatever `satisfy`s a requirement, and the concrete
-     part defs of the `Architecture` package;
+  4. **Elements**: whatever `satisfy`s a requirement. The logical
+     components (the part defs of the `Architecture` package) are left
+     out unless one satisfies a requirement, even when the saved view
+     still lists them (spec 0062);
   5. **Verification**: verification defs and cases, and whatever
      `verify`s a requirement.
   Requirement defs that only type other requirements (`StakeholderNeed`,
@@ -711,8 +777,7 @@ not let you drop a member from a View, and the element tree is read-only
   model. When the model reloads (an activity apply, a model edit), an
   open Traceability View picks up new members without a page reload.
   The lines are the model's own `stakeholder`, `derive`, `satisfy`, and
-  `verify` relations; an element without a `satisfy` shows in its column
-  without a line. It is listed after the activities' Views.
+  `verify` relations. It is listed after the activities' Views.
 - An edge between two elements renders automatically once both are
   members. **Show related** (below) can add elements; there is no
   **Remove from view**.
@@ -764,6 +829,18 @@ not let you drop a member from a View, and the element tree is read-only
   served via `/api/doc`). Links are global (not per-View) and stored in the
   layout file (`docs`) — remember to **Save**. Enter an empty value in
   **Edit documentation link…** to remove a link.
+- **Documentation from a cloud drive** (spec 0064): the same dialog first
+  offers **Google Drive**, **SharePoint / OneDrive** and **Dropbox**.
+  Clicking one opens that drive's web page in a new tab (the user signs in
+  there with their own account; the explorer never sees credentials and
+  needs no app registration) and shows numbered steps: sign in, find the
+  file, **Share → Copy link**, paste it into the field. A hint under the
+  field names what was pasted (e.g. "✓ Google Drive link", "✓ Web link",
+  or a file path). The link is stored as a plain https URL. For a drive
+  link the menu and the detail sheet read **Open documentation (Google
+  Drive)** etc. instead of the URL's last segment. Implemented by
+  `DOC_CLOUDS`, `docCloudOf()`, `docLinkLabel()` and `docLinkHint()` in
+  `viewer.html`.
 - Each View's membership, positions, hidden connections, pan/zoom,
   display options, and optional `description` are
   saved in its own file (`<folder>/views/<id>.json`) with `"version": 1`
@@ -807,8 +884,8 @@ not let you drop a member from a View, and the element tree is read-only
 
 ## Stakeholders view editing (`viewer.html`, `stakeholder_edit.py`, REQ-ACTV-017)
 
-In both modes, the view whose id is `stakeholders` shows a bar at the
-bottom (spec 0037). The view is generated from `process/stakeholders.yaml`,
+In both modes, the view whose id is `stakeholders` shows the edit bar at
+the top centre (specs 0037 and 0057). The view is generated from `process/stakeholders.yaml`,
 so every edit changes that register and runs `stakeholder_analysis.py`
 again (Identify stakeholders, and Define stakeholder needs when it has
 started or the edit is about needs). A hand edit of the generated SysML
@@ -870,13 +947,18 @@ chat or the register.
   `else` is labeled `no`. `fork` and `join` are black bars spanning the
   lanes they touch. Item flows are not drawn (spec 0031). Layout is
   automatic: a new step takes the next free row in its lane, so the
-  picture stays readable as it grows. Flow guards are always shown (not
+  picture stays readable as it grows. Rows are 1.5 step heights apart
+  and nodes are centred in their lane (spec 0055). No arrow crosses a
+  step or runs along another arrow: an arrow that would pass through a
+  step in its lane (the second outcome of a decision stacked under the
+  first) goes round the side, a decision's on the right and an arrow
+  into a merge on the left. Flow guards are always shown (not
   gated by the edge-labels Display toggle).
-- An activity bar sits along the bottom of the canvas (both modes):
-  **Add stakeholder** (a new lane, and a `part def` if that person is not
-  in the model yet), **New activity** (a new use case), and, with a step
-  selected, **Rename**, **Delete**, **Connect** (then click the next
-  step), **Decision**, and **Fork**. Clicking an empty
+- The activity's edit bar sits at the top centre of the canvas (both
+  modes, spec 0057): **Add stakeholder** (a new lane, and a `part def` if
+  that person is not in the model yet), **New activity** (a new use
+  case), and, with a step selected, **Connect** (then click the next
+  step), **Decision**, **Fork**, **Rename** and **Delete**. Clicking an empty
   part of a lane and typing a name adds a step in that lane. A selected
   step is the one it follows; otherwise it follows the last step in the
   lane, or the current end of the flow. Right-click a step for **Make
@@ -953,6 +1035,10 @@ not shown in the viewer UI; `GET /api/model` reports it as
   answer also carries `snapshot`, `baselines`, and `method`
 - `GET /api/overview/report.pptx?since=<baseline id>` — the progress
   report as a PowerPoint file, sent as a download
+- `POST /api/overview` with `{op: "picture", name, data}` (`data` in
+  base64) — keeps a dropped picture under `pictures/` and names it in
+  `overview.json`; anything but a PNG, JPEG, GIF or WebP of at most 5 MB
+  is refused with nothing written
 - `GET /api/overview/image` — the picture named in `overview.json`, only
   when it is an image file inside the project folder
 - `GET /api/layout` / `POST /api/layout` — global state persistence, always
@@ -964,7 +1050,8 @@ not shown in the viewer UI; `GET /api/model` reports it as
   scenarios activity's place; any other View ranks after all activities).
   The list is sorted by `order`, then by the View's `created` stamp, then
   by name (spec 0030).
-- `GET /api/views/<id>` — one View's full content
+- `GET /api/views/<id>` — one View's full content, plus `revision`, a
+  fingerprint of the file (spec 0065; not stored in the file)
 - `POST /api/views` — create a View; body `{"name": "..."}` (optional
   `kind`, `activityOwner`, `description`), response the same shape as a
   listing entry. The new file carries `created`, a UTC timestamp that
@@ -973,7 +1060,14 @@ not shown in the viewer UI; `GET /api/model` reports it as
   `-3`, … suffix) and is fixed for the View's lifetime
 - `PUT /api/views/<id>` — replace a View's content (also used for renames —
   the id/filename never changes, only the `name` field inside); an
-  idempotent create-or-replace, not update-only
+  idempotent create-or-replace, not update-only. The answer carries the
+  file's new `revision`. A body whose `revision` is not the file's (the
+  page held a copy from before an activity regenerated the view, or
+  another tab saved it) is merged, not written over the file: the
+  file's elements stay, and the save keeps its positions, pan and zoom,
+  options, hidden connections, name and description. The answer then
+  has `merged: true` and the merged `view`, which the page draws (spec
+  0065). A body without `revision` (a script) is written as sent.
 - `DELETE /api/views/<id>` — remove a View
 - `GET /api/stakeholders` — what the Stakeholders view may edit:
   `{editable, reason, stakeholders, needs, nextNeedId, categories,
@@ -1002,8 +1096,20 @@ not shown in the viewer UI; `GET /api/model` reports it as
   - `restore_files` — `{files: [{name, text}]}`. Puts named `*.sysml`
     files in the model folder back to an earlier text (empty text deletes
     the file). Used by Undo. Refuses any name that is not a bare
-    `*.sysml` filename or a `process/*.yaml` file (the register and state
-    files a Stakeholders-view edit writes, spec 0037).
+    `*.sysml` filename, a `process/*.yaml` file (the register and state
+    files a Stakeholders-view edit writes, spec 0037), a `views/*.json`
+    file or `layout.json` (an element rename moves ids there, spec 0072;
+    their text must be a JSON object). At most 80 files.
+  - `edit_element` — `{id, name?, doc?}` (`element_edit.py`, spec 0072).
+    Renames an element and/or sets its description where it comes from
+    (its register and the activities that read it, its hand-written
+    `.sysml` file, or the project's system). The answer adds `id` (the
+    element's id now), `renamed` (`{oldId: newId}` for every id the
+    rename moved in the views and the layout) and `reload` (the system
+    was renamed, so the project was too).
+- `GET /api/element?id=<id>` — what the detail sheet's Edit dialog
+  starts from: `{editable, reason?, name, doc, source, system}`. `doc`
+  is the register's value for a generated element (spec 0072).
   A write that would add parser warnings is rolled back. On success the
   same save path as a view save runs: the file is written locally, and in
   hosted mode it is committed and pushed as the signed-in user. The
@@ -1105,6 +1211,21 @@ already has `.sysml` files still opens that folder as the one model.
   and stored in views. See [specs/0005-project-naming.md](specs/0005-project-naming.md).
   A name must not be empty or only whitespace, and it is at most 80
   characters.
+- **The project is its system** (spec 0063). A new project's name is
+  also a SysML part def: "Vaccum Cleaner" writes `part def VaccumCleaner`
+  into `NewProject.sysml`, and `project.json` records `"system":
+  "VaccumCleaner"`. (A name a package or an activity's own def already
+  uses gets `System` after it: the default "New project" is
+  `NewProjectSystem`.) The stakeholder, context and architecture
+  activities reuse that part def and import its package. Renaming the
+  project renames the part def everywhere in the project: identifiers in
+  every `.sysml` file (the def, its usage `vaccumCleaner`, and
+  `VaccumCleanerArchitecture`), the registers' `system:` lines, and the
+  ids in the views and `layout.json`. Docs and comments are left as they
+  are. A name the model already uses is refused. The page reloads after
+  such a rename. The chat can do the same with its `edit_system` tool,
+  which also renames the project. A copied example, or a project made
+  before spec 0063, has no `system` and keeps the old behavior.
 - **New project.** A package file `NewProject.sysml` and an empty context
   file `NewProjectContext.sysml`, plus `project.json`. **Projects → New
   project** opens a small dialog (the suggestion is "New Project") and
@@ -1143,7 +1264,9 @@ already has `.sysml` files still opens that folder as the one model.
   the same path as a project save. The save stays inside the workspace
   root and does not change `projects/`. A project save still cannot
   write the root. See [specs/0011-editable-cool-spine-and-project-passwords.md](specs/0011-editable-cool-spine-and-project-passwords.md).
-- **Example.** The **Example** button opens a menu. **Insulin pump** is
+- **Examples.** The **Projects** menu lists the packaged examples after
+  the saved projects, under the heading **Examples**. There is no
+  separate Example button (spec 0053). **Insulin pump** is
   the model in `system_explorer/examples/insulin-pump/`. **Infusion pump
   (SysML v2 Masterclass)** is the model in
   `system_explorer/examples/infusion-pump/`. The package copy is never
@@ -1154,11 +1277,17 @@ already has `.sysml` files still opens that folder as the one model.
   page reads the copy in place with an empty undo history so example
   steps are not replayed in the copy. The address is updated to the
   copy's id. Without a workspace the example is read-only.
-- **One toolbar.** After the flexible space: the project name (a button;
-  click it to rename), **Projects**, **Example** (a menu of the two
-  packaged models), **Undo**, **Redo**, and the save-status word, then
-  Chat and Expert. **Save** is an Expert-mode control.
-- **Routes.** `GET /api/projects` returns `{current, projects, canCreate}`.
+- **One toolbar.** From the left: the project name (a button;
+  click it to rename), **Projects**, **Copy link**, **Undo**, **Redo**,
+  and the save-status word; Chat and Expert are on the right. **Save** is
+  an Expert-mode control.
+- **The Projects menu stays in the window.** It opens under its button,
+  to the right. Each time it opens it is placed so that all of it is
+  inside the window (8 pixels from every edge), it is no wider than the
+  window, and it scrolls when the list is longer than the room below the
+  header. An open header menu is drawn above the notices, the bars, the
+  views panel and the chat. See [specs/0053-examples-in-the-projects-menu.md](specs/0053-examples-in-the-projects-menu.md).
+- **Routes.** `GET /api/projects` returns `{current, projects, examples, canCreate}`.
   `POST /api/projects` creates an empty project. The body may be
   `{"name": "..."}`; omit `name` for "New project". A blank, whitespace-only,
   or over-long name is a 400 and creates nothing. `POST /api/projects/rename`
@@ -1261,7 +1390,9 @@ truth — the container holds only a disposable clone:
 - **Writes commit and push** — creating, saving, renaming, or deleting a
   View and saving `layout.json` each make one commit, authored as the
   signed-in GitHub user (via their `<id>+<login>@users.noreply.github.com`
-  address, so GitHub links it to their account), with messages like
+  address, so GitHub links it to their account), or as
+  `<name> (guest) <guest@system-explorer.invalid>` for a guest (the
+  reserved `.invalid` domain links it to no account), with messages like
   `Update view 'Context'`. Those commits are not signed with the machine's
   git signing key, and fsmonitor is left off, so a developer gitconfig
   cannot block a save. A save that changes nothing makes no commit.
@@ -1276,7 +1407,10 @@ truth — the container holds only a disposable clone:
   once after a rebase. Concurrent edits to the *same* View are not merged:
   the last save wins.
 - **Sign-in** — every page and API request needs a session; signed out, `/`
-  redirects to `/auth/login` (GitHub OAuth) and the API returns 401. A
+  redirects to `/auth/login` and the API returns 401. `/auth/login` asks
+  for a name and offers **Continue as guest**, with a **Sign in with
+  GitHub** link (`/auth/github`, GitHub OAuth) beside it. With
+  `GUEST_SIGN_IN=0` it goes straight to GitHub. A
   link `/?project=<id>&view=<id>` is opened again after sign-in; any other
   path or parameter is dropped. Only
   collaborators on `GITHUB_REPO` get in, unless `ALLOWED_USERS` (a comma-separated
@@ -1284,7 +1418,18 @@ truth — the container holds only a disposable clone:
   users can sign in. The session is a stateless HMAC-signed cookie (`HttpOnly`,
   `SameSite=Lax`, `Secure` when `PUBLIC_URL` is https) that lasts 7 days;
   rotating `SESSION_SECRET` signs everyone out. `/auth/logout` signs out,
-  and `/auth/me` returns `{login, name}`.
+  and `/auth/me` returns `{login, name}`, plus `guest: true` for a guest.
+- **Guests** (spec 0054, REQ-HOST-014) — on by default. A guest types a
+  name; control characters, `<`, `>` and `"` are dropped and it is cut to
+  60 characters, and an empty name is refused. The session holds the name
+  and the login `guest:<name-with-hyphens>` (a `:` never occurs in a
+  GitHub login). The name is kept in a cookie for a year to fill in the
+  form next time, and the server log records each guest sign-in. A guest
+  may do what a collaborator may: edit, save, and use the assistant. A
+  project password still applies. A sign-in form posted from another
+  origin is refused with 403. A guest is not verified: anyone with the
+  URL can sign in under any name, so set `GUEST_SIGN_IN=0` where only
+  collaborators may edit.
 - **`/healthz`** — public, `{"ok": true}`, for the platform's health check.
 - **Documentation links** — `/api/doc` serves only files inside the clone,
   never absolute paths or `../` escapes onto the server's filesystem. A
@@ -1312,6 +1457,7 @@ Environment variables:
 | `PORT` | no | default `8080` (most platforms set it) |
 | `WORK_DIR` | no | where the clone lives, default `/tmp/system-explorer/repo` |
 | `GIT_REMOTE` | no | clone URL override (non-GitHub host, or a local path for testing) |
+| `GUEST_SIGN_IN` | no | `0` turns guest sign-in off, leaving GitHub sign-in only. Default on |
 | `ALLOW_ANONYMOUS` | no | `1` turns sign-in off (*not needed then). Local testing only |
 | `COOL_SPINE_PASSWORD` | no | locks Cool Spine until this password is entered. Unset or blank leaves it readable and, in hosted mode, writable |
 | `PERITASAI_PASSWORD` | no | locks the PeritasAI project the same way. Unset or blank leaves it unlocked |
@@ -1319,8 +1465,10 @@ Environment variables:
 
 ## Guided activities (`methodology/`, REQ-ACTV)
 
-Eight guided activities, in the order of the INCOSE handbook (specs 0025,
-0026 and 0042). Each is named by what is done. The artifact it produces is its
+Seven guided activities in the order of the INCOSE handbook (specs 0025
+and 0026), then one optional addition, the benchmark (specs 0042 and
+0059). The order is the suggested one: the team may start, continue or
+review any activity at any time. Each is named by what is done. The artifact it produces is its
 output and, where it has one, its view. They are repository scripts, not
 part of the installed viewer: the viewer only reads the SysML they write.
 The declaration is [`methodology/product-development.yaml`](methodology/product-development.yaml).
@@ -1333,10 +1481,17 @@ infusion pump taken through all eight.
 | 2 | Define the system context | `context_diagram.py` | `context.sysml` | Context | CA37 |
 | 3 | Define operational scenarios | `operational_scenarios.py` | use cases in the model | the activity diagram | CA05 |
 | 4 | Define stakeholder needs | `stakeholder_analysis.py --activity needs` | `stakeholder_needs.sysml` | Stakeholders | CA06 |
-| 5 | Benchmark competitive products | `competitive_benchmarking.py` | `benchmark.sysml` | Competitive benchmark | CA03 |
-| 6 | Define system requirements | `system_requirements.py` | `system_requirements.sysml` | System requirements | CA08 |
-| 7 | Decompose the system | `system_architecture.py` | `architecture.sysml` | Decomposition | CA38 |
-| 8 | Define the interfaces | `system_architecture.py --activity interfaces` | `architecture.sysml` | Interconnections | CA39 |
+| 5 | Define system requirements | `system_requirements.py` | `system_requirements.sysml` | System requirements | CA08 |
+| 6 | Decompose the system | `system_architecture.py` | `architecture.sysml` | Decomposition | CA38 |
+| 7 | Define the interfaces | `system_architecture.py --activity interfaces` | `architecture.sysml` | Interconnections | CA39 |
+| 8 (optional) | Benchmark competitive products | `competitive_benchmarking.py` | `benchmark.sysml` | Competitive benchmark | CA03 |
+
+**Optional additions (spec 0059).** An activity with `optional: true` in
+the methodology file (and `optional=True` in `assistant/activities.py`)
+is listed after the core activities. It is never the current activity,
+is not counted ("The seven activities are finished"), and finishing it
+offers no next activity. When the core is done, the opening, the
+hand-off and the suggestions name the optional additions still open.
 
 **Declaration.** Each activity has `methods`, a list. A method has an
 `id`, a `name`, a `source`, `steps`, and `exit` rules, and `choose`, one
@@ -1401,14 +1556,15 @@ Under `five-step`, each primary need is written to
 UpperCamelCase from the phrase, and each need under it has
 `#refinement dependency from <need> to <primary>`. The Stakeholders view
 shows the primary needs in a third column, and the explorer draws the
-refine links. A need's documentation gives its primary need, its
-importance ("Importance: 4 of 5."), and its raw words. A primary name
+refine links. A need's documentation gives its importance
+("Importance: 4 of 5.") and its raw words; its primary need is the
+refine link, not doc text (spec 0071). A primary name
 that collides with a stakeholder, a need, or the system is refused.
 
 **Who defines a name.** A part def is defined once. The stakeholder list
 defines the system and the stakeholders. The context imports those and
 defines only the external systems and the environments. The architecture
-imports the system and defines the chunks. A script that finds a name
+imports the system and defines the subsystems and components. A script that finds a name
 already defined in another file imports that package.
 
 ### Identify stakeholders and Define stakeholder needs (`stakeholder_analysis.py`, REQ-ASSIST-005, REQ-ACTV-002)
@@ -1436,9 +1592,8 @@ must not collide with each other or with the generated definitions
 
 A need shared by more than one stakeholder stays under the first and adds
 `also_stated_by`, a list of the other names (spec 0037). Each name gets its
-own `stakeholder <role> : <Name>;` line, the doc lists them all
-("Stakeholders: Surgeon (Customer), Nurse (Customer)."), and each counts as
-having a need. A name that is not on the list is a register error. When the
+own `stakeholder <role> : <Name>;` line, and each counts as having a
+need. A name that is not on the list is a register error. When the
 assistant rewrites the list it keeps the field and drops names that are no
 longer on it.
 
@@ -1465,7 +1620,8 @@ stake and do not interact. Omit the key when that has not been decided.
 
 **Exit rules.** Identify stakeholders: `has-stakeholder` (the list names
 at least one). Define stakeholder needs: `each-has-need` (every
-stakeholder has at least one need). The list is done before any need is
+stakeholder outside the team has at least one need, and at least one
+stakeholder is not internal). The list is done before any need is
 written. A missing need leaves the needs activity open and still writes
 the model. A missing category or relation, or the tag `other`, does not.
 An unknown category or relation, a duplicate id or name, a bad
@@ -1473,6 +1629,16 @@ identifier, `interacts` set to something other than `true` or `false`,
 or a YAML syntax error is a malformed register: nothing is written.
 Empty need text is a wording note, not a malformed register, and that
 need still counts toward `each-has-need`.
+
+**Internal stakeholders** (category `internal`: the team that develops,
+produces, or sells the product; spec 0058). They stay on the list and in
+`stakeholders.sysml`, but Define stakeholder needs does not ask them for
+needs: `each-has-need` skips them and the report says "internal, no needs
+asked". The assistant's `needs_apply` refuses a new need for one (a need
+already recorded is kept). The Stakeholders view leaves out the internal
+stakeholders, their needs, and the `InternalStakeholder` category; the
+Traceability view leaves them out as well (see Views), and so do the
+context and the assistant's scenario lanes unless the team asks.
 
 **Notes that do not block done.** They are printed when the register
 lists at least one stakeholder, and are not stored in the process state.
@@ -1498,13 +1664,16 @@ lists at least one stakeholder, and are not stored in the process state.
   stakeholder specializing its category when that category is `customer`,
   `internal`, or `regulatory` (or `Stakeholder` when the category is
   `other` or still unset), the system of interest, and an
-  `OperationalContext` that composes them. The doc names the category
-  and, when set, the relation. When `interacts` is true or false, the
+  `OperationalContext` that composes them. The doc holds the
+  description and, when set, the relation; it names the category only
+  for `other`, the one category no specialization says (spec 0071). When `interacts` is true or false, the
   part def also has `attribute interacts : Boolean = true;` or `false`.
 - `stakeholder_needs.sysml` — a `StakeholderNeed` requirement definition
-  and one requirement usage per need, with the need text and stakeholder
-  in `doc` and a `stakeholder` feature typed by that stakeholder's part
-  def (REQ-PARSE-004). The needs activity always writes it. The list
+  and one requirement usage per need, with the need text in `doc` and a
+  `stakeholder` feature typed by that stakeholder's part def
+  (REQ-PARSE-004). The doc does not repeat the stakeholder or the
+  primary need, which the model holds as relationships (spec 0071); an
+  element with nothing left to say has no `doc`. The needs activity always writes it. The list
   activity writes it only once a need or the file exists, so the model
   never keeps a need of a stakeholder who is gone.
 - `views/stakeholders.json` — the **Stakeholders** view, in columns from
@@ -1612,8 +1781,8 @@ open state file, and does not write SysML.
 has no "context element". Something outside the system is an *external
 entity*: a `part def` specializing `ExternalEntity` through its kind, a
 `part` in `SystemContext`, and a `connection` to the system. In both
-modes a context view shows **Add external entity** at the bottom left,
-and a right-click on the canvas offers the same. The dialog asks for a
+modes a context view shows **Add external entity** on its edit bar at the
+top centre (spec 0057), and a right-click on the canvas offers the same. The dialog asks for a
 name, a kind, an optional interaction line, and a direction. The server
 adds the entity to `process/context.yaml` and runs `apply`, so the next
 run keeps it (the register is rewritten without its comments, as the
@@ -1677,15 +1846,17 @@ generates. When every file in the folder is generated, it goes to
 
 ### Benchmark competitive products (`competitive_benchmarking.py`, REQ-ACTV-020, REQ-ACTV-021)
 
-The fifth activity (spec 0042). The team lists the products it competes
+An optional addition, listed last (specs 0042 and 0059). The team lists the products it competes
 with, rates how well each satisfies each stakeholder need, and notes
 what it takes from each. It carries out CA03 of the Reference Activity
 Repository (CA09 before rules version 6; source PDD6-A05, Ulrich and Eppinger pp. 16-18). CA03 has
 no method of its own; rules version 5 attaches PDD6-M11 step PDD6-047
 (p. 99), the chart of perceived satisfaction of the needs, as its
-supporting method. It comes after the needs because the ratings need
-them, and before the system requirements because the textbook uses the
-benchmark to set the targets.
+supporting method. It needs the stakeholder needs, because the ratings
+are against them; the textbook uses the benchmark to set the targets,
+so a team that wants that runs it before the system requirements. It
+is never the current activity: the team starts it from the chat or the
+Overview at any time.
 
 ```
 python methodology/competitive_benchmarking.py check <model-folder>
@@ -1748,7 +1919,12 @@ duplicate id or name, or a YAML error is a malformed register: no SysML
 is written.
 
 **Hints.** Missing `shall`, a vague word, `and/or`, and a sentence that
-matches no EARS pattern are printed and do not change the exit code.
+matches no EARS pattern are printed and do not change the exit code. The
+vague words include `fast`, `easy`, `adequate`, `some`, and, since spec
+0060, `normal`, `typical`, and `usual`: each stands for something the
+requirement does not say. The assistant passes a hint on to the team and
+asks whether to change the requirement (see **Challenging an open
+answer** under SE assistant).
 
 **apply** writes:
 
@@ -1781,51 +1957,89 @@ python methodology/system_architecture.py apply <model-folder> --activity interf
 **Methods.** Both come from the method for establishing the product
 architecture of Ulrich and Eppinger. Decompose the system uses its
 steps 1 and 2 (pp. 193-196): list the elements, where an element is a
-function or a known component; group them into chunks; describe each
-chunk in one line; say which system requirements it covers. Define the
-interfaces uses its step 4 (p. 198): for each pair of chunks that work
-together, what is exchanged; which chunk carries each interaction of
-the context; and the interactions nobody intended.
+function or a known component; group them into subsystems (the
+method's *chunks*); describe each subsystem and component in one line;
+say which system requirements it covers. Define the interfaces uses its
+step 4 (p. 198): for each pair of subsystems or components that work
+together, what is exchanged; which one carries each interaction of the
+context; and the interactions nobody intended.
+
+**Words.** A *subsystem* is a part of the system itself; a *component*
+is a part of a subsystem, or of another component (spec 0069).
 
 **Register.** `<model-folder>/process/architecture.yaml`. `system` is
 taken from the context or the stakeholder list when the key is omitted.
-Each chunk has an UpperCamelCase `name`, a `description`, and optional
-`elements` and `requirements` lists. Each interface has `from`, `to`,
-and `item`, an optional `kind` of `material`, `energy`, or `signal`, and
-an optional `incidental` boolean. `from` and `to` are chunk names. One
-of them may be a name on the context.
+`subsystems` lists the subsystems. Each has an UpperCamelCase `name`, a
+`description`, and optional `requirements` and `components`. A
+component written like a subsystem (a `name`, a `description`, optional
+`requirements` and `components` of its own) is a part of the subsystem
+that lists it and is drawn below it; a component written as words only
+("a thermostat") is noted in the subsystem's text. A name is listed
+once. Each interface has `from`, `to`, and `item`, an optional `kind`
+of `material`, `energy`, or `signal`, and an optional `incidental`
+boolean. `from` and `to` are subsystem or component names. One of them
+may be a name on the context.
 
-**Exit rules.** Decompose the system: `has-chunks` (at least two) and
-`each-chunk-described`. Define the interfaces: `each-chunk-connected`
-(every chunk has at least one interface) and
+```yaml
+subsystems:
+  - name: CleaningMechanism
+    description: Vacuums debris and cleans floors
+    requirements: [REQ-1, REQ-2]
+    components:
+      - name: VacuumMotor
+        description: Generates suction
+      - a brush roll
+```
+
+A register written before spec 0069 (`chunks:`, each with `elements:`)
+is still read: an element that is also a chunk is a part of the chunk
+that lists it (spec 0066). The assistant writes the new form. A register
+with both `subsystems` and `chunks` is refused.
+
+**Exit rules.** Decompose the system: `has-subsystems` (at least two)
+and `each-part-described` (every subsystem and component). Define the
+interfaces: `each-subsystem-connected` (every subsystem has at least one
+interface, its own or one of its components') and
 `each-context-interaction-assigned` (every entity of the context that
-has an interaction line appears in an interface with a chunk). A folder
-without a context register has nothing to assign. A gap leaves the
-activity open and still writes the model. A chunk name that is already a
-part def in another file, a requirement id that is not in
-`system_requirements.sysml`, an interface end that is neither a chunk
-nor a name on the context, an interface with both ends outside the
-system, a chunk connected to itself, or a bad kind is a malformed
-register: no SysML is written.
+has an interaction line appears in an interface with a subsystem or
+component). A folder without a context register has nothing to assign.
+A gap leaves the activity open and still writes the model. A name that
+is already a part def in another file, or the name of a requirement, a
+need, or any other definition there (spec 0067; the report suggests
+`<Name>Module`), a name listed twice, a component inside itself, a
+requirement id that is not in `system_requirements.sysml`, an interface
+end that is neither a subsystem, a component, nor a name on the
+context, an interface with both ends outside the system, a part
+connected to itself, or a bad kind is a malformed register: no SysML is
+written.
 
 **Note that does not block** (Decompose the system). Requirements that
-no chunk covers, and chunks that cover none.
+nothing covers, and subsystems that cover none (counting their
+components).
 
 **apply** writes:
 
-- `architecture.sysml` — a `part def` per chunk, and
+- `architecture.sysml` — a `part def` per subsystem and component, and
   `part def <System>Architecture` that specializes the system, holds one
-  part per chunk, and has one `connection` per interface between two
-  chunks, with the item as its `doc`. The chunk's doc carries its
-  description, its elements, the requirements it covers, and its
+  part per subsystem, and has one `connection` per interface inside the
+  system, with the item as its `doc`. A component is a `part` of its
+  subsystem's def, and a connection names it by its path
+  (`cleaningMechanism.vacuumMotor`). The doc of a subsystem or component
+  carries its description, its components not modeled yet, the
+  requirements it covers, and its
   interfaces to things outside the system. Those are not drawn as
   connections: the outside thing belongs to the context, not to the
   system. When no other file defines the system, this file does.
-- `views/decomposition.json` (Decompose the system) — the architecture
-  definition above its chunks. The explorer draws no connectors on it.
-- `views/interconnections.json` (Define the interfaces) — the chunks on
-  a circle. The explorer draws each connection between them with its
-  label.
+- `views/decomposition.json` (Decompose the system) — a tree: the
+  architecture definition on top, its subsystems below it, and the
+  components of a subsystem below that subsystem. Saved positions are kept; a new box is not
+  put on top of a kept one. The explorer draws no connectors on it, and
+  no label on its lines (spec 0073).
+- `views/interconnections.json` (Define the interfaces) — the subsystems
+  and components that a connection inside the system touches, on a
+  circle; while there is no such connection yet, all of them (spec 0074).
+  The explorer draws each connection between them with its
+  label, and no composition line from a subsystem to its components (spec 0068).
 - `process/decomposition_state.yaml` or `process/interfaces_state.yaml`.
 
 When the register is missing, `apply` creates a commented template that
@@ -1841,7 +2055,9 @@ generates SysML models.
 
 **UI.** A "Chat" button in the toolbar opens a side panel with the
 assistant conversation. The panel slides in from the right and can be
-toggled or closed. When the assistant is not configured (missing
+toggled or closed. It is open when the page opens, on any screen wider
+than 720 pixels, without taking the keyboard focus; closing it lasts for
+the open page only (spec 0052). When the assistant is not configured (missing
 `ASSISTANT_BASE_URL` or `ASSISTANT_MODEL`), the panel displays a clear
 message and the explorer continues to work normally.
 
@@ -1889,12 +2105,18 @@ assistant works on the project that is open and on no other.
   "Stakeholders are done for now, let's create the first context diagram
   draft". After a reply, `POST /api/chat` returns `suggestions` too: a
   reply that asks something ends with `[[replies: Yes | No, change it]]`,
-  which the server takes out of the text and sends as up to three chips
-  (Yes first for a yes-or-no question, the option names when the reply
-  lists options, and now and then one that moves on, such as "The context
-  looks good for now, move on to the next step"). A turn that finished an
+  which the server takes out of the text and sends as chips: two or
+  three for a yes-or-no or an open question (Yes first for a yes-or-no
+  question), and now and then one that moves on, such as "The context
+  looks good for now, move on to the next step". When the reply lists
+  options to choose from (use cases, names, methods), every option gets
+  its own chip, by name and in the listed order, followed by one such as
+  "Something else" (REQ-ASSIST-025, spec 0061). The panel shows at most
+  eight chips under one reply, so the assistant lists at most seven
+  options at a time. A turn that finished an
   activity puts the move-on chip first. The panel shows the chips under
   that reply until the next message. Tests: `test_replies_line_becomes_chips`,
+  `test_every_listed_option_gets_a_chip`,
   `test_finishing_an_activity_puts_the_move_on_chip_first`. A general
   question like these gets a
   general answer with generic examples, which go into the project only
@@ -1947,20 +2169,61 @@ right; then it names the next activity. The next activity starts only
 after the team confirms. The reply gives no explorer address: the chat
 is inside the explorer. Test:
 `test_a_finished_activity_asks_for_a_review_before_moving_on`. The
-activities are walked in order, and the first one that is not done is
-the current one. When it has started, the opening continues it and
-names the unmet exit rules. When it has not, the opening says which
-activity is finished and offers the current one. When all eight are
-done, the opening says so and waits for a review or a change. A folder
+core activities are walked in order, and the first one that is not done
+is the current one (an optional addition never is). When it has started,
+the opening continues it and names the unmet exit rules. When it has
+not, the opening says which activity is finished and offers the current
+one. When all seven are done, the opening says so, names the optional
+additions still open, and waits for a start, a review or a change.
+**Any activity at any time (spec 0059).** The order is a suggestion,
+not a gate: when the team asks for an activity ("Let's start Define
+system requirements", or a button on the Overview), the assistant works
+on that one with its tools, even while an earlier one is open, and says
+what is missing when it needs the output of another. Not every message
+is about an activity: a question or a discussion gets a direct answer,
+and the assistant does not steer back to an activity unless asked. A folder
 that still has one `process/state.yaml` from before the activities were
 split is read: the list counts as done when that file names a
 stakeholder, and the needs keep its status. The suggestion chips follow
 that opening.
 
+**Challenging an open answer (REQ-ASSIST-024, spec 0060).** The
+assistant does not write down whatever it is told. Before it repeats an
+answer back for confirmation or passes it to a tool, it reads the answer
+as someone outside the team would, and asks about what is left open: a
+word two people could read differently (typical, normal, quick, easy), a
+number without a unit or without its conditions, a scope that was not
+said, a statement nobody could check, a solution where a need was asked
+for, or a contradiction with what the project already holds. An answer
+such as "30 minutes for a typical room" gets the question what a typical
+room is before any requirement is proposed.
+
+- One open point at a time, the most important first. The assistant asks
+  what the team means and does not supply a value of its own.
+- One of the reply chips keeps the answer as it is. The assistant pushes
+  once on each point: when the team keeps their words, it records them,
+  says in one line what stays open, and goes on. An apply is not held
+  back.
+- How strict depends on the activity. A system requirement is proposed
+  only when two people could run the same test on it and agree on pass
+  or fail, or the team keeps the point open. A stakeholder need may stay
+  in loose words: there the assistant challenges a solution, two needs in
+  one, or a missing why, and does not ask for numbers.
+- A hint or a wording note from a check or an apply is passed on to the
+  team with the entry it is about. It does not keep the activity open.
+
+This is a prompt rule in `src/assistant/agent.py` (all activities) and
+`src/assistant/activities.py` (requirements and needs). Test:
+`test_prompt_tells_the_assistant_to_challenge_an_open_answer`.
+
 **Tools.** Each activity has a check tool and an apply tool:
 `stakeholder_check` and `stakeholder_apply`, `context_`, `scenarios_`,
 `needs_`, `system_requirements_`, `decomposition_`, and `interfaces_`.
-The assistant may also call `add_model_element` and `edit_activity`.
+The assistant may also call `add_model_element`, `edit_activity`, and
+`edit_system` (spec 0063). After any of these, and after an `apply`, the
+explorer parses the model again: a warning that was not there before
+(two elements with one name, say) is listed at the end of the tool's
+result, with the instruction to tell the team and fix it (spec 0067).
 The tool list, the notes, the hand-off, the opening, and the prompt
 rules are built from one list, `src/assistant/activities.py` (the
 registry that spec 0020 asks for). `check` does not write. `apply` with
@@ -1974,9 +2237,11 @@ Two pairs of tools share a register. `stakeholder_apply` writes the
 list and keeps the needs already recorded for a stakeholder.
 `needs_apply` takes the whole list of needs, each with its stakeholder,
 and refuses a need for someone who is not on the list. In the same way
-`decomposition_apply` writes the chunks and keeps the interfaces whose
-ends still exist, and `interfaces_apply` writes the interfaces and
-leaves the chunks as they are. `scenarios_apply` takes no arguments: the
+`decomposition_apply` writes the subsystems, each with its
+`components` (and `unmodeled` words), and keeps the interfaces whose
+ends still exist; `chunks` is refused with a pointer to `subsystems`
+(spec 0069). `interfaces_apply` writes the interfaces and leaves the
+subsystems as they are. `scenarios_apply` takes no arguments: the
 diagram is changed with `edit_activity`, and the tool records the state.
 
 The prompt lists the state of each activity in order, names the current

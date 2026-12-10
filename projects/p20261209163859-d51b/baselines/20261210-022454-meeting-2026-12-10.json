@@ -1,0 +1,412 @@
+{
+ "version": 1,
+ "name": "Meeting 2026-12-10",
+ "at": "2026-12-10T02:24:54Z",
+ "status": {
+  "elements": 77,
+  "stakeholders": {
+   "total": 5,
+   "done": 5
+  },
+  "needs": {
+   "total": 9,
+   "done": 9
+  },
+  "satisfied": {
+   "total": 12,
+   "done": 0
+  },
+  "verified": {
+   "total": 12,
+   "done": 0
+  },
+  "warnings": 0
+ },
+ "snapshot": {
+  "NewProject::CleanClassroom": [
+   "CleanClassroom",
+   "use case def",
+   "96428fde0b"
+  ],
+  "NewProject::LearnEnvironment": [
+   "LearnEnvironment",
+   "use case def",
+   "68a625be24"
+  ],
+  "Architecture::CleaningMechanism": [
+   "CleaningMechanism",
+   "part def",
+   "9318a53615"
+  ],
+  "Architecture::VacuumMotor": [
+   "VacuumMotor",
+   "part def",
+   "ce140c0714"
+  ],
+  "Architecture::BrushAssembly": [
+   "BrushAssembly",
+   "part def",
+   "7f29bca1a0"
+  ],
+  "Architecture::DustBin": [
+   "DustBin",
+   "part def",
+   "e73bd7c1d1"
+  ],
+  "Architecture::DetectionSystem": [
+   "DetectionSystem",
+   "part def",
+   "490f909ee6"
+  ],
+  "Architecture::Camera": [
+   "Camera",
+   "part def",
+   "13ef247a43"
+  ],
+  "Architecture::LidarSensor": [
+   "LidarSensor",
+   "part def",
+   "5572722d01"
+  ],
+  "Architecture::ProcessingUnit": [
+   "ProcessingUnit",
+   "part def",
+   "e6e9be1bfa"
+  ],
+  "Architecture::ImageDatabase": [
+   "ImageDatabase",
+   "part def",
+   "48605e94b8"
+  ],
+  "Architecture::NavigationSystem": [
+   "NavigationSystem",
+   "part def",
+   "1127852b15"
+  ],
+  "Architecture::WheelMotors": [
+   "WheelMotors",
+   "part def",
+   "bf7c633f86"
+  ],
+  "Architecture::PositioningSystem": [
+   "PositioningSystem",
+   "part def",
+   "4f35fd0a75"
+  ],
+  "Architecture::MappingAlgorithm": [
+   "MappingAlgorithm",
+   "part def",
+   "8db46b6b02"
+  ],
+  "Architecture::ControlSystem": [
+   "ControlSystem",
+   "part def",
+   "2f77d49a24"
+  ],
+  "Architecture::DecisionEngine": [
+   "DecisionEngine",
+   "part def",
+   "b82d5d0de2"
+  ],
+  "Architecture::MaintenanceInterface": [
+   "MaintenanceInterface",
+   "part def",
+   "c5fa976ceb"
+  ],
+  "Architecture::RemoteSupportModule": [
+   "RemoteSupportModule",
+   "part def",
+   "8ec5ceabea"
+  ],
+  "Architecture::DayCareVacuumCleanerArchitecture": [
+   "DayCareVacuumCleanerArchitecture",
+   "part def",
+   "1ea1a2baf0"
+  ],
+  "CompetitiveBenchmarking::CompetingProduct": [
+   "CompetingProduct",
+   "part def",
+   "93d27e746a"
+  ],
+  "CompetitiveBenchmarking::TraditionalManualCleaning": [
+   "TraditionalManualCleaning",
+   "part def",
+   "f0ec4bdc59"
+  ],
+  "CompetitiveBenchmarking::CommercialVacuumCleaner": [
+   "CommercialVacuumCleaner",
+   "part def",
+   "6459916cf7"
+  ],
+  "Context::ExternalEntity": [
+   "ExternalEntity",
+   "part def",
+   "c6230d3fed"
+  ],
+  "Context::Person": [
+   "Person",
+   "part def",
+   "6c5fcf4f0e"
+  ],
+  "Context::ExternalSystem": [
+   "ExternalSystem",
+   "part def",
+   "8b1dffc670"
+  ],
+  "Context::Environment": [
+   "Environment",
+   "part def",
+   "358501e74d"
+  ],
+  "Context::FacilityTechnician": [
+   "FacilityTechnician",
+   "part def",
+   "0878316049"
+  ],
+  "Context::Classroom": [
+   "Classroom",
+   "part def",
+   "ef925cae50"
+  ],
+  "Context::Storage": [
+   "Storage",
+   "part def",
+   "14d3f296e2"
+  ],
+  "Context::Hallway": [
+   "Hallway",
+   "part def",
+   "5d4b10fe70"
+  ],
+  "Context::ChargingStation": [
+   "ChargingStation",
+   "part def",
+   "61c691f79e"
+  ],
+  "Context::MaintenanceApp": [
+   "MaintenanceApp",
+   "part def",
+   "126d611fbf"
+  ],
+  "Context::WasteDisposal": [
+   "WasteDisposal",
+   "part def",
+   "45185d840a"
+  ],
+  "Context::Toys": [
+   "Toys",
+   "part def",
+   "14d02fe452"
+  ],
+  "Context::Shelves": [
+   "Shelves",
+   "part def",
+   "72b7fdf97c"
+  ],
+  "Context::SystemContext": [
+   "SystemContext",
+   "part def",
+   "8fa4764842"
+  ],
+  "StakeholderNeeds::StakeholderNeed": [
+   "StakeholderNeed",
+   "requirement def",
+   "c1cb802272"
+  ],
+  "StakeholderNeeds::QuickCleanup": [
+   "QuickCleanup",
+   "requirement",
+   "d52a2edaea"
+  ],
+  "StakeholderNeeds::ReducedWorkload": [
+   "ReducedWorkload",
+   "requirement",
+   "b7f5c0e01c"
+  ],
+  "StakeholderNeeds::SafetyAndCompliance": [
+   "SafetyAndCompliance",
+   "requirement",
+   "50eb54eb41"
+  ],
+  "StakeholderNeeds::BudgetEfficiency": [
+   "BudgetEfficiency",
+   "requirement",
+   "01725f753f"
+  ],
+  "StakeholderNeeds::TeacherSatisfaction": [
+   "TeacherSatisfaction",
+   "requirement",
+   "279ec06bfb"
+  ],
+  "StakeholderNeeds::IntuitiveMaintenance": [
+   "IntuitiveMaintenance",
+   "requirement",
+   "b58a629e41"
+  ],
+  "StakeholderNeeds::RepairInstructions": [
+   "RepairInstructions",
+   "requirement",
+   "def6367e54"
+  ],
+  "StakeholderNeeds::DiagnosticSupport": [
+   "DiagnosticSupport",
+   "requirement",
+   "99c8c51d9c"
+  ],
+  "StakeholderNeeds::RemoteSupport": [
+   "RemoteSupport",
+   "requirement",
+   "bc3e24f988"
+  ],
+  "StakeholderNeeds::ProductManagerSupport": [
+   "ProductManagerSupport",
+   "requirement",
+   "0432c6d858"
+  ],
+  "StakeholderNeeds::MechanicalEngineerSupport": [
+   "MechanicalEngineerSupport",
+   "requirement",
+   "f22942b2a7"
+  ],
+  "StakeholderNeeds::SoftwareEngineerSupport": [
+   "SoftwareEngineerSupport",
+   "requirement",
+   "d1ef2d8842"
+  ],
+  "Stakeholders::Stakeholder": [
+   "Stakeholder",
+   "part def",
+   "bc16dab734"
+  ],
+  "Stakeholders::Customer": [
+   "Customer",
+   "part def",
+   "31471f0345"
+  ],
+  "Stakeholders::InternalStakeholder": [
+   "InternalStakeholder",
+   "part def",
+   "0fcbf23812"
+  ],
+  "Stakeholders::RegulatoryStakeholder": [
+   "RegulatoryStakeholder",
+   "part def",
+   "b54e9e68fe"
+  ],
+  "Stakeholders::Teacher": [
+   "Teacher",
+   "part def",
+   "f8a7f3f979"
+  ],
+  "Stakeholders::CleaningPersonnel": [
+   "CleaningPersonnel",
+   "part def",
+   "e242055165"
+  ],
+  "Stakeholders::Director": [
+   "Director",
+   "part def",
+   "e7ce85b0b8"
+  ],
+  "Stakeholders::FacilityHausmeister": [
+   "FacilityHausmeister",
+   "part def",
+   "e0492673f7"
+  ],
+  "Stakeholders::ServiceTeam": [
+   "ServiceTeam",
+   "part def",
+   "9203107193"
+  ],
+  "Stakeholders::ProductManager": [
+   "ProductManager",
+   "part def",
+   "34933ef3aa"
+  ],
+  "Stakeholders::MechanicalEngineer": [
+   "MechanicalEngineer",
+   "part def",
+   "cdcd829866"
+  ],
+  "Stakeholders::SoftwareEngineer": [
+   "SoftwareEngineer",
+   "part def",
+   "14dcdd73e8"
+  ],
+  "Stakeholders::DayCareVacuumCleaner": [
+   "DayCareVacuumCleaner",
+   "part def",
+   "bd12596f4e"
+  ],
+  "Stakeholders::OperationalContext": [
+   "OperationalContext",
+   "part def",
+   "8986163187"
+  ],
+  "SystemRequirements::SystemRequirement": [
+   "SystemRequirement",
+   "requirement def",
+   "585026292f"
+  ],
+  "SystemRequirements::AutonomousCleanup": [
+   "AutonomousCleanup",
+   "requirement",
+   "19d91427bd"
+  ],
+  "SystemRequirements::EfficientCleaning": [
+   "EfficientCleaning",
+   "requirement",
+   "968aa15e0f"
+  ],
+  "SystemRequirements::ToyDetection": [
+   "ToyDetection",
+   "requirement",
+   "13e067eaf5"
+  ],
+  "SystemRequirements::SafetyHazardDetection": [
+   "SafetyHazardDetection",
+   "requirement",
+   "67ce35cd4d"
+  ],
+  "SystemRequirements::DefectDocumentation": [
+   "DefectDocumentation",
+   "requirement",
+   "74c1ec7da9"
+  ],
+  "SystemRequirements::IntuitiveParts": [
+   "IntuitiveParts",
+   "requirement",
+   "40b6007617"
+  ],
+  "SystemRequirements::QuarterlyMaintenance": [
+   "QuarterlyMaintenance",
+   "requirement",
+   "be8a1ae5dc"
+  ],
+  "SystemRequirements::ServiceRepairGuide": [
+   "ServiceRepairGuide",
+   "requirement",
+   "2aa209cc17"
+  ],
+  "SystemRequirements::FaultDiagnosis": [
+   "FaultDiagnosis",
+   "requirement",
+   "2780d4d42c"
+  ],
+  "SystemRequirements::RemoteTroubleshooting": [
+   "RemoteTroubleshooting",
+   "requirement",
+   "534637faf6"
+  ],
+  "SystemRequirements::CostEffective": [
+   "CostEffective",
+   "requirement",
+   "7482df4d27"
+  ],
+  "SystemRequirements::TeacherWorkloadReduction": [
+   "TeacherWorkloadReduction",
+   "requirement",
+   "11223afd08"
+  ]
+ }
+}

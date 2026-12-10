@@ -3,6 +3,8 @@
 Its members are not kept by hand or by a method activity: every read
 works them out from the current model, in five columns from the
 stakeholders to the verification, and keeps the positions the team saved.
+The logical components (the chunks of the Architecture package) are not
+on the trace unless one satisfies a requirement (spec 0062).
 """
 
 VIEW_ID = "traceability"
@@ -18,6 +20,13 @@ LEFT = 40
 TOP = 40
 COLUMN_GAP = 420
 ROW = 150
+# A role inside the team that develops the product: not on the trace
+# (spec 0058).
+INTERNAL_CATEGORY = "InternalStakeholder"
+# The package of the logical components (system_architecture.py). A part
+# definition in it is on the trace only when it satisfies a requirement
+# (spec 0062).
+ARCHITECTURE_PACKAGE = "Architecture"
 
 
 def is_traceability(data):
@@ -46,6 +55,43 @@ def _in_package(node, word):
 def _in_named_package(node, name):
     path = node.get("packagePath") or node.get("package") or ""
     return name in path.split("::")
+
+
+def left_out(model):
+    """Node ids the trace leaves out: every stakeholder that specializes
+    `InternalStakeholder` and a need stated only by them (spec 0058), and
+    every logical component that satisfies no requirement (spec 0062)."""
+    nodes = [n for n in model.get("nodes") or [] if not n.get("usageOwner")]
+    by_id = {n["id"]: n for n in nodes}
+    edges = [e for e in model.get("edges") or []
+             if e.get("from") in by_id and e.get("to") in by_id]
+    supers = {}
+    stated_by = {}
+    for e in edges:
+        if e.get("kind") == "specialization":
+            supers.setdefault(e["from"], []).append(e["to"])
+        elif e.get("kind") == "stakeholder":
+            stated_by.setdefault(e["from"], set()).add(e["to"])
+
+    def internal(nid, seen):
+        for parent in supers.get(nid, []):
+            if parent in seen:
+                continue
+            seen.add(parent)
+            if by_id[parent].get("name") == INTERNAL_CATEGORY:
+                return True
+            if internal(parent, seen):
+                return True
+        return False
+
+    people = {nid for nid in by_id if internal(nid, set())}
+    needs = {nid for nid, names in stated_by.items() if names <= people}
+    satisfiers = {e["from"] for e in edges if e.get("kind") == "satisfy"}
+    components = {
+        n["id"] for n in nodes
+        if n.get("kind") == "part def" and n["id"] not in satisfiers
+        and _in_named_package(n, ARCHITECTURE_PACKAGE)}
+    return people | needs | components
 
 
 def columns(model):
@@ -82,6 +128,7 @@ def columns(model):
             if specializes_stakeholder(parent, seen):
                 return True
         return False
+    skipped = left_out(model)
     verifiers = sources("verify")
 
     def kind(node):
@@ -98,6 +145,8 @@ def columns(model):
     for node in nodes:
         nid = node["id"]
         k = kind(node)
+        if nid in skipped:
+            continue
         if k.startswith("verification") or nid in verifiers:
             picked["verification"].append(nid)
         elif is_requirement(node):
@@ -109,9 +158,7 @@ def columns(model):
                 k in ("part def", "actor def") and not node.get("abstract")
                 and specializes_stakeholder(nid)):
             picked["stakeholders"].append(nid)
-        elif nid in satisfiers or (
-                k == "part def" and not node.get("abstract")
-                and _in_named_package(node, "Architecture")):
+        elif nid in satisfiers:
             picked["elements"].append(nid)
 
     # needs follow the stakeholder they name, requirements the need they
@@ -162,6 +209,7 @@ def compute(model, data):
     known = {n["id"] for n in model.get("nodes") or []}
     saved_nodes = view.get("nodes") if isinstance(view.get("nodes"), dict) else {}
     picked = columns(model)
+    skipped = left_out(model)
 
     elements = []
     nodes = {}
@@ -177,7 +225,8 @@ def compute(model, data):
                 y += ROW
             nodes[nid] = point
     for nid in view.get("elements") or []:
-        if isinstance(nid, str) and nid in known and nid not in nodes:
+        if (isinstance(nid, str) and nid in known and nid not in nodes
+                and nid not in skipped):
             elements.append(nid)
             point = _point(saved_nodes.get(nid))
             if point is not None:

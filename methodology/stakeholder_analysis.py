@@ -76,6 +76,9 @@ PRIMARY_MAX = 80
 PHASES = ("stakeholders", "needs")
 MIN_NEED_WORDS = 4
 OTHER_CATEGORY = "other"
+# A role inside the team that develops the product (spec 0058). Nobody asks
+# it for a need, and the Stakeholders and Traceability views leave it out.
+INTERNAL_CATEGORY = "internal"
 
 # Guiding questions of the method "stakeholder list from guiding questions"
 # (spec 0025). The classes come from the INCOSE handbook, p. 110, and from
@@ -1007,8 +1010,10 @@ def _analyse(model_folder, methodology_id, identify, needs_activity, phase, comm
         stakeholders_rel = _relative_path(
             identify["outputs"]["stakeholders"], "outputs.stakeholders"
         )
+        owner = _system_defined_by_hand(model_folder, system)
         files.append(
-            (stakeholders_rel, _stakeholders_sysml(identify, people, system, reused))
+            (stakeholders_rel,
+             _stakeholders_sysml(identify, people, system, reused, owner))
         )
         model_outputs.append(identify["outputs"]["stakeholders"])
         # The needs file belongs to the needs activity. The stakeholder
@@ -1381,6 +1386,11 @@ def _read_need_extras(where, raw):
     return extra, errors
 
 
+def is_internal(person):
+    """True for a stakeholder of the category internal (spec 0058)."""
+    return person.get("category_id") == INTERNAL_CATEGORY
+
+
 def _exit_rules(activity, people, phase):
     """The exit rules of one activity: the list, or the needs."""
     del phase
@@ -1390,8 +1400,10 @@ def _exit_rules(activity, people, phase):
         name for person in people for need in person["needs"]
         for name in need.get("also_stated_by") or []
     }
+    # Internal stakeholders are not asked for needs (spec 0058).
+    asked = [person for person in people if not is_internal(person)]
     without_needs = [
-        person["name"] for person in people
+        person["name"] for person in asked
         if not person["needs"] and person["name"] not in sharing
     ]
     without_relation = [person["name"] for person in people if not person.get("relation_id")]
@@ -1406,9 +1418,10 @@ def _exit_rules(activity, people, phase):
             [] if people else ["The register has no stakeholders."],
         ),
         "each-has-need": (
-            bool(people) and not without_needs,
+            bool(asked) and not without_needs,
             [f"{name} has no stakeholder need." for name in without_needs]
-            or nothing,
+            or nothing
+            or ["Every stakeholder is internal: there is nobody to ask for a need."],
         ),
         "each-has-relation": (
             bool(people) and not without_relation,
@@ -1437,14 +1450,6 @@ def _exit_rules(activity, people, phase):
 
 def _role(name):
     return name[0].lower() + name[1:]
-
-
-def _category_label(person):
-    if person["category"] is not None:
-        return person["category"]["label"]
-    if person["category_id"] == OTHER_CATEGORY:
-        return "Other"
-    return "not set"
 
 
 def _name_words(name):
@@ -1576,8 +1581,35 @@ def _names_defined_in_context(model_folder, system, people):
     return reused
 
 
-def _stakeholders_sysml(activity, people, system, reused=None):
-    reused = reused or set()
+def _system_defined_by_hand(model_folder, system):
+    """The package of a file a person writes that defines the system, or "".
+
+    A project made from the Projects menu defines its system in its own
+    package file (spec 0063). This file then imports that package and does
+    not define the system again.
+    """
+    if not system:
+        return ""
+    pattern = re.compile(
+        r"(?m)^[ \t]*(?:abstract[ \t]+)?part[ \t]+def[ \t]+" + re.escape(system) + r"\b")
+    for path in sorted(Path(model_folder).glob("*.sysml"), key=lambda p: p.name):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if text.lstrip().startswith("// Generated") or not pattern.search(text):
+            continue
+        package = re.search(r"(?m)^[ \t]*package[ \t]+([A-Za-z_][A-Za-z0-9_]*)", text)
+        if package:
+            return package.group(1)
+    return ""
+
+
+def _stakeholders_sysml(activity, people, system, reused=None, system_owner=""):
+    reused = set(reused or set())
+    if system_owner:
+        # the project's own package defines the system (spec 0063)
+        reused.discard(system)
     lines = [f"// {GENERATED_NOTE}"]
     if reused:
         lines.append(
@@ -1586,8 +1618,11 @@ def _stakeholders_sysml(activity, people, system, reused=None):
             "OperationalContext lists who has a stake. SystemContext lists what crosses the boundary."
         )
     lines.append("package Stakeholders {")
+    if system_owner:
+        lines.append(f"    private import {system_owner}::*;")
     if reused:
         lines.append("    private import Context::*;")
+    if reused or system_owner:
         lines.append("")
     lines.append(f"    abstract part def {BASE_DEF} {{")
     lines.append("        doc /* A role with a stake in the system of interest. */")
@@ -1606,23 +1641,29 @@ def _stakeholders_sysml(activity, people, system, reused=None):
             super_name = BASE_DEF
         else:
             super_name = person["category"]["sysml"]
-        doc = person["description"]
-        if doc and doc.rstrip()[-1] not in ".!?":
-            # The category sentence follows: end the description first.
-            doc = doc.rstrip() + "."
-        category_sentence = f"Category: {_category_label(person)}."
+        # The doc says only what no relationship says (spec 0071): a set
+        # category is the specialization, an unset one is plain
+        # Stakeholder. Other and the relation are in no relationship.
+        extra = []
+        if person["category_id"] == OTHER_CATEGORY:
+            extra.append("Category: Other.")
         if person.get("relation"):
-            category_sentence += f" Relation: {person['relation']['label']}."
-        body = f"{doc} {category_sentence}".strip() if doc else category_sentence
+            extra.append(f"Relation: {person['relation']['label']}.")
+        doc = (person["description"] or "").strip()
+        if doc and extra and doc[-1] not in ".!?":
+            # A sentence follows: end the description first.
+            doc += "."
+        body = " ".join(part for part in [doc, *extra] if part)
         lines.append(f"    part def {person['name']} :> {super_name} {{")
-        lines.append(f"        doc /* {body} */")
+        if body:
+            lines.append(f"        doc /* {body} */")
         if person["interacts"] is True:
             lines.append("        attribute interacts : Boolean = true;")
         elif person["interacts"] is False:
             lines.append("        attribute interacts : Boolean = false;")
         lines.append("    }")
         lines.append("")
-    if system not in reused:
+    if system not in reused and not system_owner:
         lines.append(f"    part def {system} {{")
         lines.append("        doc /* System of interest named in the stakeholder register. Later activities add its structure. */")
         lines.append("    }")
@@ -1660,32 +1701,29 @@ def _needs_sysml(people, import_context=False):
     lines.append("")
     by_name = {person["name"]: person for person in people}
     for person in people:
-        label = _category_label(person)
         role = _role(person["name"])
         for need in person["needs"]:
             sharers = [by_name[name] for name in need.get("also_stated_by") or []
                        if name in by_name]
-            if sharers:
-                listed = ", ".join(
-                    f"{other['name']} ({_category_label(other)})"
-                    for other in [person, *sharers]
-                )
-                stake = f"Stakeholders: {listed}."
-            else:
-                stake = f"Stakeholder: {person['name']} ({label})."
-            body = f"{need['text']} {stake}".strip() if need["text"] else stake
-            if need.get("primary"):
-                body += f" Primary need: {need['primary']}."
+            # Who stated it and its primary need are the stakeholder
+            # usages and the refinement below, not doc text (spec 0071).
+            body = (need["text"] or "").strip()
+            more = need.get("importance") or need.get("statement")
+            if body and more and body[-1] not in ".!?":
+                # A sentence follows: end the text first.
+                body += "."
             if need.get("importance"):
                 body += f" Importance: {need['importance']} of 5."
             if need.get("statement"):
                 body += f" In their words: {need['statement']}"
                 if not need["statement"].endswith((".", "!", "?")):
                     body += "."
+            body = body.strip()
             lines.append(
                 f"    requirement <'{need['id']}'> {need['name']} : {NEED_DEF} {{"
             )
-            lines.append(f"        doc /* {body} */")
+            if body:
+                lines.append(f"        doc /* {body} */")
             lines.append(f"        stakeholder {role} : {person['name']};")
             for other in sharers:
                 lines.append(
@@ -1694,10 +1732,10 @@ def _needs_sysml(people, import_context=False):
             lines.append("    }")
             lines.append("")
     primaries = primary_needs(people)
-    for name, phrase, members in primaries:
-        listed = ", ".join(need["id"] for need in members)
+    for name, phrase, _members in primaries:
+        # The needs it groups are the refinements below (spec 0071).
         lines.append(f"    requirement {name} : {NEED_DEF} {{")
-        lines.append(f"        doc /* Primary need: {phrase}. Groups {listed}. */")
+        lines.append(f"        doc /* Primary need: {phrase}. */")
         lines.append("    }")
         lines.append("")
     for name, _phrase, members in primaries:
@@ -1754,6 +1792,13 @@ def _view_text(path, people, reused, categories=()):
     positions = {}
     y = TOP
     first_row = {}
+    # Internal stakeholders, their needs and their category are not drawn
+    # (spec 0058).
+    people = [person for person in people if not is_internal(person)]
+    categories = [
+        category for category in categories
+        if category.get("id") != INTERNAL_CATEGORY
+    ]
     for person in people:
         package = CONTEXT_PACKAGE if person["name"] in reused else PACKAGE
         person_id = f"{package}::{person['name']}"
@@ -1927,7 +1972,10 @@ def _report(activity, phase, status, people, rules, files, removed, command, mis
                 bits.append("does not interact")
             count = len(person["needs"])
             noun = "need" if count == 1 else "needs"
-            bits.append(f"{count} {noun}")
+            if phase == "needs" and is_internal(person) and not count:
+                bits.append("internal, no needs asked")
+            else:
+                bits.append(f"{count} {noun}")
             lines.append("  " + " — ".join(bits))
         lines.append("")
         if phase == "stakeholders":

@@ -5,8 +5,48 @@
   "activityOwner": "NewProject::LearnEnvironment",
   "description": "Swimlane activity diagram.",
   "elements": [],
-  "nodes": {},
+  "nodes": {
+    "NewProject::LearnEnvironment::act::start": {
+      "x": 332,
+      "y": 68
+    },
+    "NewProject::LearnEnvironment::act::StartLearningMode": {
+      "x": 48,
+      "y": 141
+    },
+    "NewProject::LearnEnvironment::act::ScanLayout": {
+      "x": 268,
+      "y": 216
+    },
+    "NewProject::LearnEnvironment::act::MapShelves": {
+      "x": 268,
+      "y": 291
+    },
+    "NewProject::LearnEnvironment::act::CreateEnvironmentModel": {
+      "x": 263,
+      "y": 366
+    },
+    "NewProject::LearnEnvironment::act::ReturnToStart": {
+      "x": 268,
+      "y": 441
+    },
+    "NewProject::LearnEnvironment::act::done": {
+      "x": 330,
+      "y": 516
+    }
+  },
   "hiddenEdges": [],
-  "view": null,
-  "options": {}
+  "view": {
+    "tx": 56.5191122409517,
+    "ty": 132.44613073568428,
+    "s": 1.2658407160666136
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
 }

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "name": "Interconnections",
+  "description": "The chunks of the system and what they exchange.",
+  "elements": [
+    "Architecture::CleaningMechanism",
+    "Architecture::DetectionSystem",
+    "Architecture::NavigationSystem",
+    "Architecture::ControlSystem"
+  ],
+  "nodes": {
+    "Architecture::CleaningMechanism": {
+      "x": 540,
+      "y": 72
+    },
+    "Architecture::DetectionSystem": {
+      "x": 774,
+      "y": 750
+    },
+    "Architecture::NavigationSystem": {
+      "x": 65,
+      "y": 740
+    },
+    "Architecture::ControlSystem": {
+      "x": 952,
+      "y": 431
+    }
+  },
+  "hiddenEdges": [],
+  "view": {
+    "tx": -69.59684363799119,
+    "ty": -136.40763625746285,
+    "s": 0.9410940524794711
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
+}

@@ -1,0 +1,130 @@
+// Generated from process/system_requirements.yaml by system_requirements.py. Edit the register and run the tool again. Hand edits to this file are overwritten.
+package SystemRequirements {
+    private import Stakeholders::*;
+    private import StakeholderNeeds::*;
+
+    requirement def SystemRequirement {
+        doc /* An observable property of the system of interest, derived from a stakeholder need. */
+        subject system : DayCareVacuumCleaner;
+    }
+
+    requirement <'REQ-1'> AutonomousCleanup : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall clean a typical classroom autonomously in 30 minutes or less. */
+    }
+
+    #derivation connection {
+        end #original ::> QuickCleanup;
+        end #derive ::> AutonomousCleanup;
+    }
+
+    requirement <'REQ-2'> EfficientCleaning : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall clean classroom floors with at least 90% efficiency to reduce cleaning personnel workload. */
+    }
+
+    #derivation connection {
+        end #original ::> ReducedWorkload;
+        end #derive ::> EfficientCleaning;
+    }
+
+    requirement <'REQ-3'> ToyDetection : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall detect and sort small toys and objects from the floor. */
+    }
+
+    #derivation connection {
+        end #original ::> QuickCleanup;
+        end #derive ::> ToyDetection;
+    }
+
+    requirement <'REQ-4'> SafetyHazardDetection : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall detect safety hazards such as broken toys, sharp objects, or damaged furniture. */
+    }
+
+    #derivation connection {
+        end #original ::> SafetyAndCompliance;
+        end #derive ::> SafetyHazardDetection;
+    }
+
+    requirement <'REQ-5'> DefectDocumentation : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall document detected defects and safety hazards with photos and send reports to the Director. */
+    }
+
+    #derivation connection {
+        end #original ::> SafetyAndCompliance;
+        end #derive ::> DefectDocumentation;
+    }
+
+    requirement <'REQ-6'> IntuitiveParts : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall have intuitive, easy-to-replace parts for maintenance by facility personnel. */
+    }
+
+    #derivation connection {
+        end #original ::> IntuitiveMaintenance;
+        end #derive ::> IntuitiveParts;
+    }
+
+    requirement <'REQ-7'> QuarterlyMaintenance : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall require maintenance no more than quarterly. */
+    }
+
+    #derivation connection {
+        end #original ::> IntuitiveMaintenance;
+        end #derive ::> QuarterlyMaintenance;
+    }
+
+    requirement <'REQ-8'> ServiceRepairGuide : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall provide clear, step-by-step repair instructions accessible to the service team. */
+    }
+
+    #derivation connection {
+        end #original ::> RepairInstructions;
+        end #derive ::> ServiceRepairGuide;
+    }
+
+    requirement <'REQ-9'> FaultDiagnosis : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall enable quick fault diagnosis through clear error messages or a maintenance app. */
+    }
+
+    #derivation connection {
+        end #original ::> DiagnosticSupport;
+        end #derive ::> FaultDiagnosis;
+    }
+
+    requirement <'REQ-10'> RemoteTroubleshooting : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall allow remote access to system logs and status for troubleshooting without on-site presence. */
+    }
+
+    #derivation connection {
+        end #original ::> RemoteSupport;
+        end #derive ::> RemoteTroubleshooting;
+    }
+
+    requirement <'REQ-11'> CostEffective : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall be cost-effective to operate and maintain within day care budget constraints. */
+    }
+
+    #derivation connection {
+        end #original ::> BudgetEfficiency;
+        end #derive ::> CostEffective;
+    }
+
+    requirement <'REQ-12'> TeacherWorkloadReduction : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall reduce teacher workload by at least 50% compared to manual cleaning. */
+    }
+
+    #derivation connection {
+        end #original ::> TeacherSatisfaction;
+        end #derive ::> TeacherWorkloadReduction;
+    }
+}

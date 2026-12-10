@@ -224,15 +224,17 @@ def _changes_slide(report):
 METHOD_MARK = {"done": ("✓", OK), "open": ("●", ACCENT),
                "next": ("○", ACCENT), "later": ("○", MUTED)}
 METHOD_WORD = {"done": "Done", "open": "In progress", "next": "Next",
-               "later": "Not started"}
+               "later": "Not started", "optional": "Optional"}
 
 
 def _method_slide(report):
     slide = _Slide()
     rows = report.get("method") or []
-    done = sum(1 for r in rows if r["status"] == "done")
+    # the optional additions are listed, not counted (spec 0059)
+    core = [r for r in rows if not r.get("optional")]
+    done = sum(1 for r in core if r["status"] == "done")
     slide.title("Method progress",
-                "%d of %d activities done" % (done, len(rows)) if rows
+                "%d of %d activities done" % (done, len(core)) if rows
                 else "The guided activities are not installed with this explorer.")
     y = int(2.0 * EMU)
     step = int(min(0.55, 4.6 / max(len(rows), 1)) * EMU)
@@ -240,7 +242,8 @@ def _method_slide(report):
         mark, color = METHOD_MARK.get(row["status"], METHOD_MARK["later"])
         slide.text(LEFT, y, int(0.4 * EMU), step, mark, size=16, color=color, bold=True)
         slide.text(LEFT + int(0.45 * EMU), y, int(6.5 * EMU), step, row["name"],
-                   size=16, color=INK if row["status"] != "later" else MUTED)
+                   size=16, color=INK if row["status"] not in ("later", "optional")
+                   else MUTED)
         word = METHOD_WORD.get(row["status"], "")
         rules = row.get("rules") or {}
         if row["status"] == "open" and rules.get("total"):

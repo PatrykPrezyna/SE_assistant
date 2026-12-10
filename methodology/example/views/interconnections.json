@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "Interconnections",
-  "description": "The chunks of the system and what they exchange.",
+  "description": "The subsystems and components of the system and what they exchange.",
   "elements": [
     "Architecture::OperatorPanel",
     "Architecture::Controller",

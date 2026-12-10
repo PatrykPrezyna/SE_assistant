@@ -14,7 +14,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import traceability
+from . import system_element, traceability
 
 FILE = "overview.json"
 VERSION = 1
@@ -125,6 +125,57 @@ def image_problem(image):
     if not text.lower().endswith(IMAGE_TYPES):
         return "The picture must be a PNG, JPEG, GIF or WebP file."
     return None
+
+
+# A picture dropped on the page (spec 0051) is kept in the project folder,
+# so the project carries it like any other file.
+PICTURES_DIR = "pictures"
+PICTURE_MAX = 5 * 1024 * 1024
+
+
+def picture_type(data):
+    """The file extension the bytes of a picture call for, or None.
+
+    The type comes from the bytes, not from the name a browser sent, so
+    a file that is not one of the four image types is never kept.
+    """
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return ".gif"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+def save_picture(folder, name, data):
+    """Write a dropped picture under `pictures/`; return its relative path.
+
+    The same bytes under the same name are not written twice; a different
+    picture with a name already taken gets a number.
+    """
+    if not isinstance(data, (bytes, bytearray)) or not data:
+        raise OverviewError("The picture is empty.")
+    if len(data) > PICTURE_MAX:
+        raise OverviewError(
+            f"The picture is larger than {PICTURE_MAX // (1024 * 1024)} MB.")
+    ext = picture_type(bytes(data))
+    if ext is None:
+        raise OverviewError("The picture must be a PNG, JPEG, GIF or WebP file.")
+    stem = Path(name if isinstance(name, str) else "").stem
+    stem = re.sub(r"[^A-Za-z0-9_-]+", "-", stem).strip("-_")[:40] or "picture"
+    target_dir = Path(folder) / PICTURES_DIR
+    target_dir.mkdir(parents=True, exist_ok=True)
+    candidate, n = f"{stem}{ext}", 2
+    while (target_dir / candidate).exists():
+        if (target_dir / candidate).read_bytes() == bytes(data):
+            break
+        candidate = f"{stem}-{n}{ext}"
+        n += 1
+    (target_dir / candidate).write_bytes(bytes(data))
+    return f"{PICTURES_DIR}/{candidate}"
 
 
 def _slug(name):
@@ -398,11 +449,68 @@ def model_files(paths):
 
 # ---- what changed (spec 0049) ----
 
+FACTS_MAX = 8        # link facts kept per element in a snapshot
+FACT_CHARS = 80
+CONTEXT_FACTS = 2    # facts shown beside an added or removed element
+CONTEXT_CHANGES = 3  # links gained or lost shown beside a changed element
+
+
+def _facts(model):
+    """Short phrases that place each element: `{id: ["need of Nurse", ...]}`.
+
+    The most telling first: whose need it is, what it is derived from or
+    satisfies, what it is part of; then what it specializes, involves,
+    connects to and has as parts (spec 0070).
+    """
+    names = {}
+    for n in model.get("nodes") or []:
+        if isinstance(n, dict) and isinstance(n.get("id"), str):
+            names[n["id"]] = n.get("name") or n["id"]
+
+    def name(nid):
+        return names.get(nid) or nid.rsplit("::", 1)[-1]
+
+    found = {}
+
+    def add(nid, rank, text):
+        found.setdefault(nid, set()).add((rank, text[:FACT_CHARS]))
+
+    for e in model.get("edges") or []:
+        if not isinstance(e, dict):
+            continue
+        kind, a, b = e.get("kind"), e.get("from"), e.get("to")
+        if not isinstance(a, str) or not isinstance(b, str):
+            continue
+        if kind == "stakeholder":
+            add(a, 0, f"need of {name(b)}")
+        elif kind == "derive":
+            add(a, 1, f"derived from {name(b)}")
+        elif kind == "satisfy":
+            add(a, 2, f"satisfies {name(b)}")
+        elif kind == "verify":
+            add(a, 3, f"verifies {name(b)}")
+        elif kind == "composition" and e.get("usageId"):
+            # one of these per part usage: owner -> the part's type
+            add(b, 4, f"part of {name(a)}")
+            add(a, 8, f"has part {e.get('label') or name(b)}")
+        elif kind == "specialization":
+            add(a, 5, f"specializes {name(b)}")
+        elif kind == "association":
+            add(a, 6, f"involves {name(b)}")
+        elif kind == "connector":
+            add(a, 7, f"connected to {name(b)}")
+            add(b, 7, f"connected to {name(a)}")
+    return {nid: [text for _rank, text in sorted(items)][:FACTS_MAX]
+            for nid, items in found.items()}
+
+
 def snapshot(model):
-    """A fingerprint of every element: `{id: [name, kind, hash]}`.
+    """A fingerprint of every element: `{id: [name, kind, hash, facts]}`.
 
     The hash covers the element as parsed and the links that leave it,
-    so a new satisfy or derive line marks the element as changed.
+    so a new satisfy or derive line marks the element as changed. The
+    facts are short phrases that place the element ("part of Pump",
+    "need of Nurse"); the list of changes shows them (spec 0070).
     """
     if not isinstance(model, dict):
         return {}
@@ -410,6 +518,7 @@ def snapshot(model):
     for e in model.get("edges") or []:
         links.setdefault(e.get("from"), []).append(
             [e.get("kind"), e.get("to"), e.get("label")])
+    facts = _facts(model)
     out = {}
     for n in model.get("nodes") or []:
         nid = n.get("id")
@@ -418,29 +527,63 @@ def snapshot(model):
         text = json.dumps([n, sorted(links.get(nid, []), key=json.dumps)],
                           sort_keys=True, default=str)
         out[nid] = [n.get("name") or nid, n.get("kind") or "",
-                    hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]]
+                    hashlib.sha1(text.encode("utf-8")).hexdigest()[:10],
+                    facts.get(nid, [])]
     return out
 
 
 def _snapshot_ok(value):
+    """Entries of three (before spec 0070) or four; facts None when unknown."""
     if not isinstance(value, dict):
         return {}
-    return {k: v for k, v in value.items()
-            if isinstance(k, str) and isinstance(v, list) and len(v) == 3}
+    out = {}
+    for k, v in value.items():
+        if not isinstance(k, str) or not isinstance(v, list) or len(v) not in (3, 4):
+            continue
+        facts = None
+        if len(v) == 4 and isinstance(v[3], list):
+            facts = [f for f in v[3] if isinstance(f, str)]
+        out[k] = [v[0], v[1], v[2], facts]
+    return out
+
+
+def change_context(old_facts, new_facts):
+    """What a changed element gained and lost, in words (spec 0070)."""
+    if old_facts is None or new_facts is None:
+        return ", ".join((new_facts or [])[:CONTEXT_FACTS])
+    parts = ["now " + f for f in new_facts if f not in old_facts]
+    parts += ["no longer " + f for f in old_facts if f not in new_facts]
+    if not parts:
+        return "details edited"
+    if len(parts) > CONTEXT_CHANGES:
+        parts = parts[:CONTEXT_CHANGES - 1] + [
+            "%d more link changes" % (len(parts) - CONTEXT_CHANGES + 1)]
+    return ", ".join(parts)
 
 
 def diff(old, new):
-    """Elements added, removed and changed between two snapshots."""
+    """Elements added, removed and changed between two snapshots.
+
+    Each row has a `context`: where an added or removed element sits,
+    or what links a changed one gained and lost (spec 0070).
+    """
     old, new = _snapshot_ok(old), _snapshot_ok(new)
 
-    def rows(ids, source):
-        items = [{"id": i, "name": source[i][0], "kind": source[i][1]} for i in ids]
+    def row(i, source, context):
+        return {"id": i, "name": source[i][0], "kind": source[i][1],
+                "context": context}
+
+    def placed(i, source):
+        return ", ".join((source[i][3] or [])[:CONTEXT_FACTS])
+
+    def ordered(items):
         return sorted(items, key=lambda r: (r["kind"], r["name"].lower(), r["id"]))
 
     return {
-        "added": rows([i for i in new if i not in old], new),
-        "removed": rows([i for i in old if i not in new], old),
-        "changed": rows([i for i in new if i in old and new[i][2] != old[i][2]], new),
+        "added": ordered([row(i, new, placed(i, new)) for i in new if i not in old]),
+        "removed": ordered([row(i, old, placed(i, old)) for i in old if i not in new]),
+        "changed": ordered([row(i, new, change_context(old[i][3], new[i][3]))
+                            for i in new if i in old and new[i][2] != old[i][2]]),
     }
 
 
@@ -542,6 +685,8 @@ def changes_since(folder, model, baseline_id=None):
 def method_progress(folder):
     """The guided activities in order, each done, open, next or later.
 
+    An optional addition (spec 0059) is done, open, or optional.
+
     None when the assistant package is not installed. The state files
     under process/ are only read.
     """
@@ -559,8 +704,12 @@ def method_progress(folder):
             state = None
         rules = [r for r in (state or {}).get("exit") or [] if isinstance(r, dict)]
         done = bool(state) and state.get("status") == "done"
+        optional = bool(getattr(activity, "optional", False))
         if done:
             step = "done"
+        elif optional:
+            # an addition is never where the work continues (spec 0059)
+            step = "open" if state else "optional"
         elif not current_found:
             step = "open" if state else "next"
             current_found = True
@@ -573,6 +722,7 @@ def method_progress(folder):
             "rules": {"total": len(rules),
                       "met": sum(1 for r in rules if r.get("met") is True)},
             "view": activity.view_id or "",
+            "optional": optional,
         })
     return rows
 
@@ -623,9 +773,30 @@ def payload(folder, model, model_paths, local_folder=None, since=None):
     data["baselines"] = list_baselines(folder)
     data["changes"] = changes_since(folder, model, since)
     data["method"] = method_progress(folder)
+    system = system_info(folder, model)
+    if system:
+        # the description is the doc of the system part def (spec 0063)
+        data["system"] = system
+        data["summary"] = system["doc"]
     if local_folder is not None:
         data["folder"] = str(local_folder)
     return data
+
+
+def system_info(folder, model):
+    """The project's system part def: name, doc, and whether it can be edited.
+
+    None when the project names no system, or when the model no longer
+    defines it (then the description stored in overview.json is shown).
+    """
+    name = system_element.name_of(folder)
+    if not name:
+        return None
+    doc = system_element.read_doc(model, name)
+    if doc is None:
+        return None
+    return {"name": name, "doc": doc,
+            "editable": bool(system_element.defined_by_hand(folder, name))}
 
 
 def report_data(folder, model, model_paths, project_name, since=None, now=None):

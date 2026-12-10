@@ -5,6 +5,8 @@
 
 Requirements: REQ-VIEW-001, REQ-VIEW-020.
 
+**Superseded in part:** spec 0062 takes the part definitions of the `Architecture` package off the fourth column. Only what satisfies a requirement is there. Its rules win where this spec says otherwise.
+
 ## Problem
 
 A folder without views got a "Default" view seeded once with every

@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "name": "Competitive benchmark",
+  "description": "The products the team competes with. Each rates how well it satisfies each stakeholder need, from 1 to 5.",
+  "elements": [
+    "CompetitiveBenchmarking::CompetingProduct",
+    "CompetitiveBenchmarking::TraditionalManualCleaning",
+    "CompetitiveBenchmarking::CommercialVacuumCleaner"
+  ],
+  "nodes": {
+    "CompetitiveBenchmarking::CompetingProduct": {
+      "x": 200,
+      "y": 40
+    },
+    "CompetitiveBenchmarking::TraditionalManualCleaning": {
+      "x": 40,
+      "y": 300
+    },
+    "CompetitiveBenchmarking::CommercialVacuumCleaner": {
+      "x": 360,
+      "y": 300
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

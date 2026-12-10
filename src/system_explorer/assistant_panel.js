@@ -36,17 +36,24 @@
     "What should we do next?"
   ];
   let serverSuggestions = [];
-  // Chips under the last reply, from a turn that finished an activity
-  // (such as moving on to the context diagram). Gone with the next message.
+  // Chips under the last reply: the replies the assistant offered (one for
+  // each option it listed), and the move-on chip from a turn that finished
+  // an activity. Gone with the next message.
   let turnSuggestions = [];
 
   function suggestionList() {
     return serverSuggestions.length ? serverSuggestions : NEUTRAL_SUGGESTIONS;
   }
 
+  // The server sends at most three lines under the opening message. A
+  // reply that lists options sends one chip for each option, so the panel
+  // must not cut the list at three (spec 0061). Same limit as MAX_REPLIES
+  // in assistant/agent.py.
+  const MAX_CHIPS = 8;
+
   function stringsFrom(data) {
     const list = data && Array.isArray(data.suggestions) ? data.suggestions : [];
-    return list.filter(item => typeof item === "string" && item).slice(0, 3);
+    return list.filter(item => typeof item === "string" && item).slice(0, MAX_CHIPS);
   }
 
   function takeSuggestions(data) {
@@ -260,15 +267,50 @@
     if ($input && isConfigured) $input.focus();
   }
 
-  function togglePanel() {
-    isOpen = !isOpen;
-    $panel.classList.toggle("open", isOpen);
+  function setPanelOpen(open, focus) {
+    isOpen = !!open;
+    if ($panel) $panel.classList.toggle("open", isOpen);
     document.body.classList.toggle("assistant-open", isOpen);
-    $toggle.textContent = isOpen ? "Close" : "Chat";
-    $toggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
-    if (isOpen && $input && !isLoading && isConfigured) {
+    if ($toggle) {
+      $toggle.textContent = isOpen ? "Close" : "Chat";
+      $toggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    }
+    if (isOpen && focus && $input && !isLoading && isConfigured) {
       setTimeout(() => $input.focus(), 280);
     }
+  }
+
+  function togglePanel() {
+    setPanelOpen(!isOpen, true);
+  }
+
+  // The Overview starts or picks up any activity from its row (spec 0059):
+  // the sentence goes out as the team's own. While a reply is on its way,
+  // or the chat cannot be used, it waits in the input box instead.
+  window.assistantSay = function(text) {
+    setPanelOpen(true, false);
+    if (!text) return;
+    if (!isLoading && isConfigured && haveSession) {
+      sendMessage(text);
+      return;
+    }
+    if ($input && isConfigured) {
+      $input.value = String(text);
+      setTimeout(() => $input.focus(), 280);
+    }
+  };
+
+  // A free chat (spec 0059): open the panel with the cursor in the input.
+  window.assistantFocus = function() {
+    setPanelOpen(true, true);
+  };
+
+  // The chat is open when the page opens (spec 0052), except on a screen
+  // where the panel would cover the whole page. It does not take the
+  // keyboard focus, so the canvas keys keep working until it is clicked.
+  if ($panel && $toggle && window.matchMedia
+      && window.matchMedia("(min-width: 721px)").matches) {
+    setPanelOpen(true, false);
   }
 
   function showSuggestions() {

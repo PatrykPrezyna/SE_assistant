@@ -6,6 +6,7 @@ Covers the parser, the HTTP API, and (when Microsoft Edge is available)
 end-to-end rendering of the viewer with the compartment filters.
 """
 
+import base64
 import importlib.util
 import io
 import json
@@ -1839,20 +1840,35 @@ class ServerTests(unittest.TestCase):
     def test_root_serves_viewer(self):
         self.assertIn("<svg", self.srv.get("/"))
 
-    def test_toolbar_has_projects_and_example(self):
+    def test_toolbar_has_projects_and_no_example_button(self):
         page = self.srv.get("/")
         self.assertIn('id="projectsBtn"', page)
-        self.assertIn('id="exampleBtn"', page)
-        self.assertIn('id="exampleMenu"', page)
-        self.assertIn('id="exampleInfusion"', page)
-        self.assertIn("Infusion pump (SysML v2 Masterclass)", page)
         self.assertIn('id="unlockForm"', page)
-        self.assertIn(">Example<", page)
         self.assertIn(">Projects<", page)
-        # One toolbar: the project, Projects, Example, then Undo, Redo, the
-        # status and Save (spec 0050 put the project first).
+        # Spec 0053: the examples are in the Projects menu, which the page
+        # fills from /api/projects. There is no Example button or menu.
+        for gone in ('id="exampleBtn"', 'id="exampleMenu"', 'id="exampleWrap"',
+                     ">Example<"):
+            self.assertNotIn(gone, page)
+        self.assertIn('heading.textContent = "Examples"', page)
+        self.assertIn("btn.dataset.example = example.id", page)
+        listed = json.loads(self.srv.get("/api/projects"))
+        self.assertEqual(
+            [item["name"] for item in listed["examples"]],
+            ["Insulin pump", "Infusion pump (SysML v2 Masterclass)"])
+        # The menu opens to the right of its button, which is near the left
+        # edge, and is placed inside the window each time it opens.
+        self.assertIn("#projectMenu { left: 0; right: auto;", page)
+        self.assertIn("max-width: calc(100vw - 16px);", page)
+        self.assertIn("fitMenuToWindow(menu);", page)
+        # an open menu is above the notices and bars under the header, and
+        # its divider is a line across it, not the header's upright divider
+        self.assertIn("#toolbar:has(.menu-panel.open) { z-index: 40; }", page)
+        self.assertIn(".menu-panel .sep, #toolbar .menu-panel .sep {", page)
+        # One toolbar: the project, Projects, then Undo, Redo, the status
+        # and Save (spec 0050 put the project first).
         order = [
-            'id="projectLabel"', 'id="projectsBtn"', 'id="exampleBtn"',
+            'id="projectLabel"', 'id="projectsBtn"', 'id="copyLinkBtn"',
             'id="undoBtn"', 'id="redoBtn"', 'id="status"', 'id="saveBtn"',
         ]
         positions = [page.index(token) for token in order]
@@ -1927,7 +1943,10 @@ class ServerTests(unittest.TestCase):
         self.assertIn('id="sheetName"', page)
         self.assertIn('id="navViews"', page)
         self.assertIn(">Expert<", page)
-        self.assertNotIn(">Edit<", page)
+        # no Edit mode switch in the header (the detail sheet's Edit
+        # button edits one element, spec 0072)
+        header = page[page.index('<div id="toolbar">'):page.index('id="linkNotice"')]
+        self.assertNotIn(">Edit<", header)
         self.assertIn("function showSheet(id)", page)
         self.assertIn("function zoomBy(factor)", page)
         self.assertIn("function zoomAtClient(", page)
@@ -1956,6 +1975,10 @@ class ServerTests(unittest.TestCase):
         self.assertIn("function openFileBrowser(onPick, onCancel)", page)
         self.assertIn("/api/browse?path=", page)
         self.assertIn('id="modalOverlay"', page)
+        # spec 0064: the dialog offers the cloud drives first
+        self.assertIn("const DOC_CLOUDS = [", page)
+        self.assertIn("https://drive.google.com/", page)
+        self.assertIn("https://www.dropbox.com/", page)
 
     def test_root_serves_clarity_sprint_chrome(self):
         # Phase-1 explorer chrome: Display/More menus, tree search + kind
@@ -2206,9 +2229,55 @@ class ViewApiTests(unittest.TestCase):
         self.assertEqual(listed[0]["kind"], "activity")
         self.assertEqual(listed[0]["activityOwner"], "ActPkg::Interaction")
 
+    def test_a_save_from_an_older_copy_keeps_what_the_file_has_since(self):
+        """REQ-VIEW-045: the assistant regenerated the view while the page
+        held the old copy; a pan or a drag in that page must not put the
+        old element list back."""
+        created = json.loads(self.srv.post("/api/views", {"name": "Decomposition"}))
+        path = f"/api/views/{created['id']}"
+        page = json.loads(self.srv.get(path))
+        page["elements"] = ["P::Whole", "P::A"]
+        page["nodes"] = {"P::Whole": {"x": 1, "y": 1}, "P::A": {"x": 2, "y": 2}}
+        saved = json.loads(self.srv.put(path, page))
+        self.assertNotIn("merged", saved)
+        page["revision"] = saved["revision"]
+        # an activity rewrites the file: one more element, new positions
+        file = self.srv.folder / "views" / f"{created['id']}.json"
+        regenerated = json.loads(file.read_text(encoding="utf-8"))
+        regenerated["elements"] = ["P::Whole", "P::A", "P::B"]
+        regenerated["nodes"] = {"P::Whole": {"x": 9, "y": 9}, "P::A": {"x": 9, "y": 9},
+                                "P::B": {"x": 30, "y": 30}}
+        file.write_text(json.dumps(regenerated), encoding="utf-8")
+        # the page pans and moves A, from its old copy
+        page["view"] = {"tx": 5, "ty": 6, "s": 0.5}
+        page["nodes"]["P::A"] = {"x": 77, "y": 77}
+        answer = json.loads(self.srv.put(path, page))
+        self.assertTrue(answer["merged"])
+        on_disk = json.loads(file.read_text(encoding="utf-8"))
+        self.assertNotIn("revision", on_disk)
+        self.assertEqual(on_disk["elements"], ["P::Whole", "P::A", "P::B"])
+        self.assertEqual(on_disk["nodes"], {"P::Whole": {"x": 1, "y": 1},
+                                            "P::A": {"x": 77, "y": 77},
+                                            "P::B": {"x": 30, "y": 30}})
+        self.assertEqual(on_disk["view"], {"tx": 5, "ty": 6, "s": 0.5})
+        self.assertEqual(answer["view"], on_disk)
+        # with the new revision the next save is written as sent
+        page = dict(answer["view"], revision=answer["revision"])
+        page["elements"] = ["P::Whole"]
+        page["nodes"] = {"P::Whole": {"x": 1, "y": 1}}
+        self.assertNotIn("merged", json.loads(self.srv.put(path, page)))
+        self.assertEqual(json.loads(file.read_text(encoding="utf-8"))["elements"],
+                         ["P::Whole"])
+        # a save without a revision (a script) is written as before
+        page.pop("revision")
+        page["elements"] = []
+        self.assertNotIn("merged", json.loads(self.srv.put(path, page)))
+        self.assertEqual(json.loads(file.read_text(encoding="utf-8"))["elements"], [])
+
     def test_created_view_is_seeded_empty(self):
         created = json.loads(self.srv.post("/api/views", {"name": "Empty"}))
         view = json.loads(self.srv.get(f"/api/views/{created['id']}"))
+        self.assertRegex(view.pop("revision"), r"^[0-9a-f]{16}$")
         stamp = view.pop("created")
         self.assertRegex(stamp, r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$")
         self.assertEqual(view, {"version": 1, "name": "Empty", "elements": [],
@@ -2285,7 +2354,9 @@ class ViewApiTests(unittest.TestCase):
                    "hiddenEdges": [], "view": {"tx": 1, "ty": 2, "s": 1},
                    "options": {"attrs": False}}
         self.srv.put(f"/api/views/{created['id']}", updated)
-        self.assertEqual(json.loads(self.srv.get(f"/api/views/{created['id']}")), updated)
+        got = json.loads(self.srv.get(f"/api/views/{created['id']}"))
+        got.pop("revision")  # the file's fingerprint (REQ-VIEW-045)
+        self.assertEqual(got, updated)
 
     def test_put_to_new_id_creates_it(self):
         # PUT is an idempotent create-or-replace, not update-only — the
@@ -2293,7 +2364,9 @@ class ViewApiTests(unittest.TestCase):
         content = {"name": "Fresh", "elements": [], "nodes": {},
                    "hiddenEdges": [], "view": None, "options": {}}
         self.srv.put("/api/views/fresh", content)
-        self.assertEqual(json.loads(self.srv.get("/api/views/fresh")), content)
+        got = json.loads(self.srv.get("/api/views/fresh"))
+        got.pop("revision")  # the file's fingerprint (REQ-VIEW-045)
+        self.assertEqual(got, content)
 
     def test_put_rejects_invalid_id(self):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
@@ -2383,6 +2456,161 @@ def dump_dom(url):
         capture_output=True, text=True, encoding="utf-8", timeout=60,
     )
     return out.stdout
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ChatOpenByDefaultTests(unittest.TestCase):
+    """Spec 0052: the chat is open when the page opens, and Fit puts the
+    diagram in the canvas the chat does not cover."""
+
+    FIT_JS = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.FIT_JS = viewer_js("// The extent of what is drawn", "// A camera is stored")
+
+    def test_chat_opens_with_the_page(self):
+        with ServerFixture() as srv:
+            dom = dump_dom(srv.url + "/?view=default")
+        body = re.search(r'<body(?: class="([^"]*)")?', dom).group(1) or ""
+        self.assertIn("assistant-open", body.split())
+        self.assertRegex(dom, r'<button id="assistantToggle"[^>]*'
+                              r'aria-expanded="true"[^>]*>Close</button>')
+        self.assertRegex(dom, r'<div id="assistantPanel"[^>]*class="[^"]*\bopen\b')
+
+    def test_fit_leaves_room_for_the_chat(self):
+        setup = self.FIT_JS + """
+document.body.insertAdjacentHTML("beforeend",
+  '<div id="assistantPanel" style="width:400px;height:10px"></div>');
+const TREE_WIDTH = 260;
+let tree = false;
+const treeVisible = () => tree;
+const chromeTop = () => 50;
+const canvasTop = () => 50;
+const applyView = () => {};
+const view = { s: 1, tx: 0, ty: 0 };
+const svg = { clientWidth: 1200, clientHeight: 850 };
+let mode = "bdd";
+let laneBoxes = [];
+let nodes = { a: { x: 0, y: 0, w: 100, h: 100 },
+              b: { x: 900, y: 300, w: 100, h: 100 } };
+function fitted(width) {
+  fitView();
+  return { left: view.tx, right: view.tx + (width || 1000) * view.s,
+           area: visibleArea().right };
+}
+"""
+        got = run_js(setup, """(() => {
+            const closed = fitted();
+            document.body.classList.add("assistant-open");
+            const open = fitted();
+            tree = true;
+            const withTree = fitted();
+            tree = false;
+            // an activity: the lanes reach past the steps and are fitted too
+            mode = "activity";
+            nodes = { a: { x: 100, y: 100, w: 100, h: 60 } };
+            laneBoxes = [{ x: 0, y: 0, w: 1000, h: 400 }];
+            const lanes = fitted(1000);
+            mode = "bdd"; laneBoxes = [];
+            nodes = { a: { x: 0, y: 0, w: 100, h: 100 },
+                      b: { x: 900, y: 300, w: 100, h: 100 } };
+            svg.clientWidth = 560;   // a narrow window: no room beside the chat
+            const narrow = fitted();
+            return { closed, open, withTree, lanes, narrow };
+        })()""")
+        # chat closed: centred on the canvas left of the zoom buttons
+        self.assertEqual(got["closed"]["area"], 1200 - 64)
+        self.assertAlmostEqual(got["closed"]["left"] + got["closed"]["right"],
+                               1200 - 64, 3)
+        # chat open: centred left of it and of the zoom buttons, none behind
+        self.assertEqual(got["open"]["area"], 1200 - 400 - 64)
+        self.assertAlmostEqual(got["open"]["left"] + got["open"]["right"],
+                               1200 - 400 - 64, 3)
+        self.assertLessEqual(got["open"]["right"], 1200 - 400 - 64)
+        self.assertGreaterEqual(got["open"]["left"], 0)
+        # and between the tree and the chat
+        self.assertGreaterEqual(got["withTree"]["left"], 260)
+        self.assertLessEqual(got["withTree"]["right"], 1200 - 400 - 64)
+        # the swimlanes, not only the steps, stay clear of the chat
+        self.assertGreaterEqual(got["lanes"]["left"], 0)
+        self.assertLessEqual(got["lanes"]["right"], 1200 - 400 - 64)
+        # a window too narrow to keep the canvas beside the chat ignores it
+        self.assertAlmostEqual(got["narrow"]["left"] + got["narrow"]["right"],
+                               560 - 64, 3)
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ProjectsMenuTests(unittest.TestCase):
+    """Spec 0053: the examples are listed in the Projects menu, and the
+    menu is placed inside the window when it opens."""
+
+    def test_examples_are_listed_in_the_projects_menu(self):
+        with ServerFixture() as srv:
+            dom = dump_dom(srv.url + "/?view=default")
+        self.assertNotIn('id="exampleBtn"', dom)
+        menu = dom.split('id="projectMenu"')[1].split('id="copyLinkBtn"')[0]
+        heading = menu.index('id="projectMenuExamples">Examples</div>')
+        insulin = menu.index('data-example="example">Insulin pump</button>')
+        infusion = menu.index(
+            'data-example="infusion">Infusion pump (SysML v2 Masterclass)</button>')
+        # after the projects, under the heading, insulin pump first
+        self.assertLess(menu.index('class="item current"'), heading)
+        self.assertLess(heading, insulin)
+        self.assertLess(insulin, infusion)
+
+    def test_menu_is_placed_inside_the_window(self):
+        setup = viewer_js("function fitMenuToWindow(menu)",
+                          "// end of the menu placement") + """
+document.body.style.margin = "0";
+document.body.insertAdjacentHTML("beforeend",
+  '<div id="wrap" style="position:absolute;top:40px;width:80px;height:30px">'
+  + '<div id="menu" style="position:absolute;top:100%;box-sizing:border-box;'
+  + 'overflow:auto"><div id="fill"></div></div></div>');
+const wrap = document.getElementById("wrap");
+const menu = document.getElementById("menu");
+const fill = document.getElementById("fill");
+const W = document.documentElement.clientWidth;
+const H = document.documentElement.clientHeight;
+function placed(wrapLeft, width, height, start) {
+  wrap.style.left = wrapLeft + "px";
+  fill.style.width = width + "px";
+  fill.style.height = height + "px";
+  // how the menu stood before: under the button, or hanging off its right edge
+  menu.style.left = start === "right" ? "auto" : "0px";
+  menu.style.right = start === "right" ? "0px" : "auto";
+  fitMenuToWindow(menu);
+  const box = menu.getBoundingClientRect();
+  return { left: box.left, right: box.right, top: box.top, bottom: box.bottom,
+           width: box.width };
+}
+"""
+        got = run_js(setup, """(() => ({
+            W, H,
+            nearLeft: placed(20, 260, 100),
+            wasCutOff: placed(20, 260, 100, "right"),
+            nearRight: placed(W - 90, 260, 100),
+            tall: placed(20, 260, 5000),
+        }))()""")
+        width, height = got["W"], got["H"]
+        self.assertGreater(width, 400)
+        # near the left edge the menu stays under its button
+        self.assertEqual(got["nearLeft"]["left"], 20)
+        # a menu that hung off the button's right edge started left of the
+        # window; it is put back inside
+        self.assertEqual(got["wasCutOff"]["left"], 20)
+        # near the right edge it moves left, clear of the edge
+        self.assertEqual(got["nearRight"]["right"], width - 8)
+        for case in ("nearLeft", "wasCutOff", "nearRight", "tall"):
+            box = got[case]
+            self.assertGreaterEqual(box["left"], 8, case)
+            self.assertLessEqual(box["right"], width - 8, case)
+            self.assertLessEqual(box["bottom"], height - 8, case)
+        # the menu keeps its width; only its place changes
+        for case in ("nearLeft", "wasCutOff", "nearRight"):
+            self.assertEqual(got[case]["width"], 260, case)
+        # a long list fills the room below the button and scrolls
+        self.assertEqual(got["tall"]["bottom"], height - 8)
 
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
@@ -2547,6 +2775,20 @@ class ViewRenderingTests(unittest.TestCase):
             self.assertNotIn('class="edge connector"', dom)
             self.assertIn('class="edge composition"', dom)
 
+    def test_decomposition_view_lines_have_no_label(self):
+        # spec 0073: the composition line is drawn, but without the role
+        # name, even with edge labels on; another view keeps the label
+        elements = ["TestPkg::Robot", "TestPkg::BigMotor"]
+        options = {"edgeLabels": True}
+        views = {"v": self.make_view("V", elements, options=options)}
+        with self.serve(views, "v") as srv:
+            self.assertIn(">drive</text>", dump_dom(srv.url))
+        views = {"v": self.make_view("Decomposition", elements, options=options)}
+        with self.serve(views, "v") as srv:
+            dom = dump_dom(srv.url)
+            self.assertIn('class="edge composition"', dom)
+            self.assertNotIn(">drive</text>", dom)
+
     def test_published_decomposition_view_draws_no_connector(self):
         # spec 0035: the published page applies the same rule
         page = (SRC / "system_explorer" / "publish_viewer.html").read_text(
@@ -2569,6 +2811,25 @@ class ViewRenderingTests(unittest.TestCase):
         page = (SRC / "system_explorer" / "publish_viewer.html").read_text(
             encoding="utf-8")
         self.assertIn('viewText.includes("trace")', page)
+
+    def test_interconnections_view_draws_no_composition(self):
+        # spec 0068: the interconnections view shows the connectors between
+        # chunks; the chunk-to-part composition is the decomposition view's
+        elements = ["TestPkg::Robot", "TestPkg::BigMotor", "TestPkg::Chassis"]
+        with self.serve({"v": self.make_view("V", elements)}, "v") as srv:
+            self.assertIn('class="edge composition"', dump_dom(srv.url))
+        views = {"v": self.make_view("Interconnections", elements)}
+        with self.serve(views, "v") as srv:
+            dom = dump_dom(srv.url)
+            self.assertNotIn('class="edge composition"', dom)
+            self.assertIn('class="edge connector"', dom)
+
+    def test_published_interconnections_view_draws_no_composition(self):
+        # spec 0068: the published page applies the same rule
+        page = (SRC / "system_explorer" / "publish_viewer.html").read_text(
+            encoding="utf-8")
+        self.assertIn('viewText.includes("interconnection")', page)
+        self.assertIn('!(noComposition && d.kind === "composition")', page)
 
     def test_connector_edge_not_rendered_when_one_connected_def_missing(self):
         views = {"v": self.make_view("V", ["TestPkg::BigMotor"])}
@@ -3066,7 +3327,7 @@ class ExpertModeRenderingTests(unittest.TestCase):
     def test_standard_controls_stay_available(self):
         dom = self.render()
         for el_id in ["fitBtn", "expertBtn", "zoomIn", "zoomOut", "copyLinkBtn",
-                      "projectsBtn", "exampleBtn", "undoBtn", "redoBtn",
+                      "projectsBtn", "undoBtn", "redoBtn",
                       "assistantToggle"]:
             m = re.search(r'<button[^>]*id="%s"[^>]*>' % el_id, dom)
             self.assertIsNotNone(m, f"{el_id} not found")
@@ -3399,6 +3660,157 @@ class ActivityRenderingTests(unittest.TestCase):
         self.assertNotIn('class="activityicon"', node_segment(dom, "ActPkg::Alice"))
 
 
+# A use case whose two decisions have their branches stacked in one lane:
+# the "else" arrow of `decide1` would run straight down through GrabAndPlace,
+# and GrabAndPlace's arrow to `merge1` through PlaceOnUnknownShelf.
+STACKED_BRANCHES_SAMPLE = """
+package Daycare {
+    part def Staff;
+    part def Vacuum;
+    use case def CleanClassroom {
+        actor staff : Staff {
+            perform OpenCloset;
+            perform RetrieveVacuum;
+        }
+        actor vacuum : Vacuum {
+            perform StartVacuum;
+            perform CheckDatabase;
+            perform GrabAndPlace;
+            perform PlaceOnUnknownShelf;
+            perform CheckForDamage;
+            perform SendPictureToDirector;
+            perform PlaceOnDangerousShelf;
+            perform ContinueScanning;
+        }
+        action OpenCloset;
+        action RetrieveVacuum;
+        action StartVacuum;
+        action CheckDatabase;
+        action GrabAndPlace;
+        action PlaceOnUnknownShelf;
+        action CheckForDamage;
+        action SendPictureToDirector;
+        action PlaceOnDangerousShelf;
+        action ContinueScanning;
+        decide decide1;
+        decide decide2;
+        merge merge1;
+        merge merge2;
+        attribute identified : Boolean;
+        attribute damaged : Boolean;
+        first start then OpenCloset;
+        first OpenCloset then RetrieveVacuum;
+        first RetrieveVacuum then StartVacuum;
+        first StartVacuum then CheckDatabase;
+        first CheckDatabase then decide1;
+        if identified then GrabAndPlace;
+        else PlaceOnUnknownShelf;
+        first GrabAndPlace then merge1;
+        first PlaceOnUnknownShelf then merge1;
+        first merge1 then CheckForDamage;
+        first CheckForDamage then decide2;
+        if damaged then SendPictureToDirector;
+        else merge2;
+        first SendPictureToDirector then PlaceOnDangerousShelf;
+        first PlaceOnDangerousShelf then merge2;
+        first merge2 then ContinueScanning;
+        first ContinueScanning then done;
+    }
+}
+"""
+
+
+def activity_geometry(dom):
+    """Node boxes {id: (x, y, w, h)} and flow arrows [(from, to, points)]
+    read back from a dumped activity view."""
+    boxes = {}
+    for m in re.finditer(
+            r'<g class="node[^"]*" data-id="([^"]+)"[^>]*'
+            r'transform="translate\(([-\d.]+),([-\d.]+)\)"', dom):
+        seg = node_segment(dom, m.group(1))
+        x, y = float(m.group(2)), float(m.group(3))
+        rect = re.search(r'<rect class="(?:body|bar)"[^>]*>', seg)
+        poly = re.search(r'<polygon class="body" points="([^"]+)"', seg)
+        circle = re.search(r'<circle[^>]*\br="([\d.]+)"', seg)
+        if rect:
+            w = float(re.search(r'\bwidth="([\d.]+)"', rect.group(0)).group(1))
+            h = float(re.search(r'\bheight="([\d.]+)"', rect.group(0)).group(1))
+        elif poly:
+            pts = [float(v) for v in re.split(r"[ ,]+", poly.group(1).strip())]
+            w, h = max(pts[0::2]), max(pts[1::2])
+        else:
+            w = h = 2 * float(circle.group(1)) + 2
+        boxes[m.group(1)] = (x, y, w, h)
+    arrows = []
+    for m in re.finditer(
+            r'<g class="edge flow" data-key="flow\|([^|]+)\|([^|]+)\|[^"]*">'
+            r'.*?<path class="wire"[^>]*\bd="([^"]+)"', dom, re.S):
+        nums = [float(v) for v in re.findall(r"-?[\d.]+", m.group(3))]
+        arrows.append((m.group(1), m.group(2), list(zip(nums[0::2], nums[1::2]))))
+    return boxes, arrows
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ActivityLayoutTests(unittest.TestCase):
+    """Spec 0054: rows 1.5 step heights apart, and arrows that neither cross
+    a step nor lie on top of another arrow."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = ServerFixture(STACKED_BRANCHES_SAMPLE)
+        cls.srv.layout_path.write_text(json.dumps(
+            {"activeView": "activity-cleanclassroom"}), encoding="utf-8")
+        cls.boxes, cls.arrows = activity_geometry(dump_dom(cls.srv.url))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.close()
+
+    def box(self, name):
+        return self.boxes["Daycare::CleanClassroom::act::" + name]
+
+    def test_gap_between_steps_is_one_and_a_half_step_heights(self):
+        self.assertEqual(len(self.arrows), 17, self.arrows)
+        for upper, lower in (("OpenCloset", "RetrieveVacuum"),
+                             ("SendPictureToDirector", "PlaceOnDangerousShelf")):
+            _, y1, _, h1 = self.box(upper)
+            _, y2, _, _ = self.box(lower)
+            self.assertEqual(y2 - (y1 + h1), 1.5 * h1, (upper, lower))
+
+    def test_steps_of_a_lane_line_up_on_one_axis(self):
+        centers = {self.box(n)[0] + self.box(n)[2] / 2
+                   for n in ("StartVacuum", "CheckDatabase", "decide1",
+                             "GrabAndPlace", "PlaceOnUnknownShelf", "merge1")}
+        self.assertEqual(len(centers), 1, centers)
+
+    def test_arrows_do_not_cross_steps(self):
+        for src, dst, pts in self.arrows:
+            for node_id, (x, y, w, h) in self.boxes.items():
+                if node_id in (src, dst):
+                    continue
+                for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+                    crosses = (max(x1, x2) > x and min(x1, x2) < x + w
+                               and max(y1, y2) > y and min(y1, y2) < y + h)
+                    self.assertFalse(crosses, f"{src} -> {dst} crosses {node_id}")
+
+    def test_arrows_do_not_overlap_each_other(self):
+        segs = []
+        for src, dst, pts in self.arrows:
+            for p, q in zip(pts, pts[1:]):
+                segs.append(((src, dst), p, q))
+        for i, (e1, p, q) in enumerate(segs):
+            for e2, s, u in segs[i + 1:]:
+                if e1 == e2:
+                    continue
+                for axis in (0, 1):
+                    other = 1 - axis
+                    if not (p[axis] == q[axis] == s[axis] == u[axis]):
+                        continue
+                    lo = max(min(p[other], q[other]), min(s[other], u[other]))
+                    hi = min(max(p[other], q[other]), max(s[other], u[other]))
+                    self.assertLessEqual(hi - lo, 0, f"{e1} overlaps {e2}")
+
+
 VIEWER_HTML = SRC / "system_explorer" / "viewer.html"
 
 
@@ -3452,6 +3864,108 @@ def run_js(setup, expr):
     for esc, ch in (("&quot;", '"'), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")):
         body = body.replace(esc, ch)
     return json.loads(body)
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class DocCloudLinkTests(unittest.TestCase):
+    """Spec 0064: the documentation-link dialog guides the user to a
+    Google Drive, SharePoint / OneDrive or Dropbox share link. The
+    dialog's own code runs standalone against stub modal elements."""
+
+    DOC_JS = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.DOC_JS = viewer_js("// Cloud drives a documentation link can come from",
+                               "// Folder-tree browser rooted")
+
+    STUBS = (
+        "document.body.insertAdjacentHTML('beforeend',"
+        " '<div id=\"modalOverlay\" class=\"hidden\"><div id=\"modalHead\"></div>"
+        "<div id=\"modalBody\"></div><div id=\"modalFoot\"></div></div>');\n"
+        "const modalHead = document.getElementById('modalHead');\n"
+        "const modalBody = document.getElementById('modalBody');\n"
+        "const modalFoot = document.getElementById('modalFoot');\n"
+        "const modalOverlay = document.getElementById('modalOverlay');\n"
+        "const layout = { docs: {} };\n"
+        "const opened = [];\n"
+        "window.open = (url, target) => { opened.push([url, target]); return null; };\n"
+        "function escapeHtml(s) { return String(s).replace(/&/g,'&amp;')"
+        ".replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;'); }\n"
+        "let dirty = false, closed = false;\n"
+        "function rebuild() {}\n"
+        "function setDirty(v) { dirty = v; }\n"
+        "function closeModal() { closed = true; }\n"
+        "function finishHistory() {}\n"
+        "function openFileBrowser() {}\n"
+    )
+
+    def run_doc(self, expr):
+        return run_js(self.STUBS + self.DOC_JS, expr)
+
+    def test_provider_is_recognized_from_the_link(self):
+        got = self.run_doc("""[
+          "https://drive.google.com/file/d/abc/view?usp=sharing",
+          "https://docs.google.com/document/d/abc/edit",
+          "https://contoso.sharepoint.com/:b:/s/team/EabC?e=x",
+          "https://contoso-my.sharepoint.com/personal/a/Documents/x.pdf",
+          "https://1drv.ms/b/s!abc",
+          "https://www.dropbox.com/scl/fi/abc/spec.pdf?dl=0",
+          "https://example.com/spec.pdf",
+          "https://notgoogle.com.evil.net/x",
+          "docs/spec.pdf",
+        ].map(l => (docCloudOf(l) || {id: null}).id)""")
+        self.assertEqual(got, ["gdrive", "gdrive", "sharepoint", "sharepoint",
+                               "sharepoint", "dropbox", None, None, None])
+
+    def test_menu_label_names_the_drive(self):
+        got = self.run_doc("""[
+          docLinkLabel("https://drive.google.com/file/d/abc/view?usp=sharing"),
+          docLinkLabel("https://www.dropbox.com/scl/fi/abc/spec.pdf?dl=0"),
+          docLinkLabel("https://example.com/spec.pdf"),
+          docLinkLabel("docs/spec.pdf"),
+        ]""")
+        self.assertEqual(got, ["Google Drive", "Dropbox", "", "spec.pdf"])
+
+    def test_dialog_offers_the_drives_and_their_steps(self):
+        got = self.run_doc("""(() => {
+          openDocDialog("Pump", "");
+          const buttons = [...modalBody.querySelectorAll(".docCloudBtn")]
+            .map(b => b.textContent);
+          const stepsHiddenAtFirst = document.getElementById("docCloudSteps")
+            .classList.contains("hidden");
+          modalBody.querySelector('[data-cloud="sharepoint"]').click();
+          const steps = document.getElementById("docCloudSteps");
+          const input = document.getElementById("docPathInput");
+          input.value = "https://www.dropbox.com/scl/fi/abc/spec.pdf?dl=0";
+          input.dispatchEvent(new Event("input"));
+          const hint = document.getElementById("docLinkHint").textContent;
+          document.getElementById("docOkBtn").click();
+          return {
+            head: modalHead.textContent, buttons, stepsHiddenAtFirst,
+            stepsShown: !steps.classList.contains("hidden"),
+            steps: steps.textContent.replace(/\\s+/g, " "),
+            opened, hint, focused: document.activeElement === input,
+            browse: !!document.getElementById("browseBtn"),
+            stored: layout.docs.Pump, dirty, closed,
+          };
+        })()""")
+        self.assertEqual(got["head"], "Add documentation link")
+        self.assertEqual(got["buttons"],
+                         ["Google Drive", "SharePoint / OneDrive", "Dropbox"])
+        self.assertTrue(got["stepsHiddenAtFirst"])
+        self.assertTrue(got["stepsShown"])
+        self.assertIn("Sign in to SharePoint / OneDrive", got["steps"])
+        self.assertIn("Share", got["steps"])
+        self.assertIn("paste the link", got["steps"])
+        self.assertEqual(got["opened"],
+                         [["https://www.office.com/launch/sharepoint", "_blank"]])
+        self.assertEqual(got["hint"], "✓ Dropbox link")
+        self.assertTrue(got["browse"], "the local-file browser is still offered")
+        self.assertEqual(got["stored"],
+                         "https://www.dropbox.com/scl/fi/abc/spec.pdf?dl=0")
+        self.assertTrue(got["dirty"])
+        self.assertTrue(got["closed"])
 
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
@@ -3950,7 +4464,7 @@ class ExploratoryFixesTests(unittest.TestCase):
     ])
 
     def camera(self, nodes, cam, call):
-        js = viewer_js("function visibleArea()", "function centerOn(id)")
+        js = viewer_js("function chatCover()", "function centerOn(id)")
         setup = "\n".join([
             self.CAMERA_STUBS,
             "let nodes = " + json.dumps(nodes) + ";",
@@ -4040,12 +4554,14 @@ class ExploratoryFixesTests(unittest.TestCase):
             "const without = { bar: s('activityBar').left, banner: s('warnings').left };",
         ])
         got = run_js(setup, "({ withTree, without })")
-        self.assertEqual(got["withTree"]["bar"], "272px")
-        self.assertEqual(got["withTree"]["ctx"], "272px")
+        self.assertEqual(got["withTree"]["bar"], "")
+        self.assertEqual(got["withTree"]["ctx"], "")
         self.assertEqual(got["withTree"]["legend"], "272px")
         self.assertEqual(got["withTree"]["banner"], "260px")
-        self.assertEqual(got["withTree"]["lift"], f"{16 + 40 + 8}px")
-        self.assertEqual(got["without"], {"bar": "12px", "banner": "0px"})
+        # spec 0057: the edit bars are at the top centre, so the legend
+        # stays in its corner
+        self.assertEqual(got["withTree"]["lift"], "10px")
+        self.assertEqual(got["without"], {"bar": "", "banner": "0px"})
 
     def test_an_empty_project_says_where_to_start(self):
         views = {"traceability": {"name": "Traceability", "kind": "traceability",
@@ -4363,7 +4879,7 @@ class ViewsPanelTests(unittest.TestCase):
                 "navBtn", "projectLabel", "projectsBtn", "exampleBtn",
                 "copyLinkBtn", "undoBtn", "redoBtn", "treeBtn", "newViewBtn",
                 "saveBtn", "revertBtn", "displayBtn", "moreBtn", "warnBtn"}],
-            ["navBtn", "projectLabel", "projectsBtn", "exampleBtn",
+            ["navBtn", "projectLabel", "projectsBtn",
              "copyLinkBtn", "undoBtn", "redoBtn", "treeBtn", "newViewBtn",
              "saveBtn", "revertBtn", "displayBtn", "moreBtn", "warnBtn"])
         self.assertIn('id="status"', left)
@@ -4696,6 +5212,60 @@ class OverviewDataTests(unittest.TestCase):
             self.assertEqual(outside.exception.code, 404)
             outside.exception.close()
 
+    PNG = bytes.fromhex(
+        "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+        "1f15c4890000000d49444154789c6360000002000001e221bc33000000"
+        "0049454e44ae426082")
+
+    def test_dropped_picture_is_kept_in_the_project(self):
+        """Spec 0051: a picture dropped on the page is written under
+        pictures/, named in overview.json, and served."""
+        png = self.PNG
+        with ServerFixture() as srv:
+            sent = base64.b64encode(png).decode("ascii")
+            answer = json.loads(srv.post("/api/overview", {
+                "op": "picture", "name": "My Pump (v2).PNG", "data": sent}))
+            self.assertTrue(answer["ok"])
+            self.assertEqual(answer["image"], "pictures/My-Pump-v2.png")
+            self.assertEqual(
+                (srv.folder / "pictures" / "My-Pump-v2.png").read_bytes(), png)
+            status, headers, body = srv.get_raw("/api/overview/image")
+            self.assertEqual((status, headers["Content-Type"], body),
+                             (200, "image/png", png))
+            # the same picture again is not copied a second time
+            again = json.loads(srv.post("/api/overview", {
+                "op": "picture", "name": "My Pump (v2).PNG", "data": sent}))
+            self.assertEqual(again["image"], "pictures/My-Pump-v2.png")
+            self.assertEqual(len(list((srv.folder / "pictures").iterdir())), 1)
+            # bytes that are not a picture are refused, whatever the name says
+            for bad in ({"op": "picture", "name": "x.png",
+                         "data": base64.b64encode(b"<svg onload=x>").decode()},
+                        {"op": "picture", "name": "x.png", "data": "not base64!"},
+                        {"op": "picture", "name": "x.png", "data": ""}):
+                with self.assertRaises(urllib.error.HTTPError) as refused:
+                    srv.post("/api/overview", bad)
+                self.assertEqual(refused.exception.code, 400)
+                refused.exception.close()
+            self.assertEqual(len(list((srv.folder / "pictures").iterdir())), 1)
+            self.assertEqual(
+                overview_mod.load(srv.folder)["image"], "pictures/My-Pump-v2.png")
+
+    def test_save_picture_names_and_limits(self):
+        gif = b"GIF89a" + b"\x00" * 20
+        webp = b"RIFF\x00\x00\x00\x00WEBPVP8 " + b"\x00" * 8
+        jpeg = b"\xff\xd8\xff\xe0" + b"\x00" * 20
+        with tempfile.TemporaryDirectory() as tmp:
+            save = overview_mod.save_picture
+            self.assertEqual(save(tmp, "logo.png", gif), "pictures/logo.gif")
+            # a different picture under a name that is taken gets a number
+            self.assertEqual(save(tmp, "logo.gif", gif + b"\x01"),
+                             "pictures/logo-2.gif")
+            self.assertEqual(save(tmp, "../../evil.webp", webp), "pictures/evil.webp")
+            self.assertEqual(save(tmp, "", jpeg), "pictures/picture.jpg")
+            with self.assertRaises(overview_mod.OverviewError):
+                save(tmp, "big.png",
+                     self.PNG + b"\x00" * overview_mod.PICTURE_MAX)
+
     def test_payload_leaves_the_folder_out_when_it_is_not_local(self):
         with tempfile.TemporaryDirectory() as tmp:
             data = overview_mod.payload(Path(tmp), self.MODEL, [])
@@ -4816,6 +5386,35 @@ class OverviewPageTests(unittest.TestCase):
         self.assertNotIn("<a ", board)
         self.assertIn("<h3>Board &lt;b&gt;</h3>", board)
         self.assertNotIn("javascript:", page)
+
+    def test_a_picture_can_be_dropped_on_the_product_card(self):
+        """Specs 0051 and 0056: an empty picture place shows a "+" that
+        opens the picture popup, there are no picture buttons, and the page
+        checks the file before it sends it."""
+        dom = dump_dom(self.srv.url)
+        page = dom.split('id="overview"')[1].split('<div id="legend"')[0]
+        self.assertRegex(page, r'<div id="ovPicture" class="ov-pickable ov-empty"'
+                               r'[^>]*title="Add a picture"[^>]*>\+</div>')
+        self.assertNotIn("ovPictureBtn", page)
+        self.assertNotIn("Remove picture", page)
+        self.assertNotIn("ov-drop-hint", page)
+        js = viewer_js("const OVERVIEW_PICTURE_TYPES", "(function setupPictureDrop")
+        got = run_js(js, """[
+            droppedPictureProblem({ name: "a.png", type: "image/png", size: 10 }),
+            droppedPictureProblem({ name: "a.JPG", type: "", size: 10 }),
+            droppedPictureProblem({ name: "a.svg", type: "image/svg+xml", size: 10 }),
+            droppedPictureProblem({ name: "a.pdf", type: "application/pdf", size: 10 }),
+            droppedPictureProblem({ name: "a.png", type: "image/png",
+                                    size: 6 * 1024 * 1024 }),
+            droppedPictureProblem(undefined),
+        ]""")
+        self.assertEqual(got, [
+            None, None,
+            "The picture must be a PNG, JPEG, GIF or WebP file.",
+            "The picture must be a PNG, JPEG, GIF or WebP file.",
+            "The picture is larger than 5 MB.",
+            "Drop a picture file.",
+        ])
 
     def test_links_that_may_be_opened(self):
         got = run_js(self.PURE_JS, """[
@@ -5064,14 +5663,57 @@ class OverviewProgressTests(unittest.TestCase):
         self.assertNotIn("P::Fan::blade", after)     # a usage is not an element
         result = overview_mod.diff(before, after)
         self.assertEqual(result["added"],
-                         [{"id": "P::Pump", "name": "Pump", "kind": "part def"}])
+                         [{"id": "P::Pump", "name": "Pump", "kind": "part def",
+                           "context": ""}])
         self.assertEqual(result["removed"],
-                         [{"id": "P::Reqs::Mass", "name": "Mass", "kind": "requirement"}])
+                         [{"id": "P::Reqs::Mass", "name": "Mass", "kind": "requirement",
+                           "context": ""}])
         self.assertEqual([r["name"] for r in result["changed"]], ["Fan", "Nurse"])
         # anything that is not a snapshot compares as empty
         self.assertEqual(overview_mod.diff(None, {"a": ["A", "part def"]}),
                          {"added": [], "removed": [], "changed": []})
         self.assertEqual(overview_mod.snapshot(None), {})
+
+    def test_changes_are_told_in_context(self):
+        """Spec 0070: each row says where the element sits, or what links
+        a changed element gained and lost."""
+        before = overview_mod.snapshot(self.MODEL)
+        self.assertEqual(before["P::Needs::Quiet"][3], ["need of Nurse"])
+        self.assertEqual(before["P::Reqs::Noise"][3], ["derived from Quiet"])
+        self.assertEqual(before["P::Fan"][3], ["satisfies Noise"])
+        model = json.loads(json.dumps(self.MODEL))
+        model["nodes"] += [
+            {"id": "P::Motor", "name": "Motor", "kind": "part def"},
+            {"id": "P::Needs::Calm", "name": "Calm", "kind": "requirement"},
+            {"id": "P::Fan::motor", "name": "motor", "kind": "part",
+             "usageOwner": "P::Fan"}]
+        model["edges"] = [e for e in model["edges"] if e["kind"] != "satisfy"] + [
+            {"kind": "composition", "from": "P::Fan", "to": "P::Motor",
+             "label": "motor", "usageId": "P::Fan::motor"},
+            {"kind": "composition", "from": "P::Fan", "to": "P::Fan::motor",
+             "label": ""},
+            {"kind": "stakeholder", "from": "P::Needs::Calm", "to": "P::Owner"}]
+        for node in model["nodes"]:
+            if node["id"] == "P::NoiseTest":
+                node["doc"] = "Measured at one metre."
+        result = overview_mod.diff(before, overview_mod.snapshot(model))
+        self.assertEqual({r["name"]: r["context"] for r in result["added"]},
+                         {"Motor": "part of Fan", "Calm": "need of Owner"})
+        self.assertEqual({r["name"]: r["context"] for r in result["changed"]}, {
+            "Fan": "now has part motor, no longer satisfies Noise",
+            "NoiseTest": "details edited"})
+        # many links moved: two, then a count
+        self.assertEqual(overview_mod.change_context(
+            ["a", "b"], ["c", "d", "e"]),
+            "now c, now d, 3 more link changes")
+        # a baseline written before spec 0070 has no facts: the row shows
+        # where the element sits now
+        old = {k: v[:3] for k, v in before.items()}
+        result = overview_mod.diff(old, overview_mod.snapshot(model))
+        self.assertEqual({r["name"]: r["context"] for r in result["changed"]},
+                         {"Fan": "has part motor", "NoiseTest": "verifies Noise"})
+        self.assertEqual({r["name"]: r["context"] for r in result["added"]},
+                         {"Motor": "part of Fan", "Calm": "need of Owner"})
 
     def test_baseline_keeps_the_state_and_changes_are_told_against_it(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -5125,8 +5767,11 @@ class OverviewProgressTests(unittest.TestCase):
             folder = Path(tmp)
             fresh = overview_mod.method_progress(folder)
             self.assertEqual(len(fresh), len(_ACTIVITIES))
+            # the optional benchmark is last and never next (spec 0059)
             self.assertEqual([r["status"] for r in fresh],
-                             ["next"] + ["later"] * (len(_ACTIVITIES) - 1))
+                             ["next"] + ["later"] * (len(_ACTIVITIES) - 2) + ["optional"])
+            self.assertEqual([r["optional"] for r in fresh],
+                             [False] * (len(_ACTIVITIES) - 1) + [True])
             self.assertEqual(fresh[0]["name"], _ACTIVITIES[0].name)
             self.assertEqual(fresh[0]["view"], _ACTIVITIES[0].view_id)
             first, second, third = _ACTIVITIES[0], _ACTIVITIES[1], _ACTIVITIES[2]
@@ -5319,6 +5964,19 @@ class OverviewProgressPageTests(unittest.TestCase):
                 diff, same: diffSnapshots(cur, cur), none: diffSnapshots(null, null),
                 rows: changeRows(diff).map(r => r.sign + " " + r.name),
                 capped: changeRows(many).map(r => r.name),
+                toggles: [changeRows(many).pop().toggle,
+                          changeRows(many, true).pop().toggle],
+                all: changeRows(many, true).map(r => r.name),
+                context: diffSnapshots(
+                    { f: ["Fan", "part def", "1", ["satisfies Noise"]],
+                      t: ["Test", "verification def", "1", []],
+                      g: ["Gone", "requirement", "1", ["need of Nurse"]] },
+                    { f: ["Fan", "part def", "2", ["has part motor"]],
+                      t: ["Test", "verification def", "2", []],
+                      m: ["Motor", "part def", "1", ["part of Fan", "b", "c"]] }),
+                oldBaseline: diffSnapshots(
+                    { f: ["Fan", "part def", "1"] },
+                    { f: ["Fan", "part def", "2", ["has part motor"]] }).changed,
                 summary: [changeSummary(diff), changeSummary(diffSnapshots(cur, cur))],
                 visits: [first.prev, reload.prev, later.prev.status, again.prev.status,
                          again.cur.status, again.active - t0],
@@ -5333,13 +5991,26 @@ class OverviewProgressPageTests(unittest.TestCase):
         self.assertEqual([r["name"] for r in got["diff"]["added"]], ["Echo", "delta"])
         self.assertEqual([r["name"] for r in got["diff"]["changed"]], ["Alpha"])
         self.assertEqual(got["diff"]["removed"],
-                         [{"id": "c", "name": "Gone", "kind": "part def"}])
+                         [{"id": "c", "name": "Gone", "kind": "part def",
+                           "context": ""}])
         self.assertEqual(got["same"], {"added": [], "removed": [], "changed": []})
         self.assertEqual(got["none"], {"added": [], "removed": [], "changed": []})
         self.assertEqual(got["rows"],
                          ["+ Echo", "+ delta", "~ Alpha", "− Gone"])
         self.assertEqual(len(got["capped"]), 12)
         self.assertEqual(got["capped"][-1], "and 9 more")
+        # spec 0070: "and N more" opens every row; then "Show fewer"
+        self.assertEqual(got["toggles"], ["more", "less"])
+        self.assertEqual(got["all"], ["N%d" % i for i in range(20)] + ["Show fewer"])
+        ctx = got["context"]
+        self.assertEqual([(r["name"], r["context"]) for r in ctx["added"]],
+                         [("Motor", "part of Fan, b")])
+        self.assertEqual([(r["name"], r["context"]) for r in ctx["removed"]],
+                         [("Gone", "need of Nurse")])
+        self.assertEqual([(r["name"], r["context"]) for r in ctx["changed"]],
+                         [("Fan", "now has part motor, no longer satisfies Noise"),
+                          ("Test", "details edited")])
+        self.assertEqual(got["oldBaseline"][0]["context"], "has part motor")
         self.assertEqual(got["summary"], ["2 added · 1 changed · 1 removed", ""])
         # the first visit has nothing before it; a reload stays in the visit;
         # the first open after a break compares with the visit before
@@ -5369,6 +6040,14 @@ class OverviewProgressPageTests(unittest.TestCase):
                 fresh: methodRows([{ id: "a", name: "A", status: "next" },
                                    { id: "b", name: "B", status: "later" }])
                     .map(r => [r.word, r.current]),
+                // spec 0059: every row goes to the chat; an optional one is
+                // never current, even when it comes before the open one
+                chat: methodRows([
+                    { id: "a", name: "A", status: "done" },
+                    { id: "x", name: "X", status: "optional", optional: true },
+                    { id: "b", name: "B", status: "open" },
+                    { id: "c", name: "C", status: "later" },
+                ]).map(r => [r.id, r.label, r.say, r.current, r.optional, r.word]),
                 empty: methodRows(null),
             };
         })()""")
@@ -5382,6 +6061,11 @@ class OverviewProgressPageTests(unittest.TestCase):
             ["b", "In progress · 1 of 4 exit rules met", True, ""],
             ["c", "Not started", False, ""]])
         self.assertEqual(got["fresh"], [["Next", True], ["Not started", False]])
+        self.assertEqual(got["chat"], [
+            ["a", "Review in Chat", "Let's review A.", False, False, "Done"],
+            ["x", "Start in Chat", "Let's start X.", False, True, "Optional"],
+            ["b", "Continue in Chat", "Let's continue B.", True, False, "In progress"],
+            ["c", "Start in Chat", "Let's start C.", False, False, "Not started"]])
         self.assertEqual(got["empty"], [])
 
     def test_sections_render_for_a_new_project(self):
@@ -5390,11 +6074,21 @@ class OverviewProgressPageTests(unittest.TestCase):
         page = dom.split('id="overview"')[1].split('<div id="legend"')[0]
         # the method: nothing started, so the first activity is next
         self.assertRegex(page, r'<section id="ovMethod">')
-        self.assertEqual(page.count('class="ov-step '), len(_ACTIVITIES))
+        # every activity, then the free chat (spec 0059)
+        self.assertEqual(page.count('class="ov-step '), len(_ACTIVITIES) + 1)
         self.assertRegex(page, r'<div class="ov-step next" data-activity="%s">'
                          % _ACTIVITIES[0].id)
-        self.assertIn("0 of %d activities done." % len(_ACTIVITIES), page)
+        core = [a for a in _ACTIVITIES if not a.optional]
+        self.assertIn("0 of %d activities done." % len(core), page)
         self.assertEqual(page.count('id="ovContinueBtn"'), 1)
+        self.assertRegex(page, r'id="ovContinueBtn"[^>]*>Start in Chat<')
+        self.assertEqual(page.count(">Start in Chat</button>"), len(_ACTIVITIES))
+        self.assertIn('<div class="ov-step-group">Optional additions</div>', page)
+        self.assertRegex(page, r'<div class="ov-step optional" data-activity='
+                               r'"benchmark-competitive-products">')
+        self.assertLess(page.index("Optional additions"), page.index('id="ovFreeChat"'))
+        self.assertIn(">Just chat</span>", page)
+        self.assertIn('id="ovFreeChatBtn"', page)
         # what changed: this browser has not been here before
         self.assertIn("This is the first visit from this browser.", page)
         self.assertRegex(page, r'<select class="ov-select" id="ovSince"[^>]*>'
@@ -5505,15 +6199,96 @@ class TraceabilityTests(unittest.TestCase):
         self.assertEqual(cols["requirements"],
                          ["SystemRequirements::StoreTemperature",
                           "SystemRequirements::StopOnCommand"])
-        self.assertEqual(cols["elements"],
-                         ["Architecture::Controller", "Architecture::Housing"])
+        # only what satisfies a requirement (spec 0062)
+        self.assertEqual(cols["elements"], ["Architecture::Controller"])
         self.assertEqual(cols["verification"], ["Verification::StopTest"])
         everything = [i for c in cols.values() for i in c]
-        # categories, the system, and the requirement types are left out
+        # categories, the system, the requirement types, and a logical
+        # component that satisfies nothing are left out
         for left_out in ("Stakeholders::Stakeholder", "Stakeholders::Pump",
                          "StakeholderNeeds::StakeholderNeed",
-                         "SystemRequirements::SystemRequirement"):
+                         "SystemRequirements::SystemRequirement",
+                         "Architecture::Housing"):
             self.assertNotIn(left_out, everything)
+
+    def test_logical_components_are_left_out(self):
+        """Spec 0062: a chunk of the Architecture package is not traced,
+        even when a saved view still lists it, unless it satisfies a
+        requirement."""
+        from system_explorer import traceability
+        text = TRACE_SAMPLE.replace(
+            "    part def Housing;\n",
+            "    part def Housing;\n"
+            "    part def PumpArchitecture {\n"
+            "        part controller : Controller;\n"
+            "        part housing : Housing;\n"
+            "    }\n",
+        )
+        model = self.model(text)
+        ids = {n["id"] for n in model["nodes"]}
+        self.assertIn("Architecture::Housing", ids)
+        self.assertIn("Architecture::PumpArchitecture", ids)
+        self.assertEqual(traceability.columns(model)["elements"],
+                         ["Architecture::Controller"])
+        saved = traceability.new_view()
+        saved["elements"] = ["Architecture::Controller", "Architecture::Housing",
+                             "Architecture::PumpArchitecture",
+                             "Stakeholders::Pump"]
+        saved["nodes"] = {"Architecture::Housing": {"x": 1300, "y": 190},
+                          "Architecture::Controller": {"x": 1300, "y": 40}}
+        view = traceability.compute(model, saved)
+        for chunk in ("Architecture::Housing", "Architecture::PumpArchitecture"):
+            self.assertNotIn(chunk, view["elements"])
+            self.assertNotIn(chunk, view["nodes"])
+        # the chunk that satisfies a requirement keeps its place
+        self.assertEqual(view["nodes"]["Architecture::Controller"],
+                         {"x": 1300, "y": 40})
+        # other extras added with Show related stay
+        self.assertIn("Stakeholders::Pump", view["elements"])
+        # without the satisfy relation no chunk is left on the trace
+        bare = self.model(text.replace("        satisfy StoreTemperature;\n", ""))
+        self.assertEqual(traceability.columns(bare)["elements"], [])
+        self.assertNotIn("Architecture::Controller",
+                         traceability.compute(bare, saved)["elements"])
+
+    def test_internal_stakeholders_are_left_out(self):
+        """Spec 0058: a team role and a need only it states are not traced,
+        even when a saved view still lists them."""
+        from system_explorer import traceability
+        text = TRACE_SAMPLE.replace(
+            "    part def Pump;\n",
+            "    part def Pump;\n"
+            "    abstract part def InternalStakeholder :> Stakeholder;\n"
+            "    part def ProductManager :> InternalStakeholder;\n",
+        ).replace(
+            "package SystemRequirements {",
+            "package TeamNeeds {\n"
+            "    private import Stakeholders::*;\n"
+            "    private import StakeholderNeeds::*;\n"
+            "    requirement <'NEED-3'> EasyRoadmap : StakeholderNeed {\n"
+            "        stakeholder pm : ProductManager;\n"
+            "    }\n"
+            "}\n"
+            "package SystemRequirements {",
+        )
+        model = self.model(text)
+        ids = {n["id"] for n in model["nodes"]}
+        self.assertIn("Stakeholders::ProductManager", ids)
+        self.assertIn("TeamNeeds::EasyRoadmap", ids)
+        cols = traceability.columns(model)
+        everything = [i for c in cols.values() for i in c]
+        self.assertNotIn("Stakeholders::ProductManager", everything)
+        self.assertNotIn("TeamNeeds::EasyRoadmap", everything)
+        self.assertEqual(cols["stakeholders"],
+                         ["Stakeholders::Surgeon", "Stakeholders::Nurse"])
+        saved = traceability.new_view()
+        saved["elements"] = ["Stakeholders::ProductManager",
+                             "TeamNeeds::EasyRoadmap", "Stakeholders::Pump"]
+        view = traceability.compute(model, saved)
+        self.assertNotIn("Stakeholders::ProductManager", view["elements"])
+        self.assertNotIn("TeamNeeds::EasyRoadmap", view["elements"])
+        # other extras added with Show related stay
+        self.assertIn("Stakeholders::Pump", view["elements"])
 
     def test_saved_positions_are_kept_and_new_members_appended(self):
         from system_explorer import traceability
@@ -5527,7 +6302,7 @@ class TraceabilityTests(unittest.TestCase):
                          {"x": traceability.LEFT, "y": 500 + traceability.ROW})
         xs = [nodes[i]["x"] for i in ("StakeholderNeeds::SetTemperature",
                                       "SystemRequirements::StopOnCommand",
-                                      "Architecture::Housing",
+                                      "Architecture::Controller",
                                       "Verification::StopTest")]
         self.assertEqual(xs, sorted(xs))
         self.assertEqual(len(set(xs)), 4)
@@ -5554,16 +6329,20 @@ class TraceabilityTests(unittest.TestCase):
                                 .read_text(encoding="utf-8"))
             self.assertEqual(stored["elements"], [])
             view = json.loads(srv.get("/api/views/traceability"))
-            self.assertEqual(len(view["elements"]), 9)
+            self.assertEqual(len(view["elements"]), 8)
             self.assertIn("Verification::StopTest", view["elements"])
+            self.assertNotIn("Architecture::Housing", view["elements"])
             listed = json.loads(srv.get("/api/views"))
-            self.assertEqual(listed[0]["elementCount"], 9)
+            self.assertEqual(listed[0]["elementCount"], 8)
             # a new element in the model joins on the next read
             srv.model_path.write_text(TRACE_SAMPLE.replace(
-                "part def Housing;", "part def Housing;\n    part def Heater;"),
+                "part def Housing;",
+                "part def Housing;\n"
+                "    part def Heater {\n        satisfy StopOnCommand;\n    }"),
                 encoding="utf-8")
             view = json.loads(srv.get("/api/views/traceability"))
             self.assertIn("Architecture::Heater", view["elements"])
+            self.assertNotIn("Architecture::Housing", view["elements"])
 
     def test_publish_writes_the_computed_members(self):
         with tempfile.TemporaryDirectory() as d:
@@ -5577,7 +6356,8 @@ class TraceabilityTests(unittest.TestCase):
             publish_site(folder, out)
             views = json.loads((out / "views.json").read_text(encoding="utf-8"))
         trace = [v for v in views["views"] if v["id"] == "traceability"][0]
-        self.assertEqual(len(trace["elements"]), 9)
+        self.assertEqual(len(trace["elements"]), 8)
+        self.assertNotIn("Architecture::Housing", trace["elements"])
         self.assertEqual(set(trace["nodes"]), set(trace["elements"]))
 
     def test_example_has_traceability_not_default(self):
@@ -5589,8 +6369,15 @@ class TraceabilityTests(unittest.TestCase):
         from system_explorer import traceability
         model, _paths = app_mod.load_folder(example)
         cols = traceability.columns(model)
-        for name in ("stakeholders", "needs", "requirements", "elements"):
+        for name in ("stakeholders", "needs", "requirements"):
             self.assertTrue(cols[name], name)
+        # the example's chunks satisfy nothing, so none is traced, and
+        # the saved view lists none (spec 0062)
+        self.assertEqual(cols["elements"], [])
+        self.assertTrue(any(n["id"].startswith("Architecture::")
+                            for n in model["nodes"]))
+        self.assertFalse([i for i in data["elements"]
+                          if i.startswith("Architecture::")])
 
 
 from system_explorer import cloud as cloud_mod  # noqa: E402
@@ -5695,6 +6482,28 @@ class CloudSessionTests(unittest.TestCase):
         self.assertIsNone(self.auth.verify(forged + "." + mac))
         self.assertIsNone(self.auth.verify(body + "." + "ab" * 32))
 
+    def test_guest_name_is_cleaned(self):
+        clean = cloud_mod.clean_guest_name
+        self.assertEqual(clean("  Anna\n <x>  Kowalska\t"), "Anna x Kowalska")
+        self.assertEqual(clean('Bo "B" <bo@x>'), "Bo B bo@x")
+        self.assertEqual(clean(" \r\n<> "), "")
+        self.assertEqual(clean(None), "")
+        self.assertEqual(len(clean("a" * 200)), cloud_mod.GUEST_NAME_MAX)
+        self.assertEqual(cloud_mod.guest_login("Anna  Kowalska"),
+                         "guest:anna-kowalska")
+
+    def test_unlock_keeps_a_guest_session_a_guest(self):
+        user = self.auth.verify(self.auth.make_guest_session("Anna"))
+        self.assertEqual((user["login"], user["name"], user["guest"]),
+                         ("guest:anna", "Anna", True))
+        unlocked = self.auth.verify(
+            self.auth.session_with_unlock(user, "peritasai"))
+        self.assertIs(unlocked["guest"], True)
+        self.assertIs(unlocked["unlocked"]["peritasai"], True)
+        github = self.auth.verify(self.auth.session_with_unlock(
+            {"login": "alice", "exp": int(time.time()) + 60}, "peritasai"))
+        self.assertNotIn("guest", github)
+
     def test_allowed_users_list_overrides_collaborator_check(self):
         auth = cloud_mod.GitHubAuth("c", "s", "k", "https://x", "team/model",
                                     allowed_users=["Alice", " bob ", ""])
@@ -5744,15 +6553,22 @@ class CloudFixture:
                                          "id": 42})
         return f"{cloud_mod.SESSION_COOKIE}={cookie}"
 
-    def request(self, method, path, body=None, cookie=None):
-        """No redirect following, so 302s can be asserted."""
+    def request(self, method, path, body=None, cookie=None, form=None,
+                headers=None):
+        """No redirect following, so 302s can be asserted. `form` posts
+        url-encoded fields instead of a JSON body."""
         import http.client
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        headers = {"Cookie": cookie} if cookie else {}
+        headers = dict(headers or {})
+        if cookie:
+            headers["Cookie"] = cookie
         data = None
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
+        if form is not None:
+            data = urllib.parse.urlencode(form).encode("utf-8")
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
         conn.request(method, path, body=data, headers=headers)
         r = conn.getresponse()
         result = (r.status, r.headers, r.read().decode("utf-8", "replace"))
@@ -5882,7 +6698,7 @@ class CloudServerTests(unittest.TestCase):
             self.assertEqual(status, 404, target)
 
     def test_login_redirects_to_github_with_state_cookie(self):
-        status, headers, _ = self.fx.request("GET", "/auth/login")
+        status, headers, _ = self.fx.request("GET", "/auth/github")
         self.assertEqual(status, 302)
         self.assertTrue(headers["Location"].startswith(
             "https://github.com/login/oauth/authorize?"))
@@ -5956,6 +6772,84 @@ class CloudServerTests(unittest.TestCase):
                 cloud_mod.STATE_COOKIE, cloud_mod.NEXT_COOKIE))
         self.assertEqual(status, 302)
         self.assertEqual(headers["Location"], "/")
+
+
+@unittest.skipUnless(shutil.which("git"), "git not found; skipping cloud tests")
+class CloudGuestTests(unittest.TestCase):
+    """Spec 0054: sign in as a guest with a name; commits carry it."""
+
+    def setUp(self):
+        self.fx = CloudFixture()
+
+    def tearDown(self):
+        self.fx.close()
+
+    def _cookie(self, headers, name):
+        found = [c for c in headers.get_all("Set-Cookie") or []
+                 if c.startswith(name + "=")]
+        return _cookie_pair(found[0]) if found else None
+
+    def test_login_page_offers_guest_and_github(self):
+        status, _, page = self.fx.request("GET", "/auth/login")
+        self.assertEqual(status, 200)
+        self.assertIn('action="/auth/guest"', page)
+        self.assertIn("Continue as guest", page)
+        self.assertIn('href="/auth/github"', page)
+        # signed out, the explorer still sends people to this page
+        _, headers, _ = self.fx.request("GET", "/")
+        self.assertEqual(headers["Location"], "/auth/login")
+
+    def test_guest_signs_in_and_commits_under_the_name(self):
+        status, headers, _ = self.fx.request(
+            "POST", "/auth/guest", form={"name": "  Anna <x> Kowalska "},
+            headers={"Origin": "https://explorer.example.com"})
+        self.assertEqual(status, 302)
+        self.assertEqual(headers["Location"], "/")
+        session = self._cookie(headers, cloud_mod.SESSION_COOKIE)
+        remembered = self._cookie(headers, cloud_mod.GUEST_NAME_COOKIE)
+        self.assertIsNotNone(session)
+        _, _, me = self.fx.request("GET", "/auth/me", cookie=session)
+        self.assertEqual(json.loads(me), {"login": "guest:anna-x-kowalska",
+                                          "name": "Anna x Kowalska",
+                                          "guest": True})
+        status, _, _ = self.fx.request("POST", "/api/views",
+                                       {"name": "Guest view"}, cookie=session)
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            self.fx.remote_log().splitlines()[0],
+            f"Anna x Kowalska (guest) <{cloud_mod.GUEST_EMAIL}>|"
+            "Create view 'Guest view'")
+        # next time the form is filled in with that name
+        _, _, page = self.fx.request("GET", "/auth/login", cookie=remembered)
+        self.assertIn('value="Anna x Kowalska"', page)
+
+    def test_guest_without_a_name_is_refused(self):
+        for form in ({"name": " \n<> "}, {}):
+            status, headers, page = self.fx.request("POST", "/auth/guest",
+                                                    form=form)
+            self.assertEqual(status, 400, form)
+            self.assertIn("Enter your name", page)
+            self.assertIsNone(self._cookie(headers, cloud_mod.SESSION_COOKIE))
+        status, _, _ = self.fx.request("GET", "/auth/guest")
+        self.assertEqual(status, 405)
+
+    def test_guest_form_from_another_site_is_refused(self):
+        status, headers, _ = self.fx.request(
+            "POST", "/auth/guest", form={"name": "Mallory"},
+            headers={"Origin": "https://evil.example"})
+        self.assertEqual(status, 403)
+        self.assertIsNone(self._cookie(headers, cloud_mod.SESSION_COOKIE))
+
+    def test_guest_sign_in_can_be_turned_off(self):
+        self.fx.auth.guests = False
+        status, headers, _ = self.fx.request("GET", "/auth/login")
+        self.assertEqual(status, 302)
+        self.assertTrue(headers["Location"].startswith(
+            "https://github.com/login/oauth/authorize?"))
+        status, headers, _ = self.fx.request("POST", "/auth/guest",
+                                             form={"name": "Anna"})
+        self.assertEqual(status, 404)
+        self.assertIsNone(self._cookie(headers, cloud_mod.SESSION_COOKIE))
 
 
 @unittest.skipUnless(shutil.which("git"), "git not found; skipping cloud tests")
@@ -6423,12 +7317,12 @@ class StakeholderAnalysisTests(unittest.TestCase):
         need = node(model, "SetTargetTemperature")
         self.assertEqual(need["kind"], "requirement")
         self.assertEqual(need["shortName"], "NEED-1")
-        self.assertIn("Stakeholder: Surgeon (Customer).", need["doc"])
+        self.assertNotIn("Stakeholder:", need["doc"])
         self.assertEqual(need["id"], "StakeholderNeeds::SetTargetTemperature")
         self.assertIn("Relation: Affected by the system.", node(model, "Surgeon")["doc"])
         patient_need = node(model, "SafeTissueTemperature")
         self.assertEqual(patient_need["shortName"], "NEED-5")
-        self.assertIn("Stakeholder: Patient (Customer).", patient_need["doc"])
+        self.assertNotIn("Stakeholder:", patient_need["doc"])
         comps = [
             (e["from"].split("::")[-1], e["to"].split("::")[-1], e["label"])
             for e in edges_of(model, "composition")
@@ -6690,10 +7584,11 @@ stakeholders:
             classification = [
                 "Stakeholders::Stakeholder",
                 "Stakeholders::Customer",
-                "Stakeholders::InternalStakeholder",
                 "Stakeholders::RegulatoryStakeholder",
             ]
-            self.assertEqual(view["elements"][:4], classification)
+            self.assertEqual(view["elements"][:3], classification)
+            # Spec 0058: the internal category is not drawn.
+            self.assertNotIn("Stakeholders::InternalStakeholder", view["elements"])
             nodes = view["nodes"]
             base = nodes["Stakeholders::Stakeholder"]["x"]
             category = nodes["Stakeholders::Customer"]["x"]
@@ -6709,7 +7604,7 @@ stakeholders:
             self.assertEqual(nodes["Stakeholders::Customer"]["y"],
                              nodes["Stakeholders::Gardener"]["y"])
             ys = [nodes[name]["y"] for name in classification[1:]]
-            self.assertEqual(len(set(ys)), 3)
+            self.assertEqual(len(set(ys)), 2)
             # Every edge between them is in the parsed model.
             specs = {
                 (e["from"].split("::")[-1], e["to"].split("::")[-1])
@@ -6736,9 +7631,9 @@ stakeholders:
       - id: NEED-1
         name: SetTargetTemperature
         text: The surgeon needs to set a temperature.
-  - name: SystemsEngineer
-    category: internal
-    description: Develops the product.
+  - name: Nurse
+    category: customer
+    description: Prepares the device.
 """
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -6747,30 +7642,179 @@ stakeholders:
             self.assertEqual(listed.code, 0)
             result = self.tool.execute("apply", folder, self.methodology, self.NEEDS)
             self.assertEqual(result.code, 2)
-            self.assertIn("SystemsEngineer has no stakeholder need.", result.report)
+            self.assertIn("Nurse has no stakeholder need.", result.report)
             self.assertIn("Status: open", result.report)
             model = self._parsed(folder)
             self.assertEqual(model["warnings"], [])
-            self.assertIn("SystemsEngineer", [n["name"] for n in model["nodes"]])
+            self.assertIn("Nurse", [n["name"] for n in model["nodes"]])
             self.assertNotIn("TraceableNeeds", [n["name"] for n in model["nodes"]])
             state = self.tool.load_yaml_file(folder / "process" / "needs_state.yaml")
             self.assertEqual(state["status"], "open")
             unmet = [rule["id"] for rule in state["exit"] if not rule["met"]]
             self.assertEqual(unmet, ["each-has-need"])
 
-    def test_a_description_without_a_full_stop_ends_before_the_category(self):
+    def test_internal_stakeholders_need_no_need(self):
+        """Spec 0058: the team's own roles are not asked for needs."""
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    category: customer
+    description: Uses the device on a patient.
+    needs:
+      - id: NEED-1
+        name: SetTargetTemperature
+        text: The surgeon needs to set a temperature.
+  - name: SystemsEngineer
+    category: internal
+    description: Develops the product.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            self.assertEqual(self.tool.execute("apply", folder, self.methodology).code, 0)
+            result = self.tool.execute("apply", folder, self.methodology, self.NEEDS)
+            self.assertEqual(result.code, 0)
+            self.assertIn("Status: done", result.report)
+            self.assertNotIn("SystemsEngineer has no stakeholder need.", result.report)
+            self.assertIn("SystemsEngineer — internal — internal, no needs asked",
+                          result.report)
+            # The register and the model keep the internal stakeholder.
+            model = self._parsed(folder)
+            self.assertIn("SystemsEngineer", [n["name"] for n in model["nodes"]])
+        only_internal = """
+system: InfusionPump
+stakeholders:
+  - name: SystemsEngineer
+    category: internal
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, only_internal)
+            result = self.tool.execute("check", folder, self.methodology, self.NEEDS)
+            self.assertEqual(result.code, 2)
+            self.assertIn("Every stakeholder is internal", result.report)
+
+    def test_stakeholder_view_leaves_out_internal_stakeholders(self):
+        """Spec 0058: no team role, no need of theirs, no internal category."""
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    category: customer
+    needs:
+      - id: NEED-1
+        name: SetTargetTemperature
+        text: The surgeon needs to set a temperature.
+  - name: ProductManager
+    category: internal
+    needs:
+      - id: NEED-2
+        name: ClearRoadmap
+        text: The product manager needs a clear roadmap for the device.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            views = folder / "views"
+            views.mkdir()
+            # A view saved before keeps its other positions.
+            (views / "stakeholders.json").write_text(json.dumps({
+                "version": 1, "name": "Stakeholders", "elements": [],
+                "nodes": {
+                    "Stakeholders::Surgeon": {"x": 11, "y": 22},
+                    "Stakeholders::ProductManager": {"x": 33, "y": 44},
+                },
+            }), encoding="utf-8")
+            self.tool.execute("apply", folder, self.methodology, self.NEEDS)
+            view = json.loads((views / "stakeholders.json").read_text(encoding="utf-8"))
+            for left_out in ("Stakeholders::ProductManager",
+                             "StakeholderNeeds::ClearRoadmap",
+                             "Stakeholders::InternalStakeholder"):
+                self.assertNotIn(left_out, view["elements"])
+                self.assertNotIn(left_out, view["nodes"])
+            self.assertIn("StakeholderNeeds::SetTargetTemperature", view["elements"])
+            self.assertEqual(view["nodes"]["Stakeholders::Surgeon"], {"x": 11, "y": 22})
+            # The model still defines them.
+            names = [n["name"] for n in self._parsed(folder)["nodes"]]
+            self.assertIn("ProductManager", names)
+            self.assertIn("InternalStakeholder", names)
+
+    def test_a_description_without_a_full_stop_ends_before_the_relation(self):
         register = """
 system: InfusionPump
 stakeholders:
   - name: Surgeon
     description: Uses the device on a patient
+    relation: affected
+  - name: Nurse
+    description: Prepares the device
 """
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             self._write_register(folder, register)
             self.tool.execute("apply", folder, self.methodology)
             text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
-        self.assertIn("Uses the device on a patient. Category: not set.", text)
+        self.assertIn(
+            "doc /* Uses the device on a patient. Relation: Affected by the system. */",
+            text,
+        )
+        # Nothing follows, so the description is written as given.
+        self.assertIn("doc /* Prepares the device */", text)
+        self.assertNotIn("Category:", text)
+
+    def test_doc_text_leaves_out_what_the_relationships_say(self):
+        # Spec 0071: the doc holds only what no relationship holds.
+        register = """
+system: InfusionPump
+stakeholders:
+  - name: Surgeon
+    description: Uses the device on a patient.
+    category: customer
+    needs:
+      - id: NEED-1
+        name: SetTargetTemperature
+        text: The surgeon can set the target tissue temperature.
+        also_stated_by:
+          - Nurse
+  - name: Nurse
+    category: internal
+  - name: Sponsor
+    category: other
+    needs:
+      - id: NEED-2
+        name: LowUnitCost
+        text: The sponsor can sell the device at a low unit cost.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            result = self.tool.execute("apply", folder, self.methodology, self.NEEDS)
+            self.assertEqual(result.code, 0, result.report)
+            model = self._parsed(folder)
+            self.assertEqual(model["warnings"], [])
+            # The category is the specialization, not a sentence.
+            self.assertEqual(
+                node(model, "Surgeon")["doc"], "Uses the device on a patient."
+            )
+            specs = {
+                (e["from"].split("::")[-1], e["to"].split("::")[-1])
+                for e in edges_of(model, "specialization")
+            }
+            self.assertIn(("Surgeon", "Customer"), specs)
+            self.assertIn(("Nurse", "InternalStakeholder"), specs)
+            # Nothing left to say: no doc at all.
+            self.assertFalse(node(model, "Nurse").get("doc"))
+            # Other is in no relationship, so the doc keeps it.
+            self.assertEqual(node(model, "Sponsor")["doc"], "Category: Other.")
+            # Who stated the need is the stakeholder usages, not the doc.
+            self.assertEqual(
+                node(model, "SetTargetTemperature")["doc"],
+                "The surgeon can set the target tissue temperature.",
+            )
+            text = (folder / "stakeholder_needs.sysml").read_text(encoding="utf-8")
+            self.assertIn("stakeholder surgeon : Surgeon;", text)
+            self.assertIn("stakeholder nurse : Nurse;", text)
 
     def test_missing_category_specializes_the_base_stakeholder(self):
         register = """
@@ -6797,7 +7841,7 @@ stakeholders:
                 for e in edges_of(model, "specialization")
             }
             self.assertIn(("Surgeon", "Stakeholder"), specs)
-            self.assertIn("Category: not set.", node(model, "Surgeon")["doc"])
+            self.assertNotIn("Category:", node(model, "Surgeon").get("doc") or "")
             state = self.tool.load_yaml_file(folder / "process" / "stakeholders_state.yaml")
             self.assertEqual(state["status"], "done")
             self.assertEqual(state["stakeholders"][0]["category"], "unset")
@@ -7137,7 +8181,7 @@ stakeholders:
             self.assertIn(("Sponsor", "Stakeholder"), specs)
             self.assertIn(("Surgeon", "Stakeholder"), specs)
             self.assertIn("Category: Other.", node(model, "Sponsor")["doc"])
-            self.assertIn("Category: not set.", node(model, "Surgeon")["doc"])
+            self.assertNotIn("Category:", node(model, "Surgeon").get("doc") or "")
             state = self.tool.load_yaml_file(folder / "process" / "stakeholders_state.yaml")
             categories = {
                 item["name"]: item["category"] for item in state["stakeholders"]
@@ -7200,10 +8244,7 @@ stakeholders:
             self.assertEqual(applied.code, 0)
             model = self._parsed(folder)
             self.assertEqual(model["warnings"], [])
-            self.assertEqual(
-                node(model, "EmptyNeed")["doc"],
-                "Stakeholder: Surgeon (Customer).",
-            )
+            self.assertFalse(node(model, "EmptyNeed").get("doc"))
 
     def test_notes_stay_when_the_activity_is_open(self):
         register = """
@@ -7216,9 +8257,9 @@ stakeholders:
       - id: NEED-1
         name: VagueNeed
         text: The surgeon needs a fast and easy control during the procedure.
-  - name: SystemsEngineer
-    category: internal
-    description: Develops the product.
+  - name: Nurse
+    category: customer
+    description: Prepares the device.
 """
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -7226,7 +8267,7 @@ stakeholders:
             result = self.tool.execute("check", folder, self.methodology, self.NEEDS)
             self.assertEqual(result.code, 2)
             self.assertIn("Status: open", result.report)
-            self.assertIn("SystemsEngineer has no stakeholder need.", result.report)
+            self.assertIn("Nurse has no stakeholder need.", result.report)
             self.assertIn("vague wording ('fast', 'easy')", result.report)
             self.assertIn("'and' may hide two needs", result.report)
             self.assertIn("does not block done", result.report)
@@ -7259,7 +8300,7 @@ class SystemRequirementsTests(unittest.TestCase):
         methodology_id, activity = self.tool.load_methodology(self.methodology)
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "define-system-requirements")
-        self.assertEqual(activity["order"], 6)
+        self.assertEqual(activity["order"], 5)
         self.assertEqual(activity["reference"]["activity"], "CA08")
         self.assertEqual(activity["inputs"]["needs"], "stakeholder_needs.sysml")
         self.assertIn("neither the handbook nor Ulrich and Eppinger", activity["methods"][0]["source"])
@@ -7380,6 +8421,26 @@ class SystemRequirementsTests(unittest.TestCase):
             self.assertIn("and/or", result.report)
             self.assertIn("does not match an EARS pattern", result.report)
             self.assertTrue((folder / "system_requirements.sysml").is_file())
+
+    def test_a_term_nobody_defined_is_a_hint(self):
+        # Spec 0060: typical, normal, and usual stand for something the
+        # requirement does not say.
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._needs(Path(tmp))
+            self._register(folder, [{
+                "id": "REQ-1",
+                "name": "CleanInTime",
+                "need": "NEED-1",
+                "text": (
+                    "The pump shall clean a typical room in 30 minutes "
+                    "under normal load with the usual tools."
+                ),
+            }])
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0)
+            for word in ("typical", "normal", "usual"):
+                self.assertIn(f"REQ-1: vague word '{word}'.", result.report)
+            self.assertNotIn("EARS", result.report.split("Hints:")[1])
 
     def test_untraced_need_stays_open_and_still_writes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -8190,11 +9251,13 @@ class CompetitiveBenchmarkingTests(unittest.TestCase):
     def _register(self, folder, text):
         (folder / "process" / "benchmark.yaml").write_text(text, encoding="utf-8")
 
-    def test_methodology_declares_the_activity_between_needs_and_requirements(self):
+    def test_methodology_declares_the_activity_last_and_optional(self):
         methodology_id, activity = self.tool.load_methodology(self.methodology)
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "benchmark-competitive-products")
-        self.assertEqual(activity["order"], 5)
+        # an optional addition after the core activities (spec 0059)
+        self.assertEqual(activity["order"], 8)
+        self.assertIs(activity["optional"], True)
         self.assertEqual(activity["reference"]["activity"], "CA03")
         self.assertEqual(activity["reference"]["supporting_steps"], ["PDD6-047"])
         self.assertIn("p. 99", activity["methods"][0]["source"])
@@ -8409,17 +9472,17 @@ class SystemArchitectureTests(unittest.TestCase):
         methodology_id, chunks = self.tool.load_methodology(self.methodology)
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(chunks["id"], "decompose-the-system")
-        self.assertEqual(chunks["order"], 7)
+        self.assertEqual(chunks["order"], 6)
         self.assertEqual(chunks["reference"]["activity"], "CA38")
         self.assertEqual(chunks["reference"]["steps"], ["PDD6-079", "PDD6-080"])
         self.assertIn("pp. 193-196", chunks["methods"][0]["source"])
         self.assertEqual(
             [rule["id"] for rule in chunks["method"]["exit"]],
-            ["has-chunks", "each-chunk-described"],
+            ["has-subsystems", "each-part-described"],
         )
         _, interfaces = self.tool.load_methodology(self.methodology, self.INTERFACES)
         self.assertEqual(interfaces["id"], "define-the-interfaces")
-        self.assertEqual(interfaces["order"], 8)
+        self.assertEqual(interfaces["order"], 7)
         self.assertEqual(interfaces["reference"]["activity"], "CA39")
         self.assertEqual(interfaces["reference"]["tasks"], ["INCOSE-082", "INCOSE-103"])
         self.assertEqual(interfaces["reference"]["steps"], ["PDD6-082"])
@@ -8427,7 +9490,7 @@ class SystemArchitectureTests(unittest.TestCase):
         self.assertEqual(interfaces["register"], chunks["register"])
         self.assertEqual(
             [rule["id"] for rule in interfaces["method"]["exit"]],
-            ["each-chunk-connected", "each-context-interaction-assigned"],
+            ["each-subsystem-connected", "each-context-interaction-assigned"],
         )
 
     def test_check_example_is_done_and_does_not_write(self):
@@ -8448,7 +9511,7 @@ class SystemArchitectureTests(unittest.TestCase):
         report = buf.getvalue()
         self.assertEqual(code, 0)
         self.assertIn("Decompose the system is done.", report)
-        self.assertIn("Chunks: 5", report)
+        self.assertIn("Subsystems: 5", report)
         self.assertIn(
             "Requirement coverage (does not block done):\n"
             "  - PowerUnit covers no system requirement.\n",
@@ -8468,6 +9531,149 @@ class SystemArchitectureTests(unittest.TestCase):
         )
         self.assertNotIn("Requirement coverage", report)
         self.assertEqual({path: path.read_bytes() for path in watched}, before)
+
+    def test_a_chunk_cannot_take_the_name_of_a_need(self):
+        """Spec 0067 (REQ-ACTV-027): a chunk named like a need made the
+        need's derivation resolve to the chunk."""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "stakeholder_needs.sysml").write_text(
+                "package StakeholderNeeds {\n"
+                "    requirement def StakeholderNeed;\n"
+                "    requirement <'NEED-6'> RemoteSupport : StakeholderNeed {\n"
+                "        doc /* Help from far away. */\n"
+                "    }\n}\n", encoding="utf-8")
+            chunk = lambda name: {"name": name, "description": f"The {name}."}
+            self._register(folder, {"system": "GreenhouseBox", "chunks": [
+                chunk("Heating"), chunk("RemoteSupport")]})
+            refused = self.tool.execute("apply", folder, self.methodology)
+            self.assertNotEqual(refused.code, 0)
+            self.assertIn(
+                "the name 'RemoteSupport' is already a requirement in package "
+                "StakeholderNeeds: choose another name, such as RemoteSupportModule",
+                refused.report)
+            self.assertEqual(refused.files, [])
+            self._register(folder, {"system": "GreenhouseBox", "chunks": [
+                chunk("Heating"), chunk("RemoteSupportModule")]})
+            self.assertEqual(self.tool.execute("apply", folder, self.methodology).code, 0)
+
+    def test_subsystems_hold_their_components(self):
+        """Spec 0069 (REQ-ACTV-028): the register lists subsystems, each
+        with its components; a component is a part of its subsystem."""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._register(folder, {"system": "GreenhouseBox", "subsystems": [
+                {"name": "Heating", "description": "Keeps the box warm.",
+                 "requirements": [], "components": [
+                     {"name": "Heater", "description": "Turns power into heat."},
+                     {"name": "Fan", "description": "Moves the air.", "components": [
+                         {"name": "FanMotor", "description": "Turns the fan."}]},
+                     "a thermostat",
+                 ]},
+                {"name": "Housing", "description": "Holds the seedlings."},
+            ]})
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0, result.report)
+            self.assertIn("Subsystems: 2, components: 3", result.report)
+            self.assertIn("\n    Heater — Turns power into heat.", result.report)
+            self.assertIn("\n      FanMotor — Turns the fan.", result.report)
+            files = {str(k).replace("\\", "/"): v for k, v in result.files}
+            text = files["architecture.sysml"]
+            heating = text.split("part def Heating {")[1].split("}")[0]
+            self.assertIn("part heater : Heater;", heating)
+            self.assertIn("part fan : Fan;", heating)
+            self.assertIn("Components not modeled yet: a thermostat.", heating)
+            self.assertIn("part fanMotor : FanMotor;", text.split("part def Fan {")[1].split("}")[0])
+            whole = text.split("part def GreenhouseBoxArchitecture")[1]
+            self.assertIn("part heating : Heating;", whole)
+            self.assertNotIn("part fan : Fan;", whole)
+            state = self.tool.load_yaml(files["process/decomposition_state.yaml"])
+            self.assertEqual([s["name"] for s in state["subsystems"]], ["Heating", "Housing"])
+            self.assertEqual([c["name"] for c in state["subsystems"][0]["components"]],
+                             ["Heater", "Fan"])
+            # one subsystem is not a decomposition, however many components
+            self._register(folder, {"system": "GreenhouseBox", "subsystems": [
+                {"name": "Heating", "description": "Keeps the box warm.", "components": [
+                    {"name": "Heater", "description": "Turns power into heat."}]}]})
+            self.assertIn("The register has one subsystem.",
+                          self.tool.execute("check", folder, self.methodology).report)
+            # a component listed twice, or both keys, is refused
+            self._register(folder, {"system": "GreenhouseBox", "subsystems": [
+                {"name": "Heating", "description": "x.", "components": [
+                    {"name": "Fan", "description": "y."}]},
+                {"name": "Fan", "description": "z."}]})
+            self.assertIn("'Fan' is listed twice",
+                          self.tool.execute("check", folder, self.methodology).report)
+            self._register(folder, {"system": "GreenhouseBox", "subsystems": [], "chunks": []})
+            self.assertIn("both subsystems and chunks",
+                          self.tool.execute("check", folder, self.methodology).report)
+
+    def test_an_element_that_is_a_chunk_is_a_part_of_its_chunk(self):
+        """Spec 0066 (REQ-ACTV-026): VacuumMotor listed under CleaningMechanism, and as a
+        chunk of its own, is a part of CleaningMechanism and is drawn
+        below it; no box lands on another."""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            chunk = lambda name, *elements: {
+                "name": name, "description": f"The {name}.", "elements": list(elements)}
+            self._register(folder, {
+                "system": "GreenhouseBox",
+                "chunks": [
+                    chunk("Heating", "Heater", "Fan", "a thermostat"),
+                    chunk("Heater"), chunk("Fan"), chunk("Housing"),
+                ],
+                "interfaces": [{"from": "Fan", "to": "Housing", "item": "Warm air"}],
+            })
+            # an old view whose kept position sits where a new box would go
+            (folder / "views").mkdir()
+            (folder / "views" / "decomposition.json").write_text(json.dumps({
+                "elements": [], "nodes": {"Architecture::Housing": {"x": 60, "y": 700}},
+            }), encoding="utf-8")
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0, result.report)
+            for relative, text in result.files:
+                (folder / relative).parent.mkdir(parents=True, exist_ok=True)
+                (folder / relative).write_text(text, encoding="utf-8")
+            text = (folder / "architecture.sysml").read_text(encoding="utf-8")
+            heating = text.split("part def Heating {")[1].split("}")[0]
+            self.assertIn("part heater : Heater;", heating)
+            self.assertIn("part fan : Fan;", heating)
+            self.assertIn("Components not modeled yet: a thermostat.", heating)
+            whole = text.split("part def GreenhouseBoxArchitecture")[1]
+            self.assertIn("part heating : Heating;", whole)
+            self.assertIn("part housing : Housing;", whole)
+            self.assertNotIn("part heater : Heater;", whole)
+            model, _ = app_mod.load_folder(folder)
+            self.assertEqual(model["warnings"], [])
+            view = json.loads((folder / "views" / "decomposition.json").read_text(encoding="utf-8"))
+            nodes = view["nodes"]
+            self.assertEqual(len(view["elements"]), 5)
+            self.assertEqual(nodes["Architecture::Housing"], {"x": 60, "y": 700})
+            self.assertEqual(nodes["Architecture::Heater"]["y"],
+                             nodes["Architecture::Fan"]["y"])
+            self.assertGreater(nodes["Architecture::Heater"]["y"],
+                               nodes["Architecture::Heating"]["y"])
+            spots = list(nodes.values())
+            for i, a in enumerate(spots):
+                for b in spots[i + 1:]:
+                    self.assertFalse(abs(a["x"] - b["x"]) < self.tool.BOX_W
+                                     and abs(a["y"] - b["y"]) < self.tool.BOX_H, (a, b))
+            # an interface to a nested chunk names its path in the whole
+            # (still open: not every chunk has an interface yet)
+            wired = self.tool.execute("apply", folder, self.methodology, self.INTERFACES)
+            text = dict((str(k).replace("\\", "/"), v) for k, v in wired.files)[
+                "architecture.sysml"]
+            self.assertIn("connect heating.fan to housing", text)
+            # an element in two chunks, or a chunk inside itself, is refused
+            self._register(folder, {"system": "GreenhouseBox", "chunks": [
+                chunk("Heating", "Fan"), chunk("Cooling", "Fan"), chunk("Fan")]})
+            refused = self.tool.execute("apply", folder, self.methodology)
+            self.assertNotEqual(refused.code, 0)
+            self.assertIn("'Fan' is a component of both 'Heating' and 'Cooling'", refused.report)
+            self._register(folder, {"system": "GreenhouseBox", "chunks": [
+                chunk("Heating", "Fan"), chunk("Fan", "Heating")]})
+            refused = self.tool.execute("apply", folder, self.methodology)
+            self.assertIn("is inside itself", refused.report)
 
     def test_apply_reproduces_the_example(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -8549,7 +9755,7 @@ class SystemArchitectureTests(unittest.TestCase):
             })
             result = self.tool.execute("apply", folder, self.methodology)
             self.assertEqual(result.code, 2)
-            self.assertIn("The register has one chunk. A decomposition has at least 2.", result.report)
+            self.assertIn("The register has one subsystem. A decomposition has at least 2.", result.report)
             self.assertIn("Heater has no description.", result.report)
             text = (folder / "architecture.sysml").read_text(encoding="utf-8")
             # No other file names the system, so this one defines it.
@@ -8590,13 +9796,51 @@ class SystemArchitectureTests(unittest.TestCase):
             self.assertEqual(result.code, 1)
             self.assertIn("Model files were not changed.", result.report)
             self.assertIn("'REQ-9' is not a requirement in system_requirements.sysml", result.report)
-            self.assertIn("chunk name 'Gardener' is already a part def in package Stakeholders", result.report)
+            self.assertIn("the name 'Gardener' is already a part def in package Stakeholders", result.report)
             self.assertIn("chunks[2].name must be UpperCamelCase", result.report)
-            self.assertIn("'Fan' is neither a chunk nor a name on the context", result.report)
+            self.assertIn("'Fan' is neither a subsystem, a component, nor a name on the context", result.report)
             self.assertIn("connects Heater to itself", result.report)
             self.assertIn("kind 'sound' is not one of material, energy, signal", result.report)
             self.assertFalse((folder / "architecture.sysml").exists())
             self.assertFalse((folder / "process" / "decomposition_state.yaml").exists())
+
+    def test_interconnections_view_lists_only_connected_chunks(self):
+        """Spec 0074 (REQ-ACTV-029): a subsystem or component no connection
+        touches is not on the interconnections view; with no connection
+        yet, every one is."""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._context(folder, [
+                {"name": "Gardener", "kind": "person", "interaction": "sets the temperature"},
+            ])
+            payload = {
+                "system": "GreenhouseBox",
+                "chunks": [
+                    {"name": "Heater", "description": "Warms the air."},
+                    {"name": "Controller", "description": "Switches the heater."},
+                    {"name": "Lid", "description": "Keeps the warm air in."},
+                ],
+                "interfaces": [],
+            }
+            view_path = folder / "views" / "interconnections.json"
+            self._register(folder, payload)
+            self.tool.execute("apply", folder, self.methodology, self.INTERFACES)
+            view = json.loads(view_path.read_text(encoding="utf-8"))
+            self.assertEqual(view["elements"], [
+                "Architecture::Heater", "Architecture::Controller", "Architecture::Lid"])
+            # Lid only meets something outside the system: no line, no box
+            payload["interfaces"] = [
+                {"from": "Controller", "to": "Heater", "item": "Switching signal"},
+                {"from": "Gardener", "to": "Lid", "item": "Opening"},
+            ]
+            self._register(folder, payload)
+            self.tool.execute("apply", folder, self.methodology, self.INTERFACES)
+            view = json.loads(view_path.read_text(encoding="utf-8"))
+            self.assertEqual(view["elements"],
+                             ["Architecture::Heater", "Architecture::Controller"])
+            self.assertEqual(set(view["nodes"]), set(view["elements"]))
+            self.assertIn("part lid : Lid;",
+                          (folder / "architecture.sysml").read_text(encoding="utf-8"))
 
     def test_interfaces_need_every_chunk_and_every_context_interaction(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -8620,8 +9864,8 @@ class SystemArchitectureTests(unittest.TestCase):
             self._register(folder, payload)
             result = self.tool.execute("apply", folder, self.methodology, self.INTERFACES)
             self.assertEqual(result.code, 2)
-            self.assertIn("Lid has no interface.", result.report)
-            self.assertIn("No chunk carries the interaction with PottingBench.", result.report)
+            self.assertIn("Lid has no interface, and none of its components has one.", result.report)
+            self.assertIn("No subsystem or component carries the interaction with PottingBench.", result.report)
             self.assertNotIn("interaction with Gardener", result.report)
             self.assertTrue((folder / "architecture.sysml").is_file())
             payload["interfaces"].append(
@@ -8649,7 +9893,7 @@ class SystemArchitectureTests(unittest.TestCase):
             template = (folder / "process" / "architecture.yaml").read_text(encoding="utf-8")
             self.assertIn("system: GreenhouseBox", template)
             self.assertIn("# Names on the context: Gardener", template)
-            self.assertIn("chunks: []", template)
+            self.assertIn("subsystems: []", template)
             self.assertFalse((folder / "architecture.sysml").exists())
 
     def test_apply_keeps_positions_and_other_views(self):
@@ -8877,27 +10121,65 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("define stakeholder needs is still open", text)
         self.assertIn("Surgeon has no stakeholder need.", text)
 
-    def test_finished_needs_point_at_the_benchmark(self):
+    def test_finished_needs_point_at_system_requirements(self):
+        # the benchmark is an optional addition, not the next step (spec 0059)
         from assistant.agent import GREETING, opening_text
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             self._done(folder, "stakeholders", "context", "scenarios", "needs")
             text = opening_text(folder)
-        self.assertIn("Next is Benchmark competitive products", text)
-        self.assertIn("from 1 to 5", text)
+        self.assertIn("Define stakeholder needs is finished", text)
+        self.assertIn("Next is Define system requirements", text)
+        self.assertIn("shall", text)
+        self.assertIn("work on another activity first", text)
         self.assertNotIn(GREETING, text)
-        self.assertNotIn("Define system requirements", text)
+        self.assertNotIn("Benchmark", text)
 
-    def test_finished_benchmark_points_at_system_requirements(self):
-        from assistant.agent import GREETING, opening_text
+    def test_finished_core_offers_the_optional_benchmark(self):
+        from assistant import activities
+        from assistant.agent import _handoff_for, current_activity, opening_text
+        bench = activities.BY_ID["benchmark-competitive-products"]
+        self.assertTrue(bench.optional)
+        self.assertIs(activities.ACTIVITIES[-1], bench)
+        self.assertEqual(activities.count_word(), "seven")
+        self.assertIsNone(activities.following(bench))
+        needs = activities.BY_ID["define-stakeholder-needs"]
+        self.assertEqual(activities.following(needs).id, "define-system-requirements")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._done(folder, "stakeholders", "context", "scenarios", "needs",
+                       "system_requirements", "decomposition", "interfaces")
+            self.assertEqual(current_activity(folder), (None, None))
+            text = opening_text(folder)
+            self.assertIn("The seven activities are finished", text)
+            self.assertIn("optional addition is still open: Benchmark competitive products", text)
+            last = activities.BY_ID["define-the-interfaces"]
+            _marker, sentence, nxt = _handoff_for(last, None, folder)
+            self.assertIsNone(nxt)
+            self.assertIn("Benchmark competitive products", sentence)
+            self._done(folder, "benchmark")
+            self.assertNotIn("optional", opening_text(folder))
+            # finishing the benchmark names no next activity
+            _marker, sentence, nxt = _handoff_for(bench, None, folder)
+            self.assertIsNone(nxt)
+            self.assertIn("review or change an activity", sentence)
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             self._done(folder, "stakeholders", "context", "scenarios", "needs", "benchmark")
-            text = opening_text(folder)
-        self.assertIn("Benchmark competitive products is finished", text)
-        self.assertIn("Define system requirements", text)
-        self.assertIn("shall", text)
-        self.assertNotIn(GREETING, text)
+            # a done benchmark does not move the line on
+            self.assertEqual(current_activity(folder)[0].id, "define-system-requirements")
+            _marker, sentence, _nxt = _handoff_for(bench, None, folder)
+            self.assertIn("go back to Define system requirements", sentence)
+
+    def test_prompt_lets_the_team_pick_any_activity_or_just_chat(self):
+        from assistant.agent import system_message
+        with tempfile.TemporaryDirectory() as tmp:
+            prompt = system_message(self.settings(Path(tmp)))["content"]
+        self.assertIn("The order is a\n  suggestion, not a gate", prompt)
+        self.assertIn("any activity at any time", prompt)
+        self.assertIn("Not every message is about an activity", prompt)
+        self.assertIn("Optional additions, at any time: Benchmark competitive products", prompt)
+        self.assertIn("8. Benchmark competitive products (optional; tools benchmark_check", prompt)
 
     def test_state_from_before_the_split_still_counts(self):
         from assistant.agent import opening_text
@@ -8947,7 +10229,7 @@ class AssistantTests(unittest.TestCase):
     def test_every_activity_done_says_so(self):
         from assistant.agent import opening_text
         example = Path(__file__).resolve().parents[1] / "methodology" / "example"
-        self.assertIn("The eight activities are finished", opening_text(example))
+        self.assertIn("The seven activities are finished", opening_text(example))
 
     def test_prompt_names_system_requirements(self):
         from assistant.agent import TOOLS, system_message
@@ -9006,8 +10288,8 @@ class AssistantTests(unittest.TestCase):
         names = [tool["function"]["name"] for tool in TOOLS]
         order = [
             "stakeholder_check", "context_check", "scenarios_check", "needs_check",
-            "benchmark_check", "system_requirements_check", "decomposition_check",
-            "interfaces_check",
+            "system_requirements_check", "decomposition_check", "interfaces_check",
+            "benchmark_check",
         ]
         self.assertEqual([name for name in names if name.endswith("_check")], order)
         for name in order:
@@ -9015,8 +10297,8 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual(len(activities.ACTIVITIES), 8)
         self.assertEqual(
             activities.view_files(),
-            ["stakeholders.json", "context.json", "benchmark.json",
-             "system-requirements.json", "decomposition.json", "interconnections.json"],
+            ["stakeholders.json", "context.json", "system-requirements.json",
+             "decomposition.json", "interconnections.json", "benchmark.json"],
         )
         example = Path(__file__).resolve().parents[1] / "methodology" / "example"
         prompt = system_message(self.settings(example))["content"]
@@ -9025,8 +10307,10 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("Take the people from the", prompt)
         self.assertNotIn("who maintains or disposes of it?", prompt)
         self.assertNotIn("user need", prompt.lower())
-        self.assertIn("8. Define the interfaces (tools interfaces_check, interfaces_apply)", prompt)
-        self.assertIn("5. Benchmark competitive products (tools benchmark_check, benchmark_apply)", prompt)
+        self.assertIn("7. Define the interfaces (tools interfaces_check, interfaces_apply)", prompt)
+        self.assertIn(
+            "8. Benchmark competitive products (optional; tools benchmark_check, "
+            "benchmark_apply)", prompt)
         self.assertIn("Every activity is done.", prompt)
         self.assertLess(
             prompt.index("1. Identify stakeholders"),
@@ -9232,7 +10516,7 @@ class AssistantTests(unittest.TestCase):
                 "system": "GreenhouseBox",
                 "stakeholders": [
                     {"name": "Gardener", "category": "customer", "relation": "affected"},
-                    {"name": "Facilities", "category": "internal"},
+                    {"name": "Facilities", "category": "other"},
                 ],
             }, settings)
             self.assertIn("Identify stakeholders is done.", listed)
@@ -9264,7 +10548,7 @@ class AssistantTests(unittest.TestCase):
                 "system": "GreenhouseBox",
                 "stakeholders": [
                     {"name": "Gardener", "category": "customer"},
-                    {"name": "Facilities", "category": "internal"},
+                    {"name": "Facilities", "category": "other"},
                     {"name": "Supplier", "category": "other"},
                 ],
             }, settings)
@@ -9274,6 +10558,36 @@ class AssistantTests(unittest.TestCase):
             self.assertIn("UnattendedNight", needs)
             self.assertIn("Supplier has no stakeholder need.",
                           run_tool("needs_check", {}, settings))
+
+    def test_needs_apply_refuses_a_need_of_an_internal_stakeholder(self):
+        """Spec 0058: the team's own roles are not asked for needs."""
+        from assistant.tools import run_tool
+        from assistant.activities import ACTIVITIES
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            settings = self.settings(folder)
+            run_tool("stakeholder_apply", {
+                "system": "GreenhouseBox",
+                "stakeholders": [
+                    {"name": "Gardener", "category": "customer"},
+                    {"name": "Developer", "category": "internal"},
+                ],
+            }, settings)
+            refused = run_tool("needs_apply", {"needs": [
+                {"stakeholder": "Gardener", "id": "NEED-1", "name": "WarmSeedlings",
+                 "text": "The gardener needs the seedlings to stay warm."},
+                {"stakeholder": "Developer", "id": "NEED-2", "name": "EasyBuild",
+                 "text": "The developer needs the box to be easy to build."},
+            ]}, settings)
+            self.assertIn("Register was not written.", refused)
+            self.assertIn("'Developer' is an internal stakeholder", refused)
+            done = run_tool("needs_apply", {"needs": [
+                {"stakeholder": "Gardener", "id": "NEED-1", "name": "WarmSeedlings",
+                 "text": "The gardener needs the seedlings to stay warm."},
+            ]}, settings)
+            self.assertIn("Define stakeholder needs is done.", done)
+        needs = next(a for a in ACTIVITIES if a.id == "define-stakeholder-needs")
+        self.assertIn("Do not ask the internal stakeholders", needs.rules)
 
     def test_chunks_and_interfaces_are_two_tools_on_one_register(self):
         from assistant.tools import run_tool
@@ -9290,15 +10604,20 @@ class AssistantTests(unittest.TestCase):
             }, settings)
             early = run_tool("interfaces_apply", {"interfaces": []}, settings)
             self.assertIn("Finish Decompose the system first.", early)
-            one = run_tool("decomposition_apply", {
+            # the old argument name is refused, not silently ignored (spec 0069)
+            old = run_tool("decomposition_apply", {
                 "chunks": [{"name": "Heater", "description": "Warms the air."}],
+            }, settings)
+            self.assertTrue(old.startswith("Rejected: pass subsystems"), old)
+            one = run_tool("decomposition_apply", {
+                "subsystems": [{"name": "Heater", "description": "Warms the air."}],
             }, settings)
             self.assertIn("Status: open", one)
             self.assertIn("A decomposition has at least 2.", one)
             two = run_tool("decomposition_apply", {
-                "chunks": [
+                "subsystems": [
                     {"name": "Heater", "description": "Warms the air.",
-                     "elements": ["Heating mat"]},
+                     "unmodeled": ["Heating mat"]},
                     {"name": "Controller", "description": "Switches the heater."},
                 ],
             }, settings)
@@ -9306,17 +10625,20 @@ class AssistantTests(unittest.TestCase):
             self.assertIn("views/decomposition.json", two)
             saved = (folder / "process" / "architecture.yaml").read_text(encoding="utf-8")
             self.assertIn("system: GreenhouseBox", saved)
+            self.assertIn("subsystems:", saved)
+            self.assertNotIn("chunks:", saved)
+            self.assertIn("- Heating mat", saved)
             bad = run_tool("interfaces_apply", {"interfaces": [
                 {"from": "Controller", "to": "Fan", "item": "Switching signal"},
             ]}, settings)
             self.assertIn("Register was not written.", bad)
-            self.assertIn("'Fan' is neither a chunk nor a name on the context", bad)
+            self.assertIn("'Fan' is neither a subsystem, a component, nor a name on the context", bad)
             inside = run_tool("interfaces_apply", {"interfaces": [
                 {"from": "Controller", "to": "Heater", "item": "Switching signal",
                  "kind": "signal"},
             ]}, settings)
             self.assertIn("Status: open", inside)
-            self.assertIn("No chunk carries the interaction with Gardener.", inside)
+            self.assertIn("No subsystem or component carries the interaction with Gardener.", inside)
             done = run_tool("interfaces_apply", {"interfaces": [
                 {"from": "Controller", "to": "Heater", "item": "Switching signal",
                  "kind": "signal"},
@@ -9328,9 +10650,9 @@ class AssistantTests(unittest.TestCase):
             self.assertIn("connection switchingSignal connect controller to heater {", text)
             self.assertIn("Outside the system: from Gardener: Target temperature.", text)
             self.assertNotIn("connect gardener", text)
-            # Removing a chunk removes the interfaces that ended at it.
+            # Removing a subsystem removes the interfaces that ended at it.
             fewer = run_tool("decomposition_apply", {
-                "chunks": [
+                "subsystems": [
                     {"name": "Controller", "description": "Switches the heater."},
                     {"name": "Lamp", "description": "Lights the seedlings."},
                 ],
@@ -9411,7 +10733,7 @@ class AssistantTests(unittest.TestCase):
 
         text, replies = split_replies(
             "Which use first?\n\n"
-            '[[replies: "CleanClassroom" | PerformMaintenance | Something else | Fourth]]')
+            '[[replies: "CleanClassroom" | PerformMaintenance | Something else]]')
         self.assertEqual(text, "Which use first?")
         self.assertEqual(replies, ["CleanClassroom", "PerformMaintenance", "Something else"])
         self.assertEqual(split_replies("No question here."), ("No question here.", []))
@@ -9427,6 +10749,44 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual(payload["messages"][-1],
                          {"role": "assistant", "content": "Is that list right?"})
         self.assertEqual(payload["suggestions"], ["Yes", "No, change it"])
+
+    def test_every_listed_option_gets_a_chip(self):
+        """Spec 0061: a reply that lists options has one chip for each."""
+        from assistant.agent import MAX_REPLIES, split_replies, system_message
+        from assistant.server import chat_payload
+
+        options = ["CleanClassroom", "PerformMaintenance", "ChargeBattery",
+                   "EmptyDustbin", "UpdateSchedule"]
+        line = "[[replies: " + " | ".join(options + ["Something else"]) + "]]"
+
+        def fake(messages, tools):
+            return {"content": "Which use case first?\n" + line, "tool_calls": []}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = chat_payload(
+                {"messages": [{"role": "user", "content": "Hello"}]},
+                self.settings(Path(tmp)), fake)
+            prompt = system_message(self.settings(Path(tmp)))["content"]
+        # Five options and the way out: six chips, in the order listed.
+        self.assertEqual(payload["suggestions"], options + ["Something else"])
+        self.assertEqual(payload["messages"][-1]["content"], "Which use case first?")
+
+        # The list still has an end.
+        many = [f"Option{number}" for number in range(MAX_REPLIES + 4)]
+        _text, kept = split_replies("Which?\n[[replies: " + " | ".join(many) + "]]")
+        self.assertEqual(kept, many[:MAX_REPLIES])
+
+        # The model is told to do it, and how many the explorer shows.
+        self.assertIn("give one reply for each option", prompt)
+        self.assertIn("Leave no listed\n  option without a reply", prompt)
+        self.assertIn(f"at most {MAX_REPLIES} replies", prompt)
+        self.assertIn(f"at most {MAX_REPLIES - 1} options", prompt)
+
+        # The panel shows what the server sent, not only the first three.
+        js = (SRC / "system_explorer" / "assistant_panel.js").read_text(encoding="utf-8")
+        self.assertIn(f"const MAX_CHIPS = {MAX_REPLIES};", js)
+        self.assertIn(".slice(0, MAX_CHIPS)", js)
+        self.assertNotIn(".slice(0, 3)", js)
 
     def test_finishing_an_activity_puts_the_move_on_chip_first(self):
         from assistant.server import chat_payload
@@ -10941,7 +12301,8 @@ class StakeholderViewEditTests(unittest.TestCase):
                 register)
             self.assertEqual(
                 (folder / "stakeholder_needs.sysml").read_text(encoding="utf-8"), needs)
-            # Only process/*.yaml joins the bare *.sysml files.
+            # Only process/*.yaml joins the bare *.sysml files; a view goes
+            # back only as JSON (spec 0072).
             for name in ("process/../x.yaml", "views/stakeholders.json", "process/a.sysml"):
                 refused = model_edit(folder, {
                     "action": "restore_files", "files": [{"name": name, "text": "x"}],
@@ -10999,7 +12360,7 @@ class StakeholderViewEditTests(unittest.TestCase):
             text = (folder / "stakeholder_needs.sysml").read_text(encoding="utf-8")
             self.assertIn("stakeholder surgeon : Surgeon;", text)
             self.assertIn("stakeholder nurse : Nurse;", text)
-            self.assertIn("Stakeholders: Surgeon (not set), Nurse (not set).", text)
+            self.assertNotIn("Stakeholders: Surgeon", text)
             errors = self.tool.validate_register({
                 "system": "Pump",
                 "stakeholders": [{"name": "Surgeon", "needs": [{
@@ -11386,7 +12747,12 @@ class ProjectLibraryTests(unittest.TestCase):
             info = library.create_empty(owner="ada")
             model, paths = app_mod.load_folder(info["dir"])
             self.assertEqual(model["warnings"], [])
-            self.assertEqual(model["nodes"], [])
+            # the one element is the system (spec 0063): the default name
+            # "New project" is taken by the package, so it gets "System"
+            self.assertEqual(
+                [(n["id"], n["kind"]) for n in model["nodes"]],
+                [("NewProject::NewProjectSystem", "part def")],
+            )
             self.assertEqual(
                 {p.name for p in paths},
                 {"NewProject.sysml", "NewProjectContext.sysml"},
@@ -11404,7 +12770,11 @@ class ProjectLibraryTests(unittest.TestCase):
             self.assertEqual(info["id"], info["dir"].name)
             package = (info["dir"] / "NewProject.sysml").read_text(encoding="utf-8")
             self.assertIn("package NewProject", package)
+            # the name, as a SysML name, is the system part def (spec 0063)
+            self.assertIn("    part def CoolingStudy {", package)
             self.assertNotIn("Cooling Study", package)
+            meta = json.loads((info["dir"] / "project.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["system"], "CoolingStudy")
             with self.assertRaises(projects_mod.ProjectNameError):
                 library.create_empty(name="   ")
             with self.assertRaises(projects_mod.ProjectNameError):
@@ -11876,7 +13246,9 @@ class ProjectServerTests(unittest.TestCase):
         self.assertEqual(meta["id"], created["id"])
         package = (folder / "NewProject.sysml").read_text(encoding="utf-8")
         self.assertIn("package NewProject", package)
+        self.assertIn("part def CoolingStudy", package)
         self.assertNotIn("Cooling Study", package)
+        self.assertEqual(payload["current"]["system"], "CoolingStudy")
         self.assertEqual(self.sentinel.read_bytes(), self.before)
 
     def test_rename_persists_and_rejects_a_bad_name(self):
@@ -11901,9 +13273,16 @@ class ProjectServerTests(unittest.TestCase):
         self.assertEqual(match[0]["name"], "Ward Cooling")
         meta = json.loads((folder / "project.json").read_text(encoding="utf-8"))
         self.assertEqual(meta["name"], "Ward Cooling")
-        self.assertEqual(
-            {p.name: p.read_bytes() for p in folder.glob("*.sysml")}, before_sysml
-        )
+        # the system part def is renamed with the project (spec 0063);
+        # the package and the context file stay
+        self.assertEqual(meta["system"], "WardCooling")
+        self.assertTrue(renamed["modelChanged"])
+        after = {p.name: p.read_text(encoding="utf-8") for p in folder.glob("*.sysml")}
+        self.assertEqual(set(after), set(before_sysml))
+        self.assertIn("package NewProject {", after["NewProject.sysml"])
+        self.assertIn("part def WardCooling {", after["NewProject.sysml"])
+        self.assertEqual((folder / "NewProjectContext.sysml").read_bytes(),
+                         before_sysml["NewProjectContext.sysml"])
         kept = (folder / "project.json").read_bytes()
         for bad in ("", "   ", "\n\t", "z" * (projects_mod.NAME_MAX + 1)):
             status, _, err = self.request(
@@ -12449,10 +13828,16 @@ class ProjectCloudTests(unittest.TestCase):
         self.assertFalse((self.work / "projects" / "Ward Cooling").exists())
         self.assertEqual(self.sentinel.read_bytes(), self.before)
         committed = _git(self.work, "log", "-1", "--name-only", "--pretty=format:")
+        # the system part def is renamed in the same commit (spec 0063)
         self.assertEqual(
-            [line for line in committed.splitlines() if line.strip()],
-            [f"projects/{created['id']}/project.json"],
+            sorted(line for line in committed.splitlines() if line.strip()),
+            [f"projects/{created['id']}/NewProject.sysml",
+             f"projects/{created['id']}/project.json"],
         )
+        package = _git(
+            self.bare, "show", f"main:projects/{created['id']}/NewProject.sysml"
+        )
+        self.assertIn("part def WardCooling", package)
 
     def test_cool_spine_stays_locked_until_the_session_is_unlocked(self):
         os.environ["COOL_SPINE_PASSWORD"] = "dummy-cool-spine"
@@ -13405,12 +14790,75 @@ assistantSetProject("pump");
         self.assertIn("Hello from the server", result["cleared"])
 
 
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ChatFromTheOverviewDomTests(unittest.TestCase):
+    """Spec 0059: an Overview row sends its sentence to the chat; the free
+    chat only opens the panel."""
+
+    def test_say_sends_or_waits_in_the_input_and_focus_opens(self):
+        script = (SRC / "system_explorer" / "assistant_panel.js").read_text(
+            encoding="utf-8")
+        setup = """
+function el(tag, id) {
+  const n = document.createElement(tag);
+  if (id) n.id = id;
+  document.body.appendChild(n);
+  return n;
+}
+el("button", "assistantToggle");
+el("div", "assistantPanel");
+el("div", "assistantMessages");
+el("textarea", "assistantInputText");
+el("button", "assistantSend");
+el("button", "assistantClose");
+el("button", "assistantNewChat");
+window.__sent = [];
+window.fetch = (url, opts) => {
+  if (String(url).indexOf("/api/session") >= 0) {
+    return Promise.resolve({
+      ok: true, status: 200,
+      json: async () => ({
+        messages: [{role: "assistant", content: "Hello"}],
+        configured: true, user: "ada", configMessage: "",
+      }),
+    });
+  }
+  window.__sent.push(JSON.parse(opts.body));
+  return new Promise(() => {});  // the reply never comes: still loading
+};
+%s
+assistantSetProject("say-test");
+(async () => {
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  document.body.classList.remove("assistant-open");
+  assistantFocus();
+  const opened = document.body.classList.contains("assistant-open");
+  const sentAfterFocus = window.__sent.length;
+  assistantSay("Let's start Define system requirements.");
+  const first = window.__sent.map(b => b.messages[b.messages.length - 1].content);
+  assistantSay("Let's review Identify stakeholders.");
+  const waiting = document.getElementById("assistantInputText").value;
+  localStorage.removeItem("sx-chat:ada:say-test");
+  document.getElementById("out").textContent = JSON.stringify({
+    opened, sentAfterFocus, first, count: window.__sent.length, waiting,
+  });
+})();
+""" % script
+        result = run_js(setup, "null")
+        self.assertTrue(result["opened"])
+        self.assertEqual(result["sentAfterFocus"], 0)
+        self.assertEqual(result["first"], ["Let's start Define system requirements."])
+        # while the first reply is on its way the second sentence waits
+        self.assertEqual(result["count"], 1)
+        self.assertEqual(result["waiting"], "Let's review Identify stakeholders.")
+
+
 # The greenhouse conversation in docs/examples/e2e-walkthrough.md.
 # The scripted model replays the tool calls that conversation produces.
 _E2E_DOC = Path(__file__).resolve().parents[1] / "docs" / "examples" / "e2e-walkthrough.md"
 _E2E_PEOPLE = (
     "The system is called GreenhouseBox. Gardener is a customer who uses it. "
-    "Facilities is internal and never touches it. That list is complete."
+    "Facilities looks after the building and never touches it. That list is complete."
 )
 _E2E_BOUNDARY = (
     "It keeps seedlings at a set temperature. Outside it: the Gardener sets the "
@@ -13450,8 +14898,8 @@ _E2E_EXCHANGES = (
     "Those interfaces are complete."
 )
 _E2E_MESSAGES = (
-    _E2E_PEOPLE, _E2E_BOUNDARY, _E2E_USE, _E2E_NEEDS, _E2E_BENCH, _E2E_SHALL,
-    _E2E_CHUNKS, _E2E_EXCHANGES,
+    _E2E_PEOPLE, _E2E_BOUNDARY, _E2E_USE, _E2E_NEEDS, _E2E_SHALL,
+    _E2E_CHUNKS, _E2E_EXCHANGES, _E2E_BENCH,
 )
 _E2E_STAKEHOLDERS = {
     "system": "GreenhouseBox",
@@ -13464,7 +14912,7 @@ _E2E_STAKEHOLDERS = {
         },
         {
             "name": "Facilities",
-            "category": "internal",
+            "category": "other",
             "interacts": False,
             "description": "Looks after the building overnight.",
         },
@@ -13549,7 +14997,7 @@ _E2E_REQUIREMENTS = {
 }
 _E2E_CHUNK_LIST = {
     "system": "GreenhouseBox",
-    "chunks": [
+    "subsystems": [
         {"name": "Heater", "description": "Warms the air.", "requirements": ["REQ-1"]},
         {"name": "Controller",
          "description": "Reads the temperature and switches the heater.",
@@ -13691,7 +15139,9 @@ class EndToEndFlowTests(unittest.TestCase):
 
     def _walk(self, port):
         status, headers, body = _http(
-            port, "POST", "/api/projects", {"name": "Greenhouse"},
+            # the project's name is its system part def (spec 0063), the
+            # one the scripted assistant names in every register
+            port, "POST", "/api/projects", {"name": "Greenhouse Box"},
         )
         self.assertEqual(status, 200, body)
         created = json.loads(body)
@@ -13738,13 +15188,10 @@ class EndToEndFlowTests(unittest.TestCase):
 
         needs, reply = say(_E2E_NEEDS)
         self.assertEqual(needs["view"], "stakeholders")
-        self.assertIn("Next is Benchmark competitive products", reply)
-        self._assert_needs(port, cookie, folder)
-
-        bench, reply = say(_E2E_BENCH)
-        self.assertEqual(bench["view"], "benchmark")
+        # the benchmark is an optional addition (spec 0059)
         self.assertIn("Next is Define system requirements", reply)
-        self._assert_benchmark(port, cookie, folder)
+        self.assertNotIn("Benchmark", reply)
+        self._assert_needs(port, cookie, folder)
 
         requirements, reply = say(_E2E_SHALL)
         self.assertEqual(requirements["view"], "system-requirements")
@@ -13757,8 +15204,17 @@ class EndToEndFlowTests(unittest.TestCase):
 
         exchanges, reply = say(_E2E_EXCHANGES)
         self.assertEqual(exchanges["view"], "interconnections")
-        self.assertIn("eight activities", reply.lower())
+        self.assertIn("seven activities", reply.lower())
+        self.assertIn("optional addition is still open: Benchmark competitive products",
+                      reply)
+        self.assertIn("Let's benchmark the competing products", exchanges["suggestions"])
         self._assert_architecture(port, cookie, folder)
+
+        bench, reply = say(_E2E_BENCH)
+        self.assertEqual(bench["view"], "benchmark")
+        self.assertNotIn("Next is", reply)
+        self.assertIn("review or change an activity", reply)
+        self._assert_benchmark(port, cookie, folder)
 
         status, _, body = _http(port, "GET", "/api/session", cookie=cookie)
         self.assertEqual(status, 200, body)
@@ -13841,7 +15297,13 @@ class EndToEndFlowTests(unittest.TestCase):
         text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
         self.assertIn("part def Gardener", text)
         self.assertIn("part def Facilities", text)
-        self.assertIn("part def GreenhouseBox", text)
+        # the system is the project's own part def (spec 0063): the
+        # stakeholders import it and do not define a second one
+        self.assertNotIn("part def GreenhouseBox", text)
+        self.assertIn("private import NewProject::*;", text)
+        self.assertIn("part greenhouseBox : GreenhouseBox;", text)
+        self.assertIn("part def GreenhouseBox",
+                      (folder / "NewProject.sysml").read_text(encoding="utf-8"))
         view = self._view(port, cookie, "stakeholders")
         # The classification first, then the stakeholders (spec 0039).
         self.assertEqual(
@@ -13849,7 +15311,6 @@ class EndToEndFlowTests(unittest.TestCase):
             [
                 "Stakeholders::Stakeholder",
                 "Stakeholders::Customer",
-                "Stakeholders::InternalStakeholder",
                 "Stakeholders::RegulatoryStakeholder",
                 "Stakeholders::Gardener",
                 "Stakeholders::Facilities",
@@ -13863,14 +15324,16 @@ class EndToEndFlowTests(unittest.TestCase):
         self._state(folder, "context_state.yaml", "define-system-context")
         state = (folder / "process" / "context_state.yaml").read_text(encoding="utf-8")
         self.assertNotIn("hints", state)
-        # The gardener and the system come from the stakeholder list.
+        # The gardener comes from the stakeholder list, the system from
+        # the project's own package (spec 0063).
         text = (folder / "context.sysml").read_text(encoding="utf-8")
         self.assertIn("private import Stakeholders::*;", text)
+        self.assertIn("private import NewProject::*;", text)
         self.assertNotIn("part def Gardener", text)
         self.assertNotIn("part def GreenhouseBox", text)
         view = self._view(port, cookie, "context")
         for element in (
-            "Stakeholders::GreenhouseBox",
+            "NewProject::GreenhouseBox",
             "Stakeholders::Gardener",
             "Context::WeatherStation",
             "Context::PottingBench",
@@ -13881,7 +15344,7 @@ class EndToEndFlowTests(unittest.TestCase):
         model = self._model(port, cookie)
         connectors = edges_of(model, "connector")
         pairs = {(e["from"], e["to"]) for e in connectors}
-        self.assertIn(("Stakeholders::Gardener", "Stakeholders::GreenhouseBox"), pairs)
+        self.assertIn(("Stakeholders::Gardener", "NewProject::GreenhouseBox"), pairs)
         self.assertTrue(any("sets the target temperature" in (e.get("label") or "")
                             for e in connectors))
 
@@ -14489,12 +15952,10 @@ class OneProjectAssistantTests(unittest.TestCase):
                 "Why does each stakeholder care?",
             ])
             _write_state(folder, "needs_state.yaml", GREENHOUSE_STAKEHOLDERS_DONE)
-            self.assertEqual(suggestions(folder), [
-                "The needs are done for now, let's compare the competing products",
-                "Which products do we compete with?",
-                "How well does each one satisfy our needs?",
-            ])
-            _write_state(folder, "benchmark_state.yaml", "status: done\n")
+            # the benchmark is optional (spec 0059): the requirements follow
+            self.assertIn(
+                "The needs are done for now, let's write the first system requirements",
+                suggestions(folder))
             _write_state(folder, "system_requirements_state.yaml",
                          GREENHOUSE_REQUIREMENTS_OPEN)
             self.assertEqual(
@@ -14510,10 +15971,14 @@ class OneProjectAssistantTests(unittest.TestCase):
             _write_state(folder, "decomposition_state.yaml", "status: done\n")
             self.assertEqual(suggestions(folder)[:2], [
                 "The decomposition is done for now, let's define the "
-                "interfaces between the chunks",
-                "Which chunks work together?",
+                "interfaces between the subsystems",
+                "Which subsystems work together?",
             ])
             _write_state(folder, "interfaces_state.yaml", "status: done\n")
+            self.assertEqual(suggestions(folder)[:2], [
+                "Let's benchmark the competing products",
+                "Review the requirements of GreenhouseBox"])
+            _write_state(folder, "benchmark_state.yaml", "status: done\n")
             self.assertEqual(
                 suggestions(folder)[0], "Review the requirements of GreenhouseBox")
             for state in ("x: [", "- just\n- a list\n"):
@@ -14898,7 +16363,12 @@ class ActivityMethodTests(unittest.TestCase):
         self.assertIn(("SetTargetTemperature", "ControlsTheTemperature"), refines)
         self.assertIn(("ReachWearParts", "EasyToService"), refines)
         need = node(model, "SetTargetTemperature")
-        self.assertIn("Primary need: Controls the temperature.", need["doc"])
+        # The refine edge says which primary need it is (spec 0071).
+        self.assertNotIn("Primary need:", need["doc"])
+        self.assertEqual(
+            node(model, "ControlsTheTemperature")["doc"],
+            "Primary need: Controls the temperature.",
+        )
         self.assertIn("Importance: 5 of 5.", need["doc"])
         self.assertIn("In their words: I can't look away.", need["doc"])
         view = json.loads((self.folder / "views" / "stakeholders.json").read_text("utf-8"))
@@ -15222,6 +16692,29 @@ class LiveRunFindingTests(unittest.TestCase):
         self.assertIn("only when a tool\n  in this turn did it", content)
         self.assertIn("writes the activity view of each use case", content)
 
+    def test_prompt_tells_the_assistant_to_challenge_an_open_answer(self):
+        # Spec 0060: an answer that leaves something open is questioned
+        # before it is recorded, once, and the team may keep it as it is.
+        from assistant.agent import system_message
+        content = system_message(self.settings)["content"]
+        general = content.split("Rules for all activities:")[1]
+        self.assertIn("Challenge before you record.", general)
+        self.assertIn("a word two people could read differently", general)
+        self.assertIn("Do not fill the gap with a value of your own.", general)
+        self.assertIn("lets the team keep the answer as it is", general)
+        self.assertIn("Push once on each point.", general)
+        self.assertIn("do not hold back an\n  apply because of it", general)
+        self.assertIn("reports a hint or a wording note, tell the team", general)
+        # the general rule stands before the rule that asks for confirmation
+        self.assertLess(
+            general.index("Challenge before you record."),
+            general.index("only after the team has confirmed what it writes"),
+        )
+        # how strict: a requirement must be testable, a need may stay loose
+        self.assertIn("agree on pass or fail", general)
+        self.assertIn("A requirement the team keeps open is still written", general)
+        self.assertIn("Do not ask for numbers or test\n  conditions here", general)
+
     def test_unset_category_is_not_written_as_null(self):
         from assistant.tools import _clean_stakeholders
         people = _clean_stakeholders([{"name": "Gardener"}, {"name": "Seller", "category": "other"}])
@@ -15432,6 +16925,522 @@ class ContextEditDomTests(unittest.TestCase):
 
     def test_other_view_hides_the_bar(self):
         self.assertIn("hidden", self.bar(self.render("Logical Architecture")))
+
+
+class EditBarTests(unittest.TestCase):
+    """Spec 0057: every diagram's edit bar is the same toolbar."""
+
+    def test_every_edit_bar_is_the_same_toolbar(self):
+        page = VIEWER_HTML.read_text(encoding="utf-8")
+        bars = {
+            "activityBar": ("Edit activity", ["addLaneBtn", "addActivityBtn"],
+                            ["actConnectBtn", "actDecisionBtn", "actForkBtn",
+                             "actRenameBtn", "actDeleteBtn"], "activityHint"),
+            "stakeholderBar": ("Edit stakeholders", ["shAddBtn", "shNeedBtn"],
+                               ["shConnectBtn", "shDisconnectBtn"], "stakeholderHint"),
+            "contextBar": ("Edit context", ["addEntityBtn"], [], "contextHint"),
+        }
+        for bar_id, (label, adds, selects, hint) in bars.items():
+            m = re.search(r'<div id="%s"([^>]*)>(.*?)</div>' % bar_id, page, re.S)
+            self.assertIsNotNone(m, bar_id)
+            attrs, inner = m.group(1), m.group(2)
+            self.assertIn('class="editbar hidden"', attrs, bar_id)
+            self.assertIn('role="toolbar"', attrs, bar_id)
+            self.assertIn('aria-label="%s"' % label, attrs, bar_id)
+            ids = re.findall(r'id="([^"]+)"', inner)
+            # add buttons, then (when there are any) a divider and the
+            # selection buttons, then the hint last
+            self.assertEqual(ids, adds + selects + [hint], bar_id)
+            if selects:
+                sep = inner.index("editbar-sep")
+                self.assertLess(inner.index(adds[-1]), sep, bar_id)
+                self.assertLess(sep, inner.index(selects[0]), bar_id)
+            for sel in selects:
+                self.assertRegex(inner, r'id="%s" disabled' % sel)
+            self.assertRegex(inner, r'<span id="%s" class="editbar-hint" '
+                             r'role="status">' % hint)
+        css = page.split("/* One edit bar for every diagram (spec 0057)")[1]
+        css = css.split(".editbar.hidden")[0]
+        self.assertIn("top: calc(var(--bar) + 10px)", css)
+        self.assertIn("left: 50%", css)
+        self.assertIn("translateX(-50%)", css)
+        self.assertIn(".editbar-hint.bad { color:", page)
+        self.assertIn("body.connecting .editbar-hint {", page)
+        # no bar keeps its own styling or its own error class
+        self.assertNotIn("#contextBar button", page)
+        self.assertNotIn('classList.toggle("err"', page)
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+    def test_fit_leaves_room_below_a_shown_edit_bar(self):
+        js = viewer_js("function canvasTop()", "const TREE_WIDTH")
+        setup = "\n".join([
+            "function chromeTop() { return 49; }",
+            'document.body.insertAdjacentHTML("beforeend",'
+            ' \'<div id="a" class="editbar"></div><div id="b" class="editbar hidden"></div>\');',
+            "const a = document.getElementById('a');",
+            "a.getClientRects = () => [1];",
+            "a.getBoundingClientRect = () => ({ bottom: 101 });",
+            js,
+            "const shown = canvasTop();",
+            "a.classList.add('hidden');",
+            "const none = canvasTop();",
+        ])
+        got = run_js(setup, "({ shown, none })")
+        self.assertEqual(got, {"shown": 109, "none": 49})
+
+
+# ----------------------------------------------------------------------
+# Spec 0063: the project is its system part def
+# ----------------------------------------------------------------------
+
+from system_explorer import system_element as system_mod  # noqa: E402
+
+
+class ProjectSystemTests(unittest.TestCase):
+    """The project's name is a part def, the description is its doc."""
+
+    def _project(self, root, name="Vaccum Cleaner"):
+        library = projects_mod.ProjectLibrary(root)
+        info = library.create_empty(name=name)
+        return library, info, info["dir"]
+
+    def test_the_name_becomes_a_sysml_name(self):
+        self.assertEqual(system_mod.identifier("Vaccum Cleaner"), "VaccumCleaner")
+        self.assertEqual(system_mod.identifier("day-care vacuum"), "DayCareVacuum")
+        self.assertEqual(system_mod.identifier("3d printer"), "System3dPrinter")
+        self.assertEqual(system_mod.identifier("  !! "), "SystemOfInterest")
+        # a package or a name the activities write is not taken over
+        self.assertEqual(system_mod.identifier("New project"), "NewProjectSystem")
+        self.assertEqual(system_mod.identifier("context"), "ContextSystem")
+        self.assertEqual(system_mod.identifier("Robot", taken={"robot"}), "RobotSystem")
+
+    def test_the_description_is_the_doc_in_the_project_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _library, _info, folder = self._project(Path(tmp))
+            path = system_mod.write_doc(folder, "VaccumCleaner",
+                                        "  A robot that {cleans}\n day care rooms. ")
+            self.assertEqual(path.name, "NewProject.sysml")
+            model, _ = app_mod.load_folder(folder)
+            self.assertEqual(model["warnings"], [])
+            self.assertEqual(system_mod.read_doc(model, "VaccumCleaner"),
+                             "A robot that {cleans} day care rooms.")
+            # a second edit replaces the doc, and keeps what else is there
+            text = path.read_text(encoding="utf-8").replace(
+                "    }\n}", "        attribute mass : Real;\n    }\n}")
+            path.write_text(text, encoding="utf-8")
+            system_mod.write_doc(folder, "VaccumCleaner", "Second.")
+            text = path.read_text(encoding="utf-8")
+            self.assertEqual(text.count("doc /*"), 1)
+            self.assertIn("doc /* Second. */", text)
+            self.assertIn("attribute mass : Real;", text)
+            # an empty description takes the doc away
+            system_mod.write_doc(folder, "VaccumCleaner", "")
+            self.assertNotIn("doc /*", path.read_text(encoding="utf-8"))
+            with self.assertRaises(system_mod.SystemError_):
+                system_mod.write_doc(folder, "VaccumCleaner", "a */ b")
+            with self.assertRaises(system_mod.SystemError_):
+                system_mod.write_doc(folder, "VaccumCleaner", "x" * 401)
+            # a def an activity writes is not edited by hand
+            (folder / "stakeholders.sysml").write_text(
+                "// Generated from process/stakeholders.yaml\n"
+                "package Stakeholders {\n    part def Teacher {\n    }\n}\n",
+                encoding="utf-8")
+            with self.assertRaises(system_mod.SystemError_):
+                system_mod.write_doc(folder, "Teacher", "x")
+
+    def test_rename_changes_identifiers_and_ids_not_prose(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            library, info, folder = self._project(Path(tmp))
+            (folder / "stakeholders.sysml").write_text(
+                "// Generated for VaccumCleaner\n"
+                "package Stakeholders {\n"
+                "    private import NewProject::*;\n"
+                "    part def OperationalContext {\n"
+                "        doc /* VaccumCleaner and the people around it. */\n"
+                "        part vaccumCleaner : VaccumCleaner;\n"
+                "    }\n}\n", encoding="utf-8")
+            (folder / "process").mkdir()
+            (folder / "process" / "stakeholders.yaml").write_text(
+                "system: VaccumCleaner\nstakeholders:\n  - name: Teacher\n"
+                "    description: Uses the VaccumCleaner daily\n", encoding="utf-8")
+            (folder / "views").mkdir()
+            (folder / "views" / "stakeholders.json").write_text(json.dumps({
+                "elements": ["NewProject::VaccumCleaner"],
+                "nodes": {"Stakeholders::OperationalContext::vaccumCleaner": {"x": 1}},
+            }), encoding="utf-8")
+            renamed = library.rename(info["id"], "Robo Vac")
+            self.assertEqual(renamed["name"], "Robo Vac")
+            self.assertEqual(
+                sorted(p.name for p in renamed["files"]),
+                ["NewProject.sysml", "project.json", "stakeholders.json",
+                 "stakeholders.sysml", "stakeholders.yaml"])
+            text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
+            self.assertIn("part roboVac : RoboVac;", text)
+            self.assertIn("doc /* VaccumCleaner and the people around it. */", text)
+            self.assertIn("// Generated for VaccumCleaner", text)
+            register = (folder / "process" / "stakeholders.yaml").read_text(encoding="utf-8")
+            self.assertIn("system: RoboVac\n", register)
+            self.assertIn("Uses the VaccumCleaner daily", register)
+            view = json.loads((folder / "views" / "stakeholders.json").read_text(encoding="utf-8"))
+            self.assertEqual(view["elements"], ["NewProject::RoboVac"])
+            self.assertIn("Stakeholders::OperationalContext::roboVac", view["nodes"])
+            model, _ = app_mod.load_folder(folder)
+            self.assertEqual(model["warnings"], [])
+            self.assertEqual(system_mod.name_of(folder), "RoboVac")
+            # a name the model already uses is refused, and nothing changes
+            with self.assertRaises(system_mod.SystemError_):
+                system_mod.rename(folder, "RoboVac", "OperationalContext")
+            self.assertIn("part def RoboVac",
+                          (folder / "NewProject.sysml").read_text(encoding="utf-8"))
+            # the project's name follows to one the model has not taken
+            again = library.rename(info["id"], "Operational Context")
+            self.assertEqual(again["system"], "OperationalContextSystem")
+
+    def test_a_copied_example_keeps_its_model_on_rename(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            library = projects_mod.ProjectLibrary(Path(tmp))
+            info = library.copy_example()
+            self.assertIsNone(system_mod.name_of(info["dir"]))
+            renamed = library.rename(info["id"], "Clinic Pump")
+            self.assertEqual([p.name for p in renamed["files"]], ["project.json"])
+
+    def test_the_overview_reads_and_writes_the_system_doc(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            library, info, folder = self._project(root)
+            library.default_id = info["id"]
+            server = ThreadingHTTPServer(
+                ("127.0.0.1", 0),
+                make_handler(root, root / "layout.json", library=library))
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            port = server.server_address[1]
+            status, headers, body = _http(port, "GET", "/api/overview")
+            self.assertEqual(status, 200, body)
+            cookie = _cookie_pair(headers["Set-Cookie"])
+            data = json.loads(body)
+            self.assertEqual(data["system"],
+                             {"name": "VaccumCleaner", "doc": "", "editable": True})
+            self.assertEqual(data["summary"], "")
+            status, _, body = _http(port, "POST", "/api/overview",
+                                    {"op": "describe", "summary": "Cleans day care rooms."},
+                                    cookie)
+            self.assertEqual(status, 200, body)
+            self.assertEqual(json.loads(body)["summary"], "Cleans day care rooms.")
+            self.assertIn("doc /* Cleans day care rooms. */",
+                          (folder / "NewProject.sysml").read_text(encoding="utf-8"))
+            self.assertFalse((folder / "overview.json").exists())
+            status, _, body = _http(port, "POST", "/api/overview",
+                                    {"op": "describe", "summary": "bad */ text"}, cookie)
+            self.assertEqual(status, 400, body)
+            status, _, body = _http(port, "POST", "/api/projects/rename",
+                                    {"name": "Robo Vac"}, cookie)
+            self.assertEqual(status, 200, body)
+            self.assertEqual(json.loads(body)["system"], "RoboVac")
+            self.assertTrue(json.loads(body)["modelChanged"])
+            status, _, body = _http(port, "GET", "/api/overview", cookie=cookie)
+            self.assertEqual(json.loads(body)["system"]["name"], "RoboVac")
+            self.assertEqual(json.loads(body)["summary"], "Cleans day care rooms.")
+
+    def test_a_write_that_makes_a_warning_tells_the_assistant(self):
+        """Spec 0067 (REQ-ACTV-027): the explorer's new warnings follow the
+        tool's result, so the assistant can fix a clash in the same turn."""
+        from assistant.tools import run_tool
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "Needs.sysml").write_text(
+                "package Needs {\n    requirement def StakeholderNeed;\n"
+                "    requirement <'NEED-1'> Pump : StakeholderNeed;\n}\n",
+                encoding="utf-8")
+            settings = SimpleNamespace(model_folder=folder)
+            out = run_tool("add_model_element", {"element_type": "part", "name": "Valve"},
+                           settings)
+            self.assertNotIn("warns", out)
+            out = run_tool("add_model_element", {"element_type": "part", "name": "Pump"},
+                           settings)
+            self.assertIn("The explorer now warns about the model:", out)
+            self.assertIn("ambiguous name 'Pump'", out)
+            # a warning that was there before is not repeated
+            out = run_tool("add_model_element", {"element_type": "part", "name": "Hose"},
+                           settings)
+            self.assertNotIn("warns", out)
+
+    def test_the_chat_edits_the_system_and_keeps_to_it(self):
+        from assistant.agent import _one_project_rule, TOOLS
+        from assistant.tools import run_tool
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            _library, _info, folder = self._project(Path(tmp))
+            settings = SimpleNamespace(model_folder=folder, project_name="Vaccum Cleaner")
+            self.assertIn("edit_system", {t["function"]["name"] for t in TOOLS})
+            self.assertIn("the part def VaccumCleaner", _one_project_rule(settings))
+            # a register that names another system is refused
+            out = run_tool("context_apply", {"system": "Hoover"}, settings)
+            self.assertTrue(out.startswith("Rejected"), out)
+            self.assertIn("edit_system", out)
+            out = run_tool("edit_system", {"name": "RoboVac",
+                                           "description": "Cleans rooms."}, settings)
+            self.assertIn("Renamed the system VaccumCleaner to RoboVac", out)
+            meta = json.loads((folder / "project.json").read_text(encoding="utf-8"))
+            self.assertEqual((meta["name"], meta["system"]), ("Robo Vac", "RoboVac"))
+            text = (folder / "NewProject.sysml").read_text(encoding="utf-8")
+            self.assertIn("part def RoboVac {", text)
+            self.assertIn("doc /* Cleans rooms. */", text)
+            out = run_tool("edit_system", {"name": "not a name"}, settings)
+            self.assertTrue(out.startswith("Not written"), out)
+
+
+def _example_project(folder):
+    """A copy of the whole worked example: registers, state, SysML, views."""
+    example = Path(__file__).resolve().parents[1] / "methodology" / "example"
+    dest = Path(folder) / "project"
+    shutil.copytree(example, dest)
+    return dest
+
+
+def _model_nodes(folder):
+    model, _paths = app_mod.load_folder(Path(folder))
+    return model["nodes"]
+
+
+def _folder_texts(folder):
+    folder = Path(folder)
+    return {p.relative_to(folder).as_posix(): p.read_text(encoding="utf-8")
+            for p in folder.rglob("*") if p.is_file() and p.suffix in (".sysml", ".yaml", ".json")}
+
+
+HAND_WRITTEN = """
+package Shop {
+    part def Pump {
+        doc /* Moves the fluid. */
+        part valve : Valve;
+    }
+    part def Valve;
+    // part def Valve is mentioned in this comment
+}
+"""
+
+
+class ElementEditTests(unittest.TestCase):
+    """Spec 0072: the detail sheet edits an element's name and description."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tool = _load_stakeholder_tool()
+
+    def _first_need(self, folder):
+        register = self.tool.load_yaml_file(Path(folder) / "process" / "stakeholders.yaml")
+        for person in register["stakeholders"]:
+            for need in person.get("needs") or []:
+                return person, need
+        self.fail("the example has no need")
+
+    def _node(self, folder, name, kind=None):
+        for n in _model_nodes(folder):
+            if n["name"] == name and (kind is None or n["kind"] == kind):
+                return n
+        self.fail(f"no node {name}")
+
+    def test_need_text_edit_writes_the_register_and_regenerates(self):
+        from system_explorer.element_edit import apply_edit
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = _example_project(tmp)
+            _person, need = self._first_need(folder)
+            node = self._node(folder, need["name"])
+            result = apply_edit(folder, {"id": node["id"], "doc": "The pump shall be quiet."})
+            self.assertTrue(result["ok"], result)
+            self.assertIn("process/stakeholders.yaml", result["changed"])
+            self.assertIn("stakeholder_needs.sysml", result["changed"])
+            _person, again = self._first_need(folder)
+            self.assertEqual(again["text"], "The pump shall be quiet.")
+            self.assertIn("The pump shall be quiet.",
+                          (folder / "stakeholder_needs.sysml").read_text(encoding="utf-8"))
+            # the register keeps its comment header
+            self.assertTrue((folder / "process" / "stakeholders.yaml").read_text(
+                encoding="utf-8").startswith("# Input for two activities"))
+            self.assertEqual(result["id"], node["id"])
+
+    def test_rename_in_register_renames_references_and_view_ids(self):
+        from system_explorer.element_edit import apply_edit
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = _example_project(tmp)
+            person, _need = self._first_need(folder)
+            old = person["name"]
+            node = self._node(folder, old, "part def")
+            view_before = (folder / "views" / "stakeholders.json").read_text(encoding="utf-8")
+            self.assertIn(node["id"], view_before)
+            result = apply_edit(folder, {"id": node["id"], "name": "LeadSurgeon"})
+            self.assertTrue(result["ok"], result)
+            new_id = result["id"]
+            self.assertTrue(new_id.endswith("::LeadSurgeon"), new_id)
+            self.assertEqual(result["renamed"][node["id"]], new_id)
+            names = [p["name"] for p in self.tool.load_yaml_file(
+                folder / "process" / "stakeholders.yaml")["stakeholders"]]
+            self.assertIn("LeadSurgeon", names)
+            self.assertNotIn(old, names)
+            # no register and no SysML names the old element any more
+            for rel, text in _folder_texts(folder).items():
+                register = rel.startswith("process/") and "state" not in rel
+                if not (register or rel.endswith(".sysml")):
+                    continue
+                code = "\n".join(line for line in text.splitlines()
+                                 if not line.lstrip().startswith(("#", "//")))
+                code = re.sub(r"/\*.*?\*/", "", code, flags=re.S)
+                self.assertIsNone(re.search(rf"\b{old}\b", code), rel)
+            view = json.loads((folder / "views" / "stakeholders.json").read_text(encoding="utf-8"))
+            self.assertIn(new_id, view["elements"])
+            self.assertNotIn(node["id"], view["elements"])
+            model, _ = app_mod.load_folder(folder)
+            self.assertEqual(model.get("warnings") or [], [])
+
+    def test_hand_written_element_doc_and_rename(self):
+        from system_explorer.element_edit import apply_edit, info
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "shop.sysml").write_text(HAND_WRITTEN, encoding="utf-8")
+            (folder / "views").mkdir()
+            (folder / "views" / "main.json").write_text(json.dumps({
+                "name": "Main", "elements": ["Shop::Pump", "Shop::Valve"],
+                "nodes": {"Shop::Valve": {"x": 5, "y": 6}},
+                "hiddenEdges": ["typing|Shop::Pump::valve|Shop::Valve|"]}), encoding="utf-8")
+            (folder / "layout.json").write_text(json.dumps(
+                {"docs": {"Shop::Valve": "valve.pdf"}}), encoding="utf-8")
+            got = info(folder, "Shop::Pump")
+            self.assertTrue(got["editable"], got)
+            self.assertEqual(got["doc"], "Moves the fluid.")
+            self.assertEqual(got["source"], "shop.sysml")
+            result = apply_edit(folder, {"id": "Shop::Pump", "doc": "Moves saline."})
+            self.assertTrue(result["ok"], result)
+            text = (folder / "shop.sysml").read_text(encoding="utf-8")
+            self.assertIn("doc /* Moves saline. */", text)
+            self.assertNotIn("Moves the fluid", text)
+            # a def with no body gets one
+            result = apply_edit(folder, {"id": "Shop::Valve", "name": "CheckValve",
+                                         "doc": "Lets fluid one way."})
+            self.assertTrue(result["ok"], result)
+            text = (folder / "shop.sysml").read_text(encoding="utf-8")
+            self.assertIn("part def CheckValve {", text)
+            self.assertIn("doc /* Lets fluid one way. */", text)
+            self.assertIn("part valve : CheckValve;", text)
+            self.assertIn("// part def Valve is mentioned in this comment", text)
+            self.assertEqual(result["renamed"], {"Shop::Valve": "Shop::CheckValve"})
+            view = json.loads((folder / "views" / "main.json").read_text(encoding="utf-8"))
+            self.assertEqual(view["elements"], ["Shop::Pump", "Shop::CheckValve"])
+            self.assertEqual(view["nodes"], {"Shop::CheckValve": {"x": 5, "y": 6}})
+            self.assertEqual(view["hiddenEdges"], ["typing|Shop::Pump::valve|Shop::CheckValve|"])
+            layout = json.loads((folder / "layout.json").read_text(encoding="utf-8"))
+            self.assertEqual(layout["docs"], {"Shop::CheckValve": "valve.pdf"})
+            names = {f["name"] for f in result["files"]}
+            self.assertEqual(names, {"shop.sysml", "views/main.json", "layout.json"})
+
+    def test_refusals_write_nothing(self):
+        from system_explorer.element_edit import apply_edit
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "shop.sysml").write_text(HAND_WRITTEN, encoding="utf-8")
+            before = _folder_texts(folder)
+            for body, words in (
+                ({"id": "Shop::Pump", "name": "bad name"}, "not a SysML name"),
+                ({"id": "Shop::Pump", "name": "Valve"}, "already has an element"),
+                ({"id": "Shop::Pump", "doc": "a */ b"}, "/*"),
+                ({"id": "Shop::Pump", "doc": "x" * 2001}, "longer"),
+                ({"id": "Shop::Nope", "doc": "x"}, "no element"),
+                ({"id": "Shop::Pump", "doc": "Moves the fluid."}, "No change"),
+            ):
+                result = apply_edit(folder, body)
+                self.assertFalse(result["ok"], body)
+                self.assertIn(words, result["error"])
+            self.assertEqual(_folder_texts(folder), before)
+
+    def test_info_reads_the_register_value(self):
+        from system_explorer.element_edit import info
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = _example_project(tmp)
+            _person, need = self._first_need(folder)
+            node = self._node(folder, need["name"])
+            got = info(folder, node["id"])
+            self.assertTrue(got["editable"], got)
+            self.assertEqual(got["source"], "process/stakeholders.yaml")
+            self.assertEqual(got["doc"], " ".join(need["text"].split()))
+            self.assertEqual(got["name"], need["name"])
+
+    def test_restore_files_accepts_views_and_layout(self):
+        from system_explorer.model_edit import restore_files
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            result = restore_files(folder, [
+                {"name": "views/main.json", "text": "{}"},
+                {"name": "layout.json", "text": "{}"},
+            ])
+            self.assertTrue(result["ok"], result)
+            self.assertTrue((folder / "views" / "main.json").is_file())
+            for bad in ("views/../x.json", "views/Main.json", "other.json"):
+                self.assertFalse(restore_files(folder, [{"name": bad, "text": "{}"}])["ok"], bad)
+
+    def test_element_info_and_edit_over_http(self):
+        with ServerFixture() as srv:
+            got = json.loads(srv.get("/api/element?id=" + urllib.request.quote("TestPkg::Reqs::Fast")))
+            self.assertTrue(got["editable"], got)
+            self.assertEqual(got["doc"], "Robot shall be fast.")
+            out = json.loads(srv.post("/api/model/edit", {
+                "action": "edit_element", "id": "TestPkg::Reqs::Fast",
+                "doc": "Robot shall be very fast."}))
+            self.assertTrue(out["ok"], out)
+            self.assertEqual(out["changed"], ["model.sysml"])
+            self.assertIn("Robot shall be very fast.",
+                          srv.model_path.read_text(encoding="utf-8"))
+            model = json.loads(srv.get("/api/model"))
+            fast = next(n for n in model["nodes"] if n["id"] == "TestPkg::Reqs::Fast")
+            self.assertEqual(fast["doc"], "Robot shall be very fast.")
+            missing = json.loads(srv.get("/api/element?id=Nope"))
+            self.assertFalse(missing["editable"])
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class DetailSheetEditTests(unittest.TestCase):
+    """Spec 0072: the sheet's Edit button and the page's id move."""
+
+    SHEET_DOM = (
+        '<aside id="sheet"><button id="editSheet" hidden></button>'
+        '<h2 id="sheetName"></h2><p id="sheetKind"></p><p id="sheetDoc"></p>'
+        '<a id="docLink"></a></aside>'
+    )
+
+    def _run(self, editable, expr):
+        js = viewer_js(
+            "// ------------------------------------------------------- detail sheet",
+            "// ------------------------------------------------------- detail sheet end")
+        setup = "\n".join([
+            'document.body.insertAdjacentHTML("beforeend", '
+            + json.dumps(self.SHEET_DOM) + ");",
+            "let model = " + json.dumps({
+                "nodes": [{"id": "P::Motor", "name": "Motor", "kind": "part def",
+                           "doc": "Spins."}], "edges": []}) + ";",
+            "let layout = { docs: {} };",
+            "let nodes = {};",
+            "function selectNode() {}",
+            "function centerOn() {}",
+            f"function overviewEditable() {{ return {json.dumps(editable)}; }}",
+            js,
+            "showSheet('P::Motor');",
+        ])
+        return run_js(setup, expr)
+
+    def test_sheet_has_an_edit_button(self):
+        got = self._run(True, "({ hidden: document.getElementById('editSheet').hidden,"
+                              " id: sheetId })")
+        self.assertFalse(got["hidden"])
+        self.assertEqual(got["id"], "P::Motor")
+        got = self._run(False, "({ hidden: document.getElementById('editSheet').hidden })")
+        self.assertTrue(got["hidden"])
+
+    def test_remap_moves_ids_keys_and_hidden_edges(self):
+        got = self._run(True, "remapIds({ elements: ['P::A', 'P::B'], nodes: { 'P::A': 1 },"
+                              " hiddenEdges: ['typing|P::A|P::B|'] }, { 'P::A': 'P::C' })")
+        self.assertEqual(got, {"elements": ["P::C", "P::B"], "nodes": {"P::C": 1},
+                               "hiddenEdges": ["typing|P::C|P::B|"]})
 
 
 if __name__ == "__main__":

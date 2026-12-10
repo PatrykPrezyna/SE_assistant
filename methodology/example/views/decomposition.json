@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "Decomposition",
-  "description": "The system and the chunks it is split into.",
+  "description": "The system, its subsystems, and their components.",
   "elements": [
     "Architecture::InfusionPumpArchitecture",
     "Architecture::OperatorPanel",

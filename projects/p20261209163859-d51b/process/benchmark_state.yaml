@@ -1,0 +1,77 @@
+# Written by competitive_benchmarking.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: benchmark-competitive-products
+method: perceived-satisfaction
+status: done
+register: process/benchmark.yaml
+system: DayCareVacuumCleaner
+outputs:
+  - benchmark.sysml
+  - views/benchmark.json
+needs:
+  - id: NEED-1
+    name: QuickCleanup
+  - id: NEED-2
+    name: ReducedWorkload
+  - id: NEED-7
+    name: SafetyAndCompliance
+  - id: NEED-8
+    name: BudgetEfficiency
+  - id: NEED-9
+    name: TeacherSatisfaction
+  - id: NEED-3
+    name: IntuitiveMaintenance
+  - id: NEED-4
+    name: RepairInstructions
+  - id: NEED-5
+    name: DiagnosticSupport
+  - id: NEED-6
+    name: RemoteSupport
+  - id: NEED-10
+    name: ProductManagerSupport
+  - id: NEED-11
+    name: MechanicalEngineerSupport
+  - id: NEED-12
+    name: SoftwareEngineerSupport
+products:
+  - name: TraditionalManualCleaning
+    rated:
+      - NEED-1
+      - NEED-2
+      - NEED-7
+      - NEED-8
+      - NEED-9
+      - NEED-3
+      - NEED-4
+      - NEED-5
+      - NEED-6
+      - NEED-10
+      - NEED-11
+      - NEED-12
+  - name: CommercialVacuumCleaner
+    rated:
+      - NEED-1
+      - NEED-2
+      - NEED-7
+      - NEED-8
+      - NEED-9
+      - NEED-3
+      - NEED-4
+      - NEED-5
+      - NEED-6
+      - NEED-10
+      - NEED-11
+      - NEED-12
+exit:
+  - id: has-product
+    met: true
+    text: At least one competing product is listed.
+  - id: each-product-described
+    met: true
+    text: Every product has a one-line description.
+  - id: each-need-rated
+    met: true
+    text: Every product is rated against every stakeholder need.
+  - id: each-product-has-lesson
+    met: true
+    text: Every product has a note on what the team takes from it.

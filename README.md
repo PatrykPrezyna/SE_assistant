@@ -74,8 +74,8 @@ a pre-commit or CI gate. `--print` dumps the parsed model as JSON.
 
 ## Example model (for testing)
 
-The installed package includes two example models. **Example** in the
-toolbar offers both. The files live inside the package, so a
+The installed package includes two example models. **Projects** in the
+toolbar lists both under **Examples**. The files live inside the package, so a
 `pip install` of this tool carries them. Opening an example does not
 modify that copy. In a workspace, the first edit saves a copy under
 `projects/`.
@@ -256,6 +256,9 @@ Cloud Run) with the same environment variables.
    - `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`: from step 3
    - `ALLOWED_USERS`: leave empty to let in every collaborator on the model
      repo, or list GitHub logins (`alice,bob`)
+   - `GUEST_SIGN_IN`: leave unset to let anyone with the URL sign in as a
+     guest by typing a name; their saves are committed as
+     `<name> (guest)`. Set `0` to allow GitHub collaborators only.
    - `COOL_SPINE_PASSWORD`: optional. When set, Cool Spine (the
      spine-cooling files at the workspace root) asks for this password
      before it can be opened, viewed, or edited, including over the API
@@ -278,8 +281,9 @@ Cloud Run) with the same environment variables.
    `PatrykPrezyna/cool-spine-model`), `MODEL_PATH` (default `.`, the repo
    root) and `GITHUB_BRANCH` are set in `render.yaml`. Click **Apply**.
 5. **Check it.** The deploy log ends with `Serving
-   PatrykPrezyna/cool-spine-model:. on port 8080`. Open the URL: you are
-   sent to GitHub to sign in and land on the explorer's home page.
+   PatrykPrezyna/cool-spine-model:. on port 8080`. Open the URL: the
+   sign-in page asks for a name (guest) or offers **Sign in with GitHub**,
+   and then you land on the explorer's home page.
 6. **Invite teammates.** Model repo → Settings → Collaborators → *Add
    people*. Once they accept, they can sign in. If you set `ALLOWED_USERS`,
    add their logins there instead.
