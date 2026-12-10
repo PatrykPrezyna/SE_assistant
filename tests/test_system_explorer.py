@@ -2229,6 +2229,36 @@ class ViewApiTests(unittest.TestCase):
         self.assertEqual(listed[0]["kind"], "activity")
         self.assertEqual(listed[0]["activityOwner"], "ActPkg::Interaction")
 
+    def test_creating_an_activity_view_that_exists_returns_the_one_on_disk(self):
+        """REQ-VIEW-050 (spec 0079): the assistant wrote the activity view
+        while the page held an older list; opening the activity must not
+        make activity-interaction-2."""
+        self.srv.views_dir.mkdir(parents=True, exist_ok=True)
+        (self.srv.views_dir / "activity-interaction.json").write_text(json.dumps({
+            "version": 1, "name": "Activity — Interaction", "kind": "activity",
+            "activityOwner": "ActPkg::Interaction", "elements": [],
+            "nodes": {"ActPkg::Interaction::act::a": {"x": 5, "y": 6}},
+        }), encoding="utf-8")
+        before = (self.srv.views_dir / "activity-interaction.json").read_text(encoding="utf-8")
+        created = json.loads(self.srv.post("/api/views", {
+            "name": "Activity — Interaction",
+            "kind": "activity",
+            "activityOwner": "ActPkg::Interaction",
+            "description": "Swimlane activity diagram.",
+        }))
+        self.assertEqual(created["id"], "activity-interaction")
+        self.assertEqual(created["activityOwner"], "ActPkg::Interaction")
+        self.assertEqual(sorted(p.name for p in self.srv.views_dir.glob("*.json")),
+                         ["activity-interaction.json"])
+        self.assertEqual(
+            (self.srv.views_dir / "activity-interaction.json").read_text(encoding="utf-8"),
+            before)
+        # another use case still gets its own view
+        other = json.loads(self.srv.post("/api/views", {
+            "name": "Activity — Other", "kind": "activity",
+            "activityOwner": "ActPkg::Other"}))
+        self.assertEqual(other["id"], "activity-other")
+
     def test_a_save_from_an_older_copy_keeps_what_the_file_has_since(self):
         """REQ-VIEW-045: the assistant regenerated the view while the page
         held the old copy; a pan or a drag in that page must not put the
@@ -12964,6 +12994,164 @@ class DeepLinkDomTests(unittest.TestCase):
             srv.close()
 
 
+class ReviewTests(unittest.TestCase):
+    """Spec 0081: the review form's questions and the e-mail it composes."""
+
+    def test_compose_lists_every_question_and_answer(self):
+        from system_explorer import review as review_mod
+        self.assertEqual(len(review_mod.QUESTIONS), 6)
+        mail = review_mod.compose({
+            "q1": {"answer": "yes", "reason": "The service technician."},
+            "q2": {"answer": "maybe", "reason": "x" * 5000},
+            "q4": "not a dict",
+            "about": {"role": "Engineer", "se": "have used it",
+                      "years": "12", "industry": "Medical"},
+            "remarks": "Nice tool.",
+            "extra": "ignored",
+        }, to="review@example.org", project="Vacuum", link="http://h/?project=p1",
+            reviewer="Anna")
+        self.assertEqual(mail["subject"], "Expert review: Vacuum")
+        body = mail["body"]
+        self.assertIn("Project: Vacuum\nLink: http://h/?project=p1\n"
+                      "Name given on the link: Anna\n", body)
+        for number, (_qid, text) in enumerate(review_mod.QUESTIONS, start=1):
+            self.assertIn(f"{number}. {text}", body)
+        self.assertIn("Answer: yes\nReason: The service technician.", body)
+        # an answer that is not yes / in part / no is not answered
+        self.assertEqual(body.count("Answer: not answered"), 5)
+        self.assertIn("x" * review_mod.FIELD_MAX, body)
+        self.assertNotIn("x" * (review_mod.FIELD_MAX + 1), body)
+        self.assertIn("Your role: Engineer", body)
+        self.assertIn("Experience with systems engineering: have used it", body)
+        self.assertIn("Other remarks\nNice tool.", body)
+        self.assertNotIn("ignored", body)
+        self.assertTrue(mail["mailto"].startswith(
+            "mailto:review@example.org?subject=Expert%20review%3A%20Vacuum&body="))
+        self.assertIn("%0D%0A", mail["mailto"])
+        self.assertNotIn("\n", mail["mailto"])
+
+    def test_review_address_is_checked(self):
+        from system_explorer import review as review_mod
+        self.assertEqual(review_mod.review_address(" a@b.org "), "a@b.org")
+        for bad in ("", None, "nobody", "a b@c.org", "a@b@c", "a@b.org\nBcc: x@y"):
+            self.assertEqual(review_mod.review_address(bad), "", bad)
+
+    def test_review_api_is_off_without_an_address(self):
+        with ServerFixture() as srv:
+            config = json.loads(srv.get("/api/review"))
+            self.assertFalse(config["enabled"])
+            self.assertEqual(config["to"], "")
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                srv.post("/api/review/mail", {"answers": {}})
+            self.assertEqual(caught.exception.code, 404)
+
+    def test_review_api_serves_questions_and_composes_mail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "model.sysml").write_text(SAMPLE, encoding="utf-8")
+            server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(
+                folder, folder / "layout.json", review_email="review@example.org"))
+            port = server.server_address[1]
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                status, _, body = _http(port, "GET", "/api/review")
+                self.assertEqual(status, 200)
+                config = json.loads(body)
+                self.assertTrue(config["enabled"])
+                self.assertEqual(config["to"], "review@example.org")
+                self.assertEqual([q["id"] for q in config["questions"]],
+                                 ["q1", "q2", "q3", "q4", "q5", "q6"])
+                self.assertEqual(config["answers"], ["yes", "in part", "no"])
+                self.assertEqual(config["about"][-1]["choices"],
+                                 ["none", "have used it", "have introduced it"])
+                before = sorted(p.name for p in folder.rglob("*"))
+                status, _, body = _http(port, "POST", "/api/review/mail", {
+                    "answers": {"q3": {"answer": "in part", "reason": "Power."}},
+                    "project": "Box"})
+                self.assertEqual(status, 200, body)
+                mail = json.loads(body)
+                self.assertEqual(mail["to"], "review@example.org")
+                self.assertIn("Answer: in part\nReason: Power.", mail["body"])
+                # composing writes nothing
+                self.assertEqual(sorted(p.name for p in folder.rglob("*")), before)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class NameOnLinkDomTests(unittest.TestCase):
+    """Spec 0080: a project link asks for the name before the project shows."""
+
+    def test_a_project_link_asks_for_the_name_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            library = projects_mod.ProjectLibrary(root)
+            info = library.create_empty(name="Cooling Study")
+            library.default_id = info["id"]
+            server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(
+                root, root / "layout.json", library=library))
+            url = f"http://127.0.0.1:{server.server_address[1]}"
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                dom = dump_dom(url + f"/?project={info['id']}")
+                self.assertRegex(dom, r'<div id="nameScreen">')
+                self.assertIn('id="nameProject">Cooling Study<', dom)
+                # opened without a link, the project shows at once
+                dom = dump_dom(url + "/")
+                self.assertRegex(dom, r'<div id="nameScreen" hidden')
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ReviewDomTests(unittest.TestCase):
+    """Spec 0081: the Review dialog shows the six questions and reads them back."""
+
+    def test_review_button_opens_the_six_questions(self):
+        from system_explorer import review as review_mod
+        code = viewer_js("// Spec 0081: the review form",
+                         'document.getElementById("reviewBtn").addEventListener')
+        setup = (
+            "document.body.innerHTML = '<div id=modalOverlay class=hidden>"
+            "<div id=modalBox><div id=modalHead></div><div id=modalBody></div>"
+            "<div id=modalFoot></div></div></div>"
+            "<button id=reviewBtn hidden></button><pre id=out></pre>';\n"
+            "const modalOverlay = document.getElementById('modalOverlay');\n"
+            "const modalHead = document.getElementById('modalHead');\n"
+            "const modalBody = document.getElementById('modalBody');\n"
+            "const modalFoot = document.getElementById('modalFoot');\n"
+            "function closeMenus() {}\nfunction closeModal() {}\n"
+            "function flash() {}\nfunction storedPersonName() { return ''; }\n"
+            "function escapeHtml(s) { return String(s).replace(/&/g, '&amp;')"
+            ".replace(/</g, '&lt;').replace(/>/g, '&gt;')"
+            ".replace(/\"/g, '&quot;'); }\n"
+            + code
+            + "\nreviewConfig = "
+            + json.dumps(review_mod.review_config("review@example.org"))
+            + ";\ntry { localStorage.removeItem(REVIEW_DRAFT_KEY); } catch (err) {}\nopenReviewForm();\n"
+            "document.querySelector('input[name=rv-q2][value=\"in part\"]').checked = true;\n"
+            "document.getElementById('rv-q2-reason').value = 'Noise.';\n"
+            "document.querySelector('input[name=rv-about-se][value=none]').checked = true;\n"
+            "const read = readReviewForm();\n"
+        )
+        result = run_js(setup, "{questions: document.querySelectorAll('.rv-q').length,"
+                        " radios: document.querySelectorAll('.rv-q input[type=radio]').length,"
+                        " open: !document.getElementById('modalOverlay').classList.contains('hidden'),"
+                        " send: !!document.getElementById('reviewSend'),"
+                        " copy: !!document.getElementById('reviewCopy'),"
+                        " q2: read.q2, se: read.about.se, q1: read.q1.answer}")
+        self.assertEqual(result["questions"], 6)
+        self.assertEqual(result["radios"], 18)
+        self.assertTrue(result["open"])
+        self.assertTrue(result["send"])
+        self.assertTrue(result["copy"])
+        self.assertEqual(result["q2"], {"answer": "in part", "reason": "Noise."})
+        self.assertEqual(result["se"], "none")
+        self.assertEqual(result["q1"], "")
+
+
 # ----------------------------------------------------------------------
 # Projects (spec 0004) and the bundled insulin pump
 # ----------------------------------------------------------------------
@@ -13001,6 +13189,46 @@ def _http(port, method, path, body=None, cookie=None):
 
 
 class ProjectLibraryTests(unittest.TestCase):
+    def test_record_person_adds_and_refreshes_a_name(self):
+        """Spec 0080: project.json lists who opened the project, newest first."""
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            library = projects_mod.ProjectLibrary(Path(tmp))
+            info = library.create_empty(name="Cooling Study")
+            meta_path = Path(tmp) / "projects" / info["id"] / "project.json"
+            with patch.object(projects_mod, "_now",
+                              return_value="2026-12-10T10:00:00Z"):
+                first = library.record_person(
+                    info["id"], "  Anna \n<b>Example</b> ")
+            self.assertEqual(first["name"], "Anna bExample/b")
+            self.assertEqual(first["files"], [meta_path.resolve()])
+            with patch.object(projects_mod, "_now",
+                              return_value="2026-12-10T11:00:00Z"):
+                library.record_person(info["id"], "Ben")
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            self.assertEqual(meta["name"], "Cooling Study")
+            self.assertEqual([p["name"] for p in meta["people"]],
+                             ["Ben", "Anna bExample/b"])
+            # the same name, case ignored, is refreshed, not added
+            with patch.object(projects_mod, "_now",
+                              return_value="2026-12-10T12:00:00Z"):
+                library.record_person(info["id"], "anna bexample/b")
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            self.assertEqual(len(meta["people"]), 2)
+            self.assertEqual(meta["people"][0], {
+                "name": "anna bexample/b",
+                "first": "2026-12-10T10:00:00Z",
+                "last": "2026-12-10T12:00:00Z",
+            })
+            listed = [p for p in library.list_projects() if p["id"] == info["id"]][0]
+            self.assertEqual(listed["people"][0]["name"], "anna bexample/b")
+            with self.assertRaises(projects_mod.ProjectNameError):
+                library.record_person(info["id"], " \t ")
+            with self.assertRaises(FileNotFoundError):
+                library.record_person("no-such-project", "Anna")
+            with self.assertRaises(FileNotFoundError):
+                library.record_person("example", "Anna")
+
     def test_empty_project_is_a_package_and_a_context_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             library = projects_mod.ProjectLibrary(Path(tmp))
@@ -13387,6 +13615,38 @@ class ProjectServerTests(unittest.TestCase):
 
     def request(self, method, path, body=None, cookie=None):
         return _http(self.port, method, path, body, cookie)
+
+    def test_presence_records_the_name_in_project_json(self):
+        """Spec 0080: the name given on a link is stored and listed."""
+        project_id = self.library.default_id
+        status, _, body = self.request(
+            "POST", f"/api/projects/presence?project={project_id}",
+            {"name": "Anna Example"})
+        self.assertEqual(status, 200, body)
+        answer = json.loads(body)
+        self.assertTrue(answer["recorded"])
+        self.assertEqual(answer["people"][0]["name"], "Anna Example")
+        meta = json.loads((self.root / "projects" / project_id / "project.json")
+                          .read_text(encoding="utf-8"))
+        self.assertEqual(meta["people"][0]["name"], "Anna Example")
+        status, _, listed = self.request("GET", f"/api/projects?project={project_id}")
+        payload = json.loads(listed)
+        self.assertEqual(payload["current"]["people"][0]["name"], "Anna Example")
+        status, _, err = self.request(
+            "POST", f"/api/projects/presence?project={project_id}", {"name": "  "})
+        self.assertEqual(status, 400, err)
+        self.assertEqual(self.sentinel.read_bytes(), self.before)
+
+    def test_presence_records_nothing_for_an_example(self):
+        """Spec 0080: an example or Cool Spine has no project.json to write."""
+        for project_id in ("example", "repository"):
+            status, _, body = self.request(
+                "POST", f"/api/projects/presence?project={project_id}",
+                {"name": "Anna"})
+            self.assertEqual(status, 200, body)
+            self.assertEqual(json.loads(body), {"recorded": False})
+        self.assertEqual(self.sentinel.read_bytes(), self.before)
+        self.assertFalse((self.root / "projects" / "example").exists())
 
     def test_startup_project_is_empty_and_root_model_is_unchanged(self):
         status, headers, body = self.request("GET", "/api/model")
@@ -14023,6 +14283,19 @@ class ProjectCloudTests(unittest.TestCase):
             )
             self.assertEqual(self.sentinel.read_bytes(), self.before)
             self.assertFalse(layout.exists())
+
+    def test_presence_is_committed(self):
+        """Spec 0080: the name is committed with the project, as the user."""
+        cookie = self.login()
+        status, _, listed = self.request("GET", "/api/projects", cookie=cookie)
+        project_id = json.loads(listed)["current"]["id"]
+        status, _, body = self.request(
+            "POST", "/api/projects/presence", {"name": "Anna Example"}, cookie)
+        self.assertEqual(status, 200, body)
+        shown = _git(self.bare, "show", f"main:projects/{project_id}/project.json")
+        self.assertIn('"name": "Anna Example"', shown)
+        message = _git(self.bare, "log", "-1", "--format=%s")
+        self.assertEqual(message.strip(), "Anna Example opened the project")
 
     def test_named_create_and_rename_are_committed(self):
         cookie = self.login()

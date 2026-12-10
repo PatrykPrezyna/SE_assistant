@@ -157,4 +157,14 @@ package SystemRequirements {
         end #original ::> MaintenanceCostReduction;
         end #derive ::> ToolFreeWearParts;
     }
+
+    requirement <'REQ-16'> ApplianceSafetyStandard : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall comply with IEC 60335-2-2, the safety standard for vacuum cleaners, robotic cleaners included. */
+    }
+
+    #derivation connection {
+        end #original ::> ApplianceSafetyCompliance;
+        end #derive ::> ApplianceSafetyStandard;
+    }
 }

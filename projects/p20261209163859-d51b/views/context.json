@@ -6,7 +6,7 @@
     "Stakeholders::DayCareVacuumCleaner",
     "Stakeholders::CleaningPersonnel",
     "Stakeholders::Teacher",
-    "Context::FacilityTechnician",
+    "Stakeholders::FacilityTechnician",
     "Stakeholders::ServiceTeam",
     "Context::Classroom",
     "Context::Storage",
@@ -30,9 +30,9 @@
       "x": 540,
       "y": 32
     },
-    "Context::FacilityTechnician": {
-      "x": 886,
-      "y": 215
+    "Stakeholders::FacilityTechnician": {
+      "x": 834,
+      "y": 202
     },
     "Stakeholders::ServiceTeam": {
       "x": 880,
@@ -43,20 +43,20 @@
       "y": 542
     },
     "Context::Storage": {
-      "x": 710,
-      "y": 666
+      "x": 772,
+      "y": 656
     },
     "Context::Hallway": {
       "x": 540,
-      "y": 712
+      "y": 693
     },
     "Context::ChargingStation": {
-      "x": 370,
-      "y": 666
+      "x": 307,
+      "y": 659
     },
     "Context::MaintenanceApp": {
-      "x": 246,
-      "y": 542
+      "x": 224,
+      "y": 522
     },
     "Context::WasteDisposal": {
       "x": 200,
@@ -67,15 +67,15 @@
       "y": 154
     },
     "Context::Shelves": {
-      "x": 370,
-      "y": 78
+      "x": 275,
+      "y": 68
     }
   },
   "hiddenEdges": [],
   "view": {
-    "tx": -96.41090021691974,
-    "ty": 103.62848624934861,
-    "s": 1.0278741865509762
+    "tx": -139.7800861141011,
+    "ty": 131.68555540448244,
+    "s": 0.9581270182992464
   },
   "options": {
     "attrs": true,

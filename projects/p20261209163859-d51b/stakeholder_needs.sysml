@@ -1,7 +1,6 @@
 // Generated from process/stakeholders.yaml by stakeholder_analysis.py. Edit the register and run the tool again. Hand edits are overwritten.
 package StakeholderNeeds {
     private import Stakeholders::*;
-    private import Context::*;
 
     requirement def StakeholderNeed {
         doc /* A need stated by one stakeholder, before it is turned into a system requirement. */
@@ -45,6 +44,11 @@ package StakeholderNeeds {
     requirement <'NEED-3'> IntuitiveMaintenance : StakeholderNeed {
         doc /* The system must provide intuitive maintenance interfaces and clear procedures for routine maintenance tasks. */
         stakeholder facilityTechnician : FacilityTechnician;
+    }
+
+    requirement <'NEED-13'> ApplianceSafetyCompliance : StakeholderNeed {
+        doc /* The product must meet the safety rules for electrical appliances, including robotic cleaners, before it may be sold. */
+        stakeholder productSafetyAuthority : ProductSafetyAuthority;
     }
 
     requirement <'NEED-4'> RepairInstructions : StakeholderNeed {

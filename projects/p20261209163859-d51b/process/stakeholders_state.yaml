@@ -38,8 +38,14 @@ stakeholders:
     interacts: true
     needs:
       - NEED-3
+  - name: ProductSafetyAuthority
+    category: regulatory
+    relation: influences
+    interacts: false
+    needs:
+      - NEED-13
   - name: ServiceTeam
-    category: customer
+    category: internal
     relation: supports
     interacts: true
     needs:

@@ -60,4 +60,8 @@ requirements:
     name: ToolFreeWearParts
     need: NEED-8b
     text: The DayCareVacuumCleaner shall allow the FacilityTechnician to replace every wear part without tools and without a service visit.
+  - id: REQ-16
+    name: ApplianceSafetyStandard
+    need: NEED-13
+    text: The DayCareVacuumCleaner shall comply with IEC 60335-2-2, the safety standard for vacuum cleaners, robotic cleaners included.
 system: DayCareVacuumCleaner

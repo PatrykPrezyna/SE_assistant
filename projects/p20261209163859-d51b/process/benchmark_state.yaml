@@ -2,7 +2,7 @@
 methodology: product-development
 activity: benchmark-competitive-products
 method: perceived-satisfaction
-status: done
+status: open
 register: process/benchmark.yaml
 system: DayCareVacuumCleaner
 outputs:
@@ -25,6 +25,8 @@ needs:
     name: TeacherSatisfaction
   - id: NEED-3
     name: IntuitiveMaintenance
+  - id: NEED-13
+    name: ApplianceSafetyCompliance
   - id: NEED-4
     name: RepairInstructions
   - id: NEED-5a
@@ -74,8 +76,11 @@ exit:
     met: true
     text: Every product has a one-line description.
   - id: each-need-rated
-    met: true
+    met: false
     text: Every product is rated against every stakeholder need.
+    detail:
+      - TraditionalManualCleaning has no rating for NEED-13.
+      - CommercialVacuumCleaner has no rating for NEED-13.
   - id: each-product-has-lesson
     met: true
     text: Every product has a note on what the team takes from it.

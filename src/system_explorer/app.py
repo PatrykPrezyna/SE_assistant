@@ -52,7 +52,7 @@ from .projects import (
     read_project_cookie,
 )
 from .request_guard import BadRequestBody, local_refusal, read_json_body
-from . import overview, system_element, traceability
+from . import overview, review, system_element, traceability
 from .version import __version__
 
 # Assistant imports are done on-demand to avoid circular dependencies
@@ -1352,7 +1352,7 @@ def _slugify(name, existing):
 
 
 def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings=None,
-                 library=None):
+                 library=None, review_email=""):
     """Build the request handler class for `folder`.
 
     `cloud` is None for the local tool. When the server is hosted (see
@@ -1368,7 +1368,11 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
     mode, or local ``--workspace``). Without it, `folder` is the single
     model, as before. The Projects menu still lists the packaged
     examples, read-only, in that mode.
+
+    `review_email` turns on the Review form (spec 0081): the address the
+    reviewers' answers are sent to. Empty means no Review button.
     """
+    review_email = review.review_address(review_email)
 
     class Handler(BaseHTTPRequestHandler):
         user = None  # signed-in user dict in cloud mode (see _gate)
@@ -1736,6 +1740,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     "readOnly": False,
                 }))
                 return
+            if path == "/api/projects/presence":
+                self._record_presence(body)
+                return
             if path == "/api/projects/rename":
                 if library is None:
                     self.send_error(400, "this folder is a single model")
@@ -1826,6 +1833,33 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 "protected": bool(shown.get("protected")),
             }))
 
+        def _record_presence(self, body):
+            """Record who opened the project from a link (spec 0080)."""
+            if self._project_is_locked():
+                self._send_locked()
+                return
+            project = self.project or {}
+            project_id = project.get("id")
+            if (library is None or not project_id
+                    or not library._is_project(project_id)):
+                # an example, Cool Spine, or a single-model folder
+                self._send(json.dumps({"recorded": False}))
+                return
+            try:
+                info = library.record_person(project_id, body.get("name"))
+            except ProjectNameError:
+                self.send_error(400, "enter your name")
+                return
+            except FileNotFoundError:
+                self.send_error(404, "project not found")
+                return
+            self._saved(info["files"], f"{info['name']} opened the project")
+            self._send(json.dumps({
+                "recorded": True,
+                "name": info["name"],
+                "people": info["people"],
+            }))
+
         def _unlock_project(self, body):
             """Check the open project's password and remember that on the session.
 
@@ -1856,6 +1890,25 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 "id": project_id,
                 "name": project.get("name") or "",
             }))
+
+        def _review_mail(self):
+            """Compose the review e-mail (spec 0081). Writes nothing."""
+            if not review_email:
+                self._discard_body()
+                self.send_error(404, "no review address is set")
+                return
+            try:
+                body = self._read_json_body(empty={})
+            except BadRequestBody as exc:
+                self.send_error(exc.status, exc.message)
+                return
+            body = body if isinstance(body, dict) else {}
+            self._send(json.dumps(review.compose(
+                body.get("answers"), to=review_email,
+                project=body.get("project") or "",
+                link=body.get("link") or "",
+                reviewer=body.get("reviewer") or "",
+            )))
 
         def _assistant_for_request(self):
             if not assistant_settings or self.model_folder is None:
@@ -2121,7 +2174,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             if not self._project_is_locked():
                 return False
             if path in ("/", "/assistant_panel.css", "/assistant_panel.js",
-                        "/api/projects"):
+                        "/api/projects", "/api/review"):
                 return False
             return True
 
@@ -2149,6 +2202,8 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     self.send_error(404)
             elif path == "/api/projects":
                 self._send(json.dumps(self._projects_payload()))
+            elif path == "/api/review":
+                self._send(json.dumps(review.review_config(review_email)))
             elif path == "/api/session" and assistant_settings:
                 if not self._check_assistant_auth():
                     self.send_error(401, "Authentication required")
@@ -2414,6 +2469,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             if path == "/api/projects" or path.startswith("/api/projects/"):
                 self._projects_post(path)
                 return
+            if path == "/api/review/mail":
+                self._review_mail()
+                return
             if self._project_is_locked():
                 self._send_locked()
                 return
@@ -2637,6 +2695,29 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 if kind == traceability.KIND and not description:
                     description = traceability.DESCRIPTION
                 self.views_dir.mkdir(parents=True, exist_ok=True)
+                # One activity view per use case (spec 0079): the page's
+                # list can be older than the folder, e.g. after the
+                # assistant wrote the view, so return the one on disk.
+                if kind == "activity" and activity_owner:
+                    for p in sorted(self.views_dir.glob("*.json")):
+                        try:
+                            other = json.loads(p.read_text(encoding="utf-8"))
+                        except (OSError, ValueError):
+                            continue
+                        if (isinstance(other, dict)
+                                and other.get("activityOwner") == activity_owner):
+                            elements = other.get("elements")
+                            self._send(json.dumps(self._note_switch({
+                                "id": p.stem,
+                                "name": other.get("name", p.stem),
+                                "description": other.get("description", ""),
+                                "elementCount": len(elements)
+                                if isinstance(elements, list) else 0,
+                                "kind": other.get("kind") or "bdd",
+                                "activityOwner": activity_owner,
+                                "order": view_order(p.stem, other),
+                            })))
+                            return
                 existing = {p.stem for p in self.views_dir.glob("*.json")}
                 view_id = _slugify(name, existing)
                 data = {"version": 1, "name": name, "elements": [], "nodes": {},
@@ -2828,6 +2909,12 @@ def main():
              "with no .sysml files does this without the flag. Existing "
              "files in the folder stay put and can be opened as Cool Spine.",
     )
+    ap.add_argument(
+        "--review-email", metavar="ADDRESS",
+        default=os.environ.get("REVIEW_EMAIL", ""),
+        help="show the Review form, whose answers are e-mailed to ADDRESS "
+             "(default: the REVIEW_EMAIL environment variable)",
+    )
     args = ap.parse_args()
 
     folder = Path(args.folder).resolve()
@@ -2899,6 +2986,12 @@ def main():
     except (ImportError, ModuleNotFoundError):
         print("SE assistant module not available; chat panel will be disabled")
 
+    review_email = review.review_address(args.review_email)
+    if args.review_email and not review_email:
+        print(f"warning: not an e-mail address, Review is off: {args.review_email}")
+    elif review_email:
+        print(f"Review form on: answers are e-mailed to {review_email}")
+
     class _ExplorerServer(ThreadingHTTPServer):
         # HTTPServer defaults this True so a restart can bind during
         # TIME_WAIT. On Windows that also lets a *second* explorer bind
@@ -2910,7 +3003,7 @@ def main():
         server = _ExplorerServer(
             ("127.0.0.1", args.port),
             make_handler(folder, layout_path, assistant_settings=assistant_settings,
-                         library=library),
+                         library=library, review_email=review_email),
         )
     except OSError as exc:
         print(f"Port {args.port} is already in use — another explorer is "

@@ -49,8 +49,17 @@ stakeholders:
     relation: affected
     description: Responsible for routine maintenance, troubleshooting, system diagnostics, and coordination between cleaning personnel and service teams. Requires intuitive interfaces, clear maintenance procedures, and remote support capabilities.
     interacts: true
+  - name: ProductSafetyAuthority
+    category: regulatory
+    needs:
+      - id: NEED-13
+        name: ApplianceSafetyCompliance
+        text: The product must meet the safety rules for electrical appliances, including robotic cleaners, before it may be sold.
+    relation: influences
+    description: Market surveillance authority that checks electrical appliances against the product safety rules and can stop the sale of a product that does not meet them.
+    interacts: false
   - name: ServiceTeam
-    category: customer
+    category: internal
     needs:
       - id: NEED-4
         name: RepairInstructions

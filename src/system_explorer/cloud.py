@@ -35,12 +35,14 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
 from .app import explorer_return_path, make_handler
+from . import review
 from .projects import (
     PERITASAI_ID,
     PERITASAI_NAME,
     PERITASAI_PACKAGE,
     REPOSITORY_ID,
     ProjectLibrary,
+    clean_person_name,
 )
 from .version import __version__
 
@@ -253,9 +255,7 @@ def clean_guest_name(raw):
     collapsed, and the result is cut to GUEST_NAME_MAX. '' when nothing
     usable is left.
     """
-    text = "".join(ch for ch in str(raw or "")
-                   if ch.isprintable() and ch not in '<>"')
-    return " ".join(text.split())[:GUEST_NAME_MAX].strip()
+    return clean_person_name(raw)[:GUEST_NAME_MAX].strip()
 
 
 def guest_login(name):
@@ -703,9 +703,20 @@ def cloud_main():
     except ImportError:
         print("SE assistant module not available", flush=True)
     
+    # The Review form (spec 0081): the address the reviewers' answers go to.
+    raw_review = _env("REVIEW_EMAIL", "") or ""
+    review_email = review.review_address(raw_review)
+    if raw_review and not review_email:
+        print("warning: REVIEW_EMAIL is not an e-mail address; Review is off",
+              flush=True)
+    elif review_email:
+        print(f"Review form on: answers are e-mailed to {review_email}",
+              flush=True)
+
     handler = make_handler(folder, folder / "layout.json",
                            CloudContext(sync, auth, work_dir),
-                           assistant_settings, library=library)
+                           assistant_settings, library=library,
+                           review_email=review_email)
     server = ThreadingHTTPServer(("0.0.0.0", port), handler)
     print(f"Serving workspace {repo}:{model_path} on port {port}", flush=True)
     print("Sign-in opens the project that browser last had open, or the "

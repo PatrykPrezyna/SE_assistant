@@ -1,8 +1,5 @@
 // Generated from process/stakeholders.yaml by stakeholder_analysis.py. Edit the register and run the tool again. Hand edits are overwritten.
-// Names already defined in context.sysml are the boundary elements. This file does not define them again. OperationalContext lists who has a stake. SystemContext lists what crosses the boundary.
 package Stakeholders {
-    private import Context::*;
-
     abstract part def Stakeholder {
         doc /* A role with a stake in the system of interest. */
     }
@@ -34,7 +31,17 @@ package Stakeholders {
         attribute interacts : Boolean = false;
     }
 
-    part def ServiceTeam :> Customer {
+    part def FacilityTechnician :> Customer {
+        doc /* Responsible for routine maintenance, troubleshooting, system diagnostics, and coordination between cleaning personnel and service teams. Requires intuitive interfaces, clear maintenance procedures, and remote support capabilities. Relation: Affected by the system. */
+        attribute interacts : Boolean = true;
+    }
+
+    part def ProductSafetyAuthority :> RegulatoryStakeholder {
+        doc /* Market surveillance authority that checks electrical appliances against the product safety rules and can stop the sale of a product that does not meet them. Relation: Able to influence the system. */
+        attribute interacts : Boolean = false;
+    }
+
+    part def ServiceTeam :> InternalStakeholder {
         doc /* Provides technical support, repairs, and remote diagnostics. Requires comprehensive documentation and remote troubleshooting capabilities. Relation: Supports a life cycle stage. */
         attribute interacts : Boolean = true;
     }
@@ -59,12 +66,13 @@ package Stakeholders {
     }
 
     part def OperationalContext {
-        doc /* The system of interest and the stakeholders around it. Names shared with the context diagram are defined in context.sysml. */
+        doc /* The system of interest and the stakeholders around it. */
         part dayCareVacuumCleaner : DayCareVacuumCleaner;
         part cleaningPersonnel : CleaningPersonnel;
         part teacher : Teacher;
         part director : Director;
         part facilityTechnician : FacilityTechnician;
+        part productSafetyAuthority : ProductSafetyAuthority;
         part serviceTeam : ServiceTeam;
         part productManager : ProductManager;
         part mechanicalEngineer : MechanicalEngineer;

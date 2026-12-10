@@ -21,6 +21,8 @@
     "StakeholderNeeds::IntuitiveMaintenance",
     "SystemRequirements::IntuitiveParts",
     "SystemRequirements::QuarterlyMaintenance",
+    "StakeholderNeeds::ApplianceSafetyCompliance",
+    "SystemRequirements::ApplianceSafetyStandard",
     "StakeholderNeeds::RepairInstructions",
     "SystemRequirements::ServiceRepairGuide",
     "StakeholderNeeds::FaultIdentification",
@@ -35,23 +37,23 @@
   "nodes": {
     "StakeholderNeeds::ReducedWorkload": {
       "x": 40,
-      "y": 400
+      "y": 40
     },
     "SystemRequirements::EfficientCleaning": {
       "x": 480,
-      "y": 400
+      "y": 40
     },
     "StakeholderNeeds::QuickCleanup": {
       "x": 40,
-      "y": 40
+      "y": 220
     },
     "SystemRequirements::AutonomousCleanup": {
       "x": 480,
-      "y": 40
+      "y": 220
     },
     "SystemRequirements::ToyDetection": {
       "x": 480,
-      "y": 220
+      "y": 400
     },
     "StakeholderNeeds::ChildSafety": {
       "x": 40,
@@ -87,71 +89,75 @@
     },
     "StakeholderNeeds::TeacherSatisfaction": {
       "x": 40,
-      "y": 1120
+      "y": 1300
     },
     "SystemRequirements::TeacherWorkloadReduction": {
       "x": 480,
-      "y": 1120
+      "y": 1300
     },
     "StakeholderNeeds::IntuitiveMaintenance": {
       "x": 40,
-      "y": 1300
+      "y": 1480
     },
     "SystemRequirements::IntuitiveParts": {
       "x": 480,
-      "y": 1300
+      "y": 1480
     },
     "SystemRequirements::QuarterlyMaintenance": {
       "x": 480,
-      "y": 1480
-    },
-    "StakeholderNeeds::RepairInstructions": {
-      "x": 40,
       "y": 1660
     },
-    "SystemRequirements::ServiceRepairGuide": {
-      "x": 480,
-      "y": 1660
-    },
-    "StakeholderNeeds::FaultIdentification": {
+    "StakeholderNeeds::ApplianceSafetyCompliance": {
       "x": 40,
-      "y": 2020
+      "y": 1840
     },
-    "SystemRequirements::FaultDiagnosis": {
+    "SystemRequirements::ApplianceSafetyStandard": {
       "x": 480,
       "y": 1840
     },
-    "StakeholderNeeds::RemoteDiagnostics": {
+    "StakeholderNeeds::RepairInstructions": {
       "x": 40,
-      "y": 2200
+      "y": 2020
     },
-    "SystemRequirements::RemoteFaultReadout": {
-      "x": 480,
-      "y": 2200
-    },
-    "StakeholderNeeds::RemoteGuidance": {
-      "x": 40,
-      "y": 2380
-    },
-    "SystemRequirements::RemoteTroubleshooting": {
+    "SystemRequirements::ServiceRepairGuide": {
       "x": 480,
       "y": 2020
     },
-    "StakeholderNeeds::RemoteMonitoring": {
+    "StakeholderNeeds::FaultIdentification": {
+      "x": 40,
+      "y": 2200
+    },
+    "SystemRequirements::FaultDiagnosis": {
+      "x": 480,
+      "y": 2200
+    },
+    "StakeholderNeeds::RemoteDiagnostics": {
+      "x": 40,
+      "y": 2380
+    },
+    "SystemRequirements::RemoteFaultReadout": {
+      "x": 480,
+      "y": 2380
+    },
+    "StakeholderNeeds::RemoteGuidance": {
       "x": 40,
       "y": 2560
     },
-    "SystemRequirements::RemoteStatusReporting": {
+    "SystemRequirements::RemoteTroubleshooting": {
       "x": 480,
       "y": 2560
+    },
+    "StakeholderNeeds::RemoteMonitoring": {
+      "x": 40,
+      "y": 2740
+    },
+    "SystemRequirements::RemoteStatusReporting": {
+      "x": 480,
+      "y": 2740
     }
   },
   "hiddenEdges": [],
-  "view": {
-    "tx": 291.5448076952609,
-    "ty": -95.30127938359078,
-    "s": 0.4698190390959908
-  },
+  "view": null,
   "options": {
     "attrs": true,
     "parts": false,

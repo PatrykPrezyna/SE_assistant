@@ -4,144 +4,164 @@
   "description": "From each stakeholder to the needs, the system requirements, the elements that satisfy them, and their verification.",
   "kind": "traceability",
   "elements": [
-    "Stakeholders::Teacher",
     "Stakeholders::CleaningPersonnel",
+    "Stakeholders::Teacher",
     "Stakeholders::Director",
-    "Stakeholders::FacilityHausmeister",
-    "Stakeholders::ServiceTeam",
-    "StakeholderNeeds::QuickCleanup",
+    "Stakeholders::FacilityTechnician",
+    "Stakeholders::ProductSafetyAuthority",
     "StakeholderNeeds::ReducedWorkload",
-    "StakeholderNeeds::SafetyAndCompliance",
-    "StakeholderNeeds::BudgetEfficiency",
+    "StakeholderNeeds::QuickCleanup",
+    "StakeholderNeeds::ChildSafety",
+    "StakeholderNeeds::ComplianceDocumentation",
+    "StakeholderNeeds::CostEffectiveness",
+    "StakeholderNeeds::MaintenanceCostReduction",
     "StakeholderNeeds::TeacherSatisfaction",
     "StakeholderNeeds::IntuitiveMaintenance",
-    "StakeholderNeeds::RepairInstructions",
-    "StakeholderNeeds::DiagnosticSupport",
-    "StakeholderNeeds::RemoteSupport",
+    "StakeholderNeeds::ApplianceSafetyCompliance",
+    "SystemRequirements::EfficientCleaning",
     "SystemRequirements::AutonomousCleanup",
     "SystemRequirements::ToyDetection",
-    "SystemRequirements::EfficientCleaning",
     "SystemRequirements::SafetyHazardDetection",
     "SystemRequirements::DefectDocumentation",
     "SystemRequirements::CostEffective",
+    "SystemRequirements::ToolFreeWearParts",
     "SystemRequirements::TeacherWorkloadReduction",
     "SystemRequirements::IntuitiveParts",
     "SystemRequirements::QuarterlyMaintenance",
+    "SystemRequirements::ApplianceSafetyStandard",
     "SystemRequirements::ServiceRepairGuide",
     "SystemRequirements::FaultDiagnosis",
-    "SystemRequirements::RemoteTroubleshooting"
+    "SystemRequirements::RemoteTroubleshooting",
+    "SystemRequirements::RemoteFaultReadout",
+    "SystemRequirements::RemoteStatusReporting"
   ],
   "nodes": {
-    "Stakeholders::Teacher": {
+    "Stakeholders::CleaningPersonnel": {
       "x": 40,
       "y": 40
     },
-    "Stakeholders::CleaningPersonnel": {
+    "Stakeholders::Teacher": {
       "x": 40,
-      "y": 190
+      "y": 220
     },
     "Stakeholders::Director": {
       "x": 40,
-      "y": 340
+      "y": 580
     },
-    "Stakeholders::FacilityHausmeister": {
+    "Stakeholders::FacilityTechnician": {
       "x": 40,
-      "y": 490
+      "y": 1480
     },
-    "Stakeholders::ServiceTeam": {
+    "Stakeholders::ProductSafetyAuthority": {
       "x": 40,
-      "y": 640
-    },
-    "StakeholderNeeds::QuickCleanup": {
-      "x": 460,
-      "y": 40
+      "y": 1840
     },
     "StakeholderNeeds::ReducedWorkload": {
       "x": 460,
-      "y": 190
+      "y": 40
     },
-    "StakeholderNeeds::SafetyAndCompliance": {
+    "StakeholderNeeds::QuickCleanup": {
       "x": 460,
-      "y": 340
+      "y": 220
     },
-    "StakeholderNeeds::BudgetEfficiency": {
+    "StakeholderNeeds::ChildSafety": {
       "x": 460,
-      "y": 490
+      "y": 580
+    },
+    "StakeholderNeeds::ComplianceDocumentation": {
+      "x": 460,
+      "y": 760
+    },
+    "StakeholderNeeds::CostEffectiveness": {
+      "x": 460,
+      "y": 940
+    },
+    "StakeholderNeeds::MaintenanceCostReduction": {
+      "x": 460,
+      "y": 1120
     },
     "StakeholderNeeds::TeacherSatisfaction": {
       "x": 460,
-      "y": 640
+      "y": 1300
     },
     "StakeholderNeeds::IntuitiveMaintenance": {
       "x": 460,
-      "y": 790
+      "y": 1480
     },
-    "StakeholderNeeds::RepairInstructions": {
-      "x": 460,
-      "y": 940
-    },
-    "StakeholderNeeds::DiagnosticSupport": {
-      "x": 460,
-      "y": 1090
-    },
-    "StakeholderNeeds::RemoteSupport": {
-      "x": 460,
-      "y": 1240
-    },
-    "SystemRequirements::AutonomousCleanup": {
-      "x": 876,
-      "y": 36
-    },
-    "SystemRequirements::ToyDetection": {
-      "x": 880,
-      "y": 190
+    "StakeholderNeeds::ApplianceSafetyCompliance": {
+      "x": 462,
+      "y": 1851
     },
     "SystemRequirements::EfficientCleaning": {
       "x": 880,
-      "y": 340
+      "y": 40
+    },
+    "SystemRequirements::AutonomousCleanup": {
+      "x": 880,
+      "y": 220
+    },
+    "SystemRequirements::ToyDetection": {
+      "x": 880,
+      "y": 400
     },
     "SystemRequirements::SafetyHazardDetection": {
       "x": 880,
-      "y": 490
+      "y": 580
     },
     "SystemRequirements::DefectDocumentation": {
       "x": 880,
-      "y": 640
+      "y": 760
     },
     "SystemRequirements::CostEffective": {
       "x": 880,
-      "y": 790
+      "y": 940
+    },
+    "SystemRequirements::ToolFreeWearParts": {
+      "x": 880,
+      "y": 1120
     },
     "SystemRequirements::TeacherWorkloadReduction": {
       "x": 880,
-      "y": 940
+      "y": 1300
     },
     "SystemRequirements::IntuitiveParts": {
       "x": 880,
-      "y": 1090
+      "y": 1480
     },
     "SystemRequirements::QuarterlyMaintenance": {
       "x": 880,
-      "y": 1240
+      "y": 1660
+    },
+    "SystemRequirements::ApplianceSafetyStandard": {
+      "x": 880,
+      "y": 1840
     },
     "SystemRequirements::ServiceRepairGuide": {
       "x": 880,
-      "y": 1390
+      "y": 2020
     },
     "SystemRequirements::FaultDiagnosis": {
       "x": 880,
-      "y": 1540
+      "y": 2200
     },
     "SystemRequirements::RemoteTroubleshooting": {
       "x": 880,
-      "y": 1690
+      "y": 2380
+    },
+    "SystemRequirements::RemoteFaultReadout": {
+      "x": 880,
+      "y": 2560
+    },
+    "SystemRequirements::RemoteStatusReporting": {
+      "x": 880,
+      "y": 2740
     }
   },
   "hiddenEdges": [],
   "view": {
-    "tx": 91.92665290230912,
-    "ty": 114.15313039437302,
-    "s": 0.5473287569658818
+    "tx": 349.1650204655949,
+    "ty": 26.013139405965262,
+    "s": 0.37491381377056937
   },
   "options": {
     "attrs": true,

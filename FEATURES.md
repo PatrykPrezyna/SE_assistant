@@ -26,6 +26,9 @@ system-explorer <folder> [--port 8199] [--no-open]
 - `--publish <outdir>` — write a static view-only **Viewer** site into
   `<outdir>` and exit (see **Published Viewer**). Combined with `--check`,
   the site is written only when validation reports no warnings.
+- `--review-email <address>` — show the **Review** form of the expert
+  review; its answers are e-mailed to `<address>` (see **Expert review
+  form**). The default is the `REVIEW_EMAIL` environment variable.
 - `--workspace` — treat `<folder>` as a workspace (see **Projects**). A
   folder with no `.sysml` files does this even without the flag. Starting
   a workspace creates nothing: the newest project opens, and with none
@@ -1037,7 +1040,10 @@ not shown in the viewer UI; `GET /api/model` reports it as
   listing entry. The new file carries `created`, a UTC timestamp that
   keeps the View list in creation order. The id is a slug derived from the name (lowercased,
   non-alphanumerics collapsed to `-`; a colliding slug gets a `-2`,
-  `-3`, … suffix) and is fixed for the View's lifetime
+  `-3`, … suffix) and is fixed for the View's lifetime. An activity view
+  (`kind: activity`) of a use case that a view already shows is not
+  created again: the response is that view's entry (spec 0079,
+  REQ-VIEW-050)
 - `PUT /api/views/<id>` — replace a View's content (also used for renames —
   the id/filename never changes, only the `name` field inside); an
   idempotent create-or-replace, not update-only. The answer carries the
@@ -1237,6 +1243,23 @@ already has `.sysml` files still opens that folder as the one model.
   with `?project=<id>` selects that project when the id is one this
   request may read; an unknown id stays on the current project and the
   page shows a short notice. See [specs/0010-deep-links.md](specs/0010-deep-links.md).
+- **Your name on a link** (spec 0080, REQ-PROJ-013). A page loaded from
+  a link that names a saved project (`/?project=<id>`) asks **Who is
+  working on this project?** before it shows the project. The field is
+  filled with the name this browser gave last, or the hosted session's
+  name; an empty name is refused. A tab asks once per project, and a
+  project opened from the menu or just created does not ask. Examples,
+  Cool Spine, a single-model folder and a locked project do not ask.
+  **Continue** posts `POST /api/projects/presence` with `{"name"}`; the
+  server adds the name to `people` in `project.json` (`name`, `first`,
+  `last`, newest first, at most 50; the same name, case ignored, gets a
+  new `last`). In hosted mode that write is committed as
+  `<name> opened the project`. `GET /api/projects` lists `people` with
+  each saved project. The Projects menu and the project list show
+  "Opened by <name> · <date time>" under the project, and the Overview
+  adds "opened by <name> <when>" to its facts. The name is not a
+  sign-in, and an example or Cool Spine records nothing
+  (`{"recorded": false}`).
 - **Cool Spine.** `.sysml` files that already sit in the workspace root
   (the spine-cooling model, in the Render deployment) are listed as
   **Cool Spine**. A view, layout, or model save writes those files. In
@@ -1259,7 +1282,8 @@ already has `.sysml` files still opens that folder as the one model.
   copy's id. Without a workspace the example is read-only.
 - **One toolbar.** From the left: the project name (a button;
   click it to rename), **Projects**, **Copy link**, **Undo**, **Redo**,
-  and the save-status word; Chat and Expert are on the right. **Save** is
+  and the save-status word; Review (when on, spec 0081), Chat and Expert
+  are on the right. **Save** is
   an Expert-mode control.
 - **The Projects menu stays in the window.** It opens under its button,
   to the right. Each time it opens it is placed so that all of it is
@@ -1342,6 +1366,37 @@ swimlane view draws the pump, the patient, and the caregiver. The
 example does not use the `perform action { … }` dialect. A requirement
 that comes from a need satisfies that need. A derive edge is drawn for
 a `#derivation dependency` (REQ-PARSE-004).
+
+## Expert review form (`viewer.html`, `review.py`, spec 0081, REQ-VIEW-051)
+
+The reviewers of the thesis's expert review (Chapter 7; the instruction is
+Appendix B) answer six questions in the tool and send the answers by
+e-mail.
+
+- **On or off.** The form is on when the server has a review address:
+  `REVIEW_EMAIL` (hosted and local) or `--review-email` (local). An
+  address without `@` or with white space is ignored with a warning.
+  Then the toolbar shows **Review**, before **Chat**.
+- **The form.** The six questions of Appendix B, each with *yes*, *in
+  part* and *no* and a field for the reason; **About you** (role,
+  industry, years of experience in product development, experience with
+  systems engineering: none, have used it, have introduced it); and
+  **Other remarks**. The text is in `review.py`; keep it identical to the
+  thesis. Question 6 is open in the thesis (alternative A or B); the form
+  shows alternative A. What the reviewer types is kept in the browser
+  (`localStorage`, `sx-review-draft`) as it is typed.
+- **Send by e-mail** opens a `mailto:` link: the reviewer's e-mail
+  program opens a message to the review address, subject `Expert review:
+  <project>`, with the project name and link, the name given on the link
+  (spec 0080), each question with its answer and reason, About you and
+  Other remarks. The reviewer sends it. **Copy answers** puts the same
+  text on the clipboard, for a browser with no e-mail program set up.
+- **Routes.** `GET /api/review` returns `{enabled, to, intro, answers,
+  questions, about}`. `POST /api/review/mail` with `{answers, project,
+  link, reviewer}` returns `{to, subject, body, mailto}` (404 when no
+  address is set). Each field is cut to 2000 characters. The server
+  sends nothing and stores nothing: the answers are not committed, since
+  a hosted model repository may be public.
 
 ## Hosted mode (`src/system_explorer/cloud.py`, REQ-HOST)
 
@@ -1439,6 +1494,7 @@ Environment variables:
 | `GIT_REMOTE` | no | clone URL override (non-GitHub host, or a local path for testing) |
 | `GUEST_SIGN_IN` | no | `0` turns guest sign-in off, leaving GitHub sign-in only. Default on |
 | `ALLOW_ANONYMOUS` | no | `1` turns sign-in off (*not needed then). Local testing only |
+| `REVIEW_EMAIL` | no | turns on the **Review** form; the reviewers' answers are e-mailed to this address (spec 0081) |
 | `COOL_SPINE_PASSWORD` | no | locks Cool Spine until this password is entered. Unset or blank leaves it readable and, in hosted mode, writable |
 | `PERITASAI_PASSWORD` | no | locks the PeritasAI project the same way. Unset or blank leaves it unlocked |
 | `PROJECT_PASSWORD_<ID>` | no | locks any other project id. `<ID>` is the id in uppercase with hyphens as underscores. Not used when that id has a row in `PROJECT_PASSWORD_ENV` |

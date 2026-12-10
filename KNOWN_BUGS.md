@@ -391,6 +391,13 @@ Filed from use, then fixed in spec 0015. They are not open bugs.
 - **Requirements:** REQ-VIEW-028, REQ-VIEW-031, REQ-VIEW-004
 - **Source:** specs/0046
 
+### BUG-051 — Opening an activity could make a second view of it
+
+- **Status:** fixed
+- **Description:** Define operational scenarios wrote `views/activity-<use case>.json` while the page held an older list of views. Opening the activity then posted a new view, and the server saved it as `activity-<use case>-2.json`: two views of one activity, each with its own positions. The server now answers with the view already on disk.
+- **Requirements:** REQ-VIEW-050, REQ-ACTV-016
+- **Source:** specs/0079
+
 ## Checked, and not current
 
 These TODO.md notes are already addressed. They are not open bugs.

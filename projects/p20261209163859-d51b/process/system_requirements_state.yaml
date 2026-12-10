@@ -43,6 +43,10 @@ needs:
     requirements:
       - REQ-6
       - REQ-7
+  - id: NEED-13
+    name: ApplianceSafetyCompliance
+    requirements:
+      - REQ-16
   - id: NEED-4
     name: RepairInstructions
     requirements:
@@ -109,6 +113,9 @@ requirements:
   - id: REQ-15
     name: ToolFreeWearParts
     need: NEED-8b
+  - id: REQ-16
+    name: ApplianceSafetyStandard
+    need: NEED-13
 hints:
   - "REQ-1: vague word 'typical'."
   - "REQ-6: vague word 'easy'."

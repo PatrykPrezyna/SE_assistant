@@ -21,10 +21,6 @@ package Context {
         doc /* A place or surroundings the system is used, stored, or transported in. */
     }
 
-    part def FacilityTechnician :> Person {
-        doc /* Performs routine maintenance, troubleshoots faults, accesses diagnostic data (both). */
-    }
-
     part def Classroom :> Environment {
         doc /* Primary operational environment; robot navigates, cleans surfaces, detects hazards (both). */
     }

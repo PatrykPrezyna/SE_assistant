@@ -90,6 +90,12 @@
     z-index: 8; display: flex; align-items: center; justify-content: center;
     background: #f3f5f8; }
   #lockScreen[hidden] { display: none; }
+  /* Spec 0080: a project link asks who is opening it, on a screen like
+     the password screen. */
+  #nameScreen { position: fixed; top: var(--bar); left: 0; right: 0; bottom: 0;
+    z-index: 8; display: flex; align-items: center; justify-content: center;
+    background: #f3f5f8; }
+  #nameScreen[hidden] { display: none; }
   #unlockForm { width: min(360px, calc(100vw - 32px)); background: #fff;
     border: 1px solid #e2e5ea; border-radius: 12px; padding: 28px 24px 22px;
     box-shadow: 0 8px 28px rgba(0,0,0,.08); }
@@ -105,6 +111,21 @@
     border: 1px solid #1a6bbf; background: #1a6bbf; color: #fff; cursor: pointer; }
   #unlockError { color: #a12622; min-height: 1.2em; margin: 12px 0 0; }
   #unlockError:empty { display: none; }
+  #nameForm { width: min(380px, calc(100vw - 32px)); background: #fff;
+    border: 1px solid #e2e5ea; border-radius: 12px; padding: 28px 24px 22px;
+    box-shadow: 0 8px 28px rgba(0,0,0,.08); }
+  #nameForm h2 { margin: 0 0 8px; font-size: 22px; }
+  #nameForm p { margin: 0 0 16px; color: #444; line-height: 1.4; }
+  #nameForm label { display: block; font-size: 13px; font-weight: 650;
+    margin-bottom: 6px; }
+  #nameForm input { width: 100%; box-sizing: border-box; font: inherit;
+    font-size: 16px; min-height: 40px; padding: 6px 10px; border-radius: 8px;
+    border: 1px solid #d5d8de; }
+  #nameForm button { margin-top: 14px; font: inherit; font-size: 15px;
+    min-height: 40px; padding: 6px 16px; border-radius: 8px;
+    border: 1px solid #1a6bbf; background: #1a6bbf; color: #fff; cursor: pointer; }
+  #nameError { color: #a12622; min-height: 1.2em; margin: 12px 0 0; }
+  #nameError:empty { display: none; }
   .lock-mark { font-size: 28px; margin: 0 0 8px; }
   body.locked #zoombar, body.locked #emptyHint, body.locked #tree,
   body.noproject #zoombar, body.noproject #emptyHint, body.noproject #tree,
@@ -452,6 +473,19 @@
     box-shadow: var(--shadow-3); width: 440px; max-width: 90vw;
     max-height: 80vh; display: flex; flex-direction: column; font-size: 14px; }
   #modalBox.compact { width: 360px; }
+  /* Spec 0081: the review form is long, so its dialog is wider and taller. */
+  #modalBox.wide { width: 680px; max-height: 88vh; }
+  #modalBody .rv-q { margin: 0 0 16px; padding: 0 0 14px;
+    border-bottom: 1px solid var(--line, #e4e7ec); }
+  #modalBody .rv-q:last-of-type { border-bottom: none; }
+  #modalBody .rv-text { margin: 0 0 6px; color: var(--ink); font-weight: 600; }
+  #modalBody .rv-choices { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 6px; }
+  #modalBody .rv-choices label { font-weight: 400; display: inline-flex;
+    align-items: center; gap: 5px; cursor: pointer; }
+  #modalBody .rv-field { margin: 0 0 10px; }
+  #modalBody .rv-field > label { display: block; margin: 0 0 4px; }
+  #modalBody h3 { font-size: 14px; margin: 10px 0 8px; }
+  #modalBody .rv-note { font-size: 13px; }
   #modalHead { padding: 18px 20px 6px; font-size: 16px; font-weight: 650; }
   #modalBody { padding: 6px 20px 4px; overflow-y: auto; flex: 1; }
   #modalBody p { margin: 0 0 8px; color: #475467; line-height: 1.45; }
@@ -472,7 +506,8 @@
     background: var(--surface); color: var(--ink); }
   #modalFoot button:hover, #modalBody button:hover { background: var(--hover); }
   /* the button that confirms is the dialog's main action */
-  #modalFoot #formOk, #modalFoot #docOkBtn, #modalFoot #confirmOk {
+  #modalFoot #formOk, #modalFoot #docOkBtn, #modalFoot #confirmOk,
+  #modalFoot #reviewSend {
     background: var(--accent); border-color: var(--accent); color: #fff;
     font-weight: 650; min-width: 72px; }
   #modalFoot #formOk:hover, #modalFoot #docOkBtn:hover, #modalFoot #confirmOk:hover {
@@ -829,6 +864,7 @@
   </div>
   <button id="warnBtn" style="display:none" title="Model validation warnings — click to show/hide"></button>
   <span class="grow"></span>
+  <button id="reviewBtn" type="button" hidden title="Answer the review questions and send them by e-mail">Review</button>
   <button id="assistantToggle" title="Open the SE assistant chat">Chat</button>
   <button id="expertBtn" aria-pressed="false" title="Expert mode — element tree, Display, More, Save and Revert">Expert</button>
 </div>
@@ -847,6 +883,16 @@
     <input id="unlockPassword" name="password" type="password" autocomplete="current-password">
     <button type="submit">Unlock</button>
     <p id="unlockError" role="alert"></p>
+  </form>
+</div>
+<div id="nameScreen" hidden>
+  <form id="nameForm">
+    <h2>Who is working on this project?</h2>
+    <p id="nameHint">Enter your name before you open <b id="nameProject"></b>. The project records who opened it and when.</p>
+    <label for="nameInput">Your name</label>
+    <input id="nameInput" name="name" type="text" maxlength="60" autocomplete="name">
+    <button type="submit">Continue</button>
+    <p id="nameError" role="alert"></p>
   </form>
 </div>
 <div id="projectPicker" hidden>
@@ -2439,7 +2485,9 @@ async function ensureActivityView(ownerId) {
     }),
   });
   v = await res.json();
-  views.push(v);
+  // the server returns the view already on disk for this activity (spec
+  // 0079): list it once
+  if (!views.some(x => x.id === v.id)) views.push(v);
   sortViews();
   return v;
 }
@@ -4026,7 +4074,8 @@ const modalFoot = document.getElementById("modalFoot");
 
 function closeModal() {
   modalOverlay.classList.add("hidden");
-  document.getElementById("modalBox").classList.remove("compact");
+  document.getElementById("modalBox").classList.remove("compact", "wide");
+  modalBody.oninput = null;
   modalBody.innerHTML = "";
   modalFoot.innerHTML = "";
   // A confirm that is closed any other way (Esc, a click outside) is a no.
@@ -5230,8 +5279,29 @@ function projectStamp(project) {
   return [when, project.owner].filter(Boolean).join(" · ");
 }
 
+// Who opened the project from a link last, and when (spec 0080).
+function projectPeopleLine(project) {
+  const last = project && Array.isArray(project.people) ? project.people[0] : null;
+  if (!last || !last.name) return "";
+  const when = (last.last || "").replace("T", " ").slice(0, 16);
+  return "Opened by " + last.name + (when ? " · " + when : "");
+}
+
+function appendPeopleLine(btn, project) {
+  const line = projectPeopleLine(project);
+  if (!line) return;
+  const small = document.createElement("small");
+  small.className = "people";
+  small.textContent = line;
+  btn.appendChild(small);
+}
+
 let currentProjectId = null;
 let currentProject = null;
+// The project named by the address this page was loaded with: a link
+// someone received. Opening it asks for a name first (spec 0080).
+const LINK_PROJECT_AT_LOAD = (new URLSearchParams(location.search).get("project") || "").trim();
+const PERSON_NAME_KEY = "sx-person-name";
 // Set when ?project= was refused, so that URL's view is not applied.
 let ignoreLinkView = false;
 
@@ -5313,6 +5383,8 @@ function clearExplorerSurface() {
   document.body.classList.remove("locked", "sheet", "trace-view");
   const screen = document.getElementById("lockScreen");
   if (screen) screen.hidden = true;
+  const nameScreen = document.getElementById("nameScreen");
+  if (nameScreen) nameScreen.hidden = true;
   nodeLayer.replaceChildren();
   const edgeLayer = document.getElementById("edgeLayer");
   if (edgeLayer) edgeLayer.replaceChildren();
@@ -5528,6 +5600,7 @@ async function loadProjectChrome() {
         small.textContent = stamp;
         btn.appendChild(small);
       }
+      appendPeopleLine(btn, project);
       btn.addEventListener("click", () => openProject(project.id));
       menu.appendChild(btn);
     }
@@ -5643,6 +5716,7 @@ function showProjectPicker(data) {
       small.textContent = stamp;
       btn.appendChild(small);
     }
+    appendPeopleLine(btn, project);
     btn.addEventListener("click", () => openProject(project.id));
     list.appendChild(btn);
   }
@@ -5671,6 +5745,80 @@ function hideProjectPicker() {
   document.getElementById("projectPicker").hidden = true;
 }
 
+// Spec 0080: a project opened from a link asks for the person's name
+// first, once per tab and project, and records it on the project.
+function nameGivenKey(projectId) { return "sx-name-given:" + projectId; }
+
+function needsName(project) {
+  if (!project || !project.id || project.id !== LINK_PROJECT_AT_LOAD) return false;
+  if (project.readOnly || project.locked) return false;
+  // only a saved project of a workspace lists people: an example, Cool
+  // Spine and a single-model folder have no project.json to record in
+  if (!Array.isArray(project.people)) return false;
+  try { return !sessionStorage.getItem(nameGivenKey(project.id)); }
+  catch (err) { return true; }
+}
+
+function storedPersonName() {
+  try { return localStorage.getItem(PERSON_NAME_KEY) || ""; }
+  catch (err) { return ""; }
+}
+
+async function showNameScreen(project) {
+  document.body.classList.add("locked");
+  document.getElementById("nameProject").textContent = project.name || "this project";
+  document.getElementById("nameError").textContent = "";
+  const input = document.getElementById("nameInput");
+  let name = storedPersonName();
+  if (!name) {
+    // a hosted session already has a name; the local tool has none
+    try {
+      const res = await fetch("/auth/me");
+      if (res.ok) name = ((await res.json()) || {}).name || "";
+    } catch (err) { name = ""; }
+  }
+  if (!input.value) input.value = name;
+  document.getElementById("nameScreen").hidden = false;
+  input.focus();
+  input.select();
+}
+
+document.getElementById("nameForm").addEventListener("submit", async evt => {
+  evt.preventDefault();
+  const input = document.getElementById("nameInput");
+  const error = document.getElementById("nameError");
+  const name = input.value.replace(/\s+/g, " ").trim();
+  error.textContent = "";
+  if (!name) {
+    error.textContent = "Enter your name.";
+    input.focus();
+    return;
+  }
+  const projectId = currentProjectId || LINK_PROJECT_AT_LOAD;
+  let res = null;
+  try {
+    res = await fetch("/api/projects/presence?project=" + encodeURIComponent(projectId), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name }),
+    });
+  } catch (err) { res = null; }
+  if (!res || !res.ok) {
+    error.textContent = res && res.status === 400
+      ? "Enter your name."
+      : "Your name could not be saved. Try again.";
+    input.focus();
+    return;
+  }
+  try {
+    localStorage.setItem(PERSON_NAME_KEY, name);
+    sessionStorage.setItem(nameGivenKey(projectId), name);
+  } catch (err) { /* private mode: the page still opens */ }
+  document.getElementById("nameScreen").hidden = true;
+  document.body.classList.remove("locked");
+  await init();
+});
+
 async function init() {
   const listed = await loadProjectChrome();
   const link = linkQuery();
@@ -5689,6 +5837,12 @@ async function init() {
   if (listed && listed.current && listed.current.locked) {
     setOverviewOpen(false, { keepUrl: true });
     showLockScreen(listed.current.name);
+    syncDeepLink(false);
+    return;
+  }
+  if (listed && projectOk && needsName(listed.current)) {
+    setOverviewOpen(false, { keepUrl: true });
+    showNameScreen(listed.current);
     syncDeepLink(false);
     return;
   }
@@ -6299,6 +6453,11 @@ function renderOverview() {
     facts.push(countText(files.count, "model file", "model files"));
   if (files.lastChanged)
     facts.push("model text changed " + agoText(files.lastChanged, now));
+  const lastPerson = currentProject && Array.isArray(currentProject.people)
+    ? currentProject.people[0] : null;
+  if (lastPerson && lastPerson.name)
+    facts.push("opened by " + lastPerson.name
+      + (lastPerson.last ? " " + agoText(lastPerson.last, now) : ""));
   document.getElementById("ovFacts").textContent = facts.join(" · ");
   const actions = document.getElementById("ovHeroActions");
   actions.replaceChildren();
@@ -7457,6 +7616,181 @@ document.getElementById("qaActor").addEventListener("submit", evt => {
     { action: "link_actor", stakeholder: who, useCase: useCase },
     []);
 });
+
+// Spec 0081: the review form of the expert review. The questions come
+// from the server (review.py, the thesis's Appendix B). The answers stay
+// in this browser until the reviewer sends them from their e-mail program.
+const REVIEW_DRAFT_KEY = "sx-review-draft";
+let reviewConfig = null;
+
+async function loadReviewConfig() {
+  try {
+    const res = await fetch("/api/review");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data || !data.enabled) return;
+    reviewConfig = data;
+    document.getElementById("reviewBtn").hidden = false;
+  } catch (err) { /* no review form */ }
+}
+
+function reviewDraft() {
+  try {
+    const draft = JSON.parse(localStorage.getItem(REVIEW_DRAFT_KEY) || "null");
+    return draft && typeof draft === "object" ? draft : {};
+  } catch (err) { return {}; }
+}
+
+function saveReviewDraft(answers) {
+  try { localStorage.setItem(REVIEW_DRAFT_KEY, JSON.stringify(answers)); }
+  catch (err) { /* the form still works without a draft */ }
+}
+
+function reviewRadios(name, choices, chosen, label) {
+  return `<div class="rv-choices" role="radiogroup" aria-label="${escapeHtml(label)}">`
+    + choices.map(choice =>
+      `<label><input type="radio" name="${name}" value="${escapeHtml(choice)}"`
+      + (choice === chosen ? " checked" : "") + `> ${escapeHtml(choice)}</label>`
+    ).join("") + `</div>`;
+}
+
+function readReviewForm() {
+  const answers = { about: {}, remarks: "" };
+  const picked = name => {
+    const input = modalBody.querySelector(`input[name="${name}"]:checked`);
+    return input ? input.value : "";
+  };
+  for (const q of reviewConfig.questions) {
+    const reason = document.getElementById("rv-" + q.id + "-reason");
+    answers[q.id] = { answer: picked("rv-" + q.id), reason: reason ? reason.value : "" };
+  }
+  for (const field of reviewConfig.about) {
+    if (field.choices) answers.about[field.id] = picked("rv-about-" + field.id);
+    else {
+      const input = document.getElementById("rv-about-" + field.id);
+      answers.about[field.id] = input ? input.value : "";
+    }
+  }
+  const remarks = document.getElementById("rv-remarks");
+  answers.remarks = remarks ? remarks.value : "";
+  return answers;
+}
+
+function openReviewForm() {
+  if (!reviewConfig) return;
+  closeMenus();
+  const draft = reviewDraft();
+  const about = draft.about && typeof draft.about === "object" ? draft.about : {};
+  modalHead.textContent = "Review";
+  document.getElementById("modalBox").classList.add("wide");
+  let html = `<p>${escapeHtml(reviewConfig.intro)}</p>`;
+  reviewConfig.questions.forEach((q, i) => {
+    const given = draft[q.id] && typeof draft[q.id] === "object" ? draft[q.id] : {};
+    html += `<div class="rv-q" data-question="${q.id}">`
+      + `<p class="rv-text">${i + 1}. ${escapeHtml(q.text)}</p>`
+      + reviewRadios("rv-" + q.id, reviewConfig.answers, given.answer,
+                     "Answer to question " + (i + 1))
+      + `<textarea id="rv-${q.id}-reason" rows="2" maxlength="2000"`
+      + ` placeholder="The reason, in one or two sentences"`
+      + ` aria-label="Reason for question ${i + 1}">${escapeHtml(given.reason || "")}</textarea>`
+      + `</div>`;
+  });
+  html += `<h3>About you</h3>`;
+  for (const field of reviewConfig.about) {
+    const value = typeof about[field.id] === "string" ? about[field.id] : "";
+    html += `<div class="rv-field">`;
+    if (field.choices) {
+      html += `<label>${escapeHtml(field.label)}</label>`
+        + reviewRadios("rv-about-" + field.id, field.choices, value, field.label);
+    } else {
+      html += `<label for="rv-about-${field.id}">${escapeHtml(field.label)}</label>`
+        + `<input type="text" id="rv-about-${field.id}" maxlength="200"`
+        + ` value="${escapeHtml(value)}" autocomplete="off">`;
+    }
+    html += `</div>`;
+  }
+  html += `<div class="rv-field"><label for="rv-remarks">Other remarks</label>`
+    + `<textarea id="rv-remarks" rows="3" maxlength="2000">`
+    + `${escapeHtml(typeof draft.remarks === "string" ? draft.remarks : "")}</textarea></div>`;
+  html += `<p class="rv-note">Send by e-mail opens your e-mail program with the`
+    + ` answers to <b>${escapeHtml(reviewConfig.to)}</b>. Check the message,`
+    + ` then send it. If no e-mail program opens, choose Copy answers and paste`
+    + ` them into an e-mail to that address. Your answers are kept in this`
+    + ` browser until then.</p>`;
+  modalBody.innerHTML = html;
+  modalFoot.innerHTML =
+    `<button type="button" id="reviewClose">Close</button>`
+    + `<button type="button" id="reviewCopy">Copy answers</button>`
+    + `<button type="button" id="reviewSend">Send by e-mail</button>`;
+  modalBody.oninput = () => saveReviewDraft(readReviewForm());
+  document.getElementById("reviewClose").onclick = closeModal;
+  document.getElementById("reviewCopy").onclick = copyReview;
+  document.getElementById("reviewSend").onclick = sendReview;
+  modalOverlay.classList.remove("hidden");
+}
+
+async function composeReview() {
+  const answers = readReviewForm();
+  saveReviewDraft(answers);
+  try {
+    const res = await fetch("/api/review/mail", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        answers: answers,
+        project: currentProject && currentProject.name ? currentProject.name : "",
+        link: location.origin + deepLinkPath(currentProjectId, ""),
+        reviewer: storedPersonName(),
+      }),
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (err) { return null; }
+}
+
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (err) { /* fall back below */ }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.left = "-9999px";
+  document.body.appendChild(ta);
+  ta.select();
+  let copied = false;
+  try { copied = document.execCommand("copy"); } catch (err) { copied = false; }
+  ta.remove();
+  return copied;
+}
+
+async function copyReview() {
+  const mail = await composeReview();
+  if (!mail) { flash("The answers could not be prepared. Try again."); return; }
+  const text = "To: " + mail.to + "\nSubject: " + mail.subject + "\n\n" + mail.body;
+  flash(await copyText(text)
+    ? "Answers copied. Paste them into an e-mail to " + mail.to + "."
+    : "The answers could not be copied.");
+}
+
+async function sendReview() {
+  const mail = await composeReview();
+  if (!mail) { flash("The answers could not be prepared. Try again."); return; }
+  const link = document.createElement("a");
+  link.href = mail.mailto;
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  flash("Your e-mail program opens with the answers. Check them, then send.");
+}
+
+document.getElementById("reviewBtn").addEventListener("click", openReviewForm);
+loadReviewConfig();
 
 init();
 </script>

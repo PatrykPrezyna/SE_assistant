@@ -38,6 +38,9 @@ PERITASAI_ID = "peritasai"
 PERITASAI_NAME = "PeritasAI"
 PERITASAI_PACKAGE = "PeritasAI"
 NAME_MAX = 80
+# Who opened a project from a link (spec 0080).
+PERSON_NAME_MAX = 60
+PEOPLE_MAX = 50
 
 
 class ProjectNameError(ValueError):
@@ -61,6 +64,35 @@ def normalize_project_name(name):
             f"project name is longer than {NAME_MAX} characters"
         )
     return cleaned
+
+def clean_person_name(raw):
+    """A typed person name, safe for a git line, JSON and a page.
+
+    Control characters, ``<``, ``>`` and ``"`` are dropped, white space is
+    collapsed, and the result is cut to PERSON_NAME_MAX. '' when nothing
+    usable is left. Hosted guest names are cleaned the same way.
+    """
+    text = "".join(ch for ch in str(raw or "")
+                   if ch.isprintable() and ch not in '<>"')
+    return " ".join(text.split())[:PERSON_NAME_MAX].strip()
+
+
+def _people(meta):
+    """The ``people`` list of project.json, without malformed entries."""
+    found = []
+    for item in meta.get("people") or []:
+        if not isinstance(item, dict):
+            continue
+        name = clean_person_name(item.get("name"))
+        if not name:
+            continue
+        found.append({
+            "name": name,
+            "first": str(item.get("first") or ""),
+            "last": str(item.get("last") or ""),
+        })
+    return found
+
 
 # Folder names we will create. `example`, `infusion`, and `repository` are
 # cookie values, not directories, so a project can never shadow them.
@@ -378,6 +410,36 @@ class ProjectLibrary:
                 "files": [self.assert_project_file(p) for p in files] + [path],
                 "readOnly": False}
 
+    def record_person(self, project_id, name):
+        """Record in project.json that ``name`` opened the project (spec 0080).
+
+        The same name, case ignored, gets a new ``last``; a new name is
+        added. Newest first, at most PEOPLE_MAX. Does not commit: the
+        caller passes the returned ``files`` to the save path. Raises
+        ProjectNameError for a blank name, FileNotFoundError for an id
+        that is not a saved project.
+        """
+        clean = clean_person_name(name)
+        if not clean:
+            raise ProjectNameError("name is empty")
+        if not self._is_project(project_id):
+            raise FileNotFoundError(project_id)
+        folder = self.projects_dir / project_id
+        meta = self._read_meta(folder)
+        now = _now()
+        people = _people(meta)
+        for item in people:
+            if item["name"].casefold() == clean.casefold():
+                item["name"] = clean
+                item["last"] = now
+                break
+        else:
+            people.append({"name": clean, "first": now, "last": now})
+        people.sort(key=lambda item: item["last"], reverse=True)
+        meta["people"] = people[:PEOPLE_MAX]
+        path = self._store_meta(folder, meta)
+        return {"name": clean, "people": meta["people"], "files": [path]}
+
     def list_projects(self):
         """Newest saved project first, then Cool Spine when the root has a model."""
         items = []
@@ -457,6 +519,8 @@ class ProjectLibrary:
             "readOnly": False,
             # the system part def the project is about (spec 0063)
             "system": system_element.name_of(folder) or "",
+            # who opened it from a link, newest first (spec 0080)
+            "people": _people(meta),
         }
 
     def _is_project(self, project_id):

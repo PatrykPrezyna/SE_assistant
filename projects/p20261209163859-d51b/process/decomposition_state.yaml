@@ -170,7 +170,11 @@ interfaces:
     item: Collected debris disposed
     kind: material
     external: true
-hints: []
+hints:
+  - REQ-13 is covered by no subsystem or component.
+  - REQ-14 is covered by no subsystem or component.
+  - REQ-15 is covered by no subsystem or component.
+  - REQ-16 is covered by no subsystem or component.
 exit:
   - id: has-subsystems
     met: true
