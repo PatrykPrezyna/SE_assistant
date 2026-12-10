@@ -1,4 +1,4 @@
-# Spec 0075: References to rules version 8 of the Reference Activity Repository
+# Spec 0075: References to rules version 8 of the Tailored Activity Repository
 
 **Status:** Implemented
 **Date:** 2026-12-10
@@ -7,14 +7,16 @@ Requirements: REQ-ACTV-001, REQ-ACTV-022.
 
 ## Summary
 
-Rules version 8 of the Reference Activity Repository
-(`systems-engineering-task-map`, file `combined_activity_map.yaml`,
-9 December 2026) excludes more source activities and single tasks before
+Rules version 8 of the Tailored Activity Repository
+(`systems-engineering-task-map`, file
+`repositories/4_tailored_activity_repository/combined_activity_map.yaml`,
+9 December 2026; until 10 December 2026 the combined map was called the
+Reference Activity Repository, the name the earlier specs and the rest of
+this repository still use) excludes more source activities and single tasks before
 the combination (EC1 to EC5), and merges some entries. It has 30
 consolidated Activities (`CA01`–`CA30`) and 6 cross-cutting ones
-(`X01`–`X06`), numbered densely. The Tailored Activity Repository of the
-same repository (`se_assistant_implementation.yaml`) gives each of them a
-status, and the author's rule of 9 December 2026 is that the guided
+(`X01`–`X06`), numbered densely. `se_assistant_implementation.yaml` next
+to it gives each of them a status, and the author's rule of 9 December 2026 is that the guided
 activities of this tool and the Tailored Activities match one to one.
 
 The methodology file, the tests and the documents name the new ids. What

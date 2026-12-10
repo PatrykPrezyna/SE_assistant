@@ -5,52 +5,50 @@ method: context-diagram
 status: done
 register: process/context.yaml
 system: DayCareVacuumCleaner
-purpose: Clean day care classrooms thoroughly, sort small toys, and detect defects and safety hazards for children.
+purpose: An autonomous robotic system designed to clean day care classroom environments efficiently, detect and segregate small objects, identify safety hazards and equipment defects, and provide facility managers with comprehensive environmental monitoring and compliance documentation.
 outputs:
   - context.sysml
   - views/context.json
 entities:
-  - name: Teacher
-    kind: person
-    direction: unset
-    definedIn: Stakeholders
   - name: CleaningPersonnel
     kind: person
-    direction: unset
+    direction: both
+    definedIn: Stakeholders
+  - name: Teacher
+    kind: person
+    direction: in
     definedIn: Stakeholders
   - name: FacilityTechnician
     kind: person
-    direction: unset
+    direction: both
   - name: ServiceTeam
     kind: person
-    direction: unset
+    direction: both
     definedIn: Stakeholders
   - name: Classroom
     kind: environment
-    direction: unset
+    direction: both
   - name: Storage
     kind: environment
-    direction: unset
+    direction: in
   - name: Hallway
     kind: environment
-    direction: unset
+    direction: both
   - name: ChargingStation
     kind: system
-    direction: unset
+    direction: in
   - name: MaintenanceApp
     kind: system
-    direction: unset
+    direction: both
   - name: WasteDisposal
     kind: system
-    direction: unset
+    direction: out
   - name: Toys
     kind: environment
-    direction: unset
+    direction: in
   - name: Shelves
     kind: environment
-    direction: unset
-hints:
-  - FacilityTechnician is on the context and not on the stakeholder list.
+    direction: out
 exit:
   - id: has-system
     met: true

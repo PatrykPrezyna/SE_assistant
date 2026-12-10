@@ -20,11 +20,7 @@
     "Architecture::ControlSystem",
     "Architecture::DecisionEngine",
     "Architecture::MaintenanceInterface",
-    "Architecture::RemoteSupportModule",
-    "Architecture::DetectionSystem::camera",
-    "Architecture::DetectionSystem::lidarSensor",
-    "Architecture::DetectionSystem::processingUnit",
-    "Architecture::DetectionSystem::imageDatabase"
+    "Architecture::RemoteSupportModule"
   ],
   "nodes": {
     "Architecture::DayCareVacuumCleanerArchitecture": {

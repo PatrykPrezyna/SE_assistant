@@ -8564,6 +8564,137 @@ class SystemRequirementsTests(unittest.TestCase):
             self.assertEqual(result.code, 1)
             self.assertFalse((folder / "system_requirements.sysml").exists())
 
+    # Specs 0077 and 0078: the methods specified and agreed.
+
+    def _specified_folder(self, tmp):
+        """The worked example with its scenario, needs and requirements, and
+        a life cycle register with one constraint."""
+        folder = Path(tmp)
+        for name in ("stakeholders.sysml", "context.sysml", "scenarios.sysml",
+                     "stakeholder_needs.sysml"):
+            shutil.copy(self.example / name, folder / name)
+        (folder / "process").mkdir()
+        for name in ("stakeholders.yaml", "context.yaml", "system_requirements.yaml"):
+            shutil.copy(self.example / "process" / name, folder / "process" / name)
+        (folder / "process" / "life_cycle_concepts.yaml").write_text(
+            "constraints:\n  - text: Runs on the 230 V hospital supply.\n", encoding="utf-8")
+        return folder
+
+    def _attributes(self, folder):
+        """Every example requirement with the attributes of the method specified."""
+        register = self.tool.load_yaml_file(folder / "process" / "system_requirements.yaml")
+        for item in register["requirements"]:
+            item.update(kind="function", critical="none", verification="test",
+                        criterion="The step happens in a bench test.")
+        first = register["requirements"][1]
+        first.update(kind="performance", metric="Deviation from the set temperature", unit="K",
+                     marginal="1", ideal="0.2", critical="safety",
+                     rationale="Tissue is harmed above the set value.",
+                     scenario_steps=["DeliverInfusion: Hold Temperature"])
+        register["requirements"].append({
+            "id": "REQ-7", "name": "UseHospitalSupply", "need": "NEED-2",
+            "text": "The InfusionPump shall run on the 230 V hospital supply.",
+            "kind": "constraint", "critical": "none", "verification": "inspection",
+            "criterion": "The rating plate says 230 V.",
+            "rationale": "The hospital has no other supply in the operating room.",
+            "constraint": "Runs on the 230 V hospital supply.",
+        })
+        return register
+
+    def _save(self, folder, register):
+        (folder / "process" / "system_requirements.yaml").write_text(
+            self.tool.dump_yaml(register), encoding="utf-8")
+
+    def test_three_methods_from_ears_to_agreed(self):
+        _id, activity = self.tool.load_methodology(self.methodology)
+        methods = activity["methods"]
+        self.assertEqual([m["id"] for m in methods], ["ears", "specified", "agreed"])
+        self.assertEqual(methods[1]["extends"], "ears")
+        self.assertEqual(methods[2]["extends"], "specified")
+        self.assertIn("PDD6-M11", methods[1]["source"])
+        self.assertIn("pp. 109-110", methods[2]["source"])
+        self.assertEqual([k["id"] for k in methods[1]["kinds"]],
+                         ["function", "performance", "constraint", "interface"])
+        self.assertEqual(len(activity["reference"]["tasks"]), 18)
+        self.assertNotIn("INCOSE-038", activity["reference"]["tasks"])
+
+    def test_specified_is_open_until_every_requirement_is_specified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._specified_folder(tmp)
+            result = self.tool.execute("apply", folder, self.methodology, "specified")
+            self.assertEqual(result.code, 2)
+            self.assertIn("DeliverInfusion: Hold Temperature: no requirement covers it", result.report)
+            self.assertIn("'Runs on the 230 V hospital supply.': no requirement carries it", result.report)
+            self.assertIn("REQ-1 has no kind.", result.report)
+            self.assertIn("REQ-1 has no verification method and no success criterion.", result.report)
+            # The SysML is the same as under ears.
+            sysml = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
+            self.assertEqual(sysml, (self.example / "system_requirements.sysml")
+                             .read_text(encoding="utf-8").replace("\r\n", "\n"))
+            register = self._attributes(folder)
+            register["requirements"][1].pop("unit")
+            self._save(folder, register)
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 2)
+            self.assertIn("REQ-2 is a performance requirement without unit.", result.report)
+            register["requirements"][1]["unit"] = "K"
+            self._save(folder, register)
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0, result.report)
+            self.assertIn("REQ-2 — performance; Deviation from the set temperature [K] marginal 1, "
+                          "ideal 0.2; critical: safety; verified by test", result.report)
+            state = self.tool.load_yaml_file(folder / "process" / "system_requirements_state.yaml")
+            self.assertEqual(state["method"], "specified")
+            self.assertEqual(state["requirements"][1]["critical"], "safety")
+
+    def test_a_register_naming_what_is_not_there_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._specified_folder(tmp)
+            register = self._attributes(folder)
+            register["requirements"][0]["kind"] = "wish"
+            register["requirements"][0]["scenario_steps"] = ["DeliverInfusion: Fly"]
+            register["requirements"][6]["constraint"] = "Weighs under 2 kg."
+            register["issues"] = [{"text": "Two values.", "requirements": ["REQ-99"]}]
+            register["reviews"] = [{"stakeholder": "Visitor", "agreed": True}]
+            errors = "\n".join(self.tool.validate_register(register, folder, self.methodology))
+            self.assertIn("REQ-1.kind must be one of", errors)
+            self.assertIn("'DeliverInfusion: Fly' is not a step of a scenario", errors)
+            self.assertIn("'Weighs under 2 kg.' is not a constraint", errors)
+            self.assertIn("names REQ-99, which is not a requirement", errors)
+            self.assertIn("Visitor has no need in the stakeholder register", errors)
+
+    def test_agreed_needs_the_analysis_the_resolutions_and_every_stakeholder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._specified_folder(tmp)
+            register = self._attributes(folder)
+            register["issues"] = [{"text": "REQ-2 and REQ-5 overlap.", "requirements": ["REQ-2", "REQ-5"]}]
+            register["reviews"] = [{"stakeholder": "Surgeon", "agreed": True, "date": "2026-12-10"}]
+            self._save(folder, register)
+            result = self.tool.execute("apply", folder, self.methodology, "agreed")
+            self.assertEqual(result.code, 2)
+            self.assertIn("The analysis of the needs and the requirements is not written yet.", result.report)
+            self.assertIn("Open issue: REQ-2 and REQ-5 overlap.", result.report)
+            self.assertIn("Nurse has not reviewed the requirements yet.", result.report)
+            self.assertNotIn("Surgeon has not", result.report)
+            register["analysis"] = "Both sets are complete; REQ-2 and REQ-5 overlap."
+            register["issues"][0]["resolution"] = "REQ-5 stays; it is about the tissue."
+            owners = ["Surgeon", "Nurse", "Patient", "SystemsEngineer", "NotifiedBody", "ServiceTechnician"]
+            register["reviews"] = [{"stakeholder": who, "agreed": True} for who in owners]
+            register["requirements"][3]["text"] = register["requirements"][2]["text"]
+            self._save(folder, register)
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 2)
+            self.assertIn("REQ-5 and REQ-3 say the same.", result.report)
+            register["requirements"][3]["text"] = (
+                "The InfusionPump shall record the stakeholder need each of its requirements comes from.")
+            self._save(folder, register)
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0, result.report)
+            self.assertIn("Surgeon: agreed.", result.report)
+            state = self.tool.load_yaml_file(folder / "process" / "system_requirements_state.yaml")
+            self.assertEqual(state["issues"], {"open": 0, "resolved": 1})
+            self.assertEqual(state["agreed_by"], owners)
+
     def test_viewer_opens_the_system_requirements_view_after_apply(self):
         source = (self.root / "src" / "system_explorer" / "viewer.html").read_text(encoding="utf-8")
         start = source.index("async function showActivityView")
@@ -9037,14 +9168,129 @@ class OperationalScenariosTests(unittest.TestCase):
         self.assertEqual(activity["id"], "define-operational-scenarios")
         self.assertEqual(activity["order"], 3)
         self.assertEqual(activity["reference"]["activity"], "CA04")
-        self.assertEqual(activity["reference"]["tasks"], ["INCOSE-024", "INCOSE-026"])
+        self.assertEqual(activity["reference"]["tasks"],
+                         ["INCOSE-023", "INCOSE-024", "INCOSE-026", "INCOSE-028"])
         self.assertIn("pp. 361-362", activity["methods"][0]["source"])
         self.assertIn("given there for services", activity["methods"][0]["source"])
         self.assertEqual(
             [rule["id"] for rule in activity["method"]["exit"]],
             ["has-scenario", "each-step-has-performer", "steps-are-ordered"],
         )
-        self.assertNotIn("register", activity)
+        # The register belongs to the second method only (spec 0076).
+        self.assertEqual(activity["register"], "process/life_cycle_concepts.yaml")
+
+    # Spec 0076: the second method, Operational and other life cycle concepts.
+
+    LIFE_CYCLE = (
+        "stages:\n"
+        "  - stage: operation\n"
+        "    scenarios:\n"
+        "      - DeliverInfusion\n"
+        "  - stage: transition\n"
+        "    not_relevant: Delivered ready to use.\n"
+        "  - stage: maintenance\n"
+        "    not_relevant: The service organization of the maker does it.\n"
+        "  - stage: disposal\n"
+        "    not_relevant: Returned to the maker.\n"
+        "usability:\n"
+        "  - performer: Surgeon\n"
+        "    skills: Knows the target temperature of the procedure.\n"
+        "  - performer: Nurse\n"
+        "    skills: Knows the infusion protocol.\n"
+        "    pitfalls: Stopping late.\n"
+        "constraints:\n"
+        "  - text: Runs on the 230 V hospital supply.\n"
+        "    source: Hospital\n"
+        "operational_concept: The surgeon sets the temperature and the nurse runs the infusion.\n"
+    )
+
+    def _example_copy(self, tmp):
+        folder = Path(tmp)
+        for name in ("stakeholders.sysml", "context.sysml", "scenarios.sysml"):
+            shutil.copy(self.example / name, folder / name)
+        (folder / "process").mkdir()
+        for name in ("stakeholders.yaml", "context.yaml"):
+            shutil.copy(self.example / "process" / name, folder / "process" / name)
+        return folder
+
+    def test_second_method_extends_the_process_flow_with_the_life_cycle(self):
+        _id, activity = self.tool.load_methodology(self.methodology)
+        methods = activity["methods"]
+        self.assertEqual([m["id"] for m in methods], ["process-flow", "life-cycle-concepts"])
+        second = methods[1]
+        self.assertEqual(second["extends"], "process-flow")
+        self.assertIn("p. 108", second["source"])
+        self.assertIn("tool's own", second["source"])
+        self.assertEqual(
+            [stage["id"] for stage in second["stages"]],
+            ["transition", "operation", "maintenance", "disposal"])
+        self.assertEqual(
+            [rule["id"] for rule in second["exit"]],
+            ["each-stage-considered", "each-person-has-usability",
+             "constraints-listed", "has-operational-concept"])
+
+    def test_second_method_is_open_until_the_register_is_complete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._example_copy(tmp)
+            result = self.tool.execute("check", folder, self.methodology, "life-cycle-concepts")
+            self.assertEqual(result.code, 2)
+            self.assertIn("process/life_cycle_concepts.yaml does not exist yet.", result.report)
+            register = folder / "process" / "life_cycle_concepts.yaml"
+            register.write_text(
+                "stages:\n  - stage: operation\n    scenarios:\n      - DeliverInfusion\n"
+                "usability:\n  - performer: Nurse\n    skills: Knows the protocol.\n",
+                encoding="utf-8")
+            result = self.tool.execute("apply", folder, self.methodology, "life-cycle-concepts")
+            self.assertEqual(result.code, 2)
+            self.assertIn("Disposal (taking out of service): no scenario and no reason yet.",
+                          result.report)
+            # The system of the context does a step and is not a person.
+            self.assertIn("Surgeon has no note on what they must know", result.report)
+            self.assertNotIn("InfusionPump has no note", result.report)
+            self.assertIn("No constraint is listed", result.report)
+            self.assertIn("The operational concept is not written yet.", result.report)
+            register.write_text(self.LIFE_CYCLE, encoding="utf-8")
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0, result.report)
+            self.assertIn("Operation (use): DeliverInfusion", result.report)
+            self.assertIn("Constraint: Runs on the 230 V hospital supply. (from Hospital)",
+                          result.report)
+            state = self.tool._sa().load_yaml_file(folder / "process" / "scenarios_state.yaml")
+            self.assertEqual(state["method"], "life-cycle-concepts")
+            self.assertEqual(state["status"], "done")
+            self.assertEqual(state["life_cycle"]["stages"]["operation"], ["DeliverInfusion"])
+            self.assertTrue(state["life_cycle"]["operational_concept"])
+            # Back to the default method: the register is kept, its rules dropped.
+            back = self.tool.execute("apply", folder, self.methodology, "process-flow")
+            self.assertEqual(back.code, 0)
+            self.assertTrue(register.is_file())
+
+    def test_a_register_that_names_what_is_not_in_the_model_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._example_copy(tmp)
+            errors = self.tool.validate_register({
+                "stages": [
+                    {"stage": "production", "scenarios": ["DeliverInfusion"]},
+                    {"stage": "operation", "scenarios": ["CleanPump"]},
+                    {"stage": "disposal"},
+                ],
+                "usability": [{"performer": "Visitor", "skills": "x"}],
+                "constraints": [{"text": "Costs under 500 euros."}],
+                "no_constraints": "None.",
+                "risks": [],
+            }, folder, self.methodology)
+            joined = "\n".join(errors)
+            self.assertIn("Unknown entry 'risks'", joined)
+            self.assertIn("Unknown stage 'production'", joined)
+            self.assertIn("CleanPump (stage operation) is not a use case in the model", joined)
+            self.assertIn("The stage disposal needs scenarios, or a reason", joined)
+            self.assertIn("Visitor does no step in a scenario", joined)
+            self.assertIn("lists constraints and says there are none", joined)
+            (folder / "process" / "life_cycle_concepts.yaml").write_text(
+                "stages:\n  - stage: production\n    not_relevant: x\n", encoding="utf-8")
+            result = self.tool.execute("check", folder, self.methodology)
+            self.assertEqual(result.code, 1)
+            self.assertIn("is not valid", result.report)
 
     def test_check_example_is_done_and_does_not_write(self):
         watched = [
@@ -10646,6 +10892,72 @@ class AssistantTests(unittest.TestCase):
             # Applying the list again does not lose the scenario.
             run_tool("stakeholder_apply", {}, settings)
             self.assertIn("Status: done", run_tool("scenarios_check", {}, settings))
+
+    def test_a_review_alone_keeps_the_saved_requirements(self):
+        # Specs 0077 and 0078: a part the call omits is kept as saved.
+        from assistant.tools import run_tool
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            example = Path(__file__).resolve().parents[1] / "methodology" / "example"
+            for name in ("stakeholders.sysml", "stakeholder_needs.sysml"):
+                shutil.copy(example / name, folder / name)
+            (folder / "process").mkdir()
+            for name in ("stakeholders.yaml", "system_requirements.yaml"):
+                shutil.copy(example / "process" / name, folder / "process" / name)
+            settings = self.settings(folder)
+            refused = run_tool("system_requirements_apply", {
+                "reviews": [{"stakeholder": "Stranger", "agreed": True}],
+            }, settings)
+            self.assertIn("Register was not written.", refused)
+            output = run_tool("system_requirements_apply", {
+                "method": "agreed",
+                "reviews": [{"stakeholder": "Surgeon", "agreed": True}],
+            }, settings)
+            self.assertIn("Surgeon: agreed.", output)
+            saved = (folder / "process" / "system_requirements.yaml").read_text(encoding="utf-8")
+            self.assertIn("REQ-6", saved)
+            self.assertIn("NEED-7", saved)
+            self.assertIn("stakeholder: Surgeon", saved)
+
+    def test_the_assistant_writes_the_life_cycle_concepts_part_by_part(self):
+        # Spec 0076: each part passed replaces the saved one, the rest is kept.
+        from assistant.tools import run_tool
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            settings = self.settings(folder)
+            run_tool("stakeholder_apply", {
+                "system": "GreenhouseBox", "stakeholders": [{"name": "Gardener"}],
+            }, settings)
+            for step in (
+                {"op": "add-activity", "name": "GrowSeedlings", "actors": ["Gardener"]},
+                {"op": "add-action", "owner": "GrowSeedlings", "name": "Set Temperature",
+                 "lane": "Gardener", "after": "start"},
+            ):
+                run_tool("edit_activity", step, settings)
+            refused = run_tool("scenarios_apply", {
+                "method": "life-cycle-concepts",
+                "stages": [{"stage": "operation", "scenarios": ["WaterPlants"]}],
+            }, settings)
+            self.assertIn("Register was not written.", refused)
+            self.assertIn("WaterPlants (stage operation) is not a use case", refused)
+            self.assertFalse((folder / "process" / "life_cycle_concepts.yaml").exists())
+            first = run_tool("scenarios_apply", {
+                "method": "life-cycle-concepts",
+                "stages": [{"stage": "operation", "scenarios": ["GrowSeedlings"]}]
+                + [{"stage": s, "not_relevant": "Not for this box."}
+                   for s in ("transition", "maintenance", "disposal")],
+                "usability": [{"performer": "Gardener", "skills": "Reads a thermometer."}],
+            }, settings)
+            self.assertIn("Status: open", first)
+            done = run_tool("scenarios_apply", {
+                "no_constraints": "The team has set none.",
+                "operational_concept": "A gardener keeps seedlings warm in a greenhouse box.",
+            }, settings)
+            self.assertIn("Status: done", done)
+            saved = (folder / "process" / "life_cycle_concepts.yaml").read_text(encoding="utf-8")
+            self.assertIn("GrowSeedlings", saved)
+            self.assertIn("Reads a thermometer.", saved)
+            self.assertIn("The team has set none.", saved)
 
     def test_turn_calls_check_then_answers(self):
         from assistant.agent import run_turn
@@ -16374,10 +16686,15 @@ class ActivityMethodAssistantTests(unittest.TestCase):
             ("stakeholder_apply", ["guiding-questions", "classify-and-rank"]),
             ("stakeholder_check", ["guiding-questions", "classify-and-rank"]),
             ("needs_apply", ["need-per-stakeholder", "five-step"]),
+            # Spec 0076: the scenarios have a second method.
+            ("scenarios_check", ["process-flow", "life-cycle-concepts"]),
+            # Specs 0077 and 0078: the requirements have three.
+            ("system_requirements_apply", ["ears", "specified", "agreed"]),
+            ("scenarios_apply", ["process-flow", "life-cycle-concepts"]),
         ):
             self.assertEqual(
                 by_name[name]["parameters"]["properties"]["method"]["enum"], ids)
-        for name in ("context_apply", "scenarios_check", "interfaces_apply"):
+        for name in ("context_apply", "interfaces_apply"):
             self.assertNotIn("method", by_name[name]["parameters"]["properties"])
         needs = by_name["needs_apply"]["parameters"]["properties"]["needs"]["items"]
         self.assertEqual(

@@ -3,16 +3,19 @@
   "name": "System requirements",
   "description": "Each stakeholder need, and the system requirements derived from it.",
   "elements": [
+    "StakeholderNeeds::ReducedWorkload",
+    "SystemRequirements::EfficientCleaning",
     "StakeholderNeeds::QuickCleanup",
     "SystemRequirements::AutonomousCleanup",
     "SystemRequirements::ToyDetection",
-    "StakeholderNeeds::ReducedWorkload",
-    "SystemRequirements::EfficientCleaning",
-    "StakeholderNeeds::SafetyAndCompliance",
+    "StakeholderNeeds::ChildSafety",
     "SystemRequirements::SafetyHazardDetection",
+    "StakeholderNeeds::ComplianceDocumentation",
     "SystemRequirements::DefectDocumentation",
-    "StakeholderNeeds::BudgetEfficiency",
+    "StakeholderNeeds::CostEffectiveness",
     "SystemRequirements::CostEffective",
+    "StakeholderNeeds::MaintenanceCostReduction",
+    "SystemRequirements::ToolFreeWearParts",
     "StakeholderNeeds::TeacherSatisfaction",
     "SystemRequirements::TeacherWorkloadReduction",
     "StakeholderNeeds::IntuitiveMaintenance",
@@ -20,15 +23,24 @@
     "SystemRequirements::QuarterlyMaintenance",
     "StakeholderNeeds::RepairInstructions",
     "SystemRequirements::ServiceRepairGuide",
-    "StakeholderNeeds::DiagnosticSupport",
+    "StakeholderNeeds::FaultIdentification",
     "SystemRequirements::FaultDiagnosis",
-    "StakeholderNeeds::RemoteSupport",
+    "StakeholderNeeds::RemoteDiagnostics",
+    "SystemRequirements::RemoteFaultReadout",
+    "StakeholderNeeds::RemoteGuidance",
     "SystemRequirements::RemoteTroubleshooting",
-    "StakeholderNeeds::ProductManagerSupport",
-    "StakeholderNeeds::MechanicalEngineerSupport",
-    "StakeholderNeeds::SoftwareEngineerSupport"
+    "StakeholderNeeds::RemoteMonitoring",
+    "SystemRequirements::RemoteStatusReporting"
   ],
   "nodes": {
+    "StakeholderNeeds::ReducedWorkload": {
+      "x": 40,
+      "y": 400
+    },
+    "SystemRequirements::EfficientCleaning": {
+      "x": 480,
+      "y": 400
+    },
     "StakeholderNeeds::QuickCleanup": {
       "x": 40,
       "y": 40
@@ -41,15 +53,7 @@
       "x": 480,
       "y": 220
     },
-    "StakeholderNeeds::ReducedWorkload": {
-      "x": 40,
-      "y": 400
-    },
-    "SystemRequirements::EfficientCleaning": {
-      "x": 480,
-      "y": 400
-    },
-    "StakeholderNeeds::SafetyAndCompliance": {
+    "StakeholderNeeds::ChildSafety": {
       "x": 40,
       "y": 580
     },
@@ -57,17 +61,29 @@
       "x": 480,
       "y": 580
     },
+    "StakeholderNeeds::ComplianceDocumentation": {
+      "x": 40,
+      "y": 760
+    },
     "SystemRequirements::DefectDocumentation": {
       "x": 480,
       "y": 760
     },
-    "StakeholderNeeds::BudgetEfficiency": {
+    "StakeholderNeeds::CostEffectiveness": {
       "x": 40,
       "y": 940
     },
     "SystemRequirements::CostEffective": {
       "x": 480,
       "y": 940
+    },
+    "StakeholderNeeds::MaintenanceCostReduction": {
+      "x": 40,
+      "y": 1120
+    },
+    "SystemRequirements::ToolFreeWearParts": {
+      "x": 480,
+      "y": 1120
     },
     "StakeholderNeeds::TeacherSatisfaction": {
       "x": 40,
@@ -97,40 +113,44 @@
       "x": 480,
       "y": 1660
     },
-    "StakeholderNeeds::DiagnosticSupport": {
+    "StakeholderNeeds::FaultIdentification": {
       "x": 40,
-      "y": 1840
+      "y": 2020
     },
     "SystemRequirements::FaultDiagnosis": {
       "x": 480,
       "y": 1840
     },
-    "StakeholderNeeds::RemoteSupport": {
+    "StakeholderNeeds::RemoteDiagnostics": {
       "x": 40,
-      "y": 2020
+      "y": 2200
+    },
+    "SystemRequirements::RemoteFaultReadout": {
+      "x": 480,
+      "y": 2200
+    },
+    "StakeholderNeeds::RemoteGuidance": {
+      "x": 40,
+      "y": 2380
     },
     "SystemRequirements::RemoteTroubleshooting": {
       "x": 480,
       "y": 2020
     },
-    "StakeholderNeeds::ProductManagerSupport": {
+    "StakeholderNeeds::RemoteMonitoring": {
       "x": 40,
-      "y": 2200
+      "y": 2560
     },
-    "StakeholderNeeds::MechanicalEngineerSupport": {
-      "x": 40,
-      "y": 2380
-    },
-    "StakeholderNeeds::SoftwareEngineerSupport": {
-      "x": 40,
+    "SystemRequirements::RemoteStatusReporting": {
+      "x": 480,
       "y": 2560
     }
   },
   "hiddenEdges": [],
   "view": {
-    "tx": 218.6420432406195,
-    "ty": -176.32795109076233,
-    "s": 0.7434842613596291
+    "tx": 291.5448076952609,
+    "ty": -95.30127938359078,
+    "s": 0.4698190390959908
   },
   "options": {
     "attrs": true,

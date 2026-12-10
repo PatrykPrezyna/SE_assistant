@@ -1795,7 +1795,7 @@ here to a use of a product: name one use and who takes part, list the
 steps, put them in order with who does each, and walk through the
 result with someone who knows the use.
 
-**No register.** The team draws the diagram in the explorer, or the
+**No register under the default method.** The team draws the diagram in the explorer, or the
 assistant does through `edit_activity` (see *Activity diagrams*). This
 script reads the use cases in the model with the explorer's parser. It
 never changes a `.sysml` file.
@@ -1804,6 +1804,24 @@ never changes a `.sysml` file.
 `each-step-has-performer` (every step is in somebody's lane), and
 `steps-are-ordered` (every step has a step before it and after it,
 counting the start and the end). One finished scenario is enough.
+
+**Second method: Operational and other life cycle concepts (spec 0076,
+REQ-ACTV-030).** `life-cycle-concepts` extends the process flow so that the
+activity covers every task of CA04 (INCOSE-023, -024, -026 and -028; the
+risks, INCOSE-029, are excluded by EC2). The team goes through the stages
+transition, operation, maintenance and disposal. Each stage gets a use case
+with steps, or a reason why it does not concern the product. For each
+person who does a step, the team notes what they must know or be able to
+do and what is easy to get wrong. It lists the constraints on the solution
+(or says there are none) and writes the operational concept last, as one
+paragraph. These go into the register `process/life_cycle_concepts.yaml`;
+`scenarios_apply` takes them part by part. The script refuses a register
+that names a stage, a use case or a person that is not there. The register
+is a working record, not a third set of statements. The tool writes no
+SysML from it, and the team turns a constraint into a system requirement
+later. Four exit rules are added: `each-stage-considered`,
+`each-person-has-usability`, `constraints-listed` and
+`has-operational-concept`. The state gets `life_cycle`, a summary.
 
 **Activity view (spec 0029, REQ-ACTV-016).** `apply` writes
 `views/activity-<use case>.json` for each use case that has no activity
@@ -1897,6 +1915,34 @@ an explicit deferred reason). An untraced need leaves the activity open
 and still writes the requirements that are valid. An unknown need, a
 duplicate id or name, or a YAML error is a malformed register: no SysML
 is written.
+
+**Two more methods (specs 0077 and 0078, REQ-ACTV-031, REQ-ACTV-032).**
+`specified`, "Specified and verifiable requirements", extends `ears`. Each
+requirement gets:
+- a `kind` (function, performance, constraint, interface);
+- for performance, a `metric`, `unit`, `marginal` and `ideal` value
+  (Ulrich and Eppinger's target specifications, PDD6-M11 steps 1 and 3);
+- `critical` (safety, regulation, risk, none);
+- a `verification` method (inspection, analysis, demonstration, test) and a
+  `criterion`;
+- a `rationale` where it is critical or a constraint.
+
+Each step the system does in a scenario is covered (`scenario_steps`,
+`UseCase: Step`) or in `deferred_steps`. Each constraint of the life cycle
+concepts (spec 0076) is carried (`constraint`) or in
+`deferred_constraints`.
+
+`agreed`, "Reviewed and agreed requirements", extends `specified` and adds:
+- the `analysis` of the needs and the requirements as sets (the tool also
+  flags two requirements with the same text);
+- `issues` with their `resolution`;
+- a review per stakeholder who has a need (`reviews`, `agreed: true`).
+
+After agreement the assistant suggests a baseline on the Overview.
+Together, the three methods carry out all 18 tasks of CA06. The attributes
+stay in the register, the state and the report; the SysML is the same for
+every method. `system_requirements_apply` keeps a part of the register that
+the call omits.
 
 **Hints.** Missing `shall`, a vague word, `and/or`, and a sentence that
 matches no EARS pattern are printed and do not change the exit code. The

@@ -213,9 +213,14 @@ activities:
     reference:
       repository: systems-engineering-task-map
       activity: CA04
+      # INCOSE-023 (the operational concept) and INCOSE-028 (constraints on
+      # the solution) are guided by the method life-cycle-concepts only
+      # (spec 0076). INCOSE-029 (risks) is excluded from CA04 by EC2.
       tasks:
+        - INCOSE-023
         - INCOSE-024
         - INCOSE-026
+        - INCOSE-028
       # No supporting method since rules version 6 (spec 0043): the process
       # flow diagram (PDD6-M33, steps PDD6-149, -150 and -152) has its home
       # in PDD6-A31, which the repository excludes (EC3). The method below
@@ -243,7 +248,42 @@ activities:
             text: Every step has someone or something that does it.
           - id: steps-are-ordered
             text: Every step is in the order of the use.
+      - id: life-cycle-concepts
+        name: Operational and other life cycle concepts
+        extends: process-flow
+        source: "INCOSE Systems Engineering Handbook, 5th edition, p. 108 (developing the operational concept and other life cycle concepts: tasks INCOSE-023, -024, -026 and -028 in the Tailored Activity Repository). The stages are the four processes of the handbook that follow verification (transition, operation, maintenance, disposal). The steps are the tool's own. Spec 0076."
+        choose: More thorough. Use it when people other than the users deliver, install, service or dispose of the product, or when the team wants the constraints on the solution before the requirements.
+        steps:
+          - id: stages
+            text: Go through the life cycle stages of the product after development. For each stage, describe at least one scenario with the steps above, or say why the stage does not concern this product.
+          - id: usability
+            text: For each person who does a step, note what they must know or be able to do, and what in their steps is easy to get wrong.
+          - id: constraints
+            text: List the constraints on the solution that the stakeholders or the situation set, such as a cost limit, a size, a standard, or a part or supplier that must be used. Say where each comes from. If there are none, say so.
+          - id: operational-concept
+            text: Write the operational concept last, from the scenarios and the context. It is one paragraph on how the product is used across its stages, by whom, and where.
+        stages:
+          - id: transition
+            label: Transition (delivery, installation, putting into service)
+          - id: operation
+            label: Operation (use)
+          - id: maintenance
+            label: Maintenance (service, repair, cleaning)
+          - id: disposal
+            label: Disposal (taking out of service)
+        exit:
+          - id: each-stage-considered
+            text: Every life cycle stage has a scenario with steps, or a reason why it does not concern the product.
+          - id: each-person-has-usability
+            text: Every person who does a step has a note on what they must know or be able to do.
+          - id: constraints-listed
+            text: The constraints on the solution are listed, or the team says there are none.
+          - id: has-operational-concept
+            text: The operational concept is written.
     tool: methodology/operational_scenarios.py
+    # Used by the method life-cycle-concepts only (spec 0076). The default
+    # method reads the use cases in the model and has no register.
+    register: process/life_cycle_concepts.yaml
     outputs:
       state: process/scenarios_state.yaml
   - id: define-stakeholder-needs
@@ -317,16 +357,38 @@ activities:
     reference:
       repository: systems-engineering-task-map
       activity: CA06
+      # The default method ears guides INCOSE-049, -050, -054, -042 and -061
+      # (the needs it starts from and the derive traces). The method
+      # specified adds INCOSE-048, -051 to -053 and -060 (spec 0077); the
+      # method agreed adds INCOSE-036, -039 to -041, -055 and -057 to -059
+      # (spec 0078). Seven tasks of CA06 are excluded (EC2, EC4).
       tasks:
+        - INCOSE-048
+        - INCOSE-049
         - INCOSE-050
+        - INCOSE-051
+        - INCOSE-052
+        - INCOSE-053
         - INCOSE-054
+        - INCOSE-036
+        - INCOSE-039
+        - INCOSE-040
+        - INCOSE-055
+        - INCOSE-057
+        - INCOSE-058
+        - INCOSE-041
+        - INCOSE-042
+        - INCOSE-059
+        - INCOSE-060
+        - INCOSE-061
     methods:
       - id: ears
         name: EARS statement for each need
         source: "The tool's own steps. The INCOSE handbook names the work (p. 113). The EARS patterns are in neither the handbook nor Ulrich and Eppinger."
+        choose: The quick start. One requirement or more for each need, traced back to it.
         steps:
           - id: pick
-            text: Pick a stakeholder need from stakeholder_needs.sysml.
+            text: Pick a stakeholder need from stakeholder_needs.sysml. Read the scenarios and the life cycle concepts that concern it.
           - id: write
             text: Write one or more system requirements for that need. The subject is the system. Use 'The <system> shall ...' and an EARS pattern. Keep each requirement singular and verifiable, and do not prescribe a design.
           - id: trace
@@ -347,6 +409,89 @@ activities:
             text: Stakeholder needs from the previous activity are available.
           - id: each-need-addressed
             text: Every stakeholder need has at least one system requirement or an explicit deferred reason.
+      - id: specified
+        name: Specified and verifiable requirements
+        extends: ears
+        source: "INCOSE Systems Engineering Handbook, 5th edition, pp. 113-114 (defining the system requirements: tasks INCOSE-048 and -050 to -054, and INCOSE-060, p. 114); Ulrich and Eppinger, Product Design and Development, 6th edition, pp. 95-103 (method PDD6-M11, steps 1 and 3: the metrics and their marginally acceptable and ideal values). The steps are the tool's own. Spec 0077."
+        choose: More thorough. Use it when the requirements go to a supplier or a certification body, or when the team must know how each one will be verified.
+        steps:
+          - id: system-steps
+            text: Go through the steps the system does in the operational scenarios. Each is covered by a function requirement, or deferred with a reason.
+          - id: constraints
+            text: Turn each constraint on the solution from the life cycle concepts into a requirement of kind constraint, or defer it with a reason.
+          - id: kind
+            text: Give each requirement its kind, function, performance, constraint, or interface.
+          - id: targets
+            text: For each performance requirement, name the metric and its unit, and set the marginally acceptable and the ideal value.
+          - id: criticality
+            text: Mark each requirement that relates to safety, to a regulation or standard, or to another risk. Mark the others none.
+          - id: verification
+            text: Say for each requirement how it will be verified, by inspection, analysis, demonstration, or test, and what result counts as met.
+          - id: rationale
+            text: Write why each critical requirement and each constraint is there, and which alternative the team dropped.
+        kinds:
+          - id: function
+            label: Function, something the system does
+          - id: performance
+            label: Performance, how well it does it, with a metric
+          - id: constraint
+            label: Constraint, a limit on the solution
+          - id: interface
+            label: Interface, what the system exchanges with a person or another system
+        criticality:
+          - id: safety
+            label: Relates to safety
+          - id: regulation
+            label: Relates to a regulation or standard
+          - id: risk
+            label: Relates to another risk
+          - id: none
+            label: Not critical
+        verification:
+          - id: inspection
+            label: Inspection
+          - id: analysis
+            label: Analysis
+          - id: demonstration
+            label: Demonstration
+          - id: test
+            label: Test
+        exit:
+          - id: each-system-step-covered
+            text: Every step the system does in a scenario is covered by a requirement or deferred with a reason.
+          - id: each-constraint-carried
+            text: Every constraint on the solution is carried by a requirement or deferred with a reason.
+          - id: each-requirement-has-kind
+            text: Every requirement has a kind.
+          - id: each-performance-has-target
+            text: Every performance requirement has a metric, a unit, a marginally acceptable and an ideal value.
+          - id: each-requirement-has-criticality
+            text: Every requirement is marked as critical or not.
+          - id: each-requirement-has-verification
+            text: Every requirement has a verification method and a success criterion.
+          - id: each-critical-has-rationale
+            text: Every critical requirement and every constraint has a rationale.
+      - id: agreed
+        name: Reviewed and agreed requirements
+        extends: specified
+        source: "INCOSE Systems Engineering Handbook, 5th edition, pp. 109-110 (analysing the stakeholder needs, reviewing them, resolving the issues and obtaining agreement: tasks INCOSE-036 and -039 to -041) and p. 114 (the same for the system requirements: INCOSE-055 and -057 to -059). The steps are the tool's own. Spec 0078."
+        choose: Use it when the stakeholders must agree to the requirements before the design starts, for example at a review or before a contract.
+        steps:
+          - id: analyse
+            text: Analyse the needs and the requirements as two sets. Are they complete, consistent, feasible, and at the right level? Read the tool's notes and write down what you found.
+          - id: review
+            text: Go through the needs and their requirements with each stakeholder who has a need.
+          - id: issues
+            text: Record each issue the review raises, such as a conflict, an unclear requirement, or one that cannot be met, and how it was resolved.
+          - id: agree
+            text: Record that each stakeholder agrees that the requirements meet their needs. Then set a baseline on the Overview.
+        exit:
+          - id: sets-analysed
+            text: The analysis of the needs and the requirements is written, and no two requirements say the same.
+          - id: no-open-issue
+            text: Every issue has a resolution.
+          - id: each-stakeholder-agreed
+            text: Every stakeholder who has a need has reviewed and agreed to the requirements.
     tool: methodology/system_requirements.py
     register: process/system_requirements.yaml
     inputs:

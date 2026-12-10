@@ -539,12 +539,34 @@ def _write_requirements_register(arguments, settings):
     system = arguments.get("system")
     if not isinstance(system, str) or not system.strip():
         system = None
+    # Specs 0077 and 0078: a part of the register the call omits is kept as
+    # saved, so recording a review does not drop the requirements.
+    saved = {}
+    path = Path(settings.model_folder) / module.register_path(settings.methodology)
+    if path.is_file():
+        try:
+            loaded = module.load_yaml_file(path)
+        except Exception as exc:
+            if type(exc).__name__ != "YamlError":
+                raise
+            loaded = None
+        if isinstance(loaded, dict):
+            saved = loaded
     register = {
-        "requirements": _clean_requirements(arguments.get("requirements")),
-        "deferred": _clean_deferred(arguments.get("deferred")),
+        "requirements": (_clean_requirements(arguments.get("requirements"))
+                         if "requirements" in arguments else saved.get("requirements") or []),
+        "deferred": (_clean_deferred(arguments.get("deferred"))
+                     if "deferred" in arguments else saved.get("deferred") or []),
     }
+    for key in _REQUIREMENT_PARTS:
+        if key in arguments:
+            register[key] = arguments[key]
+        elif key in saved:
+            register[key] = saved[key]
     if system:
         register["system"] = system.strip()
+    elif isinstance(saved.get("system"), str) and saved["system"]:
+        register["system"] = saved["system"]
     try:
         errors = module.validate_register(
             register, settings.model_folder, settings.methodology
@@ -569,6 +591,11 @@ def _write_requirements_register(arguments, settings):
     return ""
 
 
+_REQUIREMENT_PARTS = ("deferred_steps", "deferred_constraints", "analysis", "issues", "reviews")
+_REQUIREMENT_ATTRIBUTES = ("kind", "metric", "unit", "marginal", "ideal", "critical", "verification",
+                           "criterion", "rationale", "scenario_steps", "constraint")
+
+
 def _clean_requirements(raw):
     if not isinstance(raw, list):
         return raw
@@ -583,6 +610,9 @@ def _clean_requirements(raw):
             "need": item.get("need"),
             "text": item.get("text"),
         }
+        for key in _REQUIREMENT_ATTRIBUTES:
+            if item.get(key) not in (None, "", []):
+                row[key] = item[key]
         rows.append(row)
     return rows
 
@@ -682,6 +712,53 @@ def _prune_shared(people):
     return people
 
 
+def scenarios_module():
+    return methodology_module("operational_scenarios.py")
+
+
+_LIFE_CYCLE_KEYS = ("stages", "usability", "constraints", "no_constraints",
+                    "operational_concept")
+
+
+def _write_life_cycle_register(arguments, settings):
+    """Validate and write the life cycle register (spec 0076). Error string, or ''.
+
+    Each part passed replaces the part saved; a part omitted is kept.
+    """
+    unknown = [key for key in arguments if key not in _LIFE_CYCLE_KEYS]
+    if unknown:
+        return (f"Rejected: scenarios_apply takes {', '.join(_LIFE_CYCLE_KEYS)} "
+                f"and method, not {', '.join(unknown)}.")
+    module = scenarios_module()
+    try:
+        relative = module.register_path(settings.methodology)
+        path = Path(settings.model_folder) / relative
+        register = {}
+        if path.is_file():
+            saved = module.load_yaml_file(path)
+            if isinstance(saved, dict):
+                register = saved
+        register = dict(register)
+        for key in _LIFE_CYCLE_KEYS:
+            if key in arguments:
+                register[key] = arguments[key]
+        if "constraints" in arguments and arguments["constraints"]:
+            register.pop("no_constraints", None)
+        if arguments.get("no_constraints"):
+            register.pop("constraints", None)
+        register = {key: register[key] for key in _LIFE_CYCLE_KEYS if key in register}
+        errors = module.validate_register(
+            register, settings.model_folder, settings.methodology)
+    except Exception as exc:
+        if type(exc).__name__ not in ("MethodologyError", "YamlError"):
+            raise
+        return f"Register was not written.\n{exc}"
+    if errors:
+        return _refusal(errors)
+    _save_register(settings, relative, register)
+    return ""
+
+
 def _write_benchmark_register(arguments, settings):
     """Validate and write the benchmark register (spec 0042). Error string, or ''."""
     module = benchmark_module()
@@ -735,6 +812,7 @@ def _clean_products(raw):
 _WRITERS = {
     "identify-stakeholders": _write_register,
     "define-system-context": _write_context_register,
+    "define-operational-scenarios": _write_life_cycle_register,
     "define-stakeholder-needs": _write_needs_register,
     "benchmark-competitive-products": _write_benchmark_register,
     "define-system-requirements": _write_requirements_register,

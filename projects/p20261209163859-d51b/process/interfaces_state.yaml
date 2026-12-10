@@ -179,8 +179,8 @@ exit:
     met: false
     text: Every interaction of the context is carried by a subsystem or component.
     detail:
-      - No subsystem or component carries the interaction with Teacher.
       - No subsystem or component carries the interaction with CleaningPersonnel.
+      - No subsystem or component carries the interaction with Teacher.
       - No subsystem or component carries the interaction with FacilityTechnician.
       - No subsystem or component carries the interaction with ServiceTeam.
       - No subsystem or component carries the interaction with Storage.

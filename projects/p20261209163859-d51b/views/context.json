@@ -4,8 +4,8 @@
   "description": "The system of interest in the middle, and the people, systems, and places that interact with it.",
   "elements": [
     "Stakeholders::DayCareVacuumCleaner",
-    "Stakeholders::Teacher",
     "Stakeholders::CleaningPersonnel",
+    "Stakeholders::Teacher",
     "Context::FacilityTechnician",
     "Stakeholders::ServiceTeam",
     "Context::Classroom",
@@ -22,13 +22,13 @@
       "x": 540,
       "y": 372
     },
-    "Stakeholders::Teacher": {
-      "x": 540,
-      "y": 32
-    },
     "Stakeholders::CleaningPersonnel": {
       "x": 796,
       "y": 81
+    },
+    "Stakeholders::Teacher": {
+      "x": 540,
+      "y": 32
     },
     "Context::FacilityTechnician": {
       "x": 886,

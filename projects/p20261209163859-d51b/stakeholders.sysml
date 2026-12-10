@@ -1,5 +1,8 @@
 // Generated from process/stakeholders.yaml by stakeholder_analysis.py. Edit the register and run the tool again. Hand edits are overwritten.
+// Names already defined in context.sysml are the boundary elements. This file does not define them again. OperationalContext lists who has a stake. SystemContext lists what crosses the boundary.
 package Stakeholders {
+    private import Context::*;
+
     abstract part def Stakeholder {
         doc /* A role with a stake in the system of interest. */
     }
@@ -16,43 +19,38 @@ package Stakeholders {
         doc /* A body that decides whether the product may be placed on the market. */
     }
 
-    part def Teacher :> Stakeholder {
-        doc /* End user who operates the vacuum cleaner at the end of the day */
+    part def CleaningPersonnel :> Customer {
+        doc /* Primary operator of the system; directly affected by cleaning efficiency, ease of use, and maintenance requirements. Their feedback drives product improvements. Relation: Affected by the system. */
         attribute interacts : Boolean = true;
     }
 
-    part def CleaningPersonnel :> Stakeholder {
-        doc /* End user who operates the vacuum cleaner daily */
+    part def Teacher :> Customer {
+        doc /* Classroom occupant affected by cleaning quality, noise levels, and safety. Provides feedback on classroom environment and toy detection accuracy. Relation: Affected by the system. */
         attribute interacts : Boolean = true;
     }
 
-    part def Director :> Stakeholder {
-        doc /* Decides whether to buy or rent the vacuum cleaner for the day care center */
+    part def Director :> Customer {
+        doc /* Facility manager who makes purchasing and operational decisions. Balances budget constraints with safety compliance and teacher satisfaction. Relation: Able to influence the system. */
         attribute interacts : Boolean = false;
     }
 
-    part def FacilityHausmeister :> Stakeholder {
-        doc /* Maintains the vacuum cleaner, cleans it weekly, makes small repairs and changes wear parts */
-        attribute interacts : Boolean = true;
-    }
-
-    part def ServiceTeam :> Stakeholder {
-        doc /* Handles bigger repairs when the customer sends the device */
+    part def ServiceTeam :> Customer {
+        doc /* Provides technical support, repairs, and remote diagnostics. Requires comprehensive documentation and remote troubleshooting capabilities. Relation: Supports a life cycle stage. */
         attribute interacts : Boolean = true;
     }
 
     part def ProductManager :> InternalStakeholder {
-        doc /* Internal stakeholder who handles product management, marketing, and sales */
+        doc /* Defines product strategy, market positioning, and feature prioritization based on stakeholder feedback and competitive analysis. Relation: Able to influence the system. */
         attribute interacts : Boolean = false;
     }
 
     part def MechanicalEngineer :> InternalStakeholder {
-        doc /* Internal stakeholder who develops mechanical and electronic components */
+        doc /* Designs and validates mechanical subsystems (cleaning mechanism, navigation, sensors) to meet performance and reliability requirements. Relation: Supports a life cycle stage. */
         attribute interacts : Boolean = false;
     }
 
     part def SoftwareEngineer :> InternalStakeholder {
-        doc /* Internal stakeholder who develops software */
+        doc /* Develops control algorithms, detection systems, and remote support interfaces to enable autonomous operation and diagnostics. Relation: Supports a life cycle stage. */
         attribute interacts : Boolean = false;
     }
 
@@ -61,12 +59,12 @@ package Stakeholders {
     }
 
     part def OperationalContext {
-        doc /* The system of interest and the stakeholders around it. */
+        doc /* The system of interest and the stakeholders around it. Names shared with the context diagram are defined in context.sysml. */
         part dayCareVacuumCleaner : DayCareVacuumCleaner;
-        part teacher : Teacher;
         part cleaningPersonnel : CleaningPersonnel;
+        part teacher : Teacher;
         part director : Director;
-        part facilityHausmeister : FacilityHausmeister;
+        part facilityTechnician : FacilityTechnician;
         part serviceTeam : ServiceTeam;
         part productManager : ProductManager;
         part mechanicalEngineer : MechanicalEngineer;

@@ -1,74 +1,90 @@
 # Written by the SE assistant after the team confirmed the list.
 system: DayCareVacuumCleaner
 stakeholders:
-  - name: Teacher
-    needs:
-      - id: NEED-1
-        name: QuickCleanup
-        text: The system shall enable quick classroom cleanup so the teacher can spend more time with children rather than on cleaning tasks.
-    description: End user who operates the vacuum cleaner at the end of the day
-    interacts: true
   - name: CleaningPersonnel
+    category: customer
     needs:
       - id: NEED-2
         name: ReducedWorkload
-        text: The system shall help reduce the workload of cleaning personnel by efficiently cleaning the space.
-    description: End user who operates the vacuum cleaner daily
+        text: The system must reduce manual cleaning effort and physical workload for cleaning personnel.
+    relation: affected
+    description: Primary operator of the system; directly affected by cleaning efficiency, ease of use, and maintenance requirements. Their feedback drives product improvements.
+    interacts: true
+  - name: Teacher
+    category: customer
+    needs:
+      - id: NEED-1
+        name: QuickCleanup
+        text: The system must enable rapid and thorough classroom cleaning to minimize disruption to teaching schedules.
+    relation: affected
+    description: Classroom occupant affected by cleaning quality, noise levels, and safety. Provides feedback on classroom environment and toy detection accuracy.
     interacts: true
   - name: Director
+    category: customer
     needs:
-      - id: NEED-7
-        name: SafetyAndCompliance
-        text: The system shall detect safety hazards and defects to prevent injuries and litigation from parents.
-      - id: NEED-8
-        name: BudgetEfficiency
-        text: The system shall provide effective cleaning within budget constraints without requiring additional cleaning staff or equipment.
+      - id: NEED-7a
+        name: ChildSafety
+        text: The system must reliably detect safety hazards in the classroom environment to protect children.
+      - id: NEED-7b
+        name: ComplianceDocumentation
+        text: The system must document detected defects and safety issues for compliance reporting.
+      - id: NEED-8a
+        name: CostEffectiveness
+        text: The system must operate cost-effectively over its lifecycle.
+      - id: NEED-8b
+        name: MaintenanceCostReduction
+        text: The system must minimize maintenance and repair costs.
       - id: NEED-9
         name: TeacherSatisfaction
-        text: The system shall help keep teachers happy by reducing their cleaning workload.
-    description: Decides whether to buy or rent the vacuum cleaner for the day care center
+        text: The system must enhance the classroom environment and teacher satisfaction through effective cleaning and safety monitoring.
+    relation: influences
+    description: Facility manager who makes purchasing and operational decisions. Balances budget constraints with safety compliance and teacher satisfaction.
     interacts: false
-  - name: FacilityHausmeister
+  - name: FacilityTechnician
+    category: customer
     needs:
       - id: NEED-3
         name: IntuitiveMaintenance
-        text: The system shall have intuitive part replacement and require maintenance checks no more than quarterly.
-    description: Maintains the vacuum cleaner, cleans it weekly, makes small repairs and changes wear parts
+        text: The system must provide intuitive maintenance interfaces and clear procedures for routine maintenance tasks.
+    relation: affected
+    description: Responsible for routine maintenance, troubleshooting, system diagnostics, and coordination between cleaning personnel and service teams. Requires intuitive interfaces, clear maintenance procedures, and remote support capabilities.
     interacts: true
   - name: ServiceTeam
+    category: customer
     needs:
       - id: NEED-4
         name: RepairInstructions
-        text: The system shall provide clear, step-by-step repair instructions accessible to the service team.
-      - id: NEED-5
-        name: DiagnosticSupport
-        text: The system shall enable the service team to quickly diagnose faults through clear error messages or a maintenance app.
-      - id: NEED-6
-        name: RemoteSupport
-        text: The system shall allow the service team to access system logs or status remotely to troubleshoot issues without being on-site.
-    description: Handles bigger repairs when the customer sends the device
+        text: The system must provide comprehensive repair instructions and service documentation.
+      - id: NEED-5a
+        name: FaultIdentification
+        text: The system must provide clear diagnostic information to identify faults quickly.
+      - id: NEED-5b
+        name: RemoteDiagnostics
+        text: The system must enable remote diagnostics without on-site visits when possible.
+      - id: NEED-6a
+        name: RemoteGuidance
+        text: The system must support remote troubleshooting and guidance for service personnel.
+      - id: NEED-6b
+        name: RemoteMonitoring
+        text: The system must enable remote monitoring of system status and performance.
+    relation: supports
+    description: Provides technical support, repairs, and remote diagnostics. Requires comprehensive documentation and remote troubleshooting capabilities.
     interacts: true
   - name: ProductManager
     category: internal
-    needs:
-      - id: NEED-10
-        name: ProductManagerSupport
-        text: Support the product development process.
-    description: Internal stakeholder who handles product management, marketing, and sales
+    needs: []
+    relation: influences
+    description: Defines product strategy, market positioning, and feature prioritization based on stakeholder feedback and competitive analysis.
     interacts: false
   - name: MechanicalEngineer
     category: internal
-    needs:
-      - id: NEED-11
-        name: MechanicalEngineerSupport
-        text: Support the product development process.
-    description: Internal stakeholder who develops mechanical and electronic components
+    needs: []
+    relation: supports
+    description: Designs and validates mechanical subsystems (cleaning mechanism, navigation, sensors) to meet performance and reliability requirements.
     interacts: false
   - name: SoftwareEngineer
     category: internal
-    needs:
-      - id: NEED-12
-        name: SoftwareEngineerSupport
-        text: Support the product development process.
-    description: Internal stakeholder who develops software
+    needs: []
+    relation: supports
+    description: Develops control algorithms, detection systems, and remote support interfaces to enable autonomous operation and diagnostics.
     interacts: false

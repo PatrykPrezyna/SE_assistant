@@ -8,6 +8,12 @@ This script has no register of its own. It reads the model, checks it
 against the exit rules, and on `apply` records the process state. It
 never changes a .sysml file. See specs/0026.
 
+The second method, life-cycle-concepts (spec 0076), adds a register,
+process/life_cycle_concepts.yaml: the life cycle stages and the scenarios
+of each, a usability note for each person who does a step, the
+constraints on the solution, and the operational concept. The script
+checks the register against the model; `apply` rewrites only the state.
+
     python methodology/operational_scenarios.py check <model-folder>
     python methodology/operational_scenarios.py apply <model-folder>
 
@@ -25,6 +31,13 @@ from pathlib import Path
 ACTIVITY_ID = "define-operational-scenarios"
 DEFAULT_METHODOLOGY = Path(__file__).resolve().parent / "product-development.yaml"
 EXIT_IDS = ("has-scenario", "each-step-has-performer", "steps-are-ordered")
+# The exit rules of the method life-cycle-concepts (spec 0076)
+LIFE_CYCLE_EXIT_IDS = (
+    "each-stage-considered", "each-person-has-usability",
+    "constraints-listed", "has-operational-concept",
+)
+KNOWN_EXIT = EXIT_IDS + LIFE_CYCLE_EXIT_IDS
+REGISTER_KEYS = ("stages", "usability", "constraints", "no_constraints", "operational_concept")
 STAKEHOLDER_REGISTER = "process/stakeholders.yaml"
 CONTEXT_REGISTER = "process/context.yaml"
 
@@ -114,7 +127,7 @@ def _require_activity(activity, path):
             raise _sa().MethodologyError(
                 f"{path}: exit rule '{rule.get('id')}' needs text"
             )
-        if rule["id"] not in EXIT_IDS:
+        if rule["id"] not in KNOWN_EXIT:
             raise _sa().MethodologyError(
                 f"{path}: this tool does not check exit rule '{rule['id']}'"
             )
@@ -128,6 +141,11 @@ def _require_activity(activity, path):
     if not isinstance(outputs, dict) or not isinstance(outputs.get("state"), str):
         raise _sa().MethodologyError(f"{path}: outputs.state must be a relative path")
     _relative_path(outputs["state"], "outputs.state")
+    register = activity.get("register")
+    if register is not None:
+        if not isinstance(register, str):
+            raise _sa().MethodologyError(f"{path}: register must be a relative path")
+        _relative_path(register, "register")
 
 
 def execute(command, model_folder, methodology_path=None, method=None):
@@ -145,7 +163,7 @@ def execute(command, model_folder, methodology_path=None, method=None):
             return Result(1, f"model folder does not exist: {model_folder}\n", [])
         methodology_id, activity = load_methodology(methodology_path)
         _sa().choose_method(
-            activity, methodology_path, model_folder, method, EXIT_IDS
+            activity, methodology_path, model_folder, method, KNOWN_EXIT
         )
         result = _analyse(model_folder, methodology_id, activity, command)
     except (_sa().YamlError, _sa().MethodologyError) as exc:
@@ -232,17 +250,231 @@ def _known_names(model_folder):
     return names if found else None
 
 
+def register_path(methodology_path=None):
+    """The life cycle register, relative to the model folder (spec 0076)."""
+    _methodology_id, activity = load_methodology(
+        Path(methodology_path or DEFAULT_METHODOLOGY))
+    return _relative_path(
+        activity.get("register") or "process/life_cycle_concepts.yaml", "register")
+
+
+def _stage_ids(activity):
+    stages = activity["method"].get("stages") or []
+    return [
+        (item.get("id"), item.get("label") or item.get("id"))
+        for item in stages if isinstance(item, dict) and isinstance(item.get("id"), str)
+    ]
+
+
+def _text(value):
+    return value.strip() if isinstance(value, str) else ""
+
+
+def validate_register(register, model_folder, methodology_path=None):
+    """Errors in a life cycle register, as a list of sentences (spec 0076).
+
+    A register names only stages of the methodology file, use cases that
+    are in the model, and people who do a step in one of them. It is
+    refused rather than corrected, so nothing the team did not say is
+    written.
+    """
+    methodology_path = Path(methodology_path or DEFAULT_METHODOLOGY)
+    _methodology_id, activity = load_methodology(methodology_path)
+    _sa().choose_method(activity, methodology_path, Path(model_folder),
+                        "life-cycle-concepts", KNOWN_EXIT)
+    return _register_errors(register, activity, _scenarios(Path(model_folder)))
+
+
+def _register_errors(register, activity, scenarios):
+    if not isinstance(register, dict):
+        return ["The life cycle register must be a mapping."]
+    errors = []
+    for key in register:
+        if key not in REGISTER_KEYS:
+            errors.append(f"Unknown entry '{key}'. The register holds {', '.join(REGISTER_KEYS)}.")
+    stage_ids = [stage_id for stage_id, _label in _stage_ids(activity)]
+    names = {item["name"] for item in scenarios}
+    people = {who for item in scenarios for who in item["performer"].values()}
+    stages = register.get("stages")
+    if stages is not None:
+        if not isinstance(stages, list):
+            errors.append("stages must be a list.")
+            stages = []
+        seen = set()
+        for row in stages:
+            if not isinstance(row, dict):
+                errors.append("Each stage must be a mapping with stage and scenarios or not_relevant.")
+                continue
+            stage = row.get("stage")
+            if stage not in stage_ids:
+                errors.append(f"Unknown stage '{stage}'. The stages are {', '.join(stage_ids)}.")
+                continue
+            if stage in seen:
+                errors.append(f"The stage {stage} is listed twice.")
+            seen.add(stage)
+            for key in row:
+                if key not in ("stage", "scenarios", "not_relevant"):
+                    errors.append(f"Unknown entry '{key}' in the stage {stage}.")
+            listed = row.get("scenarios")
+            reason = _text(row.get("not_relevant"))
+            if listed and reason:
+                errors.append(
+                    f"The stage {stage} has scenarios and a reason why it does not "
+                    "concern the product. Give one of them.")
+            elif not listed and not reason:
+                errors.append(f"The stage {stage} needs scenarios, or a reason in not_relevant.")
+            if listed:
+                if not isinstance(listed, list) or not all(isinstance(x, str) for x in listed):
+                    errors.append(f"The scenarios of {stage} must be a list of use case names.")
+                    continue
+                for name in listed:
+                    if name not in names:
+                        errors.append(
+                            f"{name} (stage {stage}) is not a use case in the model. "
+                            "Add it with edit_activity first.")
+    usability = register.get("usability")
+    if usability is not None:
+        if not isinstance(usability, list):
+            errors.append("usability must be a list.")
+            usability = []
+        seen = set()
+        for row in usability:
+            if not isinstance(row, dict):
+                errors.append("Each usability note must be a mapping with performer and skills.")
+                continue
+            who = row.get("performer")
+            if not isinstance(who, str) or who not in people:
+                errors.append(f"{who} does no step in a scenario of the model.")
+                continue
+            if who in seen:
+                errors.append(f"{who} has two usability notes.")
+            seen.add(who)
+            if not _text(row.get("skills")):
+                errors.append(
+                    f"The usability note of {who} needs skills: what they must "
+                    "know or be able to do.")
+            for key in row:
+                if key not in ("performer", "skills", "pitfalls"):
+                    errors.append(f"Unknown entry '{key}' in the usability note of {who}.")
+    constraints = register.get("constraints")
+    if constraints is not None:
+        if not isinstance(constraints, list):
+            errors.append("constraints must be a list.")
+            constraints = []
+        for row in constraints:
+            if not isinstance(row, dict) or not _text(row.get("text")):
+                errors.append("Each constraint needs a text.")
+                continue
+            for key in row:
+                if key not in ("text", "source"):
+                    errors.append(f"Unknown entry '{key}' in the constraint '{row['text']}'.")
+        if constraints and _text(register.get("no_constraints")):
+            errors.append("The register lists constraints and says there are none. Give one of them.")
+    for key in ("no_constraints", "operational_concept"):
+        if register.get(key) is not None and not isinstance(register.get(key), str):
+            errors.append(f"{key} must be text.")
+    return errors
+
+
+def _read_register(model_folder, activity):
+    """The life cycle register, or None when the file does not exist."""
+    relative = activity.get("register")
+    if not isinstance(relative, str):
+        return None
+    path = Path(model_folder) / _relative_path(relative, "register")
+    if not path.is_file():
+        return None
+    data = load_yaml_file(path)
+    return {} if data is None else data
+
+
+def _is_person(who, model_folder):
+    """A performer is a person unless the context says it is the system,
+    an external system, or an environment."""
+    path = Path(model_folder) / CONTEXT_REGISTER
+    if path.is_file():
+        try:
+            data = load_yaml_file(path)
+        except _sa().YamlError:
+            data = None
+        if isinstance(data, dict):
+            if data.get("system") == who:
+                return False
+            for row in data.get("entities") or []:
+                if isinstance(row, dict) and row.get("name") == who:
+                    return row.get("kind") == "person"
+    return True
+
+
+def _life_cycle_rules(activity, scenarios, register, model_folder):
+    """Met and detail of the four rules of life-cycle-concepts (spec 0076)."""
+    if register is None:
+        missing = [f"{activity.get('register')} does not exist yet."]
+        return {rule_id: (False, missing) for rule_id in LIFE_CYCLE_EXIT_IDS}
+    with_steps = {item["name"] for item in scenarios if item["steps"]}
+    by_stage = {
+        row.get("stage"): row for row in register.get("stages") or []
+        if isinstance(row, dict)
+    }
+    stage_detail = []
+    for stage_id, label in _stage_ids(activity):
+        row = by_stage.get(stage_id)
+        if row is None:
+            stage_detail.append(f"{label}: no scenario and no reason yet.")
+        elif _text(row.get("not_relevant")):
+            continue
+        elif not any(name in with_steps for name in row.get("scenarios") or []):
+            stage_detail.append(f"{label}: none of its scenarios has steps yet.")
+    noted = {
+        row.get("performer") for row in register.get("usability") or []
+        if isinstance(row, dict) and _text(row.get("skills"))
+    }
+    usability_detail = []
+    people = 0
+    for item in scenarios:
+        for who in item["performer"].values():
+            if not _is_person(who, model_folder):
+                continue
+            people += 1
+            line = f"{who} has no note on what they must know or be able to do."
+            if who not in noted and line not in usability_detail:
+                usability_detail.append(line)
+    if not people:
+        usability_detail = ["No person does a step in a scenario yet."]
+    constraints = [
+        row for row in register.get("constraints") or []
+        if isinstance(row, dict) and _text(row.get("text"))
+    ]
+    listed = bool(constraints) or bool(_text(register.get("no_constraints")))
+    has_concept = bool(_text(register.get("operational_concept")))
+    return {
+        "each-stage-considered": (not stage_detail, stage_detail),
+        "each-person-has-usability": (not usability_detail, usability_detail),
+        "constraints-listed": (listed, [] if listed else [
+            "No constraint is listed, and the register does not say there are none."]),
+        "has-operational-concept": (has_concept, [] if has_concept else [
+            "The operational concept is not written yet."]),
+    }
+
+
 def _analyse(model_folder, methodology_id, activity, command):
     scenarios = _scenarios(model_folder)
-    rules = _exit_rules(activity, scenarios)
+    register = _read_register(model_folder, activity)
+    if register is not None:
+        errors = _register_errors(register, activity, scenarios)
+        if errors:
+            raise _sa().MethodologyError(
+                f"{activity.get('register')} is not valid:\n"
+                + "\n".join(f"- {error}" for error in errors))
+    rules = _exit_rules(activity, scenarios, register, model_folder)
     status = "done" if all(rule["met"] for rule in rules) else "open"
     notes = _performer_notes(model_folder, scenarios)
     state_rel = _relative_path(activity["outputs"]["state"], "outputs.state")
     files = [(state_rel, _state_text(_state(
-        methodology_id, activity, status, scenarios, rules, notes,
+        methodology_id, activity, status, scenarios, rules, notes, register,
     )))]
     files.extend(_missing_views(model_folder, scenarios))
-    report = _report(activity, status, scenarios, rules, notes, files, command)
+    report = _report(activity, status, scenarios, rules, notes, files, command, register)
     code = 0 if status == "done" else 2
     return Result(code, report, files)
 
@@ -305,7 +537,7 @@ def _missing_views(model_folder, scenarios):
     return files
 
 
-def _exit_rules(activity, scenarios):
+def _exit_rules(activity, scenarios, register=None, model_folder=None):
     by_id = {rule["id"]: rule["text"] for rule in activity["method"]["exit"]}
     with_steps = [item for item in scenarios if item["steps"]]
     unperformed = []
@@ -338,6 +570,8 @@ def _exit_rules(activity, scenarios):
             unordered or ([] if with_steps else nothing),
         ),
     }
+    if any(rule["id"] in LIFE_CYCLE_EXIT_IDS for rule in activity["method"]["exit"]):
+        checks.update(_life_cycle_rules(activity, scenarios, register, model_folder))
     rules = []
     for rule in activity["method"]["exit"]:
         met, detail = checks[rule["id"]]
@@ -369,7 +603,36 @@ def _performer_notes(model_folder, scenarios):
     return notes
 
 
-def _state(methodology_id, activity, status, scenarios, rules, notes):
+def _life_cycle_summary(activity, register):
+    """The register in a few lines of the state file (spec 0076)."""
+    stages = {}
+    for row in register.get("stages") or []:
+        if not isinstance(row, dict):
+            continue
+        if _text(row.get("not_relevant")):
+            stages[row.get("stage")] = "not relevant: " + _text(row.get("not_relevant"))
+        else:
+            stages[row.get("stage")] = list(row.get("scenarios") or [])
+    summary = {"stages": stages} if stages else {}
+    usability = [
+        row.get("performer") for row in register.get("usability") or []
+        if isinstance(row, dict)
+    ]
+    if usability:
+        summary["usability"] = usability
+    constraints = [
+        _text(row.get("text")) for row in register.get("constraints") or []
+        if isinstance(row, dict) and _text(row.get("text"))
+    ]
+    if constraints:
+        summary["constraints"] = constraints
+    elif _text(register.get("no_constraints")):
+        summary["constraints"] = "none: " + _text(register.get("no_constraints"))
+    summary["operational_concept"] = bool(_text(register.get("operational_concept")))
+    return summary
+
+
+def _state(methodology_id, activity, status, scenarios, rules, notes, register=None):
     state = {
         "methodology": methodology_id,
         "activity": activity["id"],
@@ -389,6 +652,8 @@ def _state(methodology_id, activity, status, scenarios, rules, notes):
                 "performers": performers,
             })
         state["scenarios"] = rows
+    if register is not None:
+        state["life_cycle"] = _life_cycle_summary(activity, register)
     if notes:
         state["hints"] = list(notes)
     state["exit"] = rules
@@ -403,7 +668,41 @@ def _state_text(state):
     )
 
 
-def _report(activity, status, scenarios, rules, notes, files, command):
+def _life_cycle_lines(activity, register):
+    """The register as the report shows it (spec 0076)."""
+    lines = ["Life cycle concepts:"]
+    by_stage = {
+        row.get("stage"): row for row in register.get("stages") or []
+        if isinstance(row, dict)
+    }
+    for stage_id, label in _stage_ids(activity):
+        row = by_stage.get(stage_id)
+        if row is None:
+            lines.append(f"  {label}: not yet considered")
+        elif _text(row.get("not_relevant")):
+            lines.append(f"  {label}: does not concern the product ({_text(row['not_relevant'])})")
+        else:
+            lines.append(f"  {label}: {', '.join(row.get('scenarios') or [])}")
+    for row in register.get("usability") or []:
+        if isinstance(row, dict):
+            line = f"  Usability, {row.get('performer')}: {_text(row.get('skills'))}"
+            if _text(row.get("pitfalls")):
+                line += f" Easy to get wrong: {_text(row.get('pitfalls'))}"
+            lines.append(line)
+    constraints = [row for row in register.get("constraints") or [] if isinstance(row, dict)]
+    for row in constraints:
+        source = f" (from {_text(row.get('source'))})" if _text(row.get("source")) else ""
+        lines.append(f"  Constraint: {_text(row.get('text'))}{source}")
+    if not constraints and _text(register.get("no_constraints")):
+        lines.append(f"  Constraints: none ({_text(register['no_constraints'])})")
+    concept = _text(register.get("operational_concept"))
+    lines.append(f"  Operational concept: {concept}" if concept
+                 else "  Operational concept: not written yet")
+    lines.append("")
+    return lines
+
+
+def _report(activity, status, scenarios, rules, notes, files, command, register=None):
     lines = [f"{activity['name']} is {status}.", ""]
     summary = activity.get("summary")
     if isinstance(summary, str) and summary:
@@ -425,6 +724,8 @@ def _report(activity, status, scenarios, rules, notes, files, command):
     else:
         lines.append("Scenarios: none.")
         lines.append("")
+    if register is not None:
+        lines.extend(_life_cycle_lines(activity, register))
     lines.append("Exit:")
     for rule in rules:
         mark = "met" if rule["met"] else "open"

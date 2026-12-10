@@ -303,6 +303,7 @@ ACTIVITIES = [
         prefix="scenarios",
         script="operational_scenarios.py",
         state_file="process/scenarios_state.yaml",
+        register_file="process/life_cycle_concepts.yaml",
         writes_activity_views=True,
         offer=(
             "take one use of the product. Who does what, and in which order? "
@@ -315,9 +316,89 @@ ACTIVITIES = [
         ),
         apply_description=(
             "Record the state of the operational scenarios from the use cases "
-            "that are in the model. It takes no arguments and changes no "
-            "diagram. Change a diagram with edit_activity, then call this."
+            "that are in the model. It changes no diagram: change a diagram "
+            "with edit_activity, then call this. Under the method "
+            "life-cycle-concepts it also writes the life cycle concepts the "
+            "team confirmed: the stages and their scenarios, a usability note "
+            "per person, the constraints on the solution, and the operational "
+            "concept. Each part you pass replaces that part; a part you omit "
+            "is kept. With no arguments it only records the state."
         ),
+        apply_schema={
+            "type": "object",
+            "properties": {
+                "stages": {
+                    "type": "array",
+                    "description": (
+                        "Every life cycle stage the team has gone through: "
+                        "transition, operation, maintenance, disposal. Each has "
+                        "the use cases of that stage, or a reason why it does "
+                        "not concern the product."
+                    ),
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "stage": {
+                                "type": "string",
+                                "enum": ["transition", "operation", "maintenance", "disposal"],
+                            },
+                            "scenarios": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "Names of use cases in the model.",
+                            },
+                            "not_relevant": {
+                                "type": "string",
+                                "description": "Why the stage does not concern the product.",
+                            },
+                        },
+                        "required": ["stage"],
+                    },
+                },
+                "usability": {
+                    "type": "array",
+                    "description": "One note per person who does a step.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "performer": {"type": "string"},
+                            "skills": {
+                                "type": "string",
+                                "description": "What they must know or be able to do.",
+                            },
+                            "pitfalls": {
+                                "type": "string",
+                                "description": "Optional. What in their steps is easy to get wrong.",
+                            },
+                        },
+                        "required": ["performer", "skills"],
+                    },
+                },
+                "constraints": {
+                    "type": "array",
+                    "description": "Every constraint on the solution, not only the new ones.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "text": {"type": "string"},
+                            "source": {
+                                "type": "string",
+                                "description": "Optional. Who or what sets it.",
+                            },
+                        },
+                        "required": ["text"],
+                    },
+                },
+                "no_constraints": {
+                    "type": "string",
+                    "description": "Instead of constraints: why the team says there are none.",
+                },
+                "operational_concept": {
+                    "type": "string",
+                    "description": "One paragraph: how the product is used across its stages, by whom, and where.",
+                },
+            },
+        },
         rules="""- A scenario is one use of the product as an activity diagram: a use case
   with steps, a lane for whoever does each step, and the order.
 - Start a new scenario with edit_activity, op add-activity: name is the use
@@ -334,7 +415,20 @@ ACTIVITIES = [
   team can see the diagram. Use scenarios_check to see which exit rules are
   still open.
 - One scenario with every step done by somebody and in order is enough to
-  finish. The team can add more later.""",
+  finish under the default method. The team can add more later.
+- The method life-cycle-concepts (spec 0076) goes further: the team goes
+  through the stages transition, operation, maintenance and disposal, and
+  gives each a scenario or a reason why it does not concern the product;
+  writes for each person who does a step what they must know or be able to
+  do; lists the constraints on the solution (or says there are none); and
+  writes the operational concept last, as one paragraph. Draw a scenario
+  with edit_activity before you name it in stages. Pass these with
+  scenarios_apply. Do not invent a stage reason, a skill, a constraint, or
+  a sentence of the operational concept the team did not state; offer a
+  draft and ask.
+- A constraint is a limit on the solution, not a need: it goes in this
+  list, and the team turns it into a system requirement later. It is not a
+  third set of statements.""",
     ),
     Activity(
         id="define-stakeholder-needs",
@@ -459,8 +553,11 @@ ACTIVITIES = [
         apply_description=(
             "Write the confirmed system-requirements register and generate "
             "system_requirements.sysml. Call this only after the team has "
-            "confirmed the list. Omit the arguments to regenerate from the "
-            "register already saved in the model folder."
+            "confirmed the list. Pass the whole list of requirements, with "
+            "their attributes. A part of the register you omit (requirements, "
+            "deferred, deferred_steps, deferred_constraints, analysis, issues, "
+            "reviews) is kept as saved. Omit the arguments to regenerate from "
+            "the register already saved in the model folder."
         ),
         apply_schema={
             "type": "object",
@@ -490,8 +587,88 @@ ACTIVITIES = [
                                     "Singular, verifiable, no design."
                                 ),
                             },
+                            # Spec 0077, method specified. All optional.
+                            "kind": {
+                                "type": "string",
+                                "enum": ["function", "performance", "constraint", "interface"],
+                            },
+                            "metric": {"type": "string", "description": "Performance: what is measured."},
+                            "unit": {"type": "string"},
+                            "marginal": {"type": "string", "description": "The marginally acceptable value."},
+                            "ideal": {"type": "string", "description": "The ideal value."},
+                            "critical": {
+                                "type": "string",
+                                "enum": ["safety", "regulation", "risk", "none"],
+                            },
+                            "verification": {
+                                "type": "string",
+                                "enum": ["inspection", "analysis", "demonstration", "test"],
+                            },
+                            "criterion": {"type": "string", "description": "What result counts as met."},
+                            "rationale": {"type": "string", "description": "Why it is there; the alternative dropped."},
+                            "scenario_steps": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "Steps of the system it covers, as 'UseCase: Step'.",
+                            },
+                            "constraint": {
+                                "type": "string",
+                                "description": "The text of the constraint on the solution it carries.",
+                            },
                         },
                         "required": ["id", "name", "need", "text"],
+                    },
+                },
+                "deferred_steps": {
+                    "type": "array",
+                    "description": "Method specified: system steps not covered yet, each with a reason.",
+                    "items": {
+                        "type": "object",
+                        "properties": {"step": {"type": "string"}, "reason": {"type": "string"}},
+                        "required": ["step", "reason"],
+                    },
+                },
+                "deferred_constraints": {
+                    "type": "array",
+                    "description": "Method specified: constraints not carried yet, each with a reason.",
+                    "items": {
+                        "type": "object",
+                        "properties": {"constraint": {"type": "string"}, "reason": {"type": "string"}},
+                        "required": ["constraint", "reason"],
+                    },
+                },
+                "analysis": {
+                    "type": "string",
+                    "description": (
+                        "Method agreed: what the team found when it analysed the needs and "
+                        "the requirements as sets (complete, consistent, feasible, right level)."
+                    ),
+                },
+                "issues": {
+                    "type": "array",
+                    "description": "Method agreed: every issue, with its resolution once there is one.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "text": {"type": "string"},
+                            "requirements": {"type": "array", "items": {"type": "string"}},
+                            "resolution": {"type": "string"},
+                        },
+                        "required": ["text"],
+                    },
+                },
+                "reviews": {
+                    "type": "array",
+                    "description": "Method agreed: one review per stakeholder who has a need.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "stakeholder": {"type": "string"},
+                            "agreed": {"type": "boolean"},
+                            "date": {"type": "string"},
+                            "notes": {"type": "string"},
+                        },
+                        "required": ["stakeholder", "agreed"],
                     },
                 },
                 "deferred": {
@@ -535,7 +712,24 @@ ACTIVITIES = [
 - Use system_requirements_check to see open exit rules and hints. A hint
   does not block apply.
 - Do not call stakeholder_apply or needs_apply while writing system
-  requirements.""",
+  requirements.
+- The method specified (spec 0077) adds to each requirement: its kind
+  (function, performance, constraint, interface); for performance the
+  metric, unit, marginally acceptable and ideal value; whether it is
+  critical (safety, regulation, risk, none); how it is verified (inspection,
+  analysis, demonstration, test) and the success criterion; and a rationale
+  for each critical requirement and each constraint. Each step the system
+  does in a scenario is covered by a requirement (scenario_steps,
+  'UseCase: Step') or deferred_steps; each constraint of the life cycle
+  concepts is carried by a requirement of kind constraint (constraint, its
+  text) or deferred_constraints. The check lists what is missing.
+- The method agreed (spec 0078) adds the analysis of the two sets, the
+  issues with their resolutions, and a review per stakeholder who has a
+  need, with agreed true or false. Record a review or an agreement only when
+  the team says it took place. Suggest setting a baseline on the Overview
+  once every stakeholder has agreed.
+- Do not invent a value, a criterion, a rationale, an issue, or a review.
+  Propose a draft and ask.""",
     ),
     Activity(
         id="decompose-the-system",

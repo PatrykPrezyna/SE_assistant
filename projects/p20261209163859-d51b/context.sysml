@@ -22,46 +22,46 @@ package Context {
     }
 
     part def FacilityTechnician :> Person {
-        doc /* Maintains and repairs the robot. */
+        doc /* Performs routine maintenance, troubleshoots faults, accesses diagnostic data (both). */
     }
 
     part def Classroom :> Environment {
-        doc /* Robot cleans and operates. */
+        doc /* Primary operational environment; robot navigates, cleans surfaces, detects hazards (both). */
     }
 
     part def Storage :> Environment {
-        doc /* Provides spare parts and tools. */
+        doc /* Source of replacement components and maintenance supplies (in). */
     }
 
     part def Hallway :> Environment {
-        doc /* Robot moves through and charges. */
+        doc /* Transit route between classrooms; charging location (both). */
     }
 
     part def ChargingStation :> ExternalSystem {
-        doc /* Provides power. */
+        doc /* Supplies electrical power for battery charging (in). */
     }
 
     part def MaintenanceApp :> ExternalSystem {
-        doc /* Sends maintenance reminders and schedules. */
+        doc /* Receives system status data; sends maintenance alerts and schedules (both). */
     }
 
     part def WasteDisposal :> ExternalSystem {
-        doc /* Receives dirt and debris. */
+        doc /* Receives collected dust and debris for disposal (out). */
     }
 
     part def Toys :> Environment {
-        doc /* Robot picks up and sorts. */
+        doc /* Objects detected, photographed, and segregated by the robot (in). */
     }
 
     part def Shelves :> Environment {
-        doc /* Robot places sorted toys. */
+        doc /* Storage locations for sorted and unknown objects (out). */
     }
 
     part def SystemContext {
-        doc /* Clean day care classrooms thoroughly, sort small toys, and detect defects and safety hazards for children. The system of interest and the people, systems, and places that interact with it. OperationalContext lists who has a stake, including roles that do not cross this boundary. */
+        doc /* An autonomous robotic system designed to clean day care classroom environments efficiently, detect and segregate small objects, identify safety hazards and equipment defects, and provide facility managers with comprehensive environmental monitoring and compliance documentation. The system of interest and the people, systems, and places that interact with it. OperationalContext lists who has a stake, including roles that do not cross this boundary. */
         part system : DayCareVacuumCleaner;
-        part teacher : Teacher;
         part cleaningPersonnel : CleaningPersonnel;
+        part teacher : Teacher;
         part facilityTechnician : FacilityTechnician;
         part serviceTeam : ServiceTeam;
         part classroom : Classroom;
@@ -73,41 +73,41 @@ package Context {
         part toys : Toys;
         part shelves : Shelves;
 
-        connection operatesTheRobot connect teacher to system {
-            doc /* Operates the robot. */
+        connection initiatesCleaningCyclesMonitorsOperationRetrievesSortedObjects connect cleaningPersonnel to system {
+            doc /* Initiates cleaning cycles, monitors operation, retrieves sorted objects (both). */
         }
-        connection operatesTheRobot2 connect cleaningPersonnel to system {
-            doc /* Operates the robot. */
+        connection providesFeedbackOnCleaningQualityAndClassroomSafetyObservations connect teacher to system {
+            doc /* Provides feedback on cleaning quality and classroom safety observations (in). */
         }
-        connection maintainsAndRepairsTheRobot connect facilityTechnician to system {
-            doc /* Maintains and repairs the robot. */
+        connection performsRoutineMaintenanceTroubleshootsFaultsAccessesDiagnosticData connect facilityTechnician to system {
+            doc /* Performs routine maintenance, troubleshoots faults, accesses diagnostic data (both). */
         }
-        connection performsMajorRepairs connect serviceTeam to system {
-            doc /* Performs major repairs. */
+        connection receivesDiagnosticReportsPerformsRepairsUpdatesSystemSoftware connect serviceTeam to system {
+            doc /* Receives diagnostic reports, performs repairs, updates system software (both). */
         }
-        connection robotCleansAndOperates connect classroom to system {
-            doc /* Robot cleans and operates. */
+        connection primaryOperationalEnvironmentRobotNavigatesCleansSurfacesDetectsHazards connect classroom to system {
+            doc /* Primary operational environment; robot navigates, cleans surfaces, detects hazards (both). */
         }
-        connection providesSparePartsAndTools connect storage to system {
-            doc /* Provides spare parts and tools. */
+        connection sourceOfReplacementComponentsAndMaintenanceSupplies connect storage to system {
+            doc /* Source of replacement components and maintenance supplies (in). */
         }
-        connection robotMovesThroughAndCharges connect hallway to system {
-            doc /* Robot moves through and charges. */
+        connection transitRouteBetweenClassroomsChargingLocation connect hallway to system {
+            doc /* Transit route between classrooms; charging location (both). */
         }
-        connection providesPower connect chargingStation to system {
-            doc /* Provides power. */
+        connection suppliesElectricalPowerForBatteryCharging connect chargingStation to system {
+            doc /* Supplies electrical power for battery charging (in). */
         }
-        connection sendsMaintenanceRemindersAndSchedules connect maintenanceApp to system {
-            doc /* Sends maintenance reminders and schedules. */
+        connection receivesSystemStatusDataSendsMaintenanceAlertsAndSchedules connect maintenanceApp to system {
+            doc /* Receives system status data; sends maintenance alerts and schedules (both). */
         }
-        connection receivesDirtAndDebris connect wasteDisposal to system {
-            doc /* Receives dirt and debris. */
+        connection receivesCollectedDustAndDebrisForDisposal connect system to wasteDisposal {
+            doc /* Receives collected dust and debris for disposal (out). */
         }
-        connection robotPicksUpAndSorts connect toys to system {
-            doc /* Robot picks up and sorts. */
+        connection objectsDetectedPhotographedAndSegregatedByTheRobot connect toys to system {
+            doc /* Objects detected, photographed, and segregated by the robot (in). */
         }
-        connection robotPlacesSortedToys connect shelves to system {
-            doc /* Robot places sorted toys. */
+        connection storageLocationsForSortedAndUnknownObjects connect system to shelves {
+            doc /* Storage locations for sorted and unknown objects (out). */
         }
     }
 }

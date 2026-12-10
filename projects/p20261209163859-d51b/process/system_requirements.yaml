@@ -14,11 +14,11 @@ requirements:
     text: The DayCareVacuumCleaner shall detect and sort small toys and objects from the floor.
   - id: REQ-4
     name: SafetyHazardDetection
-    need: NEED-7
+    need: NEED-7a
     text: The DayCareVacuumCleaner shall detect safety hazards such as broken toys, sharp objects, or damaged furniture.
   - id: REQ-5
     name: DefectDocumentation
-    need: NEED-7
+    need: NEED-7b
     text: The DayCareVacuumCleaner shall document detected defects and safety hazards with photos and send reports to the Director.
   - id: REQ-6
     name: IntuitiveParts
@@ -34,25 +34,30 @@ requirements:
     text: The DayCareVacuumCleaner shall provide clear, step-by-step repair instructions accessible to the service team.
   - id: REQ-9
     name: FaultDiagnosis
-    need: NEED-5
+    need: NEED-5a
     text: The DayCareVacuumCleaner shall enable quick fault diagnosis through clear error messages or a maintenance app.
   - id: REQ-10
     name: RemoteTroubleshooting
-    need: NEED-6
+    need: NEED-6a
     text: The DayCareVacuumCleaner shall allow remote access to system logs and status for troubleshooting without on-site presence.
   - id: REQ-11
     name: CostEffective
-    need: NEED-8
+    need: NEED-8a
     text: The DayCareVacuumCleaner shall be cost-effective to operate and maintain within day care budget constraints.
   - id: REQ-12
     name: TeacherWorkloadReduction
     need: NEED-9
     text: The DayCareVacuumCleaner shall reduce teacher workload by at least 50% compared to manual cleaning.
-deferred:
-  - need: NEED-10
-    reason: Internal stakeholder, not a direct user of the system.
-  - need: NEED-11
-    reason: Internal stakeholder, not a direct user of the system.
-  - need: NEED-12
-    reason: Internal stakeholder, not a direct user of the system.
+  - id: REQ-13
+    name: RemoteFaultReadout
+    need: NEED-5b
+    text: The DayCareVacuumCleaner shall send its fault codes and sensor readings to the MaintenanceApp, so that the service team can diagnose a fault without a site visit.
+  - id: REQ-14
+    name: RemoteStatusReporting
+    need: NEED-6b
+    text: The DayCareVacuumCleaner shall report its operating status and cleaning performance to the MaintenanceApp after every cleaning cycle.
+  - id: REQ-15
+    name: ToolFreeWearParts
+    need: NEED-8b
+    text: The DayCareVacuumCleaner shall allow the FacilityTechnician to replace every wear part without tools and without a service visit.
 system: DayCareVacuumCleaner

@@ -1,40 +1,52 @@
 # Written by the SE assistant after the team confirmed the list.
 system: DayCareVacuumCleaner
-purpose: Clean day care classrooms thoroughly, sort small toys, and detect defects and safety hazards for children.
+purpose: An autonomous robotic system designed to clean day care classroom environments efficiently, detect and segregate small objects, identify safety hazards and equipment defects, and provide facility managers with comprehensive environmental monitoring and compliance documentation.
 entities:
-  - name: Teacher
-    kind: person
-    interaction: Operates the robot
   - name: CleaningPersonnel
     kind: person
-    interaction: Operates the robot
+    interaction: Initiates cleaning cycles, monitors operation, retrieves sorted objects
+    direction: both
+  - name: Teacher
+    kind: person
+    interaction: Provides feedback on cleaning quality and classroom safety observations
+    direction: in
   - name: FacilityTechnician
     kind: person
-    interaction: Maintains and repairs the robot
+    interaction: Performs routine maintenance, troubleshoots faults, accesses diagnostic data
+    direction: both
   - name: ServiceTeam
     kind: person
-    interaction: Performs major repairs
+    interaction: Receives diagnostic reports, performs repairs, updates system software
+    direction: both
   - name: Classroom
     kind: environment
-    interaction: Robot cleans and operates
+    interaction: Primary operational environment; robot navigates, cleans surfaces, detects hazards
+    direction: both
   - name: Storage
     kind: environment
-    interaction: Provides spare parts and tools
+    interaction: Source of replacement components and maintenance supplies
+    direction: in
   - name: Hallway
     kind: environment
-    interaction: Robot moves through and charges
+    interaction: Transit route between classrooms; charging location
+    direction: both
   - name: ChargingStation
     kind: system
-    interaction: Provides power
+    interaction: Supplies electrical power for battery charging
+    direction: in
   - name: MaintenanceApp
     kind: system
-    interaction: Sends maintenance reminders and schedules
+    interaction: Receives system status data; sends maintenance alerts and schedules
+    direction: both
   - name: WasteDisposal
     kind: system
-    interaction: Receives dirt and debris
+    interaction: Receives collected dust and debris for disposal
+    direction: out
   - name: Toys
     kind: environment
-    interaction: Robot picks up and sorts
+    interaction: Objects detected, photographed, and segregated by the robot
+    direction: in
   - name: Shelves
     kind: environment
-    interaction: Robot places sorted toys
+    interaction: Storage locations for sorted and unknown objects
+    direction: out

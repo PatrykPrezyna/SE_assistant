@@ -1,7 +1,7 @@
 # Written by stakeholder_analysis.py. Re-run the tool after editing the register.
 methodology: product-development
 activity: identify-stakeholders
-method: guiding-questions
+method: classify-and-rank
 status: done
 register: process/stakeholders.yaml
 system: DayCareVacuumCleaner
@@ -10,51 +10,63 @@ outputs:
   - stakeholder_needs.sysml
   - views/stakeholders.json
 stakeholders:
-  - name: Teacher
-    category: unset
-    interacts: true
-    needs:
-      - NEED-1
   - name: CleaningPersonnel
-    category: unset
+    category: customer
+    relation: affected
     interacts: true
     needs:
       - NEED-2
+  - name: Teacher
+    category: customer
+    relation: affected
+    interacts: true
+    needs:
+      - NEED-1
   - name: Director
-    category: unset
+    category: customer
+    relation: influences
     interacts: false
     needs:
-      - NEED-7
-      - NEED-8
+      - NEED-7a
+      - NEED-7b
+      - NEED-8a
+      - NEED-8b
       - NEED-9
-  - name: FacilityHausmeister
-    category: unset
+  - name: FacilityTechnician
+    category: customer
+    relation: affected
     interacts: true
     needs:
       - NEED-3
   - name: ServiceTeam
-    category: unset
+    category: customer
+    relation: supports
     interacts: true
     needs:
       - NEED-4
-      - NEED-5
-      - NEED-6
+      - NEED-5a
+      - NEED-5b
+      - NEED-6a
+      - NEED-6b
   - name: ProductManager
     category: internal
+    relation: influences
     interacts: false
-    needs:
-      - NEED-10
+    needs: []
   - name: MechanicalEngineer
     category: internal
+    relation: supports
     interacts: false
-    needs:
-      - NEED-11
+    needs: []
   - name: SoftwareEngineer
     category: internal
+    relation: supports
     interacts: false
-    needs:
-      - NEED-12
+    needs: []
 exit:
   - id: has-stakeholder
     met: true
     text: The list contains at least one stakeholder.
+  - id: each-has-relation
+    met: true
+    text: Every stakeholder is tagged with its relation to the system.

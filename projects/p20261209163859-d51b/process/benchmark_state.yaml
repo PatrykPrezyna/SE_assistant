@@ -9,59 +9,63 @@ outputs:
   - benchmark.sysml
   - views/benchmark.json
 needs:
-  - id: NEED-1
-    name: QuickCleanup
   - id: NEED-2
     name: ReducedWorkload
-  - id: NEED-7
-    name: SafetyAndCompliance
-  - id: NEED-8
-    name: BudgetEfficiency
+  - id: NEED-1
+    name: QuickCleanup
+  - id: NEED-7a
+    name: ChildSafety
+  - id: NEED-7b
+    name: ComplianceDocumentation
+  - id: NEED-8a
+    name: CostEffectiveness
+  - id: NEED-8b
+    name: MaintenanceCostReduction
   - id: NEED-9
     name: TeacherSatisfaction
   - id: NEED-3
     name: IntuitiveMaintenance
   - id: NEED-4
     name: RepairInstructions
-  - id: NEED-5
-    name: DiagnosticSupport
-  - id: NEED-6
-    name: RemoteSupport
-  - id: NEED-10
-    name: ProductManagerSupport
-  - id: NEED-11
-    name: MechanicalEngineerSupport
-  - id: NEED-12
-    name: SoftwareEngineerSupport
+  - id: NEED-5a
+    name: FaultIdentification
+  - id: NEED-5b
+    name: RemoteDiagnostics
+  - id: NEED-6a
+    name: RemoteGuidance
+  - id: NEED-6b
+    name: RemoteMonitoring
 products:
   - name: TraditionalManualCleaning
     rated:
-      - NEED-1
       - NEED-2
-      - NEED-7
-      - NEED-8
+      - NEED-1
+      - NEED-7a
+      - NEED-7b
+      - NEED-8a
+      - NEED-8b
       - NEED-9
       - NEED-3
       - NEED-4
-      - NEED-5
-      - NEED-6
-      - NEED-10
-      - NEED-11
-      - NEED-12
+      - NEED-5a
+      - NEED-5b
+      - NEED-6a
+      - NEED-6b
   - name: CommercialVacuumCleaner
     rated:
-      - NEED-1
       - NEED-2
-      - NEED-7
-      - NEED-8
+      - NEED-1
+      - NEED-7a
+      - NEED-7b
+      - NEED-8a
+      - NEED-8b
       - NEED-9
       - NEED-3
       - NEED-4
-      - NEED-5
-      - NEED-6
-      - NEED-10
-      - NEED-11
-      - NEED-12
+      - NEED-5a
+      - NEED-5b
+      - NEED-6a
+      - NEED-6b
 exit:
   - id: has-product
     met: true

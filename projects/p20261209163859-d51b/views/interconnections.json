@@ -10,8 +10,8 @@
   ],
   "nodes": {
     "Architecture::CleaningMechanism": {
-      "x": 540,
-      "y": 72
+      "x": 78,
+      "y": 432
     },
     "Architecture::DetectionSystem": {
       "x": 774,
@@ -22,14 +22,14 @@
       "y": 740
     },
     "Architecture::ControlSystem": {
-      "x": 952,
-      "y": 431
+      "x": 781,
+      "y": 420
     }
   },
   "hiddenEdges": [],
   "view": {
-    "tx": -69.59684363799119,
-    "ty": -136.40763625746285,
+    "tx": 64.87512314785111,
+    "ty": -180.46217008807724,
     "s": 0.9410940524794711
   },
   "options": {

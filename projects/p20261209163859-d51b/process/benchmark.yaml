@@ -8,14 +8,15 @@ products:
       NEED-2: 1
       NEED-3: 2
       NEED-4: 1
-      NEED-5: 1
-      NEED-6: 1
-      NEED-7: 1
-      NEED-8: 1
+      NEED-5a: 1
+      NEED-5b: 1
+      NEED-6a: 1
+      NEED-6b: 1
+      NEED-7a: 1
+      NEED-7b: 1
+      NEED-8a: 1
+      NEED-8b: 1
       NEED-9: 2
-      NEED-10: 1
-      NEED-11: 1
-      NEED-12: 1
   - name: CommercialVacuumCleaner
     description: Standard industrial upright or canister vacuum cleaner.
     lesson: Effective at cleaning but requires manual operation and maintenance; the new system should add automation and safety detection.
@@ -24,12 +25,13 @@ products:
       NEED-2: 3
       NEED-3: 2
       NEED-4: 2
-      NEED-5: 2
-      NEED-6: 2
-      NEED-7: 2
-      NEED-8: 1
+      NEED-5a: 2
+      NEED-5b: 2
+      NEED-6a: 2
+      NEED-6b: 2
+      NEED-7a: 2
+      NEED-7b: 2
+      NEED-8a: 1
+      NEED-8b: 1
       NEED-9: 1
-      NEED-10: 1
-      NEED-11: 1
-      NEED-12: 1
 system: DayCareVacuumCleaner

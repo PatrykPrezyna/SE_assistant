@@ -44,7 +44,7 @@ package SystemRequirements {
     }
 
     #derivation connection {
-        end #original ::> SafetyAndCompliance;
+        end #original ::> ChildSafety;
         end #derive ::> SafetyHazardDetection;
     }
 
@@ -54,7 +54,7 @@ package SystemRequirements {
     }
 
     #derivation connection {
-        end #original ::> SafetyAndCompliance;
+        end #original ::> ComplianceDocumentation;
         end #derive ::> DefectDocumentation;
     }
 
@@ -94,7 +94,7 @@ package SystemRequirements {
     }
 
     #derivation connection {
-        end #original ::> DiagnosticSupport;
+        end #original ::> FaultIdentification;
         end #derive ::> FaultDiagnosis;
     }
 
@@ -104,7 +104,7 @@ package SystemRequirements {
     }
 
     #derivation connection {
-        end #original ::> RemoteSupport;
+        end #original ::> RemoteGuidance;
         end #derive ::> RemoteTroubleshooting;
     }
 
@@ -114,7 +114,7 @@ package SystemRequirements {
     }
 
     #derivation connection {
-        end #original ::> BudgetEfficiency;
+        end #original ::> CostEffectiveness;
         end #derive ::> CostEffective;
     }
 
@@ -126,5 +126,35 @@ package SystemRequirements {
     #derivation connection {
         end #original ::> TeacherSatisfaction;
         end #derive ::> TeacherWorkloadReduction;
+    }
+
+    requirement <'REQ-13'> RemoteFaultReadout : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall send its fault codes and sensor readings to the MaintenanceApp, so that the service team can diagnose a fault without a site visit. */
+    }
+
+    #derivation connection {
+        end #original ::> RemoteDiagnostics;
+        end #derive ::> RemoteFaultReadout;
+    }
+
+    requirement <'REQ-14'> RemoteStatusReporting : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall report its operating status and cleaning performance to the MaintenanceApp after every cleaning cycle. */
+    }
+
+    #derivation connection {
+        end #original ::> RemoteMonitoring;
+        end #derive ::> RemoteStatusReporting;
+    }
+
+    requirement <'REQ-15'> ToolFreeWearParts : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall allow the FacilityTechnician to replace every wear part without tools and without a service visit. */
+    }
+
+    #derivation connection {
+        end #original ::> MaintenanceCostReduction;
+        end #derive ::> ToolFreeWearParts;
     }
 }

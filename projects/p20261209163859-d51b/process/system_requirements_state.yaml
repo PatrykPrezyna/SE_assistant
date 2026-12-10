@@ -9,24 +9,31 @@ outputs:
   - system_requirements.sysml
   - views/system-requirements.json
 needs:
+  - id: NEED-2
+    name: ReducedWorkload
+    requirements:
+      - REQ-2
   - id: NEED-1
     name: QuickCleanup
     requirements:
       - REQ-1
       - REQ-3
-  - id: NEED-2
-    name: ReducedWorkload
-    requirements:
-      - REQ-2
-  - id: NEED-7
-    name: SafetyAndCompliance
+  - id: NEED-7a
+    name: ChildSafety
     requirements:
       - REQ-4
+  - id: NEED-7b
+    name: ComplianceDocumentation
+    requirements:
       - REQ-5
-  - id: NEED-8
-    name: BudgetEfficiency
+  - id: NEED-8a
+    name: CostEffectiveness
     requirements:
       - REQ-11
+  - id: NEED-8b
+    name: MaintenanceCostReduction
+    requirements:
+      - REQ-15
   - id: NEED-9
     name: TeacherSatisfaction
     requirements:
@@ -40,26 +47,22 @@ needs:
     name: RepairInstructions
     requirements:
       - REQ-8
-  - id: NEED-5
-    name: DiagnosticSupport
+  - id: NEED-5a
+    name: FaultIdentification
     requirements:
       - REQ-9
-  - id: NEED-6
-    name: RemoteSupport
+  - id: NEED-5b
+    name: RemoteDiagnostics
+    requirements:
+      - REQ-13
+  - id: NEED-6a
+    name: RemoteGuidance
     requirements:
       - REQ-10
-  - id: NEED-10
-    name: ProductManagerSupport
-    requirements: []
-    deferred: Internal stakeholder, not a direct user of the system.
-  - id: NEED-11
-    name: MechanicalEngineerSupport
-    requirements: []
-    deferred: Internal stakeholder, not a direct user of the system.
-  - id: NEED-12
-    name: SoftwareEngineerSupport
-    requirements: []
-    deferred: Internal stakeholder, not a direct user of the system.
+  - id: NEED-6b
+    name: RemoteMonitoring
+    requirements:
+      - REQ-14
 requirements:
   - id: REQ-1
     name: AutonomousCleanup
@@ -72,10 +75,10 @@ requirements:
     need: NEED-1
   - id: REQ-4
     name: SafetyHazardDetection
-    need: NEED-7
+    need: NEED-7a
   - id: REQ-5
     name: DefectDocumentation
-    need: NEED-7
+    need: NEED-7b
   - id: REQ-6
     name: IntuitiveParts
     need: NEED-3
@@ -87,17 +90,27 @@ requirements:
     need: NEED-4
   - id: REQ-9
     name: FaultDiagnosis
-    need: NEED-5
+    need: NEED-5a
   - id: REQ-10
     name: RemoteTroubleshooting
-    need: NEED-6
+    need: NEED-6a
   - id: REQ-11
     name: CostEffective
-    need: NEED-8
+    need: NEED-8a
   - id: REQ-12
     name: TeacherWorkloadReduction
     need: NEED-9
+  - id: REQ-13
+    name: RemoteFaultReadout
+    need: NEED-5b
+  - id: REQ-14
+    name: RemoteStatusReporting
+    need: NEED-6b
+  - id: REQ-15
+    name: ToolFreeWearParts
+    need: NEED-8b
 hints:
+  - "REQ-1: vague word 'typical'."
   - "REQ-6: vague word 'easy'."
   - "REQ-9: vague word 'quick'."
 exit:

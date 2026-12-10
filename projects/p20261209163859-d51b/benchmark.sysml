@@ -6,33 +6,35 @@ package CompetitiveBenchmarking {
 
     part def TraditionalManualCleaning :> CompetingProduct {
         doc /* Broom, mop, and dustpan cleaning by hand. What we take from it: Time-consuming and labor-intensive; the new system should automate this. */
-        attribute satisfiesQuickCleanup : Integer = 1;
         attribute satisfiesReducedWorkload : Integer = 1;
-        attribute satisfiesSafetyAndCompliance : Integer = 1;
-        attribute satisfiesBudgetEfficiency : Integer = 1;
+        attribute satisfiesQuickCleanup : Integer = 1;
+        attribute satisfiesChildSafety : Integer = 1;
+        attribute satisfiesComplianceDocumentation : Integer = 1;
+        attribute satisfiesCostEffectiveness : Integer = 1;
+        attribute satisfiesMaintenanceCostReduction : Integer = 1;
         attribute satisfiesTeacherSatisfaction : Integer = 2;
         attribute satisfiesIntuitiveMaintenance : Integer = 2;
         attribute satisfiesRepairInstructions : Integer = 1;
-        attribute satisfiesDiagnosticSupport : Integer = 1;
-        attribute satisfiesRemoteSupport : Integer = 1;
-        attribute satisfiesProductManagerSupport : Integer = 1;
-        attribute satisfiesMechanicalEngineerSupport : Integer = 1;
-        attribute satisfiesSoftwareEngineerSupport : Integer = 1;
+        attribute satisfiesFaultIdentification : Integer = 1;
+        attribute satisfiesRemoteDiagnostics : Integer = 1;
+        attribute satisfiesRemoteGuidance : Integer = 1;
+        attribute satisfiesRemoteMonitoring : Integer = 1;
     }
 
     part def CommercialVacuumCleaner :> CompetingProduct {
         doc /* Standard industrial upright or canister vacuum cleaner. What we take from it: Effective at cleaning but requires manual operation and maintenance; the new system should add automation and safety detection. */
-        attribute satisfiesQuickCleanup : Integer = 3;
         attribute satisfiesReducedWorkload : Integer = 3;
-        attribute satisfiesSafetyAndCompliance : Integer = 2;
-        attribute satisfiesBudgetEfficiency : Integer = 1;
+        attribute satisfiesQuickCleanup : Integer = 3;
+        attribute satisfiesChildSafety : Integer = 2;
+        attribute satisfiesComplianceDocumentation : Integer = 2;
+        attribute satisfiesCostEffectiveness : Integer = 1;
+        attribute satisfiesMaintenanceCostReduction : Integer = 1;
         attribute satisfiesTeacherSatisfaction : Integer = 1;
         attribute satisfiesIntuitiveMaintenance : Integer = 2;
         attribute satisfiesRepairInstructions : Integer = 2;
-        attribute satisfiesDiagnosticSupport : Integer = 2;
-        attribute satisfiesRemoteSupport : Integer = 2;
-        attribute satisfiesProductManagerSupport : Integer = 1;
-        attribute satisfiesMechanicalEngineerSupport : Integer = 1;
-        attribute satisfiesSoftwareEngineerSupport : Integer = 1;
+        attribute satisfiesFaultIdentification : Integer = 2;
+        attribute satisfiesRemoteDiagnostics : Integer = 2;
+        attribute satisfiesRemoteGuidance : Integer = 2;
+        attribute satisfiesRemoteMonitoring : Integer = 2;
     }
 }

@@ -12,6 +12,15 @@ register and, on `apply`, writes system requirements plus a view.
 Exit codes: 0 when every exit rule is met, 2 when the activity is still
 open, 1 when the register, the needs file, or the methodology file is
 malformed. Quality hints never change that code.
+
+Two more methods extend the default one (ears). `specified` (spec 0077)
+adds attributes to each requirement in the register: kind, metric with
+unit and marginal and ideal value, criticality, verification method and
+success criterion, rationale, the scenario steps it covers and the
+constraint it carries. `agreed` (spec 0078) adds the analysis of the two
+sets, the issues with their resolutions, and a review per stakeholder.
+These stay in the register, the state and the report; the SysML written
+is the same for every method.
 """
 
 import argparse
@@ -34,6 +43,20 @@ PACKAGE = "SystemRequirements"
 IDENT = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 REQ_ID = re.compile(r"^[A-Za-z][A-Za-z0-9-]*$")
 EXIT_IDS = ("needs-present", "each-need-addressed")
+# The exit rules of the methods specified (spec 0077) and agreed (spec 0078)
+SPECIFIED_EXIT_IDS = (
+    "each-system-step-covered", "each-constraint-carried", "each-requirement-has-kind",
+    "each-performance-has-target", "each-requirement-has-criticality",
+    "each-requirement-has-verification", "each-critical-has-rationale",
+)
+AGREED_EXIT_IDS = ("sets-analysed", "no-open-issue", "each-stakeholder-agreed")
+KNOWN_EXIT = EXIT_IDS + SPECIFIED_EXIT_IDS + AGREED_EXIT_IDS
+# Attributes a requirement may carry (spec 0077), and the register's other parts
+TEXT_ATTRIBUTES = ("metric", "unit", "criterion", "rationale", "constraint")
+VALUE_ATTRIBUTES = ("marginal", "ideal")
+LIFE_CYCLE_REGISTER = "process/life_cycle_concepts.yaml"
+STAKEHOLDER_REGISTER = "process/stakeholders.yaml"
+CONTEXT_REGISTER = "process/context.yaml"
 
 VAGUE_WORDS = (
     "adequate", "appropriate", "approximately", "easy", "efficient",
@@ -192,7 +215,7 @@ def _require_activity(activity, path):
             raise _stakeholder().MethodologyError(
                 f"{path}: exit rule '{rule.get('id')}' needs text"
             )
-        if rule["id"] not in EXIT_IDS:
+        if rule["id"] not in KNOWN_EXIT:
             raise _stakeholder().MethodologyError(
                 f"{path}: this tool does not check exit rule '{rule['id']}'"
             )
@@ -237,7 +260,10 @@ def validate_register(register, model_folder, methodology_path=None):
         methodology_path or DEFAULT_METHODOLOGY
     )
     needs, _presence = _load_needs(Path(model_folder), activity)
-    errors, _reqs, _deferred, _system = _read_register(activity, register, needs)
+    system = register.get("system") if isinstance(register, dict) else None
+    context = _context(Path(model_folder), system or _system_fallback(Path(model_folder)))
+    errors, _reqs, _deferred, _system, _extras = _read_register(
+        activity, register, needs, context=context)
     return errors
 
 
@@ -256,7 +282,7 @@ def execute(command, model_folder, methodology_path=None, method=None):
             return Result(1, f"model folder does not exist: {model_folder}\n", [])
         methodology_id, activity = load_methodology(methodology_path)
         _stakeholder().choose_method(
-            activity, methodology_path, model_folder, method, EXIT_IDS
+            activity, methodology_path, model_folder, method, KNOWN_EXIT
         )
         result = _analyse(model_folder, methodology_id, activity, command)
     except (_stakeholder().YamlError, _stakeholder().MethodologyError) as exc:
@@ -282,8 +308,11 @@ def _analyse(model_folder, methodology_id, activity, command):
         register = load_yaml_file(register_path)
     except _stakeholder().YamlError as exc:
         return Result(1, f"{exc}\nModel files were not changed.\n", [])
-    errors, requirements, deferred, system = _read_register(
-        activity, register, needs, _system_fallback(model_folder)
+    fallback = _system_fallback(model_folder)
+    raw_system = register.get("system") if isinstance(register, dict) else None
+    context = _context(model_folder, raw_system if isinstance(raw_system, str) and raw_system else fallback)
+    errors, requirements, deferred, system, extras = _read_register(
+        activity, register, needs, fallback, context
     )
     if errors:
         lines = [f"{activity['name']} was not applied.", "", "The register has errors:"]
@@ -291,7 +320,7 @@ def _analyse(model_folder, methodology_id, activity, command):
         lines.append("")
         lines.append("Model files were not changed.")
         return Result(1, "\n".join(lines) + "\n", [])
-    rules = _exit_rules(activity, needs, presence, requirements, deferred)
+    rules = _exit_rules(activity, needs, presence, requirements, deferred, extras, context)
     hints = _hints(requirements, needs, deferred)
     status = "done" if all(rule["met"] for rule in rules) else "open"
     outputs = activity["outputs"]
@@ -305,19 +334,21 @@ def _analyse(model_folder, methodology_id, activity, command):
         (view_rel, _view_text(model_folder / view_rel, needs, requirements)),
         (state_rel, _state_text(_state(
             methodology_id, activity, status, system, needs,
-            requirements, deferred, rules, hints, True,
+            requirements, deferred, rules, hints, True, extras,
         ))),
     ]
     report = _report(
-        activity, status, needs, requirements, deferred, rules, hints, files, command
+        activity, status, needs, requirements, deferred, rules, hints, files, command,
+        extras=extras,
     )
     code = 0 if status == "done" else 2
     return Result(code, report, files)
 
 
 def _missing_register(model_folder, methodology_id, activity, needs, presence, command):
-    rules = _exit_rules(activity, needs, presence, [], {})
     system = _system_fallback(model_folder)
+    rules = _exit_rules(activity, needs, presence, [], {}, _empty_extras(),
+                        _context(Path(model_folder), system))
     state = _state(
         methodology_id, activity, "open", system, needs, [], {}, rules, [], False
     )
@@ -390,10 +421,25 @@ def _load_needs(model_folder, activity):
     return needs, ("ok" if needs else "empty")
 
 
-def _read_register(activity, register, needs, system_fallback=SYSTEM_DEFAULT):
-    del activity
+def _vocabulary(activity, key):
+    return {
+        item.get("id") for item in activity["method"].get(key) or []
+        if isinstance(item, dict)
+    }
+
+
+def _empty_extras():
+    return {"deferred_steps": {}, "deferred_constraints": {}, "analysis": "",
+            "issues": [], "reviews": {}}
+
+
+def _text(value):
+    return " ".join(value.split()) if isinstance(value, str) else ""
+
+
+def _read_register(activity, register, needs, system_fallback=SYSTEM_DEFAULT, context=None):
     if not isinstance(register, dict):
-        return ["the register must be a mapping"], [], {}, None
+        return ["the register must be a mapping"], [], {}, None, _empty_extras()
     errors = []
     by_id = {need["id"]: need for need in needs}
     need_names = {need["name"] for need in needs}
@@ -409,7 +455,7 @@ def _read_register(activity, register, needs, system_fallback=SYSTEM_DEFAULT):
         errors.append(f"system name '{system}' is used by the generated model")
         system = None
     requirements, req_errors = _read_requirements(
-        register.get("requirements", []), by_id, need_names, system
+        register.get("requirements", []), by_id, need_names, system, activity, context
     )
     errors.extend(req_errors)
     deferred, def_errors = _read_deferred(register.get("deferred", []), by_id)
@@ -417,12 +463,146 @@ def _read_register(activity, register, needs, system_fallback=SYSTEM_DEFAULT):
     both = sorted(set(deferred) & {item["need"] for item in requirements})
     for need_id in both:
         errors.append(f"{need_id} is both derived and deferred")
+    extras, extra_errors = _read_extras(register, requirements, context)
+    errors.extend(extra_errors)
     if errors:
-        return errors, [], {}, system
-    return [], requirements, deferred, system
+        return errors, [], {}, system, _empty_extras()
+    return [], requirements, deferred, system, extras
 
 
-def _read_requirements(raw, by_id, need_names, system):
+def _read_extras(register, requirements, context):
+    """The parts of the register that the methods specified and agreed add."""
+    errors = []
+    extras = _empty_extras()
+    steps = (context or {}).get("all_steps")
+    constraints = (context or {}).get("constraints")
+    for key, field, known, label in (
+        ("deferred_steps", "step", steps, "a step of a scenario in the model"),
+        ("deferred_constraints", "constraint", constraints, "a constraint in " + LIFE_CYCLE_REGISTER),
+    ):
+        raw = register.get(key) or []
+        if not isinstance(raw, list):
+            errors.append(f"{key} must be a list")
+            continue
+        for index, item in enumerate(raw):
+            where = f"{key}[{index}]"
+            if not isinstance(item, dict):
+                errors.append(f"{where} must be a mapping with {field} and reason")
+                continue
+            value, reason = _text(item.get(field)), _text(item.get("reason"))
+            if not value or not reason:
+                errors.append(f"{where} needs {field} and reason")
+                continue
+            if known is not None and value not in known:
+                errors.append(f"{where}.{field} '{value}' is not {label}")
+                continue
+            extras[key][value] = reason
+    if register.get("analysis") is not None and not isinstance(register.get("analysis"), str):
+        errors.append("analysis must be text")
+    extras["analysis"] = _text(register.get("analysis"))
+    ids = {item["id"] for item in requirements}
+    raw = register.get("issues") or []
+    if not isinstance(raw, list):
+        errors.append("issues must be a list")
+        raw = []
+    for index, item in enumerate(raw):
+        where = f"issues[{index}]"
+        if not isinstance(item, dict) or not _text(item.get("text")):
+            errors.append(f"{where} needs a text")
+            continue
+        refs = item.get("requirements") or []
+        if not isinstance(refs, list) or not all(isinstance(ref, str) for ref in refs):
+            errors.append(f"{where}.requirements must be a list of requirement ids")
+            continue
+        for ref in refs:
+            if ref not in ids:
+                errors.append(f"{where} names {ref}, which is not a requirement of the register")
+        extras["issues"].append({
+            "text": _text(item.get("text")),
+            "requirements": list(refs),
+            "resolution": _text(item.get("resolution")),
+        })
+    owners = set(((context or {}).get("need_owner") or {}).values())
+    raw = register.get("reviews") or []
+    if not isinstance(raw, list):
+        errors.append("reviews must be a list")
+        raw = []
+    for index, item in enumerate(raw):
+        where = f"reviews[{index}]"
+        if not isinstance(item, dict) or not _text(item.get("stakeholder")):
+            errors.append(f"{where} needs a stakeholder")
+            continue
+        who = _text(item.get("stakeholder"))
+        if context is not None and who not in owners:
+            errors.append(f"{where}.stakeholder {who} has no need in the stakeholder register")
+            continue
+        if who in extras["reviews"]:
+            errors.append(f"{who} has two reviews")
+            continue
+        agreed = item.get("agreed", False)
+        if not isinstance(agreed, bool):
+            errors.append(f"{where}.agreed must be true or false")
+            continue
+        extras["reviews"][who] = {
+            "agreed": agreed, "date": _text(item.get("date")), "notes": _text(item.get("notes")),
+        }
+    return extras, errors
+
+
+def _scenarios_module():
+    path = Path(__file__).resolve().parent / "operational_scenarios.py"
+    spec = importlib.util.spec_from_file_location("operational_scenarios_for_requirements", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _context(model_folder, system):
+    """What the methods specified and agreed check the register against.
+
+    all_steps and system_steps are 'UseCase: Step' for the scenarios in the
+    model (the system's own steps are those in its lane); constraints are
+    the texts of the life cycle register, or None when it does not exist;
+    need_owner maps each need id to its stakeholder.
+    """
+    model_folder = Path(model_folder)
+    context = {"all_steps": set(), "system_steps": [], "constraints": None, "need_owner": {}}
+    try:
+        scenarios = _scenarios_module()._scenarios(model_folder)
+    except Exception:  # a model the explorer cannot read is reported by the scenarios tool
+        scenarios = []
+    for item in scenarios:
+        for step in item["steps"]:
+            label = f"{item['name']}: {step}"
+            context["all_steps"].add(label)
+            if item["performer"].get(step) == system:
+                context["system_steps"].append(label)
+    for relative, key in ((LIFE_CYCLE_REGISTER, "constraints"), (STAKEHOLDER_REGISTER, "stakeholders")):
+        path = model_folder / relative
+        if not path.is_file():
+            continue
+        try:
+            data = load_yaml_file(path)
+        except _stakeholder().YamlError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        if key == "constraints":
+            context["constraints"] = [
+                _text(row.get("text")) for row in data.get("constraints") or []
+                if isinstance(row, dict) and _text(row.get("text"))
+            ]
+        else:
+            for person in data.get("stakeholders") or []:
+                if not isinstance(person, dict):
+                    continue
+                for need in person.get("needs") or []:
+                    if isinstance(need, dict) and isinstance(need.get("id"), str):
+                        context["need_owner"][need["id"]] = person.get("name")
+    return context
+
+
+def _read_requirements(raw, by_id, need_names, system, activity=None, context=None):
     if raw is None:
         raw = []
     if not isinstance(raw, list):
@@ -471,13 +651,63 @@ def _read_requirements(raw, by_id, need_names, system):
             continue
         seen_ids.add(req_id)
         seen_names.add(name)
-        requirements.append({
+        row = {
             "id": req_id,
             "name": name,
             "need": need_id,
             "text": " ".join(text.split()),
-        })
+        }
+        errors.extend(_read_attributes(item, row, req_id, activity, context))
+        requirements.append(row)
     return requirements, errors
+
+
+def _read_attributes(item, row, req_id, activity, context):
+    """The attributes of the method specified (spec 0077), into row. Errors."""
+    errors = []
+    if activity is not None:
+        for key, vocabulary in (("kind", "kinds"), ("critical", "criticality"),
+                                ("verification", "verification")):
+            value = item.get(key)
+            if value is None:
+                continue
+            allowed = _vocabulary(activity, vocabulary)
+            if value not in allowed:
+                errors.append(f"{req_id}.{key} must be one of {', '.join(sorted(allowed))}, got {value!r}")
+                continue
+            row[key] = value
+    for key in TEXT_ATTRIBUTES:
+        value = item.get(key)
+        if value is None:
+            continue
+        if not isinstance(value, str):
+            errors.append(f"{req_id}.{key} must be text")
+            continue
+        if _text(value):
+            row[key] = _text(value)
+    for key in VALUE_ATTRIBUTES:
+        value = item.get(key)
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            errors.append(f"{req_id}.{key} must be a number or text")
+            continue
+        if str(value).strip():
+            row[key] = str(value).strip()
+    steps = item.get("scenario_steps")
+    if steps is not None:
+        if not isinstance(steps, list) or not all(isinstance(step, str) for step in steps):
+            errors.append(f"{req_id}.scenario_steps must be a list of 'UseCase: Step'")
+        else:
+            known = (context or {}).get("all_steps")
+            for step in steps:
+                if known is not None and _text(step) not in known:
+                    errors.append(f"{req_id}.scenario_steps: '{step}' is not a step of a scenario in the model")
+            row["scenario_steps"] = [_text(step) for step in steps]
+    constraints = (context or {}).get("constraints")
+    if "constraint" in row and constraints is not None and row["constraint"] not in constraints:
+        errors.append(f"{req_id}.constraint '{row['constraint']}' is not a constraint in {LIFE_CYCLE_REGISTER}")
+    return errors
 
 
 def _read_deferred(raw, by_id):
@@ -512,7 +742,7 @@ def _read_deferred(raw, by_id):
     return deferred, errors
 
 
-def _exit_rules(activity, needs, presence, requirements, deferred):
+def _exit_rules(activity, needs, presence, requirements, deferred, extras=None, context=None):
     by_id = {rule["id"]: rule["text"] for rule in activity["method"]["exit"]}
     addressed = set(deferred)
     for item in requirements:
@@ -535,6 +765,9 @@ def _exit_rules(activity, needs, presence, requirements, deferred):
         "needs-present": (presence == "ok", present_detail),
         "each-need-addressed": (bool(needs) and not untraced, coverage_detail),
     }
+    used = {rule["id"] for rule in activity["method"]["exit"]}
+    if used & set(SPECIFIED_EXIT_IDS + AGREED_EXIT_IDS):
+        checks.update(_method_checks(needs, requirements, extras or _empty_extras(), context or {}))
     rules = []
     for rule in activity["method"]["exit"]:
         met, detail = checks[rule["id"]]
@@ -543,6 +776,83 @@ def _exit_rules(activity, needs, presence, requirements, deferred):
             item["detail"] = detail
         rules.append(item)
     return rules
+
+
+def _rule(detail, empty=None):
+    """(met, detail). `empty` is the detail when there is nothing to check yet."""
+    if empty:
+        return False, [empty]
+    return not detail, detail
+
+
+def _method_checks(needs, requirements, extras, context):
+    """Met and detail of the rules of the methods specified and agreed."""
+    none_yet = "There are no system requirements yet." if not requirements else None
+    covered = {step for item in requirements for step in item.get("scenario_steps") or []}
+    steps = [
+        f"{step}: no requirement covers it, and it is not deferred."
+        for step in context.get("system_steps") or []
+        if step not in covered and step not in extras["deferred_steps"]
+    ]
+    carried = {item.get("constraint") for item in requirements}
+    constraints = [
+        f"'{text}': no requirement carries it, and it is not deferred."
+        for text in context.get("constraints") or []
+        if text not in carried and text not in extras["deferred_constraints"]
+    ]
+    kind = [f"{item['id']} has no kind." for item in requirements if "kind" not in item]
+    target = [
+        f"{item['id']} is a performance requirement without "
+        + ", ".join(key for key in ("metric", "unit", "marginal", "ideal") if key not in item) + "."
+        for item in requirements
+        if item.get("kind") == "performance"
+        and any(key not in item for key in ("metric", "unit", "marginal", "ideal"))
+    ]
+    critical = [f"{item['id']} is not marked critical or none." for item in requirements if "critical" not in item]
+    verification = [
+        f"{item['id']} has no " + " and no ".join(
+            label for key, label in (("verification", "verification method"), ("criterion", "success criterion"))
+            if key not in item) + "."
+        for item in requirements if "verification" not in item or "criterion" not in item
+    ]
+    rationale = [
+        f"{item['id']} is {'a constraint' if item.get('kind') == 'constraint' else 'critical'} and has no rationale."
+        for item in requirements
+        if (item.get("critical") not in (None, "none") or item.get("kind") == "constraint")
+        and "rationale" not in item
+    ]
+    analysed = []
+    if not extras["analysis"]:
+        analysed.append("The analysis of the needs and the requirements is not written yet.")
+    seen = {}
+    for item in requirements:
+        key = item["text"].casefold().rstrip(".")
+        if key in seen:
+            analysed.append(f"{seen[key]} and {item['id']} say the same.")
+        seen.setdefault(key, item["id"])
+    issues = [f"Open issue: {issue['text']}" for issue in extras["issues"] if not issue["resolution"]]
+    owners = []
+    for need in needs:
+        owner = (context.get("need_owner") or {}).get(need["id"])
+        if owner and owner not in owners:
+            owners.append(owner)
+    agreed = [
+        f"{who} has not reviewed the requirements yet." if who not in extras["reviews"]
+        else f"{who} has reviewed and not agreed yet."
+        for who in owners if not extras["reviews"].get(who, {}).get("agreed")
+    ]
+    return {
+        "each-system-step-covered": _rule(steps),
+        "each-constraint-carried": _rule(constraints),
+        "each-requirement-has-kind": _rule(kind, none_yet),
+        "each-performance-has-target": _rule(target, none_yet),
+        "each-requirement-has-criticality": _rule(critical, none_yet),
+        "each-requirement-has-verification": _rule(verification, none_yet),
+        "each-critical-has-rationale": _rule(rationale, none_yet),
+        "sets-analysed": _rule(analysed, none_yet),
+        "no-open-issue": _rule(issues),
+        "each-stakeholder-agreed": _rule(agreed, None if owners else "No stakeholder has a need yet."),
+    }
 
 
 def _hints(requirements, needs, deferred):
@@ -681,7 +991,8 @@ def _point(value):
     return None
 
 
-def _state(methodology_id, activity, status, system, needs, requirements, deferred, rules, hints, wrote_model):
+def _state(methodology_id, activity, status, system, needs, requirements, deferred, rules, hints, wrote_model,
+           extras=None):
     state = {
         "methodology": methodology_id,
         "activity": activity["id"],
@@ -714,8 +1025,17 @@ def _state(methodology_id, activity, status, system, needs, requirements, deferr
     if requirements:
         state["requirements"] = [
             {"id": item["id"], "name": item["name"], "need": item["need"]}
+            | {key: item[key] for key in ("kind", "critical", "verification") if key in item}
             for item in requirements
         ]
+    extras = extras or _empty_extras()
+    if extras["issues"]:
+        state["issues"] = {
+            "open": sum(1 for issue in extras["issues"] if not issue["resolution"]),
+            "resolved": sum(1 for issue in extras["issues"] if issue["resolution"]),
+        }
+    if extras["reviews"]:
+        state["agreed_by"] = [who for who, review in extras["reviews"].items() if review["agreed"]]
     state["hints"] = hints
     state["exit"] = rules
     return state
@@ -760,7 +1080,67 @@ def _register_template(system, needs):
     return "\n".join(lines)
 
 
-def _report(activity, status, needs, requirements, deferred, rules, hints, files, command, missing=False):
+def _specification_lines(requirements, extras):
+    """The attributes, the analysis, the issues and the reviews (specs 0077, 0078)."""
+    lines = []
+    keys = ("kind", "metric", "unit", "marginal", "ideal", "critical", "verification", "criterion",
+            "rationale", "scenario_steps", "constraint")
+    rows = [item for item in requirements if any(key in item for key in keys)]
+    if rows:
+        lines.append("Specification:")
+        for item in rows:
+            parts = []
+            if "kind" in item:
+                parts.append(item["kind"])
+            if "metric" in item:
+                target = f"{item['metric']}"
+                if "unit" in item:
+                    target += f" [{item['unit']}]"
+                if "marginal" in item or "ideal" in item:
+                    target += f" marginal {item.get('marginal', '?')}, ideal {item.get('ideal', '?')}"
+                parts.append(target)
+            if "critical" in item:
+                parts.append(f"critical: {item['critical']}")
+            if "verification" in item:
+                parts.append(f"verified by {item['verification']}"
+                             + (f" ({item['criterion']})" if "criterion" in item else ""))
+            lines.append(f"  {item['id']} — " + "; ".join(parts))
+            if "rationale" in item:
+                lines.append(f"         Rationale: {item['rationale']}")
+            for step in item.get("scenario_steps") or []:
+                lines.append(f"         Covers {step}")
+            if "constraint" in item:
+                lines.append(f"         Carries the constraint '{item['constraint']}'")
+        lines.append("")
+    deferred = [f"  {value}: {reason}" for key in ("deferred_steps", "deferred_constraints")
+                for value, reason in extras[key].items()]
+    if deferred:
+        lines.append("Deferred steps and constraints:")
+        lines.extend(deferred)
+        lines.append("")
+    if extras["analysis"]:
+        lines.append(f"Analysis: {extras['analysis']}")
+        lines.append("")
+    if extras["issues"]:
+        lines.append("Issues:")
+        for issue in extras["issues"]:
+            refs = f" ({', '.join(issue['requirements'])})" if issue["requirements"] else ""
+            end = f" Resolved: {issue['resolution']}" if issue["resolution"] else " Open."
+            lines.append(f"  - {issue['text']}{refs}{end}")
+        lines.append("")
+    if extras["reviews"]:
+        lines.append("Reviews:")
+        for who, review in extras["reviews"].items():
+            when = f" on {review['date']}" if review["date"] else ""
+            word = "agreed" if review["agreed"] else "reviewed, not agreed"
+            notes = f" {review['notes']}" if review["notes"] else ""
+            lines.append(f"  {who}{when}: {word}.{notes}")
+        lines.append("")
+    return lines
+
+
+def _report(activity, status, needs, requirements, deferred, rules, hints, files, command, missing=False,
+            extras=None):
     lines = [f"{activity['name']} is {status}.", ""]
     summary = activity.get("summary")
     if isinstance(summary, str) and summary:
@@ -794,6 +1174,7 @@ def _report(activity, status, needs, requirements, deferred, rules, hints, files
         for item in requirements:
             lines.append(f"  {item['id']} {item['name']} — {item['need']}")
         lines.append("")
+    lines.extend(_specification_lines(requirements, extras or _empty_extras()))
     lines.append("Exit:")
     for rule in rules:
         mark = "met" if rule["met"] else "open"
