@@ -328,15 +328,15 @@ the menu, and you do not need it for this conversation.
 
 Each activity in `methodology/product-development.yaml` names the entry
 of the Reference Activity Repository it carries out (ids of rules
-version 6, spec 0043), and each method names its source:
+version 8, spec 0075), and each method names its source:
 
 | Activity | Repository entry | Source of the method |
 | --- | --- | --- |
-| Identify stakeholders | CA04 | INCOSE handbook, p. 110; Ulrich and Eppinger, p. 68 |
-| Define the system context | CA37 | the tool's own steps |
-| Define operational scenarios | CA05 | Ulrich and Eppinger, pp. 361-362; INCOSE handbook, p. 108 |
-| Define stakeholder needs | CA06 | the tool's own steps |
-| Define system requirements | CA08 | the tool's own steps (EARS) |
-| Decompose the system | CA38 | Ulrich and Eppinger, pp. 193-196 |
-| Define the interfaces | CA39 | Ulrich and Eppinger, p. 198 |
-| Benchmark competitive products (optional) | CA03 | Ulrich and Eppinger, pp. 16-18 and p. 99 |
+| Identify stakeholders | CA03 | INCOSE handbook, p. 110; Ulrich and Eppinger, p. 68 |
+| Define the system context | CA28 | the tool's own steps |
+| Define operational scenarios | CA04 | Ulrich and Eppinger, pp. 361-362; INCOSE handbook, p. 108 |
+| Define stakeholder needs | CA05 | the tool's own steps |
+| Define system requirements | CA06 | the tool's own steps (EARS) |
+| Decompose the system | CA29 | Ulrich and Eppinger, pp. 193-196 |
+| Define the interfaces | CA30 | Ulrich and Eppinger, p. 198 |
+| Benchmark competitive products (optional) | CA02 | Ulrich and Eppinger, pp. 16-18 and p. 99 |

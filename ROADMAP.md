@@ -376,7 +376,7 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Sidecar views and documentation links.** REQ-VIEW-002, REQ-VIEW-008.
 - **Hosted browser.** REQ-HOST-001. The extension idea is FEAT-035.
 - **Guest sign-in.** Spec 0054, REQ-HOST-014. Anyone with the URL signs in with a name, and their saves are committed under that name with no GitHub account. `GUEST_SIGN_IN=0` keeps it collaborators only.
-- **Guided activities.** Eight, from the stakeholder list to the interfaces (specs 0025, 0026 and 0042, REQ-ACTV). Further activities are FEAT-005. Adapting the development process to the project (CA01) and planning the project (CA02) are future work in the Tailored Activity Repository.
+- **Guided activities.** Eight, from the stakeholder list to the interfaces (specs 0025, 0026 and 0042, REQ-ACTV). Further activities are FEAT-005. Adapting the development process to the project (CA01) is future work in the Tailored Activity Repository; planning the project is excluded from it (EC2, rules version 8). The ids are those of rules version 8 (spec 0075).
 - **Two packaged examples.** REQ-PROJ-004, REQ-PROJ-005. The thesis end-to-end example is FEAT-011.
 - **Chat transcript and prompt save.** Spec 0015. The conversation survives a reload (REQ-ASSIST-012, REQ-ASSIST-013). Diagram edits are written without a separate Save click. Pan, zoom, and fit are kept in the browser and committed at most once per 30 seconds, with the next edit, or on leave (REQ-VIEW-014). A hosted shutdown pushes a commit that was still waiting (REQ-HOST-009).
 

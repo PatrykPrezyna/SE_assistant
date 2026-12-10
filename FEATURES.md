@@ -1457,14 +1457,14 @@ infusion pump taken through all eight.
 
 | # | Activity | Script | Output | View | Repository entry |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Identify stakeholders | `stakeholder_analysis.py` | `stakeholders.sysml` | Stakeholders | CA04 |
-| 2 | Define the system context | `context_diagram.py` | `context.sysml` | Context | CA37 |
-| 3 | Define operational scenarios | `operational_scenarios.py` | use cases in the model | the activity diagram | CA05 |
-| 4 | Define stakeholder needs | `stakeholder_analysis.py --activity needs` | `stakeholder_needs.sysml` | Stakeholders | CA06 |
-| 5 | Define system requirements | `system_requirements.py` | `system_requirements.sysml` | System requirements | CA08 |
-| 6 | Decompose the system | `system_architecture.py` | `architecture.sysml` | Decomposition | CA38 |
-| 7 | Define the interfaces | `system_architecture.py --activity interfaces` | `architecture.sysml` | Interconnections | CA39 |
-| 8 (optional) | Benchmark competitive products | `competitive_benchmarking.py` | `benchmark.sysml` | Competitive benchmark | CA03 |
+| 1 | Identify stakeholders | `stakeholder_analysis.py` | `stakeholders.sysml` | Stakeholders | CA03 |
+| 2 | Define the system context | `context_diagram.py` | `context.sysml` | Context | CA28 |
+| 3 | Define operational scenarios | `operational_scenarios.py` | use cases in the model | the activity diagram | CA04 |
+| 4 | Define stakeholder needs | `stakeholder_analysis.py --activity needs` | `stakeholder_needs.sysml` | Stakeholders | CA05 |
+| 5 | Define system requirements | `system_requirements.py` | `system_requirements.sysml` | System requirements | CA06 |
+| 6 | Decompose the system | `system_architecture.py` | `architecture.sysml` | Decomposition | CA29 |
+| 7 | Define the interfaces | `system_architecture.py --activity interfaces` | `architecture.sysml` | Interconnections | CA30 |
+| 8 (optional) | Benchmark competitive products | `competitive_benchmarking.py` | `benchmark.sysml` | Competitive benchmark | CA02 |
 
 **Optional additions (spec 0059).** An activity with `optional: true` in
 the methodology file (and `optional=True` in `assistant/activities.py`)
@@ -1482,10 +1482,10 @@ rules come after the ones it extends. The words a register may use
 importance scale) are shared by all methods of an activity. Each activity also has a
 `reference`: the consolidated Activity of the Reference Activity
 Repository (repository `systems-engineering-task-map`, file
-`combined_activity_map.yaml`, rules version 6; spec 0043) and the source tasks.
+`combined_activity_map.yaml`, rules version 8; spec 0075) and the source tasks.
 Each activity names exactly one consolidated Activity, and no two name
 the same one. Rules version 4 of the repository formed the decomposition
-and the interfaces (now CA38 and CA39) for this from the tasks and
+and the interfaces (now CA29 and CA30) for this from the tasks and
 method steps the two architecture activities use; before, these named
 two other entries and three more beside them. Rules version 6 excluded
 source activities before the combination and numbered the entries anew;
@@ -1493,7 +1493,7 @@ source activities before the combination and numbered the entries anew;
 steps of Ulrich and Eppinger that the consolidated Activity holds, and
 a `supporting_method` attached to it from another Activity, with
 `supporting_steps`, the steps of that method the activity uses. Rules
-version 5 attached PDD6-M11 step PDD6-047 to the benchmark (CA03) in this way.
+version 5 attached PDD6-M11 step PDD6-047 to the benchmark (CA02) in this way.
 The operational scenarios had PDD6-M33 attached until rules version 6
 excluded its home (PDD6-A31, a service); their method `process-flow`
 still follows it, with the textbook as its source. A
@@ -1828,8 +1828,8 @@ generates. When every file in the folder is generated, it goes to
 
 An optional addition, listed last (specs 0042 and 0059). The team lists the products it competes
 with, rates how well each satisfies each stakeholder need, and notes
-what it takes from each. It carries out CA03 of the Reference Activity
-Repository (CA09 before rules version 6; source PDD6-A05, Ulrich and Eppinger pp. 16-18). CA03 has
+what it takes from each. It carries out CA02 of the Reference Activity
+Repository (CA09 in rules version 5, CA03 in rules version 6; source PDD6-A05, Ulrich and Eppinger pp. 16-18). CA02 has
 no method of its own; rules version 5 attaches PDD6-M11 step PDD6-047
 (p. 99), the chart of perceived satisfaction of the needs, as its
 supporting method. It needs the stakeholder needs, because the ratings

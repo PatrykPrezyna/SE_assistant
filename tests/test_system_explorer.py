@@ -7175,7 +7175,7 @@ class StakeholderAnalysisTests(unittest.TestCase):
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "identify-stakeholders")
         self.assertEqual(activity["order"], 1)
-        self.assertEqual(activity["reference"]["activity"], "CA04")
+        self.assertEqual(activity["reference"]["activity"], "CA03")
         methods = activity["methods"]
         self.assertEqual(
             [method["id"] for method in methods],
@@ -7212,7 +7212,7 @@ class StakeholderAnalysisTests(unittest.TestCase):
         )
         _, needs = self.tool.load_methodology(self.methodology, self.NEEDS)
         self.assertEqual(needs["id"], "define-stakeholder-needs")
-        self.assertEqual(needs["reference"]["activity"], "CA06")
+        self.assertEqual(needs["reference"]["activity"], "CA05")
         self.assertGreater(needs["order"], activity["order"])
         self.assertEqual(needs["register"], activity["register"])
         self.assertEqual(
@@ -8249,7 +8249,7 @@ class SystemRequirementsTests(unittest.TestCase):
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "define-system-requirements")
         self.assertEqual(activity["order"], 5)
-        self.assertEqual(activity["reference"]["activity"], "CA08")
+        self.assertEqual(activity["reference"]["activity"], "CA06")
         self.assertEqual(activity["inputs"]["needs"], "stakeholder_needs.sysml")
         self.assertIn("neither the handbook nor Ulrich and Eppinger", activity["methods"][0]["source"])
         self.assertEqual(
@@ -8626,7 +8626,7 @@ class ContextDiagramTests(unittest.TestCase):
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "define-system-context")
         self.assertEqual(activity["order"], 2)
-        self.assertEqual(activity["reference"]["activity"], "CA37")
+        self.assertEqual(activity["reference"]["activity"], "CA28")
         self.assertEqual(
             activity["reference"]["tasks"],
             ["INCOSE-025", "INCOSE-027", "INCOSE-066", "INCOSE-071"],
@@ -9036,7 +9036,7 @@ class OperationalScenariosTests(unittest.TestCase):
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "define-operational-scenarios")
         self.assertEqual(activity["order"], 3)
-        self.assertEqual(activity["reference"]["activity"], "CA05")
+        self.assertEqual(activity["reference"]["activity"], "CA04")
         self.assertEqual(activity["reference"]["tasks"], ["INCOSE-024", "INCOSE-026"])
         self.assertIn("pp. 361-362", activity["methods"][0]["source"])
         self.assertIn("given there for services", activity["methods"][0]["source"])
@@ -9206,7 +9206,7 @@ class CompetitiveBenchmarkingTests(unittest.TestCase):
         # an optional addition after the core activities (spec 0059)
         self.assertEqual(activity["order"], 8)
         self.assertIs(activity["optional"], True)
-        self.assertEqual(activity["reference"]["activity"], "CA03")
+        self.assertEqual(activity["reference"]["activity"], "CA02")
         self.assertEqual(activity["reference"]["supporting_steps"], ["PDD6-047"])
         self.assertIn("p. 99", activity["methods"][0]["source"])
         self.assertEqual(
@@ -9398,19 +9398,19 @@ class SystemArchitectureTests(unittest.TestCase):
         self.assertEqual(
             {activity: reference["activity"] for activity, reference in references.items()},
             {
-                "identify-stakeholders": "CA04",
-                "define-system-context": "CA37",
-                "define-operational-scenarios": "CA05",
-                "define-stakeholder-needs": "CA06",
-                "benchmark-competitive-products": "CA03",
-                "define-system-requirements": "CA08",
-                "decompose-the-system": "CA38",
-                "define-the-interfaces": "CA39",
+                "identify-stakeholders": "CA03",
+                "define-system-context": "CA28",
+                "define-operational-scenarios": "CA04",
+                "define-stakeholder-needs": "CA05",
+                "benchmark-competitive-products": "CA02",
+                "define-system-requirements": "CA06",
+                "decompose-the-system": "CA29",
+                "define-the-interfaces": "CA30",
             },
         )
         for activity, reference in references.items():
             self.assertNotIn("also", reference, activity)
-        # Rules version 6 (spec 0043): PDD6-M33 is not in the repository any more.
+        # Rules version 6 (spec 0043), still in rules version 8 (spec 0075): PDD6-M33 is not in the repository.
         self.assertNotIn("supporting_method", references["define-operational-scenarios"])
         self.assertNotIn("supporting_steps", references["define-operational-scenarios"])
         self.assertEqual(references["benchmark-competitive-products"]["supporting_method"], "PDD6-M11")
@@ -9421,7 +9421,7 @@ class SystemArchitectureTests(unittest.TestCase):
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(chunks["id"], "decompose-the-system")
         self.assertEqual(chunks["order"], 6)
-        self.assertEqual(chunks["reference"]["activity"], "CA38")
+        self.assertEqual(chunks["reference"]["activity"], "CA29")
         self.assertEqual(chunks["reference"]["steps"], ["PDD6-079", "PDD6-080"])
         self.assertIn("pp. 193-196", chunks["methods"][0]["source"])
         self.assertEqual(
@@ -9431,7 +9431,7 @@ class SystemArchitectureTests(unittest.TestCase):
         _, interfaces = self.tool.load_methodology(self.methodology, self.INTERFACES)
         self.assertEqual(interfaces["id"], "define-the-interfaces")
         self.assertEqual(interfaces["order"], 7)
-        self.assertEqual(interfaces["reference"]["activity"], "CA39")
+        self.assertEqual(interfaces["reference"]["activity"], "CA30")
         self.assertEqual(interfaces["reference"]["tasks"], ["INCOSE-082", "INCOSE-103"])
         self.assertEqual(interfaces["reference"]["steps"], ["PDD6-082"])
         self.assertIn("p. 198", interfaces["methods"][0]["source"])
@@ -10265,7 +10265,7 @@ class AssistantTests(unittest.TestCase):
             prompt.index("2. Define the system context"),
         )
         # The methodology file names the repository entry and a source.
-        self.assertIn("activity: CA37", prompt)
+        self.assertIn("activity: CA28", prompt)
         self.assertIn("Ulrich and Eppinger", prompt)
         with tempfile.TemporaryDirectory() as tmp:
             empty = system_message(self.settings(Path(tmp)))["content"]

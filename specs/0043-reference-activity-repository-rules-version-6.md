@@ -3,6 +3,8 @@
 **Status:** Implemented
 **Date:** 2026-12-05
 
+**Superseded in part:** spec 0075 moves the references to rules version 8. Its ids win where this spec says otherwise.
+
 Requirements: REQ-ACTV-001, REQ-ACTV-022.
 
 ## Summary

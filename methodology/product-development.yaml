@@ -9,7 +9,7 @@
 # method in use is recorded in the activity's state file.
 # `reference` names the consolidated Activity of the Reference Activity
 # Repository (repository systems-engineering-task-map, file
-# combined_activity_map.yaml, rules version 6) and the source tasks.
+# combined_activity_map.yaml, rules version 8) and the source tasks.
 # Each activity names exactly one consolidated Activity, and no two name
 # the same one. `steps` lists the method steps of Ulrich and Eppinger
 # that the consolidated Activity holds, and `supporting_method` a method
@@ -18,7 +18,7 @@
 # `tool` is the script that checks the register and writes the model.
 # Progress is stored in the model folder (see `register` and `outputs`),
 # not in this file. Specs 0025 and 0026; the ids are those of rules
-# version 6 (spec 0043).
+# version 8 (spec 0075).
 #
 # The order follows the INCOSE handbook: stakeholders (p. 107), context
 # and scenarios (p. 108), needs (p. 109), system requirements (p. 113),
@@ -49,7 +49,7 @@ activities:
     summary: Name everyone who has a stake in the product, and ask the guiding questions to find who is missing. Needs come in a later activity.
     reference:
       repository: systems-engineering-task-map
-      activity: CA04
+      activity: CA03
       tasks:
         - INCOSE-019
     methods:
@@ -154,7 +154,7 @@ activities:
     summary: Name the system of interest and list the people, external systems, and places that interact with it, with one line on what crosses the boundary. The result is the context diagram. People come from the stakeholder list.
     reference:
       repository: systems-engineering-task-map
-      activity: CA37
+      activity: CA28
       tasks:
         - INCOSE-025
         - INCOSE-027
@@ -212,13 +212,13 @@ activities:
     summary: Take one use of the product and write down who does what, and in which order. The result is the activity diagram of a use case.
     reference:
       repository: systems-engineering-task-map
-      activity: CA05
+      activity: CA04
       tasks:
         - INCOSE-024
         - INCOSE-026
       # No supporting method since rules version 6 (spec 0043): the process
       # flow diagram (PDD6-M33, steps PDD6-149, -150 and -152) has its home
-      # in PDD6-A31, which the repository excludes (EC5). The method below
+      # in PDD6-A31, which the repository excludes (EC3). The method below
       # still follows it; its source is the textbook, outside the repository.
     inputs:
       stakeholders: stakeholders.sysml
@@ -252,7 +252,7 @@ activities:
     summary: Write at least one stakeholder need for each stakeholder on the list, except the internal ones (the team itself). A need says why they care. It does not have to say shall, give units, or use EARS.
     reference:
       repository: systems-engineering-task-map
-      activity: CA06
+      activity: CA05
       tasks:
         - INCOSE-030
         - INCOSE-031
@@ -316,7 +316,7 @@ activities:
     summary: A need says why. A system requirement says an observable property of the system. The design, later, says how.
     reference:
       repository: systems-engineering-task-map
-      activity: CA08
+      activity: CA06
       tasks:
         - INCOSE-050
         - INCOSE-054
@@ -361,7 +361,7 @@ activities:
     summary: Split the system into a small number of subsystems, each with its components, and say in one line what each does. The result is the logical decomposition.
     reference:
       repository: systems-engineering-task-map
-      activity: CA38
+      activity: CA29
       tasks:
         - INCOSE-074
         - INCOSE-081
@@ -400,7 +400,7 @@ activities:
     summary: For each pair of subsystems or components that work together, and for each one that meets something outside the system, write down what is exchanged.
     reference:
       repository: systems-engineering-task-map
-      activity: CA39
+      activity: CA30
       tasks:
         - INCOSE-082
         - INCOSE-103
@@ -437,7 +437,7 @@ activities:
     summary: List the products the team competes with, and rate how well each one satisfies each stakeholder need. The result shows where the product can stand out and which ideas are worth taking.
     reference:
       repository: systems-engineering-task-map
-      activity: CA03
+      activity: CA02
       tasks: []
       supporting_method: PDD6-M11
       supporting_steps:
