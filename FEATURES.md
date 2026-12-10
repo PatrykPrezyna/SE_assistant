@@ -162,11 +162,10 @@ Both levels coexist, and a View picks whichever it wants:
 
 - Def level (the default) is unchanged — auto-seeded Views contain defs
   only, so existing Views keep working and nothing appears twice.
-- Usage nodes are opt-in: right-click a def and use **Show
-  decomposition** / **Show usages**.
+- Usage nodes are opt-in: a View lists them when the activity that
+  writes it does.
 - **Singleton collapse (viewer only):** if a part def has exactly one
-  usage in the model, that usage is omitted from the element tree and
-  **Show usages**; if both are View members, only the def box is drawn
+  usage in the model, that usage is omitted from the element tree; if both are View members, only the def box is drawn
   (see [NOTATION.md](NOTATION.md) N4). Multi-usage types still
   show each member usage in the tree and on the canvas.
 - A type-level edge is dropped from the canvas as soon as the usage node it
@@ -520,8 +519,8 @@ switches back.
 - **What Standard mode offers**: dragging elements; the activity bar and
   the activity direct edits (rename a step in place, move it between
   lanes, reorder it); the context bar (**Add external entity**); the
-  Stakeholders-view bar; the right-click menu (open activity, show
-  related elements, documentation link, hide connection, delete a
+  Stakeholders-view bar; the right-click menu (open activity, rename,
+  change description, documentation link, hide connection, delete a
   stakeholder connection); the interview quick-add bar on a use-case
   view; **Chat**; the views panel, **Copy link**, **Projects** (which
   also lists the examples), and renaming the project; **Undo** / **Redo** and the
@@ -772,51 +771,32 @@ not let you drop a member from a View, and the element tree is read-only
   `SystemRequirement`) and usage nodes are left out. Needs follow the
   stakeholder they name and requirements the need they derive from, so a
   trace reads across. Saved positions stay; a new member goes to the
-  bottom of its column; a member that left the model leaves the View;
-  elements added with **Show related** stay while they are in the
-  model. When the model reloads (an activity apply, a model edit), an
+  bottom of its column; a member that left the model leaves the View. When the model reloads (an activity apply, a model edit), an
   open Traceability View picks up new members without a page reload.
   The lines are the model's own `stakeholder`, `derive`, `satisfy`, and
   `verify` relations. It is listed after the activities' Views.
 - An edge between two elements renders automatically once both are
-  members. **Show related** (below) can add elements; there is no
-  **Remove from view**.
+  members. The activity that writes a View decides its members: the
+  page has no **Show related** and no **Remove from view** (spec 0076).
 - **Right-click context menu** (designed to grow — new entries are added in
   `nodeMenuItems()` in `viewer.html`):
-  - on an *element*: the **Show …** related-element actions (see below),
+  - on an *element*: **Rename…** and **Change description…** (below),
     the documentation link entries. Activity diagrams
     are Views (see below), not a submenu.
   - on a *connection*: **Hide connection** (removes only the line, without
     removing either endpoint — for decluttering a busy View).
   - on the *background*: **Unhide connections (n)**, **Fit view**.
   - close with Esc or by clicking elsewhere.
-- **Show related elements**: right-click an element (in a View, not in an
-  activity View) to pull everything the model associates with it into the
-  current View, without hunting for the names in the tree:
-  - **Show decomposition (n)** — its direct composition children as
-    **usage nodes** (roles), one hop only — e.g. `FluidReservoir` →
-    `inputTempSensor` and `outputTempSensor`, not the shared
-    `Thermistor` type and not grandchildren. See Usage nodes.
-  - **Show usages (n)** — the same role nodes, but only for types that
-    have more than one usage in the model (singleton usages stay
-    collapsed onto their part def). Prefer **Show decomposition** when
-    you want every part of the block.
-  - **Show type (n)** — the definition this usage is typed by (the
-    typing / "is a" edge) — e.g. right-click `outputTempSensor` to get
-    `Thermistor`. Empty on a part def that isn't itself a typed usage.
-  - **Show specializations (n)** — the elements that specialize it, all
-    levels down (e.g. right-click `TemperatureSensor` to get `Thermistor`
-    and `Thermocouple` — the possible realizations).
-  - **Show satisfied requirements (n)** — the requirements it satisfies.
-    On a requirement the same entry reads **Show satisfying elements**
-    (what satisfies it), and **Show satisfy relations** when both
-    directions exist.
-  - **Show all related (n)** — the union of the five.
-  Each count is what the View is still *missing*; an entry with nothing to
-  add is greyed out. Added elements get auto-layout positions (nothing
-  already in the View moves), so remember to **Save**. Implemented by
-  `relatedIds()` / `relatedGroups()` / `relatedMenuItems()` in
-  `viewer.html`, walking the parsed model's own edges.
+- **Rename and describe** (spec 0076): right-click an element on a block
+  View → **Rename…** opens a dialog with its name, **Change
+  description…** one with its description. They are shown while the
+  project can be edited, and do what the detail sheet's **Edit** does
+  (spec 0072) for that one field: the change goes to the register the
+  element comes from (and its activity runs again) or to the SysML a
+  person writes, renamed ids move in every view, and Undo puts the files
+  back. An element the server will not edit gets its reason as a
+  message. A step on an activity diagram is renamed where it is drawn,
+  as before.
 - **Documentation links**: right-click an element → **Add documentation
   link…** opens a dialog to enter a file path (e.g. a PDF; relative paths
   resolve from the model folder) or an http(s) URL. **Browse folder…** in

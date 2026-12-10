@@ -27,7 +27,8 @@ what its method put there.
   elements, in both Edit and reading mode.
 - Unchanged: **Show related** on the context menu still adds elements to
   a View, **Hide connection** still hides a line, and the methodology
-  generators still write each View's members.
+  generators still write each View's members. (Spec 0076 later removed
+  **Show related**: the generators alone decide a View's members.)
 
 ## Tests
 

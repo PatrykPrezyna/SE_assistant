@@ -4371,102 +4371,12 @@ function suppressedSingletonUsages(vis) {
   return suppressed;
 }
 
-// ids of the per-usage nodes (`Owner::role`), which sit alongside the def
-// nodes rather than replacing them
-function usageNodeIds() {
-  return new Set(model.nodes.filter(n => n.usageOwner).map(n => n.id));
-}
-
-// "Show related" walks the parsed model's own edges outward from one
-// element. Pass `transitive: true` to follow a whole tree (specializations);
-// direct children only is the default.
-// `dir` is "down" to follow edges from→to, "up" for to→from.
-// By default usage nodes are skipped (so satisfy/specialization don't mix
-// levels). Pass `usagesOnly: true` for decomposition: only the role-level
-// composition targets (`Owner::inputTempSensor`), not the shared type def.
-function relatedIds(id, kind, dir, {transitive = false, usagesOnly = false} = {}) {
-  const usageIds = usageNodeIds();
-  const out = new Set();
-  const queue = [id];
-  while (queue.length) {
-    const cur = queue.shift();
-    for (const e of model.edges) {
-      if (e.kind !== kind) continue;
-      const from = dir === "down" ? e.from : e.to;
-      const to = dir === "down" ? e.to : e.from;
-      if (from !== cur || to === id || out.has(to)) continue;
-      if (usagesOnly ? !usageIds.has(to) : usageIds.has(to)) continue;
-      out.add(to);
-      if (transitive) queue.push(to);
-    }
-  }
-  return [...out];
-}
-
-// The "show related" groups offered on an element's context menu:
-// decomposition (direct composition children as usage nodes / roles),
-// its type (typing edge — e.g. outputTempSensor → Thermistor),
-// specializations (subtypes, all levels) and satisfy links
-// (requirements it satisfies, or — on a requirement — what satisfies it).
-function relatedGroups(id) {
-  const satisfied = relatedIds(id, "satisfy", "down");   // requirements of a part
-  const satisfiers = relatedIds(id, "satisfy", "up");    // parts of a requirement
-  const satisfyLabel = satisfied.length && satisfiers.length
-    ? "satisfy relations"
-    : (satisfiers.length && !satisfied.length
-        ? "satisfying elements" : "satisfied requirements");
-  const verified = relatedIds(id, "verify", "down");
-  const verifiers = relatedIds(id, "verify", "up");
-  const verifyLabel = verified.length && verifiers.length
-    ? "verify relations"
-    : (verifiers.length && !verified.length
-        ? "verifying cases" : "verified requirements");
-  const hideSingleton = singletonPartUsageIds();
-  const groups = [
-    { label: "decomposition",
-      ids: relatedIds(id, "composition", "down", {usagesOnly: true}) },
-    { label: "usages", ids: model.nodes.filter(n => n.usageOwner === id)
-                                       .map(n => n.id)
-                                       .filter(uid => !hideSingleton.has(uid)) },
-    { label: "type", ids: relatedIds(id, "typing", "down") },
-    { label: "specializations",
-      ids: relatedIds(id, "specialization", "up", {transitive: true}) },
-    { label: satisfyLabel, ids: [...new Set([...satisfied, ...satisfiers])] },
-  ];
-  if (verified.length || verifiers.length)
-    groups.push({
-      label: verifyLabel,
-      ids: [...new Set([...verified, ...verifiers])],
-    });
-  return groups;
-}
-
 // adds `ids` to the active View, keeping the ones already there untouched
 function addToView(ids) {
   for (const nid of ids)
     if (!activeView.elements.includes(nid)) activeView.elements.push(nid);
   rebuild();
   setDirty(true);
-}
-
-// the "show related" menu entries for element `id`: one per group plus a
-// combined one, each counting only what the View doesn't already show
-function relatedMenuItems(id) {
-  const inView = visibleIds();
-  const groups = relatedGroups(id)
-    .map(g => ({ ...g, missing: g.ids.filter(x => !inView.has(x)) }));
-  const all = [...new Set(groups.flatMap(g => g.missing))];
-  const items = groups.map(g => ({
-    label: `Show ${g.label} (${g.missing.length})`,
-    disabled: !g.missing.length,
-    action: () => { addToView(g.missing); finishHistory(); },
-  }));
-  items.push({
-    label: `Show all related (${all.length})`,
-    disabled: !all.length,
-    action: () => { addToView(all); finishHistory(); },
-  });
-  return items;
 }
 
 // future element actions (linked specification, internal diagram, ...) go here
@@ -4493,9 +4403,14 @@ function nodeMenuItems(id) {
       });
     }
   }
-  if (mode === "bdd") {
+  // Spec 0076: rename an element or change its description from the menu,
+  // as a step is renamed on an activity diagram. The tool decides what a
+  // View shows, so the menu offers no "Show related" entries.
+  if (mode === "bdd" && n && !sub
+      && (typeof overviewEditable !== "function" || overviewEditable())) {
     items.push({ sep: true });
-    items.push(...relatedMenuItems(id));
+    items.push({ label: "Rename…", action: () => editElement(id, "name") });
+    items.push({ label: "Change description…", action: () => editElement(id, "doc") });
   }
   items.push({ sep: true });
   const doc = layout.docs[id];
@@ -4929,7 +4844,13 @@ function showSheet(id) {
 // SysML a person writes, or the project's system. A rename moves the ids
 // in the views; the page moves its own copy the same way.
 async function editSheetElement() {
-  const id = sheetId;
+  if (sheetId) await editElement(sheetId);
+}
+
+// The element's right-click menu (spec 0076) asks for one field: "name"
+// for Rename…, "doc" for Change description…. The sheet's Edit asks for
+// both. Either way the same edit goes to the server.
+async function editElement(id, only) {
   if (!id || qaBusy) return;
   let info = null;
   try {
@@ -4940,15 +4861,20 @@ async function editSheetElement() {
     flash((info && info.reason) || "This element cannot be edited here.");
     return;
   }
-  openElementDialog(id, info, { name: info.name, doc: info.doc || "" }, "");
+  openElementDialog(id, info, { name: info.name, doc: info.doc || "" }, "", only);
 }
 
-function openElementDialog(id, info, values, error) {
-  formModal("Edit " + info.name, [
+function openElementDialog(id, info, values, error, only) {
+  const fields = [
     { id: "name", label: "Name", value: values.name, required: "Enter a name." },
     { id: "doc", label: "Description", value: values.doc, multiline: true },
-  ], next => commitElementEdit(id, info, next), next =>
-    /^[A-Za-z][A-Za-z0-9]*$/.test(next.name) ? null
+  ].filter(f => !only || f.id === only);
+  const title = only === "name" ? "Rename " + info.name
+    : only === "doc" ? "Description of " + info.name : "Edit " + info.name;
+  // a field the dialog does not show keeps its value
+  const whole = next => ({ ...values, ...next });
+  formModal(title, fields, next => commitElementEdit(id, info, whole(next), only), next =>
+    /^[A-Za-z][A-Za-z0-9]*$/.test(whole(next).name) ? null
       : { field: "name", message: "Use letters and digits only, starting with a letter." });
   if (error) {
     const el = document.getElementById("formError");
@@ -4993,7 +4919,7 @@ async function moveRenamedIds(ids) {
   layout.docs = remapIds(layout.docs || {}, ids);
 }
 
-async function commitElementEdit(id, info, values) {
+async function commitElementEdit(id, info, values, only) {
   const same = values.name === info.name
     && values.doc.split(/\s+/).join(" ") === (info.doc || "");
   if (same || qaBusy) return;
@@ -5016,7 +4942,7 @@ async function commitElementEdit(id, info, values) {
     flash(data.message || "Saved");
   } catch (err) {
     setSaveStatus("error");
-    openElementDialog(id, info, values, err.message || "Could not update the model.");
+    openElementDialog(id, info, values, err.message || "Could not update the model.", only);
   } finally {
     qaBusy = false;
   }

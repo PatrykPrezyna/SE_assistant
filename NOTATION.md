@@ -72,7 +72,7 @@ still show `role : Type`.
 elements, and both can appear.
 
 **Explorer.** When a part def has exactly one part usage in the whole model,
-that usage is omitted from the element tree and from **Show usages**. When
+that usage is omitted from the element tree. When
 both are members of the View, only the definition is drawn. A type with
 several usages (two Thermistors) keeps every usage.
 
@@ -264,8 +264,8 @@ normative; this appendix is only where to edit them.
   and `treeDotClass` so parts get `.usage` / `k-usage` again.
 - **N3.** In `buildNodeContent`, append
   `+ (d.usageType ? " : " + d.usageType : "")` to the name line again.
-- **N4.** Remove `singletonPartUsageIds` filtering in `filterTreeNodes` and
-  `relatedGroups`, and `suppressedSingletonUsages` in `buildBddNodesEdges`.
+- **N4.** Remove `singletonPartUsageIds` filtering in `filterTreeNodes`,
+  and `suppressedSingletonUsages` in `buildBddNodesEdges`.
   The published page has its own `suppressedSingletonUsages`.
 - **N6.** Labels live in `LEGEND_LABELS`. Textbook wording is
   `specialization: "specialization (is a)"` and `typing: "typed by"`.

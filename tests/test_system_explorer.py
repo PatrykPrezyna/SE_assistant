@@ -3969,131 +3969,79 @@ class DocCloudLinkTests(unittest.TestCase):
 
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
-class RelatedElementsMenuTests(unittest.TestCase):
-    """The element context menu's "Show ..." actions, which pull an
-    element's decomposition / specializations / satisfy links into the
-    active View. The menu-building code runs standalone against stubs."""
+class ElementMenuTests(unittest.TestCase):
+    """Spec 0076: an element's right-click menu offers Rename… and Change
+    description…, and no "Show ..." entries: the tool decides what a View
+    shows. The menu code runs standalone against stubs."""
 
-    RELATED_JS = None   # filled in by setUpClass
+    def labels(self, mode="bdd", editable=True, expr=None):
+        js = viewer_js("// future element actions", "function edgeMenuItems")
+        setup = "\n".join([
+            f"let mode = {json.dumps(mode)};",
+            "const nodes = { 'P::Motor': { data: { id: 'P::Motor' } } };",
+            "let layout = { docs: {} };",
+            "let activityOwner = null;",
+            "const asked = [];",
+            "function activityTargetFor() { return null; }",
+            "function activityStepName() { return null; }",
+            "function docLinkLabel() { return ''; }",
+            f"function overviewEditable() {{ return {json.dumps(editable)}; }}",
+            "function editElement(id, only) { asked.push([id, only]); }",
+            js,
+        ])
+        return run_js(setup, expr or "nodeMenuItems('P::Motor').filter(i => !i.sep)"
+                                     ".map(i => i.label)")
 
-    @classmethod
-    def setUpClass(cls):
-        cls.RELATED_JS = viewer_js("// ------------------------------------------------- related-element lookup",
-                                   "// future element actions")
-        cls.model_json = json.dumps(parse_sysml(SAMPLE))
+    def test_menu_offers_rename_and_description_and_no_show_entries(self):
+        labels = self.labels()
+        self.assertIn("Rename…", labels)
+        self.assertIn("Change description…", labels)
+        self.assertFalse([l for l in labels if l.startswith("Show ")], labels)
 
-    def setup_js(self, members):
-        return (
-            f"const model = {self.model_json};\n"
-            f"let activeView = {{ elements: {json.dumps(members)} }};\n"
-            "function visibleIds() { return new Set(activeView.elements); }\n"
-            "function rebuild() {}\n"
-            "function setDirty() {}\n"
-            "function finishHistory() {}\n"
-            + self.RELATED_JS
-        )
+    def test_no_edit_entries_when_the_project_cannot_be_edited_or_on_an_activity(self):
+        self.assertNotIn("Rename…", self.labels(editable=False))
+        self.assertNotIn("Rename…", self.labels(mode="activity"))
 
-    def groups(self, id_, members=()):
-        return run_js(self.setup_js(list(members)), f"relatedGroups({json.dumps(id_)})")
+    def test_each_entry_asks_for_its_own_field(self):
+        got = self.labels(expr=(
+            "(() => { const items = nodeMenuItems('P::Motor');"
+            " items.find(i => i.label === 'Rename…').action();"
+            " items.find(i => i.label === 'Change description…').action();"
+            " return asked; })()"))
+        self.assertEqual(got, [["P::Motor", "name"], ["P::Motor", "doc"]])
 
-    def labels(self, id_, members=()):
-        items = run_js(self.setup_js(list(members)),
-                       f"relatedMenuItems({json.dumps(id_)})"
-                       ".map(i => [i.label, !!i.disabled])")
-        return items
-
-    def test_decomposition_group_is_direct_usage_children(self):
-        [decomp, *_] = self.groups("TestPkg::Robot")
-        self.assertEqual(decomp["label"], "decomposition")
-        # role-level parts (drive, frame), not the shared types and not
-        # Wheel (a level below Chassis / frame)
-        self.assertEqual(sorted(decomp["ids"]),
-                         ["TestPkg::Robot::drive", "TestPkg::Robot::frame"])
-
-    def test_decomposition_separates_two_usages_of_the_same_type(self):
-        # FluidReservoir-style: two Thermistors must both appear as roles
-        model = parse_sysml("""
-        package P {
-            part def Thermistor;
-            part def Reservoir {
-                part inputTempSensor : Thermistor;
-                part outputTempSensor : Thermistor;
-            }
-        }
-        """)
-        setup = (
-            f"const model = {json.dumps(model)};\n"
-            "let activeView = { elements: [] };\n"
-            "function visibleIds() { return new Set(activeView.elements); }\n"
-            "function rebuild() {}\n"
-            "function setDirty() {}\n"
-            + self.RELATED_JS
-        )
-        groups = run_js(setup, "relatedGroups('P::Reservoir')")
-        self.assertEqual(sorted(groups[0]["ids"]),
-                         ["P::Reservoir::inputTempSensor",
-                          "P::Reservoir::outputTempSensor"])
-
-    def test_type_group_lists_the_def_a_usage_is_typed_by(self):
-        [_, _, typ, _, _] = self.groups("TestPkg::Robot::drive")
-        self.assertEqual(typ["label"], "type")
-        self.assertEqual(typ["ids"], ["TestPkg::BigMotor"])
-        # top-level usage too
-        self.assertEqual(self.groups("TestPkg::robot1")[2]["ids"],
-                         ["TestPkg::Robot"])
-        # a bare part def has no typing edge of its own
-        self.assertEqual(self.groups("TestPkg::Wheel")[2]["ids"], [])
-
-    def test_specializations_group_lists_subtypes_not_supertypes(self):
-        [_, _, _, spec, _] = self.groups("TestPkg::Motor")
-        self.assertEqual(spec["ids"], ["TestPkg::BigMotor"])
-        # the other direction stays empty: BigMotor has no subtypes
-        self.assertEqual(self.groups("TestPkg::BigMotor")[3]["ids"], [])
-
-    def test_satisfy_group_lists_the_requirement_a_part_satisfies(self):
-        [_, _, _, _, sat] = self.groups("TestPkg::Motor")
-        self.assertEqual(sat["label"], "satisfied requirements")
-        self.assertEqual(sat["ids"], ["TestPkg::Reqs::Fast"])
-
-    def test_satisfy_group_on_a_requirement_lists_its_satisfiers(self):
-        [_, _, _, _, sat] = self.groups("TestPkg::Reqs::Fast")
-        self.assertEqual(sat["label"], "satisfying elements")
-        self.assertEqual(sat["ids"], ["TestPkg::Motor"])
-
-    def test_unrelated_edge_kinds_are_ignored(self):
-        # Wheel is only ever a composition target; BigMotor has a connector
-        # to Chassis — neither is "related" on those elements
-        self.assertEqual([g["ids"] for g in self.groups("TestPkg::Wheel")],
-                         [[], [], [], [], []])
-        self.assertEqual(self.groups("TestPkg::BigMotor")[0]["ids"], [])
-
-    def test_menu_counts_only_what_the_view_is_missing(self):
-        labels = dict(self.labels("TestPkg::Robot", ["TestPkg::Robot"]))
-        self.assertIn("Show decomposition (2)", labels)
-        labels = dict(self.labels(
-            "TestPkg::Robot",
-            ["TestPkg::Robot", "TestPkg::Robot::frame"]))
-        self.assertIn("Show decomposition (1)", labels)
-
-    def test_menu_item_disabled_when_nothing_to_add(self):
-        labels = dict(self.labels("TestPkg::Wheel", ["TestPkg::Wheel"]))
-        self.assertTrue(labels["Show decomposition (0)"])
-        self.assertTrue(labels["Show all related (0)"])
-
-    def test_show_all_related_unions_the_groups_without_duplicates(self):
-        labels = [l for l, _ in self.labels("TestPkg::Motor", ["TestPkg::Motor"])]
-        self.assertEqual(labels[-1], "Show all related (2)")   # BigMotor + Fast
-
-    def test_action_adds_the_missing_ids_to_the_view(self):
-        elements = run_js(
-            self.setup_js(["TestPkg::Robot"]),
-            "(() => { relatedMenuItems('TestPkg::Robot')"
-            ".find(i => i.label.startsWith('Show decomposition')).action();"
-            " return activeView.elements; })()",
-        )
-        self.assertEqual(sorted(elements),
-                         ["TestPkg::Robot", "TestPkg::Robot::drive",
-                          "TestPkg::Robot::frame"])
+    def test_one_field_dialog_keeps_the_other_value(self):
+        js = viewer_js(
+            "// ------------------------------------------------------- detail sheet",
+            "// ------------------------------------------------------- detail sheet end")
+        setup = "\n".join([
+            "let shown = null, sent = null;",
+            "function formModal(title, fields, onSubmit, validate) {",
+            "  shown = { title, ids: fields.map(f => f.id), onSubmit, validate }; }",
+            js,
+            "commitElementEdit = (id, info, values, only) => { sent = { id, values, only }; };",
+        ])
+        got = run_js(setup, (
+            "(() => { const info = { name: 'Motor', doc: 'Spins.' };"
+            " const values = { name: 'Motor', doc: 'Spins.' };"
+            " openElementDialog('P::Motor', info, values, '', 'doc');"
+            " const doc = { title: shown.title, ids: shown.ids,"
+            "   ok: shown.validate({ doc: 'Turns.' }) };"
+            " shown.onSubmit({ doc: 'Turns.' });"
+            " const docSent = sent;"
+            " openElementDialog('P::Motor', info, values, '', 'name');"
+            " const name = { title: shown.title, ids: shown.ids,"
+            "   bad: shown.validate({ name: 'two words' }) };"
+            " shown.onSubmit({ name: 'Engine' });"
+            " return { doc, docSent, name, nameSent: sent }; })()"))
+        self.assertEqual(got["doc"], {"title": "Description of Motor", "ids": ["doc"],
+                                      "ok": None})
+        self.assertEqual(got["docSent"], {"id": "P::Motor", "only": "doc",
+                                          "values": {"name": "Motor", "doc": "Turns."}})
+        self.assertEqual(got["name"]["title"], "Rename Motor")
+        self.assertEqual(got["name"]["ids"], ["name"])
+        self.assertEqual(got["name"]["bad"]["field"], "name")
+        self.assertEqual(got["nameSent"]["values"], {"name": "Engine", "doc": "Spins."})
 
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
