@@ -20,7 +20,11 @@
     "Architecture::ControlSystem",
     "Architecture::DecisionEngine",
     "Architecture::MaintenanceInterface",
-    "Architecture::RemoteSupportModule"
+    "Architecture::RemoteSupportModule",
+    "Architecture::DetectionSystem::camera",
+    "Architecture::DetectionSystem::lidarSensor",
+    "Architecture::DetectionSystem::processingUnit",
+    "Architecture::DetectionSystem::imageDatabase"
   ],
   "nodes": {
     "Architecture::DayCareVacuumCleanerArchitecture": {
@@ -98,8 +102,8 @@
   },
   "hiddenEdges": [],
   "view": {
-    "tx": -793.7012873330225,
-    "ty": 34.88863273057717,
+    "tx": -601.5211675668415,
+    "ty": 69.90935688861646,
     "s": 0.7607781527732285
   },
   "options": {

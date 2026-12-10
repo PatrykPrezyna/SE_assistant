@@ -43,8 +43,8 @@
       "y": 40
     },
     "Stakeholders::CleaningPersonnel": {
-      "x": -158,
-      "y": 606
+      "x": -176,
+      "y": 617
     },
     "StakeholderNeeds::ReducedWorkload": {
       "x": 480,
@@ -93,9 +93,9 @@
   },
   "hiddenEdges": [],
   "view": {
-    "tx": 615.0728662427957,
-    "ty": 109.39355299077118,
-    "s": 0.6216207984828872
+    "tx": 529.4769518770422,
+    "ty": -356.3964613181595,
+    "s": 1.0960290763124443
   },
   "options": {
     "attrs": true,
