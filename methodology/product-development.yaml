@@ -11,7 +11,8 @@
 # Repository (repository systems-engineering-task-map, file
 # combined_activity_map.yaml, rules version 8) and the source tasks.
 # Each activity names exactly one consolidated Activity, and no two name
-# the same one. `steps` lists the method steps of Ulrich and Eppinger
+# the same one. The exception is Describe the project (spec 0083), which
+# names none: what it records is excluded by EC1. `steps` lists the method steps of Ulrich and Eppinger
 # that the consolidated Activity holds, and `supporting_method` a method
 # that is attached to it from another Activity, with the steps used
 # (`supporting_steps`).
@@ -20,7 +21,9 @@
 # not in this file. Specs 0025 and 0026; the ids are those of rules
 # version 8 (spec 0075).
 #
-# The order follows the INCOSE handbook: stakeholders (p. 107), context
+# The project's description comes first (spec 0083): what the project is
+# about, which every later activity refers to. Then the order follows the
+# INCOSE handbook: stakeholders (p. 107), context
 # and scenarios (p. 108), needs (p. 109), system requirements (p. 113),
 # architecture and interfaces (pp. 120-121). The benchmark of competing
 # products is not in the handbook. It is an optional addition (spec 0059,
@@ -31,6 +34,7 @@
 # picked up at any time; the order is the suggested one.
 #
 # Worked example:
+#   python methodology/project_description.py apply methodology/example
 #   python methodology/stakeholder_analysis.py apply methodology/example
 #   python methodology/context_diagram.py apply methodology/example
 #   python methodology/operational_scenarios.py apply methodology/example
@@ -43,9 +47,49 @@
 id: product-development
 name: Product development
 activities:
+  - id: describe-the-project
+    name: Describe the project
+    order: 1
+    summary: Say in one or two sentences what the project is about, what the product is, who it is for, and what it does for them. Every later activity refers to it.
+    # Spec 0083. This activity names no consolidated Activity. The
+    # reference repository (rules version 8) excludes Business or Mission
+    # Analysis (TP01) and the mission statement of product planning by
+    # EC1: they are decided before the development project starts. The
+    # team brings that decision in. This activity only records it, as the
+    # project's description, so that the later activities have it to
+    # refer to. It is the one exception to "each activity names exactly
+    # one consolidated Activity".
+    reference:
+      repository: none
+      excluded: "EC1: Business or Mission Analysis (TP01) and the mission statement of product planning are decided before the development project starts. The activity records the result the team brings in."
+    methods:
+      - id: short-description
+        name: Short description
+        source: "The tool's own. It records the product description the team brings in from product planning (the mission statement, excluded from the reference repository by EC1)."
+        steps:
+          - id: what
+            text: Say what the product is.
+          - id: who
+            text: Say who it is for, and what it does for them.
+          - id: write
+            text: Write it as one or two sentences, at most 400 characters. It becomes the description of the project's system.
+        questions:
+          - id: product
+            text: What is the product?
+          - id: users
+            text: Who is it for?
+          - id: benefit
+            text: What does it do for them, or which problem does it solve?
+        exit:
+          - id: has-description
+            text: The project has a description of what it is about.
+    tool: methodology/project_description.py
+    outputs:
+      description: the doc of the system part def, or the overview description of an older project
+      state: process/description_state.yaml
   - id: identify-stakeholders
     name: Identify stakeholders
-    order: 1
+    order: 2
     summary: Name everyone who has a stake in the product, and ask the guiding questions to find who is missing. Needs come in a later activity.
     reference:
       repository: systems-engineering-task-map
@@ -150,7 +194,7 @@ activities:
       state: process/stakeholders_state.yaml
   - id: define-system-context
     name: Define the system context
-    order: 2
+    order: 3
     summary: Name the system of interest and list the people, external systems, and places that interact with it, with one line on what crosses the boundary. The result is the context diagram. People come from the stakeholder list.
     reference:
       repository: systems-engineering-task-map
@@ -208,7 +252,7 @@ activities:
       state: process/context_state.yaml
   - id: define-operational-scenarios
     name: Define operational scenarios
-    order: 3
+    order: 4
     summary: Take one use of the product and write down who does what, and in which order. The result is the activity diagram of a use case.
     reference:
       repository: systems-engineering-task-map
@@ -288,7 +332,7 @@ activities:
       state: process/scenarios_state.yaml
   - id: define-stakeholder-needs
     name: Define stakeholder needs
-    order: 4
+    order: 5
     summary: Write at least one stakeholder need for each stakeholder on the list, except the internal ones (the team itself). A need says why they care. It does not have to say shall, give units, or use EARS.
     reference:
       repository: systems-engineering-task-map
@@ -352,7 +396,7 @@ activities:
       state: process/needs_state.yaml
   - id: define-system-requirements
     name: Define system requirements
-    order: 5
+    order: 6
     summary: A need says why. A system requirement says an observable property of the system. The design, later, says how.
     reference:
       repository: systems-engineering-task-map
@@ -502,7 +546,7 @@ activities:
       state: process/system_requirements_state.yaml
   - id: decompose-the-system
     name: Decompose the system
-    order: 6
+    order: 7
     summary: Split the system into a small number of subsystems, each with its components, and say in one line what each does. The result is the logical decomposition.
     reference:
       repository: systems-engineering-task-map
@@ -541,7 +585,7 @@ activities:
       state: process/decomposition_state.yaml
   - id: define-the-interfaces
     name: Define the interfaces
-    order: 7
+    order: 8
     summary: For each pair of subsystems or components that work together, and for each one that meets something outside the system, write down what is exchanged.
     reference:
       repository: systems-engineering-task-map
@@ -577,7 +621,7 @@ activities:
       state: process/interfaces_state.yaml
   - id: benchmark-competitive-products
     name: Benchmark competitive products
-    order: 8
+    order: 9
     optional: true
     summary: List the products the team competes with, and rate how well each one satisfies each stakeholder need. The result shows where the product can stand out and which ideas are worth taking.
     reference:

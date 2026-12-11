@@ -86,7 +86,16 @@ def compose(answers, to="", project="", link="", reviewer=""):
     """
     answers = answers if isinstance(answers, dict) else {}
     project = _field(project)[:200]
+    total = len(QUESTIONS)
+    answered = sum(
+        1 for qid, _text in QUESTIONS
+        if isinstance(answers.get(qid), dict)
+        and answers[qid].get("answer") in ANSWERS
+    )
     subject = "Expert review" + (f": {project}" if project else "")
+    if answered < total:
+        # spec 0084: the e-mail sent at the end of a day, before the last answer
+        subject += f" (progress: {answered} of {total} answered)"
     lines = []
     if project:
         lines.append(f"Project: {project}")
@@ -94,6 +103,9 @@ def compose(answers, to="", project="", link="", reviewer=""):
         lines.append(f"Link: {_field(link)}")
     if _field(reviewer):
         lines.append(f"Name given on the link: {_field(reviewer)[:200]}")
+    if answered < total:
+        lines.append(f"Progress: {answered} of {total} questions answered. "
+                     "More answers will follow.")
     if lines:
         lines.append("")
     for number, (qid, text) in enumerate(QUESTIONS, start=1):
@@ -124,4 +136,5 @@ def compose(answers, to="", project="", link="", reviewer=""):
         + "?subject=" + quote(subject, safe="")
         + "&body=" + quote(body.replace("\n", "\r\n"), safe="")
     )
-    return {"to": to or "", "subject": subject, "body": body, "mailto": mailto}
+    return {"to": to or "", "subject": subject, "body": body, "mailto": mailto,
+            "answered": answered, "total": total}

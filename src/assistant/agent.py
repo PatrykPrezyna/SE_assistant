@@ -17,11 +17,14 @@ from .tools import (
 )
 
 GREETING = (
-    "Hi, I am your SE assistant. A new project starts with the stakeholders: "
-    "everyone who has a stake in the system."
+    "Hi, I am your SE assistant. A new project starts with a short "
+    "description of what it is about."
 )
-# The opening of a new project ends with this question, after the methods.
-GREETING_QUESTION = "What is the system called, and who uses it?"
+# The opening of a new project ends with this question, after the methods
+# (spec 0083: the description comes first).
+GREETING_QUESTION = (
+    "What is the product, who is it for, and what does it do for them?"
+)
 
 # A scenario of six steps is about ten edits. The model batches several
 # calls per round, so eight rounds is room for one use case and its apply.
@@ -285,6 +288,9 @@ def _handoff_for(activity, methodology_path=None, model_folder=None):
 # What the team says to leave a finished activity and start the next one,
 # keyed by the next activity: (what is done, what to start).
 _MOVE_ON = {
+    "identify-stakeholders": (
+        "The description is done for now",
+        "identify the stakeholders"),
     "define-system-context": (
         "Stakeholders are done for now",
         "create the first context diagram draft"),
@@ -366,6 +372,8 @@ def activity_state(model_folder, activity):
     """
     folder = Path(model_folder)
     state = _load_state(folder / activity.state_file)
+    if activity.id == DESCRIBE_ID:
+        return _description_state(folder, state)
     if state is not None or not activity.legacy_state_file:
         return state
     legacy = _load_state(folder / activity.legacy_state_file)
@@ -380,6 +388,35 @@ def activity_state(model_folder, activity):
             if isinstance(rule, dict) and rule.get("id") == "has-stakeholder"
         ]
     return legacy
+
+
+DESCRIBE_ID = "describe-the-project"
+DESCRIBE_RULE = "The project has a description of what it is about."
+
+
+def _description_state(folder, recorded):
+    """Describe the project is done when the project has a description.
+
+    Read from the model each time (spec 0083), so a description written
+    in the Overview counts as well as one written in the chat. None when
+    there is none and the activity was never recorded.
+    """
+    try:
+        from system_explorer.overview import project_description
+        text = project_description(folder)
+    except Exception:  # an explorer that cannot read the folder
+        text = ""
+    if not text and recorded is None:
+        return None
+    state = dict(recorded or {})
+    state.update({
+        "activity": DESCRIBE_ID,
+        "status": "done" if text else "open",
+        "description": text,
+        "exit": [{"id": "has-description", "text": DESCRIBE_RULE,
+                  "met": bool(text)}],
+    })
+    return state
 
 
 def _is_done(state):
@@ -418,6 +455,16 @@ def opening_text(model_folder, methodology_path=None):
         return _continue(state, methodology_path)
     line = activities.core()
     index = line.index(activity)
+    if index == 0 and any(
+            activity_state(model_folder, other) is not None
+            for other in ACTIVITIES[1:]):
+        # spec 0083: work has started, but nobody said what it is about
+        offer = _offer(activity, methodology_path)
+        after_offer = "\n\n" if "\n" in offer else " "
+        return (
+            f"This project has no description yet. {offer}"
+            f"{after_offer}Tell me if you want to work on another activity first."
+        )
     if index == 0:
         return (
             GREETING + _methods_sentence(activity, methodology_path)
@@ -475,9 +522,13 @@ def suggestions(model_folder):
     if state is None and activities.core().index(activity) > 0:
         # The one before is done and this one has not started.
         lines.append(move_on_line(activity))
-    if state and state.get("status") == "open" and activity.id != "identify-stakeholders":
+    if state and state.get("status") == "open" and activity.id not in (
+            "identify-stakeholders", DESCRIBE_ID):
         lines.append("Which exit rules are still open?")
-    if activity.id == "identify-stakeholders":
+    if activity.id == DESCRIBE_ID:
+        lines += ["What makes a good project description?",
+                  "Draft a description from what I tell you"]
+    elif activity.id == "identify-stakeholders":
         if state:
             lines += ["Who might be missing?",
                       "Give me the 20 most common stakeholders",
@@ -558,7 +609,14 @@ def _states_block(model_folder):
     blocks = []
     for number, activity in enumerate(ACTIVITIES, 1):
         path = Path(model_folder) / activity.state_file
-        if path.is_file():
+        if activity.id == DESCRIBE_ID:
+            live = activity_state(model_folder, activity)
+            text = (
+                "(not started)" if live is None else
+                f"status: {live['status']}\ndescription: "
+                f"{live['description'] or '(none yet)'}"
+            )
+        elif path.is_file():
             text = path.read_text(encoding="utf-8")[:STATE_LIMIT].rstrip()
         else:
             legacy = activity_state(model_folder, activity)
@@ -623,7 +681,8 @@ Activities already in the model:
 
 Rules for all activities:
 - The order is: {order}.
-- A new or empty project starts with the stakeholders. The order is a
+- A new or empty project starts with its description, then the
+  stakeholders. The order is a
   suggestion, not a gate: the team may start, continue, review, or go back to
   any activity at any time, the optional ones included. When the team asks
   for an activity (such as "Let's start Define system requirements"), work

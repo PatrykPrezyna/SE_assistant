@@ -1391,9 +1391,18 @@ e-mail.
   (spec 0080), each question with its answer and reason, About you and
   Other remarks. The reviewer sends it. **Copy answers** puts the same
   text on the clipboard, for a browser with no e-mail program set up.
+- **Progress over several days** (spec 0084). A status line under the
+  questions says *Saved in this browser at HH:MM. N of 6 questions
+  answered.* and changes with every edit. **Save progress** saves and
+  closes the form. Send and Copy work at any time: while a question is
+  open, the subject ends with `(progress: N of 6 answered)` and the body
+  starts with *Progress: N of 6 questions answered. More answers will
+  follow.*, and the answers stay in the form for the next sitting. The
+  answers are kept in this browser only; another browser or device does
+  not see them.
 - **Routes.** `GET /api/review` returns `{enabled, to, intro, answers,
   questions, about}`. `POST /api/review/mail` with `{answers, project,
-  link, reviewer}` returns `{to, subject, body, mailto}` (404 when no
+  link, reviewer}` returns `{to, subject, body, mailto, answered, total}` (404 when no
   address is set). Each field is cut to 2000 characters. The server
   sends nothing and stores nothing: the answers are not committed, since
   a hosted model repository may be public.
@@ -1519,31 +1528,44 @@ Environment variables:
 
 ## Guided activities (`methodology/`, REQ-ACTV)
 
-Seven guided activities in the order of the INCOSE handbook (specs 0025
-and 0026), then one optional addition, the benchmark (specs 0042 and
-0059). The order is the suggested one: the team may start, continue or
+Eight core guided activities, then one optional addition, the benchmark
+(specs 0042 and 0059). The first is **Describe the project** (spec
+0083): what the project is about. The other seven follow the order of the
+INCOSE handbook (specs 0025 and 0026). The order is the suggested one: the team may start, continue or
 review any activity at any time. Each is named by what is done. The artifact it produces is its
 output and, where it has one, its view. They are repository scripts, not
 part of the installed viewer: the viewer only reads the SysML they write.
 The declaration is [`methodology/product-development.yaml`](methodology/product-development.yaml).
 The worked model is [`methodology/example`](methodology/example), an
-infusion pump taken through all eight.
+infusion pump taken through all nine.
 
 | # | Activity | Script | Output | View | Repository entry |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Identify stakeholders | `stakeholder_analysis.py` | `stakeholders.sysml` | Stakeholders | CA03 |
-| 2 | Define the system context | `context_diagram.py` | `context.sysml` | Context | CA28 |
-| 3 | Define operational scenarios | `operational_scenarios.py` | use cases in the model | the activity diagram | CA04 |
-| 4 | Define stakeholder needs | `stakeholder_analysis.py --activity needs` | `stakeholder_needs.sysml` | Stakeholders | CA05 |
-| 5 | Define system requirements | `system_requirements.py` | `system_requirements.sysml` | System requirements | CA06 |
-| 6 | Decompose the system | `system_architecture.py` | `architecture.sysml` | Decomposition | CA29 |
-| 7 | Define the interfaces | `system_architecture.py --activity interfaces` | `architecture.sysml` | Interconnections | CA30 |
-| 8 (optional) | Benchmark competitive products | `competitive_benchmarking.py` | `benchmark.sysml` | Competitive benchmark | CA02 |
+| 1 | Describe the project | `project_description.py` | the project's description (doc of the system part def, or `overview.json`) | Overview | none (EC1) |
+| 2 | Identify stakeholders | `stakeholder_analysis.py` | `stakeholders.sysml` | Stakeholders | CA03 |
+| 3 | Define the system context | `context_diagram.py` | `context.sysml` | Context | CA28 |
+| 4 | Define operational scenarios | `operational_scenarios.py` | use cases in the model | the activity diagram | CA04 |
+| 5 | Define stakeholder needs | `stakeholder_analysis.py --activity needs` | `stakeholder_needs.sysml` | Stakeholders | CA05 |
+| 6 | Define system requirements | `system_requirements.py` | `system_requirements.sysml` | System requirements | CA06 |
+| 7 | Decompose the system | `system_architecture.py` | `architecture.sysml` | Decomposition | CA29 |
+| 8 | Define the interfaces | `system_architecture.py --activity interfaces` | `architecture.sysml` | Interconnections | CA30 |
+| 9 (optional) | Benchmark competitive products | `competitive_benchmarking.py` | `benchmark.sysml` | Competitive benchmark | CA02 |
+
+**Describe the project (spec 0083).** The first activity asks what the
+product is, who it is for, and what it does for them, and records one or
+two sentences (at most 400 characters) as the project's description: the
+doc of the system part def, or the `overview.json` description of a
+project that names no system. It is done whenever the Overview shows a
+description, read from the model each time, so writing it in the
+Overview counts too. Chat tools `description_check` and
+`description_apply`. It names no consolidated Activity: the reference
+repository excludes the mission statement and Business or Mission
+Analysis by EC1, and this activity only records what the team brings in.
 
 **Optional additions (spec 0059).** An activity with `optional: true` in
 the methodology file (and `optional=True` in `assistant/activities.py`)
 is listed after the core activities. It is never the current activity,
-is not counted ("The seven activities are finished"), and finishing it
+is not counted ("The eight activities are finished"), and finishing it
 offers no next activity. When the core is done, the opening, the
 hand-off and the suggestions name the optional additions still open.
 

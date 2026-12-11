@@ -799,6 +799,31 @@ def system_info(folder, model):
             "editable": bool(system_element.defined_by_hand(folder, name))}
 
 
+def project_description(folder, model=None):
+    """What the project is about, as the Overview shows it, or "".
+
+    The doc of the system part def (spec 0063), or, for a project that
+    names no system, the description in overview.json. Describe the
+    project (spec 0083) is done when this is not empty. `model` is the
+    parsed folder; it is parsed here when not given.
+    """
+    folder = Path(folder)
+    if system_element.name_of(folder):
+        if model is None:
+            from .app import load_folder  # app imports this module
+            try:
+                model, _paths = load_folder(folder)
+            except Exception:  # a model that does not parse has no doc
+                model = None
+        info = system_info(folder, model) if model is not None else None
+        if info:
+            return info["doc"] or ""
+    try:
+        return _text(load(folder).get("summary"), SUMMARY_MAX)
+    except Exception:  # an unreadable overview.json describes nothing
+        return ""
+
+
 def report_data(folder, model, model_paths, project_name, since=None, now=None):
     """Everything the progress report says, as plain data (spec 0049)."""
     data = payload(folder, model, model_paths, since=since)

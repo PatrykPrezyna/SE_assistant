@@ -120,6 +120,51 @@ _SYSTEM = {
 
 ACTIVITIES = [
     Activity(
+        id="describe-the-project",
+        name="Describe the project",
+        prefix="description",
+        script="project_description.py",
+        state_file="process/description_state.yaml",
+        view_id="",
+        offer=(
+            "what is the project about? In one or two sentences: what the "
+            "product is, who it is for, and what it does for them."
+        ),
+        check_description=(
+            "Report the project's description (the doc of its system part "
+            "def, the text the Overview shows) and whether the activity is "
+            "done. Does not write files."
+        ),
+        apply_description=(
+            "Write the project's description, then record the activity. "
+            "Call this only after the team has confirmed the text. Omit the "
+            "description to record the one already written."
+        ),
+        apply_schema={
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "description": (
+                        "One or two sentences, at most 400 characters, in the "
+                        "team's words: what the product is, who it is for, "
+                        "and what it does for them."
+                    ),
+                },
+            },
+        },
+        rules="""- A new or empty project starts here, with what the project is about,
+  before the stakeholders (spec 0083).
+- Ask what the product is, who it is for, and what it does for them. Draft
+  one or two sentences from the answers, at most 400 characters, show the
+  draft, and apply only after the team confirms it.
+- Use the team's words. Do not invent a market, a user, or a feature the
+  team did not state.
+- The description is the doc of the project's system part def: the same text
+  the Overview shows. A description already there counts; offer to improve
+  it only when the team asks.""",
+    ),
+    Activity(
         id="identify-stakeholders",
         name="Identify stakeholders",
         prefix="stakeholder",
@@ -187,7 +232,7 @@ ACTIVITIES = [
                 },
             },
         },
-        rules="""- A new or empty project starts with the stakeholders, before the context.
+        rules="""- The stakeholders come after the description of the project, before the context.
 - A stakeholder is anyone with an interest in the product. Many never touch
   it: the one who pays, the one who approves, the one who develops.
 - Ask for the list first. Then go through the guiding questions of the

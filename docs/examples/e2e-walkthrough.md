@@ -4,21 +4,24 @@ A short conversation that builds a model from nothing. The product is a
 **greenhouse box**, not the infusion pump. It keeps seedlings at a
 temperature the gardener sets.
 
-The assistant walks seven activities, in the order of the INCOSE
-handbook (specs 0025 and 0026), then the optional benchmark of Ulrich
-and Eppinger (specs 0042 and 0059):
+The assistant walks eight activities: first a short description of the
+project (spec 0083), then seven in the order of the INCOSE handbook
+(specs 0025 and 0026), then the optional benchmark of Ulrich and
+Eppinger (specs 0042 and 0059):
 
-1. Identify stakeholders. Who has a stake in the product.
-2. Define the system context. What is outside the system and interacts
+1. Describe the project. What the product is, who it is for, and what
+   it does for them.
+2. Identify stakeholders. Who has a stake in the product.
+3. Define the system context. What is outside the system and interacts
    with it. The result is the context diagram.
-3. Define operational scenarios. One use of the product, as an activity
+4. Define operational scenarios. One use of the product, as an activity
    diagram.
-4. Define stakeholder needs. Why each stakeholder cares.
-5. Define system requirements. What the system shall do, traced back to
+5. Define stakeholder needs. Why each stakeholder cares.
+6. Define system requirements. What the system shall do, traced back to
    a need.
-6. Decompose the system. The chunks it is split into.
-7. Define the interfaces. What the chunks exchange.
-8. Optional: Benchmark competitive products. How well the products you
+7. Decompose the system. The chunks it is split into.
+8. Define the interfaces. What the chunks exchange.
+9. Optional: Benchmark competitive products. How well the products you
    compete with satisfy each need.
 
 The order is the suggested one. You can start, continue or review any
@@ -68,12 +71,28 @@ python -m system_explorer . --workspace --port 8202 --no-open
 
 Open http://127.0.0.1:8202/ , create a project, and open Chat.
 
-The first message should say that a new project starts with the
-stakeholders, and ask what the system is called and who has a stake in
-it. If the panel says the assistant is not configured,
+The first message should say that a new project starts with a short
+description of what it is about, and ask what the product is, who it is
+for, and what it does for them. If the panel says the assistant is not configured,
 `ASSISTANT_BASE_URL` and `ASSISTANT_MODEL` are unset.
 
-## 1. Identify stakeholders
+## 1. Describe the project
+
+Type:
+
+```
+GreenhouseBox keeps a small home greenhouse watered and warm, so gardeners can leave their plants for a few days.
+```
+
+The assistant drafts one or two sentences from your answer and asks you
+to confirm them. After you confirm, it writes the description as the
+`doc` of the system part def `GreenhouseBox` in `NewProject.sysml`, and
+records `process/description_state.yaml` with `status: done`. The
+Overview shows the description under the project name.
+
+The reply should then offer the stakeholders.
+
+## 2. Identify stakeholders
 
 Type:
 
@@ -96,12 +115,12 @@ After you confirm the list, the assistant writes:
 | `views/stakeholders.json` | The Stakeholders view |
 
 The Stakeholders view shows **Gardener** and **Facilities**. There are
-no needs yet. Needs are the fourth activity.
+no needs yet. Needs are the fifth activity.
 
 The reply should then offer the system context. It should not ask for
 needs.
 
-## 2. Define the system context
+## 3. Define the system context
 
 Type:
 
@@ -137,7 +156,7 @@ does not keep the context open.
 
 The reply should then offer operational scenarios.
 
-## 3. Define operational scenarios
+## 4. Define operational scenarios
 
 Type:
 
@@ -166,7 +185,7 @@ does it, and every step is in order.
 
 The reply should then offer stakeholder needs.
 
-## 4. Define stakeholder needs
+## 5. Define stakeholder needs
 
 Type:
 
@@ -193,7 +212,7 @@ stakeholder. A need for someone who is not on the list is refused.
 
 The reply should then offer system requirements.
 
-## 5. Define system requirements
+## 6. Define system requirements
 
 Type:
 
@@ -220,7 +239,7 @@ connection` records that the requirement comes from the need.
 
 The reply should then offer the decomposition.
 
-## 6. Decompose the system
+## 7. Decompose the system
 
 Type:
 
@@ -247,7 +266,7 @@ covers is a note. It does not keep the activity open.
 
 The reply should then offer the interfaces.
 
-## 7. Define the interfaces
+## 8. Define the interfaces
 
 Type:
 
@@ -279,7 +298,7 @@ optional benchmark that is still open, and ask if you want to start it,
 or review or change an activity. It should not start a later activity
 (tradespace, risk, verification). Those are not guided yet.
 
-## 8. Optional: Benchmark competitive products
+## 9. Optional: Benchmark competitive products
 
 Type:
 

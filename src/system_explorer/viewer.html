@@ -486,6 +486,7 @@
   #modalBody .rv-field > label { display: block; margin: 0 0 4px; }
   #modalBody h3 { font-size: 14px; margin: 10px 0 8px; }
   #modalBody .rv-note { font-size: 13px; }
+  #modalBody .rv-saved { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
   #modalHead { padding: 18px 20px 6px; font-size: 16px; font-weight: 650; }
   #modalBody { padding: 6px 20px 4px; overflow-y: auto; flex: 1; }
   #modalBody p { margin: 0 0 8px; color: #475467; line-height: 1.45; }
@@ -7643,8 +7644,36 @@ function reviewDraft() {
 }
 
 function saveReviewDraft(answers) {
-  try { localStorage.setItem(REVIEW_DRAFT_KEY, JSON.stringify(answers)); }
-  catch (err) { /* the form still works without a draft */ }
+  try {
+    localStorage.setItem(REVIEW_DRAFT_KEY, JSON.stringify(answers));
+    return true;
+  } catch (err) { return false; /* the form still works without a draft */ }
+}
+
+// Spec 0084: how many of the questions have an answer
+function reviewAnswered(answers) {
+  return reviewConfig.questions.filter(q =>
+    answers[q.id] && reviewConfig.answers.includes(answers[q.id].answer)).length;
+}
+
+function showReviewSaved(answers, saved) {
+  const line = document.getElementById("rvSaved");
+  if (!line) return;
+  const count = reviewAnswered(answers) + " of " + reviewConfig.questions.length
+    + " questions answered.";
+  if (saved) {
+    const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    line.textContent = "Saved in this browser at " + time + ". " + count;
+  } else {
+    line.textContent = count;
+  }
+}
+
+function saveReviewProgress() {
+  const answers = readReviewForm();
+  const saved = saveReviewDraft(answers);
+  showReviewSaved(answers, saved);
+  return saved;
 }
 
 function reviewRadios(name, choices, chosen, label) {
@@ -7717,14 +7746,26 @@ function openReviewForm() {
     + ` answers to <b>${escapeHtml(reviewConfig.to)}</b>. Check the message,`
     + ` then send it. If no e-mail program opens, choose Copy answers and paste`
     + ` them into an e-mail to that address. Your answers are kept in this`
-    + ` browser until then.</p>`;
+    + ` browser as you type, so you can stop at any time: choose Save`
+    + ` progress, and when you are done for the day, send what you have.`
+    + ` The answers stay here, so you can go on later and send again.</p>`
+    + `<p id="rvSaved" class="rv-saved" role="status" aria-live="polite"></p>`;
   modalBody.innerHTML = html;
   modalFoot.innerHTML =
     `<button type="button" id="reviewClose">Close</button>`
+    + `<button type="button" id="reviewSave">Save progress</button>`
     + `<button type="button" id="reviewCopy">Copy answers</button>`
     + `<button type="button" id="reviewSend">Send by e-mail</button>`;
-  modalBody.oninput = () => saveReviewDraft(readReviewForm());
+  modalBody.oninput = saveReviewProgress;
+  modalBody.onchange = saveReviewProgress;
+  showReviewSaved(readReviewForm(), false);
   document.getElementById("reviewClose").onclick = closeModal;
+  document.getElementById("reviewSave").onclick = () => {
+    const saved = saveReviewProgress();
+    closeModal();
+    flash(saved ? "Progress saved. Open Review to go on."
+      : "This browser does not keep the answers. Copy them before you close the page.");
+  };
   document.getElementById("reviewCopy").onclick = copyReview;
   document.getElementById("reviewSend").onclick = sendReview;
   modalOverlay.classList.remove("hidden");
@@ -7732,7 +7773,7 @@ function openReviewForm() {
 
 async function composeReview() {
   const answers = readReviewForm();
-  saveReviewDraft(answers);
+  showReviewSaved(answers, saveReviewDraft(answers));
   try {
     const res = await fetch("/api/review/mail", {
       method: "POST",
@@ -7775,6 +7816,7 @@ async function copyReview() {
   const text = "To: " + mail.to + "\nSubject: " + mail.subject + "\n\n" + mail.body;
   flash(await copyText(text)
     ? "Answers copied. Paste them into an e-mail to " + mail.to + "."
+      + reviewKeptNote(mail)
     : "The answers could not be copied.");
 }
 
@@ -7787,7 +7829,16 @@ async function sendReview() {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  flash("Your e-mail program opens with the answers. Check them, then send.");
+  flash("Your e-mail program opens with the answers. Check them, then send."
+    + reviewKeptNote(mail));
+}
+
+// A progress e-mail (spec 0084) leaves the answers in the form for later.
+function reviewKeptNote(mail) {
+  return mail.answered < mail.total
+    ? " " + mail.answered + " of " + mail.total + " are answered; the answers"
+      + " stay here, so you can go on and send again."
+    : "";
 }
 
 document.getElementById("reviewBtn").addEventListener("click", openReviewForm);

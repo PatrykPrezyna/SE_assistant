@@ -809,7 +809,21 @@ def _clean_products(raw):
     return rows
 
 
+def _write_description(arguments, settings):
+    """Describe the project (spec 0083): write the description itself."""
+    text = arguments.get("description")
+    if not isinstance(text, str) or not text.strip():
+        return "Rejected: description must be the text the team confirmed."
+    module = methodology_module("project_description.py")
+    try:
+        module.write_description(settings.model_folder, text)
+    except module.DescriptionError as exc:
+        return "Not written. " + str(exc)
+    return ""
+
+
 _WRITERS = {
+    "describe-the-project": _write_description,
     "identify-stakeholders": _write_register,
     "define-system-context": _write_context_register,
     "define-operational-scenarios": _write_life_cycle_register,

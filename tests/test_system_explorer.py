@@ -38,6 +38,15 @@ from system_explorer import app as app_mod  # noqa: E402
 from system_explorer import overview as overview_mod  # noqa: E402
 from assistant.activities import ACTIVITIES as _ACTIVITIES  # noqa: E402
 
+
+def _describe(folder, text="A product used in this test."):
+    """Spec 0083: give a test folder a description, so Describe the
+    project (the first activity) is done and the flow goes on from it."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "overview.json").write_text(
+        json.dumps({"summary": text}), encoding="utf-8")
+
 # `order` in the view listing: the scenarios activity's place for activity
 # views, and the place after every activity for the team's own views
 SCENARIOS_RANK = next(i for i, a in enumerate(_ACTIVITIES)
@@ -4851,7 +4860,9 @@ class ViewsPanelTests(unittest.TestCase):
         self.assertEqual(bar.count('class="grow"'), 1)
         left, right = bar.split('class="grow"')
         ids = lambda html: re.findall(r'<button[^>]*\bid="(\w+)"', html)
-        self.assertEqual(ids(right), ["assistantToggle", "expertBtn"])
+        # Save version (spec 0082) and Review (spec 0081) start hidden
+        self.assertEqual(ids(right), ["saveVersionBtn", "reviewBtn",
+                                      "assistantToggle", "expertBtn"])
         self.assertEqual(
             [i for i in ids(left) if i in {
                 "navBtn", "projectLabel", "projectsBtn", "exampleBtn",
@@ -5753,12 +5764,11 @@ class OverviewProgressTests(unittest.TestCase):
             self.assertEqual(fresh[0]["name"], _ACTIVITIES[0].name)
             self.assertEqual(fresh[0]["view"], _ACTIVITIES[0].view_id)
             first, second, third = _ACTIVITIES[0], _ACTIVITIES[1], _ACTIVITIES[2]
+            _describe(folder)  # Describe the project is read from the model
             for activity, text in (
-                    (first, "activity: %s\nstatus: done\nexit:\n"
-                            "  - id: a\n    met: true\n    text: One.\n" % first.id),
                     (second, "activity: %s\nstatus: open\nexit:\n"
                              "  - id: a\n    met: true\n    text: One.\n"
-                             "  - id: b\n    met: false\n    text: Two.\n" % second.id)):
+                             "  - id: b\n    met: false\n    text: Two.\n" % second.id),):
                 path = folder / activity.state_file
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(text, encoding="utf-8")
@@ -5766,6 +5776,7 @@ class OverviewProgressTests(unittest.TestCase):
             self.assertEqual([r["status"] for r in rows[:4]],
                              ["done", "open", "later", "later"])
             self.assertEqual(rows[0]["rules"], {"total": 1, "met": 1})
+            self.assertEqual(rows[0]["id"], first.id)
             self.assertEqual(rows[1]["rules"], {"total": 2, "met": 1})
             self.assertEqual(rows[2]["id"], third.id)
 
@@ -7204,7 +7215,7 @@ class StakeholderAnalysisTests(unittest.TestCase):
         methodology_id, activity = self.tool.load_methodology(self.methodology)
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "identify-stakeholders")
-        self.assertEqual(activity["order"], 1)
+        self.assertEqual(activity["order"], 2)
         self.assertEqual(activity["reference"]["activity"], "CA03")
         methods = activity["methods"]
         self.assertEqual(
@@ -8278,7 +8289,7 @@ class SystemRequirementsTests(unittest.TestCase):
         methodology_id, activity = self.tool.load_methodology(self.methodology)
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "define-system-requirements")
-        self.assertEqual(activity["order"], 5)
+        self.assertEqual(activity["order"], 6)
         self.assertEqual(activity["reference"]["activity"], "CA06")
         self.assertEqual(activity["inputs"]["needs"], "stakeholder_needs.sysml")
         self.assertIn("neither the handbook nor Ulrich and Eppinger", activity["methods"][0]["source"])
@@ -8786,7 +8797,7 @@ class ContextDiagramTests(unittest.TestCase):
         methodology_id, activity = self.tool.load_methodology(self.methodology)
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "define-system-context")
-        self.assertEqual(activity["order"], 2)
+        self.assertEqual(activity["order"], 3)
         self.assertEqual(activity["reference"]["activity"], "CA28")
         self.assertEqual(
             activity["reference"]["tasks"],
@@ -9196,7 +9207,7 @@ class OperationalScenariosTests(unittest.TestCase):
         methodology_id, activity = self.tool.load_methodology(self.methodology)
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "define-operational-scenarios")
-        self.assertEqual(activity["order"], 3)
+        self.assertEqual(activity["order"], 4)
         self.assertEqual(activity["reference"]["activity"], "CA04")
         self.assertEqual(activity["reference"]["tasks"],
                          ["INCOSE-023", "INCOSE-024", "INCOSE-026", "INCOSE-028"])
@@ -9480,7 +9491,7 @@ class CompetitiveBenchmarkingTests(unittest.TestCase):
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(activity["id"], "benchmark-competitive-products")
         # an optional addition after the core activities (spec 0059)
-        self.assertEqual(activity["order"], 8)
+        self.assertEqual(activity["order"], 9)
         self.assertIs(activity["optional"], True)
         self.assertEqual(activity["reference"]["activity"], "CA02")
         self.assertEqual(activity["reference"]["supporting_steps"], ["PDD6-047"])
@@ -9672,8 +9683,11 @@ class SystemArchitectureTests(unittest.TestCase):
         declared = yaml.safe_load(self.methodology.read_text(encoding="utf-8"))
         references = {a["id"]: a["reference"] for a in declared["activities"]}
         self.assertEqual(
-            {activity: reference["activity"] for activity, reference in references.items()},
+            {activity: reference.get("activity")
+             for activity, reference in references.items()},
             {
+                # spec 0083: names none; what it records is excluded by EC1
+                "describe-the-project": None,
                 "identify-stakeholders": "CA03",
                 "define-system-context": "CA28",
                 "define-operational-scenarios": "CA04",
@@ -9696,7 +9710,7 @@ class SystemArchitectureTests(unittest.TestCase):
         methodology_id, chunks = self.tool.load_methodology(self.methodology)
         self.assertEqual(methodology_id, "product-development")
         self.assertEqual(chunks["id"], "decompose-the-system")
-        self.assertEqual(chunks["order"], 6)
+        self.assertEqual(chunks["order"], 7)
         self.assertEqual(chunks["reference"]["activity"], "CA29")
         self.assertEqual(chunks["reference"]["steps"], ["PDD6-079", "PDD6-080"])
         self.assertIn("pp. 193-196", chunks["methods"][0]["source"])
@@ -9706,7 +9720,7 @@ class SystemArchitectureTests(unittest.TestCase):
         )
         _, interfaces = self.tool.load_methodology(self.methodology, self.INTERFACES)
         self.assertEqual(interfaces["id"], "define-the-interfaces")
-        self.assertEqual(interfaces["order"], 7)
+        self.assertEqual(interfaces["order"], 8)
         self.assertEqual(interfaces["reference"]["activity"], "CA30")
         self.assertEqual(interfaces["reference"]["tasks"], ["INCOSE-082", "INCOSE-103"])
         self.assertEqual(interfaces["reference"]["steps"], ["PDD6-082"])
@@ -10273,17 +10287,15 @@ class AssistantTests(unittest.TestCase):
         from assistant.agent import GREETING, GREETING_QUESTION, opening_text
         with tempfile.TemporaryDirectory() as tmp:
             opening = opening_text(Path(tmp))
-        # The greeting, the two methods of Identify stakeholders as bullets
-        # (spec 0027), then one question to close.
+        # The greeting of Describe the project (spec 0083), which has one
+        # method, so no list of methods; then one question to close.
         self.assertTrue(opening.startswith(GREETING), opening)
-        self.assertIn("There are two methods:", opening)
-        self.assertIn(
-            "\n- **Stakeholder list from guiding questions** (the default):", opening)
-        self.assertIn("\n- **Classify and rank the stakeholders**:", opening)
+        self.assertNotIn("There are two methods:", opening)
         self.assertTrue(opening.endswith("\n\n" + GREETING_QUESTION), opening)
         self.assertTrue(GREETING_QUESTION.endswith("?"))
 
     def _done(self, folder, *names):
+        _describe(folder)  # the first activity (spec 0083)
         process = Path(folder) / "process"
         process.mkdir(exist_ok=True)
         for name in names:
@@ -10295,6 +10307,7 @@ class AssistantTests(unittest.TestCase):
         from assistant.agent import GREETING, opening_text
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
+            _describe(folder)
             path = folder / "process" / "stakeholders_state.yaml"
             path.parent.mkdir()
             path.write_text(
@@ -10365,7 +10378,7 @@ class AssistantTests(unittest.TestCase):
         bench = activities.BY_ID["benchmark-competitive-products"]
         self.assertTrue(bench.optional)
         self.assertIs(activities.ACTIVITIES[-1], bench)
-        self.assertEqual(activities.count_word(), "seven")
+        self.assertEqual(activities.count_word(), "eight")
         self.assertIsNone(activities.following(bench))
         needs = activities.BY_ID["define-stakeholder-needs"]
         self.assertEqual(activities.following(needs).id, "define-system-requirements")
@@ -10375,7 +10388,7 @@ class AssistantTests(unittest.TestCase):
                        "system_requirements", "decomposition", "interfaces")
             self.assertEqual(current_activity(folder), (None, None))
             text = opening_text(folder)
-            self.assertIn("The seven activities are finished", text)
+            self.assertIn("The eight activities are finished", text)
             self.assertIn("optional addition is still open: Benchmark competitive products", text)
             last = activities.BY_ID["define-the-interfaces"]
             _marker, sentence, nxt = _handoff_for(last, None, folder)
@@ -10403,12 +10416,13 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("any activity at any time", prompt)
         self.assertIn("Not every message is about an activity", prompt)
         self.assertIn("Optional additions, at any time: Benchmark competitive products", prompt)
-        self.assertIn("8. Benchmark competitive products (optional; tools benchmark_check", prompt)
+        self.assertIn("9. Benchmark competitive products (optional; tools benchmark_check", prompt)
 
     def test_state_from_before_the_split_still_counts(self):
         from assistant.agent import opening_text
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
+            _describe(folder)
             (folder / "process").mkdir()
             (folder / "process" / "state.yaml").write_text(
                 "activity: stakeholder-analysis\n"
@@ -10453,7 +10467,7 @@ class AssistantTests(unittest.TestCase):
     def test_every_activity_done_says_so(self):
         from assistant.agent import opening_text
         example = Path(__file__).resolve().parents[1] / "methodology" / "example"
-        self.assertIn("The seven activities are finished", opening_text(example))
+        self.assertIn("The eight activities are finished", opening_text(example))
 
     def test_prompt_names_system_requirements(self):
         from assistant.agent import TOOLS, system_message
@@ -10466,10 +10480,11 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("The <system> shall", prompt)
         self.assertIn("only after the team has confirmed", prompt)
 
-    def test_greeting_starts_with_the_stakeholders(self):
+    def test_greeting_starts_with_the_description(self):
+        # spec 0083: a new project first says what it is about
         from assistant.agent import GREETING, opening_text
-        self.assertIn("stakeholders", GREETING)
-        self.assertIn("who has a stake", GREETING)
+        self.assertIn("description of what it is about", GREETING)
+        self.assertNotIn("stakeholders", GREETING)
         self.assertNotIn("context diagram", GREETING)
         with tempfile.TemporaryDirectory() as tmp:
             self.assertTrue(opening_text(Path(tmp)).startswith(GREETING))
@@ -10511,14 +10526,14 @@ class AssistantTests(unittest.TestCase):
         from assistant.agent import TOOLS, system_message
         names = [tool["function"]["name"] for tool in TOOLS]
         order = [
-            "stakeholder_check", "context_check", "scenarios_check", "needs_check",
+            "description_check", "stakeholder_check", "context_check", "scenarios_check", "needs_check",
             "system_requirements_check", "decomposition_check", "interfaces_check",
             "benchmark_check",
         ]
         self.assertEqual([name for name in names if name.endswith("_check")], order)
         for name in order:
             self.assertIn(name.replace("_check", "_apply"), names)
-        self.assertEqual(len(activities.ACTIVITIES), 8)
+        self.assertEqual(len(activities.ACTIVITIES), 9)
         self.assertEqual(
             activities.view_files(),
             ["stakeholders.json", "context.json", "system-requirements.json",
@@ -10527,25 +10542,30 @@ class AssistantTests(unittest.TestCase):
         example = Path(__file__).resolve().parents[1] / "methodology" / "example"
         prompt = system_message(self.settings(example))["content"]
         self.assertIn("context_check", prompt)
-        self.assertIn("A new or empty project starts with the stakeholders", prompt)
+        self.assertIn("A new or empty project starts with its description", prompt)
         self.assertIn("Take the people from the", prompt)
         self.assertNotIn("who maintains or disposes of it?", prompt)
         self.assertNotIn("user need", prompt.lower())
-        self.assertIn("7. Define the interfaces (tools interfaces_check, interfaces_apply)", prompt)
+        self.assertIn("1. Describe the project (tools description_check, description_apply)", prompt)
+        self.assertIn("8. Define the interfaces (tools interfaces_check, interfaces_apply)", prompt)
         self.assertIn(
-            "8. Benchmark competitive products (optional; tools benchmark_check, "
+            "9. Benchmark competitive products (optional; tools benchmark_check, "
             "benchmark_apply)", prompt)
         self.assertIn("Every activity is done.", prompt)
         self.assertLess(
-            prompt.index("1. Identify stakeholders"),
-            prompt.index("2. Define the system context"),
+            prompt.index("1. Describe the project"),
+            prompt.index("2. Identify stakeholders"),
+        )
+        self.assertLess(
+            prompt.index("2. Identify stakeholders"),
+            prompt.index("3. Define the system context"),
         )
         # The methodology file names the repository entry and a source.
         self.assertIn("activity: CA28", prompt)
         self.assertIn("Ulrich and Eppinger", prompt)
         with tempfile.TemporaryDirectory() as tmp:
             empty = system_message(self.settings(Path(tmp)))["content"]
-        self.assertIn("The current activity is Identify stakeholders.", empty)
+        self.assertIn("The current activity is Describe the project.", empty)
         self.assertIn("(not started)", empty)
 
     def test_context_apply_tool(self):
@@ -11092,6 +11112,7 @@ class AssistantTests(unittest.TestCase):
                     "tool_calls": []}
 
         with tempfile.TemporaryDirectory() as tmp:
+            _describe(tmp)
             payload = chat_payload(
                 {"messages": [{"role": "user", "content": "Gardener. Complete."}]},
                 self.settings(Path(tmp)), fake)
@@ -12997,6 +13018,22 @@ class DeepLinkDomTests(unittest.TestCase):
 class ReviewTests(unittest.TestCase):
     """Spec 0081: the review form's questions and the e-mail it composes."""
 
+    def test_progress_mail_names_how_many_are_answered(self):
+        from system_explorer import review as review_mod
+        partial = review_mod.compose(
+            {"q1": {"answer": "no"}, "q3": {"answer": "in part"}},
+            project="Vacuum")
+        self.assertEqual(partial["subject"],
+                         "Expert review: Vacuum (progress: 2 of 6 answered)")
+        self.assertIn("Project: Vacuum\nProgress: 2 of 6 questions answered. "
+                      "More answers will follow.\n\n1. ", partial["body"])
+        complete = review_mod.compose(
+            {qid: {"answer": "yes"} for qid, _text in review_mod.QUESTIONS},
+            project="Vacuum")
+        self.assertEqual(complete["subject"], "Expert review: Vacuum")
+        self.assertNotIn("Progress:", complete["body"])
+        self.assertEqual((complete["answered"], complete["total"]), (6, 6))
+
     def test_compose_lists_every_question_and_answer(self):
         from system_explorer import review as review_mod
         self.assertEqual(len(review_mod.QUESTIONS), 6)
@@ -13010,7 +13047,10 @@ class ReviewTests(unittest.TestCase):
             "extra": "ignored",
         }, to="review@example.org", project="Vacuum", link="http://h/?project=p1",
             reviewer="Anna")
-        self.assertEqual(mail["subject"], "Expert review: Vacuum")
+        # one of six answered: a progress e-mail (spec 0084)
+        self.assertEqual(mail["subject"],
+                         "Expert review: Vacuum (progress: 1 of 6 answered)")
+        self.assertEqual((mail["answered"], mail["total"]), (1, 6))
         body = mail["body"]
         self.assertIn("Project: Vacuum\nLink: http://h/?project=p1\n"
                       "Name given on the link: Anna\n", body)
@@ -13026,7 +13066,8 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("Other remarks\nNice tool.", body)
         self.assertNotIn("ignored", body)
         self.assertTrue(mail["mailto"].startswith(
-            "mailto:review@example.org?subject=Expert%20review%3A%20Vacuum&body="))
+            "mailto:review@example.org?subject=Expert%20review%3A%20Vacuum%20"
+            "%28progress%3A%201%20of%206%20answered%29&body="))
         self.assertIn("%0D%0A", mail["mailto"])
         self.assertNotIn("\n", mail["mailto"])
 
@@ -13135,8 +13176,15 @@ class ReviewDomTests(unittest.TestCase):
             "document.getElementById('rv-q2-reason').value = 'Noise.';\n"
             "document.querySelector('input[name=rv-about-se][value=none]').checked = true;\n"
             "const read = readReviewForm();\n"
+            "const before = document.getElementById('rvSaved').textContent;\n"
+            "saveReviewProgress();\n"
+            "const draft = JSON.parse(localStorage.getItem(REVIEW_DRAFT_KEY));\n"
         )
         result = run_js(setup, "{questions: document.querySelectorAll('.rv-q').length,"
+                        " save: !!document.getElementById('reviewSave'),"
+                        " before: before,"
+                        " saved: document.getElementById('rvSaved').textContent,"
+                        " draft: draft.q2,"
                         " radios: document.querySelectorAll('.rv-q input[type=radio]').length,"
                         " open: !document.getElementById('modalOverlay').classList.contains('hidden'),"
                         " send: !!document.getElementById('reviewSend'),"
@@ -13150,6 +13198,14 @@ class ReviewDomTests(unittest.TestCase):
         self.assertEqual(result["q2"], {"answer": "in part", "reason": "Noise."})
         self.assertEqual(result["se"], "none")
         self.assertEqual(result["q1"], "")
+        # spec 0084: progress is saved, and the form says so
+        self.assertTrue(result["save"])
+        self.assertEqual(result["before"], "0 of 6 questions answered.")
+        self.assertTrue(result["saved"].startswith("Saved in this browser at "),
+                        result["saved"])
+        self.assertTrue(result["saved"].endswith("1 of 6 questions answered."),
+                        result["saved"])
+        self.assertEqual(result["draft"], {"answer": "in part", "reason": "Noise."})
 
 
 # ----------------------------------------------------------------------
@@ -14854,6 +14910,127 @@ class ProjectCloudTests(unittest.TestCase):
         self.assertEqual((status, body), (200, "peritas-secret-note"))
 
 
+class DescribeProjectTests(unittest.TestCase):
+    """Spec 0083: the first guided activity says what the project is about."""
+
+    METHODOLOGY = Path(__file__).resolve().parents[1] / "methodology"
+
+    def settings(self, folder):
+        from assistant.config import load_settings
+        return load_settings(environ={
+            "ASSISTANT_BASE_URL": "https://example.test/v1",
+            "ASSISTANT_API_KEY": "sk-test-secret",
+            "ASSISTANT_MODEL": "test-model",
+            "MODEL_FOLDER": str(folder),
+            "EXPLORER_URL": "http://127.0.0.1:9/",
+        }, files={})
+
+    def new_project(self, tmp, name="Vacuum Cleaner"):
+        library = projects_mod.ProjectLibrary(Path(tmp))
+        return library.create_empty("alice", name)["dir"]
+
+    def script(self):
+        from assistant.tools import methodology_module
+        return methodology_module("project_description.py")
+
+    def test_methodology_puts_the_description_first(self):
+        import yaml
+        declared = yaml.safe_load(
+            (self.METHODOLOGY / "product-development.yaml").read_text(encoding="utf-8"))
+        first = declared["activities"][0]
+        self.assertEqual(first["id"], "describe-the-project")
+        self.assertEqual(first["order"], 1)
+        self.assertEqual(first["reference"]["repository"], "none")
+        self.assertIn("EC1", first["reference"]["excluded"])
+        self.assertEqual([a["order"] for a in declared["activities"]],
+                         list(range(1, len(declared["activities"]) + 1)))
+        self.assertEqual(_ACTIVITIES[0].id, "describe-the-project")
+        self.assertEqual(_ACTIVITIES[1].id, "identify-stakeholders")
+        from assistant import activities
+        self.assertEqual(activities.count_word(), "eight")
+
+    def test_done_when_the_overview_shows_a_description(self):
+        from assistant.agent import current_activity
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.new_project(tmp)
+            activity, state = current_activity(folder)
+            self.assertEqual(activity.id, "describe-the-project")
+            self.assertIsNone(state)
+            # written in the Overview (spec 0063), not in the chat
+            from system_explorer import system_element
+            system_element.write_doc(folder, "VacuumCleaner",
+                                     "A robot that vacuums day care floors.")
+            activity, _state = current_activity(folder)
+            self.assertEqual(activity.id, "identify-stakeholders")
+            progress = overview_mod.method_progress(folder)
+            self.assertEqual(progress[0]["status"], "done")
+            self.assertEqual(progress[1]["status"], "next")
+        with tempfile.TemporaryDirectory() as tmp:
+            # an older project keeps the description in overview.json
+            folder = Path(tmp)
+            (folder / "overview.json").write_text(json.dumps(
+                {"summary": "An infusion pump."}), encoding="utf-8")
+            self.assertEqual(overview_mod.project_description(folder),
+                             "An infusion pump.")
+            self.assertEqual(current_activity(folder)[0].id,
+                             "identify-stakeholders")
+
+    def test_apply_writes_the_system_doc_of_a_new_project(self):
+        script = self.script()
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.new_project(tmp)
+            check = script.execute("check", folder)
+            self.assertIn("Status: open", check.report)
+            self.assertFalse((folder / "process").exists())
+            too_long = script.execute("apply", folder, text="x" * 401)
+            self.assertEqual(too_long.code, 1)
+            self.assertIn("longer than 400", too_long.report)
+            done = script.execute(
+                "apply", folder, text="A robot that  vacuums day care floors.")
+            self.assertEqual(done.code, 0, done.report)
+            self.assertIn("Status: done", done.report)
+            text = (folder / "NewProject.sysml").read_text(encoding="utf-8")
+            self.assertIn("doc /* A robot that vacuums day care floors. */", text)
+            self.assertFalse((folder / "overview.json").exists())
+            state = (folder / "process" / "description_state.yaml").read_text(
+                encoding="utf-8")
+            self.assertIn("status: done", state)
+            self.assertIn("system: VacuumCleaner", state)
+
+    def test_chat_tool_writes_the_description(self):
+        from assistant.tools import run_tool
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.new_project(tmp)
+            settings = self.settings(folder)
+            refused = run_tool("description_apply", {"description": " "}, settings)
+            self.assertIn("Rejected", refused)
+            done = run_tool("description_apply", {
+                "description": "A robot that vacuums day care floors."}, settings)
+            self.assertIn("Describe the project is done.", done)
+            self.assertIn("A robot that vacuums day care floors.",
+                          run_tool("description_check", {}, settings))
+            model, _paths = app_mod.load_folder(folder)
+            self.assertEqual(
+                overview_mod.system_info(folder, model)["doc"],
+                "A robot that vacuums day care floors.")
+
+    def test_new_project_greeting_asks_what_it_is_about(self):
+        from assistant.agent import GREETING_QUESTION, opening_text, suggestions
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.new_project(tmp)
+            opening = opening_text(folder)
+            self.assertIn("description of what it is about", opening)
+            self.assertTrue(opening.endswith(GREETING_QUESTION))
+            self.assertIn("who is it for", GREETING_QUESTION)
+            self.assertIn("Draft a description from what I tell you",
+                          suggestions(folder))
+            from system_explorer import system_element
+            system_element.write_doc(folder, "VacuumCleaner", "A robot.")
+            opening = opening_text(folder)
+            self.assertIn("Describe the project is finished for this folder", opening)
+            self.assertIn("who has a stake", opening)
+
+
 @unittest.skipUnless(shutil.which("git"), "git not found; skipping cloud tests")
 class DeferredCommitTests(unittest.TestCase):
     """Spec 0082: hosted saves wait for autosave, a baseline or Save version."""
@@ -15552,6 +15729,14 @@ assistantSetProject("say-test");
 # The greenhouse conversation in docs/examples/e2e-walkthrough.md.
 # The scripted model replays the tool calls that conversation produces.
 _E2E_DOC = Path(__file__).resolve().parents[1] / "docs" / "examples" / "e2e-walkthrough.md"
+_E2E_ABOUT = (
+    "GreenhouseBox keeps a small home greenhouse watered and warm, so "
+    "gardeners can leave their plants for a few days."
+)
+_E2E_DESCRIPTION = {
+    "description": "A box that keeps a small home greenhouse watered and "
+                   "warm, so gardeners can leave their plants for a few days.",
+}
 _E2E_PEOPLE = (
     "The system is called GreenhouseBox. Gardener is a customer who uses it. "
     "Facilities looks after the building and never touches it. That list is complete."
@@ -15594,7 +15779,7 @@ _E2E_EXCHANGES = (
     "Those interfaces are complete."
 )
 _E2E_MESSAGES = (
-    _E2E_PEOPLE, _E2E_BOUNDARY, _E2E_USE, _E2E_NEEDS, _E2E_SHALL,
+    _E2E_ABOUT, _E2E_PEOPLE, _E2E_BOUNDARY, _E2E_USE, _E2E_NEEDS, _E2E_SHALL,
     _E2E_CHUNKS, _E2E_EXCHANGES, _E2E_BENCH,
 )
 _E2E_STAKEHOLDERS = {
@@ -15723,6 +15908,7 @@ def _e2e_scripted(messages, bound, tools=None, timeout=90, urlopen=None):
         return {"id": identifier, "name": name, "arguments": arguments}
 
     script = {
+        _E2E_ABOUT: [call("dsc", "description_apply", _E2E_DESCRIPTION)],
         _E2E_PEOPLE: [call("stk", "stakeholder_apply", _E2E_STAKEHOLDERS)],
         _E2E_BOUNDARY: [call("ctx", "context_apply", _E2E_CONTEXT)],
         _E2E_USE: [
@@ -15847,7 +16033,8 @@ class EndToEndFlowTests(unittest.TestCase):
         status, _, body = _http(port, "GET", "/api/session", cookie=cookie)
         self.assertEqual(status, 200, body)
         greeting = json.loads(body)["messages"][0]["content"]
-        self.assertIn("starts with the stakeholders", greeting)
+        # spec 0083: the project first says what it is about
+        self.assertIn("starts with a short description", greeting)
         self.assertNotIn("context diagram", greeting.lower())
 
         history = []
@@ -15860,6 +16047,15 @@ class EndToEndFlowTests(unittest.TestCase):
                 if item.get("role") in ("user", "assistant")
             ]
             return payload, payload["messages"][-1]["content"]
+
+        about, reply = say(_E2E_ABOUT)
+        self.assertIn("Next is Identify stakeholders", reply)
+        self.assertEqual(about["suggestions"][0],
+                         "The description is done for now, let's identify "
+                         "the stakeholders")
+        _, _, body = _http(port, "GET", "/api/overview", cookie=cookie)
+        self.assertEqual(json.loads(body)["summary"],
+                         _E2E_DESCRIPTION["description"])
 
         people, reply = say(_E2E_PEOPLE)
         self.assertEqual(people["view"], "stakeholders")
@@ -15900,7 +16096,7 @@ class EndToEndFlowTests(unittest.TestCase):
 
         exchanges, reply = say(_E2E_EXCHANGES)
         self.assertEqual(exchanges["view"], "interconnections")
-        self.assertIn("seven activities", reply.lower())
+        self.assertIn("eight activities", reply.lower())
         self.assertIn("optional addition is still open: Benchmark competitive products",
                       reply)
         self.assertIn("Let's benchmark the competing products", exchanges["suggestions"])
@@ -16628,11 +16824,16 @@ class OneProjectAssistantTests(unittest.TestCase):
         from assistant.agent import suggestions
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
+            self.assertEqual(suggestions(folder), [
+                "What makes a good project description?",
+                "Draft a description from what I tell you",
+            ])
+            _describe(folder)
             first = suggestions(folder)
             self.assertEqual(first, [
+                "The description is done for now, let's identify the stakeholders",
                 "What is a stakeholder? Give me an example",
                 "Give me the 20 most common stakeholders",
-                "Which method should I pick?",
             ])
             _write_state(folder, "stakeholders_state.yaml", GREENHOUSE_STAKEHOLDERS_DONE)
             self.assertEqual(suggestions(folder), [
@@ -16752,6 +16953,9 @@ class OneProjectAssistantTests(unittest.TestCase):
             greenhouse = library.create_empty(name="Greenhouse box")
             pump = library.create_empty(name="Ward pump")
             _greenhouse_needs_open(greenhouse["dir"])
+            from system_explorer import system_element
+            system_element.write_doc(  # Describe the project (spec 0083)
+                greenhouse["dir"], greenhouse["system"], "A greenhouse controller.")
             (greenhouse["dir"] / "notes.md").write_text(
                 "greenhouse note", encoding="utf-8")
             (pump["dir"] / "notes.md").write_text("pump note", encoding="utf-8")
@@ -17224,7 +17428,7 @@ class ActivityMethodAssistantTests(unittest.TestCase):
             ACTIVITIES, REVIEW_RESULT, _handoff_for, _with_offer, move_on_line,
             system_message,
         )
-        first = ACTIVITIES[0]
+        first = ACTIVITIES[1]  # Identify stakeholders, after the description
         marker, sentence, nxt = _handoff_for(first, self.settings.methodology)
         assert nxt is not None
         self.assertEqual(nxt.id, "define-system-context")
