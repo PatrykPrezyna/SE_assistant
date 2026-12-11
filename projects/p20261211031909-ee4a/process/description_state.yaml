@@ -1,0 +1,11 @@
+# Written by project_description.py. The description itself is in the model.
+methodology: product-development
+activity: describe-the-project
+method: short-description
+status: done
+system: NewProjectSystem
+description: A quadrocopter that transports a ball to keep a dog entertained and active while the owner is at work.
+exit:
+  - id: has-description
+    text: The project has a description of what it is about.
+    met: true

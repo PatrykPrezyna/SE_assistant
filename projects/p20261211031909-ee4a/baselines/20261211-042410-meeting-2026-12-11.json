@@ -1,0 +1,33 @@
+{
+ "version": 1,
+ "name": "Meeting 2026-12-11",
+ "at": "2026-12-11T04:24:10Z",
+ "status": {
+  "elements": 1,
+  "stakeholders": {
+   "total": 0,
+   "done": 0
+  },
+  "needs": {
+   "total": 0,
+   "done": 0
+  },
+  "satisfied": {
+   "total": 0,
+   "done": 0
+  },
+  "verified": {
+   "total": 0,
+   "done": 0
+  },
+  "warnings": 0
+ },
+ "snapshot": {
+  "NewProject::NewProjectSystem": [
+   "NewProjectSystem",
+   "part def",
+   "8a11eba1a9",
+   []
+  ]
+ }
+}
