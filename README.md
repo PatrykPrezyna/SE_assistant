@@ -155,3 +155,5 @@ pilot Jupyter implementation, SysIDE) and heavyweight commercial modelers
 - [sysmod-sysmlv2-api](https://github.com/Open-MBEE/sysmod-sysmlv2-api), a
   methodology-aware (SYSMOD) API
 - [sysmodeler.ai](https://sysmodeler.ai)
+
+system-explorer C:\sources\SE_assistant --workspace
