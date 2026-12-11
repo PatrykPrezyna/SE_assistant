@@ -13,15 +13,26 @@
       "y": 40
     },
     "CompetitiveBenchmarking::TraditionalManualCleaning": {
-      "x": 40,
-      "y": 300
+      "x": -10,
+      "y": 271
     },
     "CompetitiveBenchmarking::CommercialVacuumCleaner": {
       "x": 360,
-      "y": 300
+      "y": 279
     }
   },
   "hiddenEdges": [],
-  "view": null,
-  "options": {}
+  "view": {
+    "tx": 114.65730757928247,
+    "ty": 103.6452875458935,
+    "s": 1.2891485809682806
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
 }

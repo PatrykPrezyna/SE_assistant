@@ -18,6 +18,7 @@
     "StakeholderNeeds::TeacherSatisfaction",
     "Stakeholders::FacilityTechnician",
     "StakeholderNeeds::IntuitiveMaintenance",
+    "Stakeholders::Parent",
     "Stakeholders::ProductSafetyAuthority",
     "StakeholderNeeds::ApplianceSafetyCompliance"
   ],
@@ -27,8 +28,8 @@
       "y": 760
     },
     "Stakeholders::Customer": {
-      "x": -400,
-      "y": 40
+      "x": -436,
+      "y": 234
     },
     "Stakeholders::RegulatoryStakeholder": {
       "x": -400,
@@ -39,16 +40,16 @@
       "y": 40
     },
     "StakeholderNeeds::ReducedWorkload": {
-      "x": 480,
-      "y": 40
+      "x": 471,
+      "y": 56
     },
     "Stakeholders::Teacher": {
       "x": 40,
       "y": 220
     },
     "StakeholderNeeds::QuickCleanup": {
-      "x": 480,
-      "y": 220
+      "x": 474,
+      "y": 247
     },
     "Stakeholders::ShoolDirectors": {
       "x": 40,
@@ -82,6 +83,10 @@
       "x": 480,
       "y": 1300
     },
+    "Stakeholders::Parent": {
+      "x": 85,
+      "y": 936
+    },
     "Stakeholders::ProductSafetyAuthority": {
       "x": 60,
       "y": 1488
@@ -93,9 +98,9 @@
   },
   "hiddenEdges": [],
   "view": {
-    "tx": 406.07378116544135,
-    "ty": 185.17369751840275,
-    "s": 0.7700058731497618
+    "tx": 384.6606117881822,
+    "ty": 97.38739089026376,
+    "s": 0.48657844990548155
   },
   "options": {
     "attrs": true,

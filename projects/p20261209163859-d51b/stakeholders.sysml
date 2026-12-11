@@ -36,6 +36,11 @@ package Stakeholders {
         attribute interacts : Boolean = true;
     }
 
+    part def Parent :> Customer {
+        doc /* Relation: Affected by the system. */
+        attribute interacts : Boolean = false;
+    }
+
     part def ProductSafetyAuthority :> RegulatoryStakeholder {
         doc /* Market surveillance authority that checks electrical appliances against the product safety rules and can stop the sale of a product that does not meet them. Relation: Able to influence the system. */
         attribute interacts : Boolean = false;
@@ -72,6 +77,7 @@ package Stakeholders {
         part teacher : Teacher;
         part shoolDirectors : ShoolDirectors;
         part facilityTechnician : FacilityTechnician;
+        part parent : Parent;
         part productSafetyAuthority : ProductSafetyAuthority;
         part serviceTeam : ServiceTeam;
         part productManager : ProductManager;

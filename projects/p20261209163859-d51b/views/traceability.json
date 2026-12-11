@@ -33,7 +33,24 @@
     "SystemRequirements::FaultDiagnosis",
     "SystemRequirements::RemoteTroubleshooting",
     "SystemRequirements::RemoteFaultReadout",
-    "SystemRequirements::RemoteStatusReporting"
+    "SystemRequirements::RemoteStatusReporting",
+    "Architecture::CleaningMechanism",
+    "Architecture::VacuumMotor",
+    "Architecture::BrushAssembly",
+    "Architecture::DustBin",
+    "Architecture::DetectionSystem",
+    "Architecture::Camera",
+    "Architecture::LidarSensor",
+    "Architecture::ProcessingUnit",
+    "Architecture::ImageDatabase",
+    "Architecture::NavigationSystem",
+    "Architecture::WheelMotors",
+    "Architecture::PositioningSystem",
+    "Architecture::MappingAlgorithm",
+    "Architecture::ControlSystem",
+    "Architecture::DecisionEngine",
+    "Architecture::MaintenanceInterface",
+    "Architecture::RemoteSupportModule"
   ],
   "nodes": {
     "Stakeholders::CleaningPersonnel": {
@@ -155,13 +172,81 @@
     "SystemRequirements::RemoteStatusReporting": {
       "x": 880,
       "y": 2740
+    },
+    "Architecture::CleaningMechanism": {
+      "x": 2035,
+      "y": 316
+    },
+    "Architecture::VacuumMotor": {
+      "x": 1300,
+      "y": 190
+    },
+    "Architecture::BrushAssembly": {
+      "x": 1300,
+      "y": 340
+    },
+    "Architecture::DustBin": {
+      "x": 1300,
+      "y": 490
+    },
+    "Architecture::DetectionSystem": {
+      "x": 2067,
+      "y": 982
+    },
+    "Architecture::Camera": {
+      "x": 1300,
+      "y": 790
+    },
+    "Architecture::LidarSensor": {
+      "x": 1300,
+      "y": 940
+    },
+    "Architecture::ProcessingUnit": {
+      "x": 1300,
+      "y": 1090
+    },
+    "Architecture::ImageDatabase": {
+      "x": 1300,
+      "y": 1240
+    },
+    "Architecture::NavigationSystem": {
+      "x": 2010,
+      "y": 1627
+    },
+    "Architecture::WheelMotors": {
+      "x": 1300,
+      "y": 1540
+    },
+    "Architecture::PositioningSystem": {
+      "x": 1300,
+      "y": 1690
+    },
+    "Architecture::MappingAlgorithm": {
+      "x": 1300,
+      "y": 1840
+    },
+    "Architecture::ControlSystem": {
+      "x": 1881,
+      "y": 2232
+    },
+    "Architecture::DecisionEngine": {
+      "x": 1300,
+      "y": 2140
+    },
+    "Architecture::MaintenanceInterface": {
+      "x": 1300,
+      "y": 2290
+    },
+    "Architecture::RemoteSupportModule": {
+      "x": 1300,
+      "y": 2440
     }
   },
   "hiddenEdges": [],
   "view": {
-    "tx": 288.5540623672704,
-    "ty": 149.7248118540451,
-    "s": 0.44351607504870477
+    "tx": 14.729119552271413,
+    "ty": 129.1784792308749,
+    "s": 0.5091263255808248
   },
   "options": {
     "attrs": true,
