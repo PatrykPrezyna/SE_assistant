@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "name": "System requirements",
+  "description": "Each stakeholder need, and the system requirements derived from it.",
+  "elements": [
+    "StakeholderNeeds::ConvenientHealthyFood",
+    "SystemRequirements::AutomaticOperation",
+    "SystemRequirements::NoSugarRecipes",
+    "StakeholderNeeds::AffordablePrice",
+    "StakeholderNeeds::ClearAPI",
+    "StakeholderNeeds::EasyRefilling",
+    "StakeholderNeeds::SafeRefilling",
+    "StakeholderNeeds::QuickRefilling",
+    "StakeholderNeeds::QuietOperation",
+    "StakeholderNeeds::DiagnosticInformation",
+    "StakeholderNeeds::WarrantyAndOperatingInfo"
+  ],
+  "nodes": {
+    "StakeholderNeeds::ConvenientHealthyFood": {
+      "x": 40,
+      "y": 40
+    },
+    "SystemRequirements::AutomaticOperation": {
+      "x": 480,
+      "y": 40
+    },
+    "SystemRequirements::NoSugarRecipes": {
+      "x": 480,
+      "y": 220
+    },
+    "StakeholderNeeds::AffordablePrice": {
+      "x": 40,
+      "y": 400
+    },
+    "StakeholderNeeds::ClearAPI": {
+      "x": 40,
+      "y": 580
+    },
+    "StakeholderNeeds::EasyRefilling": {
+      "x": 40,
+      "y": 760
+    },
+    "StakeholderNeeds::SafeRefilling": {
+      "x": 40,
+      "y": 940
+    },
+    "StakeholderNeeds::QuickRefilling": {
+      "x": 40,
+      "y": 1120
+    },
+    "StakeholderNeeds::QuietOperation": {
+      "x": 40,
+      "y": 1300
+    },
+    "StakeholderNeeds::DiagnosticInformation": {
+      "x": 40,
+      "y": 1480
+    },
+    "StakeholderNeeds::WarrantyAndOperatingInfo": {
+      "x": 40,
+      "y": 1660
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

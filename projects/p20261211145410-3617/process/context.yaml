@@ -1,0 +1,32 @@
+# Written by the SE assistant after the team confirmed the list.
+system: SmartBreadMaker
+purpose: Automatically bake fresh bread on a schedule, store ingredients for five loaves, offer bread varieties, and slice fresh bread.
+entities:
+  - name: BusyParent
+    kind: person
+    interaction: Sets baking schedule, receives fresh bread and sliced bread
+    direction: both
+  - name: PersonalAIAssistant
+    kind: system
+    interaction: Reads ingredient levels, receives usage data, sends ingredient orders
+    direction: both
+  - name: Housekeeper
+    kind: person
+    interaction: Delivers and refills ingredient storage
+    direction: in
+  - name: SupportOrganization
+    kind: person
+    interaction: Troubleshoots issues and performs repairs
+    direction: both
+  - name: PowerSupply
+    kind: system
+    interaction: Provides electrical power
+    direction: in
+  - name: Internet
+    kind: system
+    interaction: Enables communication with AI assistant and remote support
+    direction: both
+  - name: KitchenTable
+    kind: environment
+    interaction: Provides stable surface for operation
+    direction: in

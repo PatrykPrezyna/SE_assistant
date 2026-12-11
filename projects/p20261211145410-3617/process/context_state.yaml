@@ -1,0 +1,50 @@
+# Written by context_diagram.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: define-system-context
+method: context-diagram
+status: done
+register: process/context.yaml
+system: SmartBreadMaker
+purpose: Automatically bake fresh bread on a schedule, store ingredients for five loaves, offer bread varieties, and slice fresh bread.
+outputs:
+  - context.sysml
+  - views/context.json
+entities:
+  - name: BusyParent
+    kind: person
+    direction: both
+    definedIn: Stakeholders
+  - name: PersonalAIAssistant
+    kind: system
+    direction: both
+    definedIn: Stakeholders
+  - name: Housekeeper
+    kind: person
+    direction: in
+    definedIn: Stakeholders
+  - name: SupportOrganization
+    kind: person
+    direction: both
+    definedIn: Stakeholders
+  - name: PowerSupply
+    kind: system
+    direction: in
+  - name: Internet
+    kind: system
+    direction: both
+  - name: KitchenTable
+    kind: environment
+    direction: in
+exit:
+  - id: has-system
+    met: true
+    text: The system is named and has a one-line purpose.
+  - id: has-entity
+    met: true
+    text: At least one external entity is listed.
+  - id: each-has-kind
+    met: true
+    text: Every entity is tagged as person, system, or environment.
+  - id: each-has-interaction
+    met: true
+    text: Every entity has an interaction line.

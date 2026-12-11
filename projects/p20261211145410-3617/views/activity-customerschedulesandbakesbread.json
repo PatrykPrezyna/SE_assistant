@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "name": "Activity \u2014 CustomerSchedulesAndBakesBread",
+  "kind": "activity",
+  "activityOwner": "NewProject::CustomerSchedulesAndBakesBread",
+  "description": "Swimlane activity diagram.",
+  "elements": [],
+  "nodes": {
+    "NewProject::CustomerSchedulesAndBakesBread::act::start": {
+      "x": 222,
+      "y": 68
+    },
+    "NewProject::CustomerSchedulesAndBakesBread::act::DecideToBakeBread": {
+      "x": 48,
+      "y": 141
+    },
+    "NewProject::CustomerSchedulesAndBakesBread::act::CheckAvailableBreadTypes": {
+      "x": 40,
+      "y": 216
+    },
+    "NewProject::CustomerSchedulesAndBakesBread::act::shoiw type": {
+      "x": 268,
+      "y": 291
+    },
+    "NewProject::CustomerSchedulesAndBakesBread::act::LearnAboutBreadTypes": {
+      "x": 48,
+      "y": 366
+    },
+    "NewProject::CustomerSchedulesAndBakesBread::act::SelectBreadType": {
+      "x": 48,
+      "y": 441
+    },
+    "NewProject::CustomerSchedulesAndBakesBread::act::SetReadyTime": {
+      "x": 48,
+      "y": 516
+    },
+    "NewProject::CustomerSchedulesAndBakesBread::act::TakeIngredientsInOrder": {
+      "x": 268,
+      "y": 591
+    },
+    "NewProject::CustomerSchedulesAndBakesBread::act::MixIngredients": {
+      "x": 268,
+      "y": 666
+    },
+    "NewProject::CustomerSchedulesAndBakesBread::act::BakeBread": {
+      "x": 268,
+      "y": 741
+    },
+    "NewProject::CustomerSchedulesAndBakesBread::act::OpenToCool": {
+      "x": 268,
+      "y": 816
+    },
+    "NewProject::CustomerSchedulesAndBakesBread::act::CutFirstSlice": {
+      "x": 268,
+      "y": 891
+    },
+    "NewProject::CustomerSchedulesAndBakesBread::act::SendNotification": {
+      "x": 268,
+      "y": 966
+    },
+    "NewProject::CustomerSchedulesAndBakesBread::act::done": {
+      "x": 220,
+      "y": 1041
+    }
+  },
+  "hiddenEdges": [],
+  "view": {
+    "tx": 460.53420768078047,
+    "ty": 182.07826055067204,
+    "s": 0.571797813717078
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
+}

@@ -1,0 +1,53 @@
+# Written by stakeholder_analysis.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: define-stakeholder-needs
+method: need-per-stakeholder
+status: done
+register: process/stakeholders.yaml
+system: SmartBreadMaker
+outputs:
+  - stakeholders.sysml
+  - stakeholder_needs.sysml
+  - views/stakeholders.json
+stakeholders:
+  - name: BusyParent
+    category: customer
+    interacts: true
+    needs:
+      - NEED-1
+      - NEED-2
+  - name: PersonalAIAssistant
+    category: unset
+    interacts: true
+    needs:
+      - NEED-3
+  - name: Housekeeper
+    category: unset
+    interacts: true
+    needs:
+      - NEED-4
+      - NEED-5
+      - NEED-6
+  - name: Joe
+    category: internal
+    interacts: false
+    needs: []
+  - name: Matt
+    category: internal
+    interacts: false
+    needs: []
+  - name: FamilyMembers
+    category: unset
+    interacts: false
+    needs:
+      - NEED-7
+  - name: SupportOrganization
+    category: unset
+    interacts: true
+    needs:
+      - NEED-8
+      - NEED-9
+exit:
+  - id: each-has-need
+    met: true
+    text: Every stakeholder outside the team (not internal) has at least one stakeholder need.

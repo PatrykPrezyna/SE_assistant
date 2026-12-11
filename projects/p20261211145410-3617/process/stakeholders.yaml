@@ -1,0 +1,61 @@
+# Written by the SE assistant after the team confirmed the list.
+system: SmartBreadMaker
+stakeholders:
+  - name: BusyParent
+    category: customer
+    needs:
+      - id: NEED-1
+        name: ConvenientHealthyFood
+        text: Good and healthy food without much work
+      - id: NEED-2
+        name: AffordablePrice
+        text: Inexpensive
+    description: The busy family parent who uses the bread maker
+    interacts: true
+  - name: PersonalAIAssistant
+    needs:
+      - id: NEED-3
+        name: ClearAPI
+        text: Clear API to communicate with the SmartBreadMaker
+    description: Interacts with the customer to order ingredients
+    interacts: true
+  - name: Housekeeper
+    needs:
+      - id: NEED-4
+        name: EasyRefilling
+        text: Easy and intuitive way to refill, knowing what to put where
+      - id: NEED-5
+        name: SafeRefilling
+        text: Safety—not to clump their fingers
+      - id: NEED-6
+        name: QuickRefilling
+        text: Speed—they have a lot to do in the house
+    description: Refills the ingredient storage
+    interacts: true
+  - name: Joe
+    category: internal
+    needs: []
+    description: Electromechanical engineer, develops the product
+    interacts: false
+  - name: Matt
+    category: internal
+    needs: []
+    description: Software engineer, develops the product and verifies/validates
+    interacts: false
+  - name: FamilyMembers
+    needs:
+      - id: NEED-7
+        name: QuietOperation
+        text: Not noisy
+    description: Affected by noise from the bread maker
+    interacts: false
+  - name: SupportOrganization
+    needs:
+      - id: NEED-8
+        name: DiagnosticInformation
+        text: Self-diagnose information and steps to repair it
+      - id: NEED-9
+        name: WarrantyAndOperatingInfo
+        text: Operating hours and warranty status
+    description: Maintains and supports the bread maker after purchase
+    interacts: true

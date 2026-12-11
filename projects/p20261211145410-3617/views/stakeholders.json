@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "name": "Stakeholders",
+  "description": "Each stakeholder, and the stakeholder needs they stated. A need says why they care. It is not yet a system requirement.",
+  "elements": [
+    "Stakeholders::Stakeholder",
+    "Stakeholders::Customer",
+    "Stakeholders::RegulatoryStakeholder",
+    "Stakeholders::BusyParent",
+    "StakeholderNeeds::ConvenientHealthyFood",
+    "StakeholderNeeds::AffordablePrice",
+    "Stakeholders::PersonalAIAssistant",
+    "StakeholderNeeds::ClearAPI",
+    "Stakeholders::Housekeeper",
+    "StakeholderNeeds::EasyRefilling",
+    "StakeholderNeeds::SafeRefilling",
+    "StakeholderNeeds::QuickRefilling",
+    "Stakeholders::FamilyMembers",
+    "StakeholderNeeds::QuietOperation",
+    "Stakeholders::SupportOrganization",
+    "StakeholderNeeds::DiagnosticInformation",
+    "StakeholderNeeds::WarrantyAndOperatingInfo"
+  ],
+  "nodes": {
+    "Stakeholders::Stakeholder": {
+      "x": -840,
+      "y": 490
+    },
+    "Stakeholders::Customer": {
+      "x": -400,
+      "y": 40
+    },
+    "Stakeholders::RegulatoryStakeholder": {
+      "x": -400,
+      "y": 940
+    },
+    "Stakeholders::BusyParent": {
+      "x": 40,
+      "y": 33
+    },
+    "StakeholderNeeds::ConvenientHealthyFood": {
+      "x": 480,
+      "y": 40
+    },
+    "StakeholderNeeds::AffordablePrice": {
+      "x": 480,
+      "y": 220
+    },
+    "Stakeholders::PersonalAIAssistant": {
+      "x": 40,
+      "y": 220
+    },
+    "StakeholderNeeds::ClearAPI": {
+      "x": 480,
+      "y": 400
+    },
+    "Stakeholders::Housekeeper": {
+      "x": 40,
+      "y": 400
+    },
+    "StakeholderNeeds::EasyRefilling": {
+      "x": 480,
+      "y": 580
+    },
+    "StakeholderNeeds::SafeRefilling": {
+      "x": 480,
+      "y": 760
+    },
+    "StakeholderNeeds::QuickRefilling": {
+      "x": 480,
+      "y": 940
+    },
+    "Stakeholders::FamilyMembers": {
+      "x": 40,
+      "y": 580
+    },
+    "StakeholderNeeds::QuietOperation": {
+      "x": 480,
+      "y": 1120
+    },
+    "Stakeholders::SupportOrganization": {
+      "x": 40,
+      "y": 760
+    },
+    "StakeholderNeeds::DiagnosticInformation": {
+      "x": 480,
+      "y": 1300
+    },
+    "StakeholderNeeds::WarrantyAndOperatingInfo": {
+      "x": 480,
+      "y": 1480
+    }
+  },
+  "hiddenEdges": [],
+  "view": {
+    "tx": 557.2869007061516,
+    "ty": 156.0670878104181,
+    "s": 0.5133247258826061
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
+}

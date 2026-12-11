@@ -1,0 +1,11 @@
+# Written by project_description.py. The description itself is in the model.
+methodology: product-development
+activity: describe-the-project
+method: short-description
+status: done
+system: SmartBreadMaker
+description: A countertop bread maker that automatically bakes fresh bread on a schedule you set, stores enough ingredients for five loaves, offers multiple bread varieties, and slices fresh bread. Your housekeeper refills the ingredient storage, and you order new ingredients through your AI assistant.
+exit:
+  - id: has-description
+    text: The project has a description of what it is about.
+    met: true

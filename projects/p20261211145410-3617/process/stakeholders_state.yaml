@@ -1,0 +1,43 @@
+# Written by stakeholder_analysis.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: identify-stakeholders
+method: guiding-questions
+status: done
+register: process/stakeholders.yaml
+system: SmartBreadMaker
+outputs:
+  - stakeholders.sysml
+  - views/stakeholders.json
+stakeholders:
+  - name: BusyParent
+    category: customer
+    interacts: true
+    needs: []
+  - name: PersonalAIAssistant
+    category: unset
+    interacts: true
+    needs: []
+  - name: Housekeeper
+    category: unset
+    interacts: true
+    needs: []
+  - name: Joe
+    category: internal
+    interacts: false
+    needs: []
+  - name: Matt
+    category: internal
+    interacts: false
+    needs: []
+  - name: FamilyMembers
+    category: unset
+    interacts: false
+    needs: []
+  - name: SupportOrganization
+    category: unset
+    interacts: true
+    needs: []
+exit:
+  - id: has-stakeholder
+    met: true
+    text: The list contains at least one stakeholder.

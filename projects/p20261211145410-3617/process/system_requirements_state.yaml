@@ -1,0 +1,74 @@
+# Written by system_requirements.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: define-system-requirements
+method: ears
+status: open
+register: process/system_requirements.yaml
+system: SmartBreadMaker
+outputs:
+  - system_requirements.sysml
+  - views/system-requirements.json
+needs:
+  - id: NEED-1
+    name: ConvenientHealthyFood
+    requirements:
+      - REQ-1
+      - REQ-2
+  - id: NEED-2
+    name: AffordablePrice
+    requirements: []
+  - id: NEED-3
+    name: ClearAPI
+    requirements: []
+  - id: NEED-4
+    name: EasyRefilling
+    requirements: []
+  - id: NEED-5
+    name: SafeRefilling
+    requirements: []
+  - id: NEED-6
+    name: QuickRefilling
+    requirements: []
+  - id: NEED-7
+    name: QuietOperation
+    requirements: []
+  - id: NEED-8
+    name: DiagnosticInformation
+    requirements: []
+  - id: NEED-9
+    name: WarrantyAndOperatingInfo
+    requirements: []
+requirements:
+  - id: REQ-1
+    name: AutomaticOperation
+    need: NEED-1
+    verification: inspection
+  - id: REQ-2
+    name: NoSugarRecipes
+    need: NEED-1
+    verification: inspection
+hints:
+  - "NEED-2 (AffordablePrice): no system requirement and no deferred reason."
+  - "NEED-3 (ClearAPI): no system requirement and no deferred reason."
+  - "NEED-4 (EasyRefilling): no system requirement and no deferred reason."
+  - "NEED-5 (SafeRefilling): no system requirement and no deferred reason."
+  - "NEED-6 (QuickRefilling): no system requirement and no deferred reason."
+  - "NEED-7 (QuietOperation): no system requirement and no deferred reason."
+  - "NEED-8 (DiagnosticInformation): no system requirement and no deferred reason."
+  - "NEED-9 (WarrantyAndOperatingInfo): no system requirement and no deferred reason."
+exit:
+  - id: needs-present
+    met: true
+    text: Stakeholder needs from the previous activity are available.
+  - id: each-need-addressed
+    met: false
+    text: Every stakeholder need has at least one system requirement or an explicit deferred reason.
+    detail:
+      - NEED-2 (AffordablePrice) has no system requirement and no deferred reason.
+      - NEED-3 (ClearAPI) has no system requirement and no deferred reason.
+      - NEED-4 (EasyRefilling) has no system requirement and no deferred reason.
+      - NEED-5 (SafeRefilling) has no system requirement and no deferred reason.
+      - NEED-6 (QuickRefilling) has no system requirement and no deferred reason.
+      - NEED-7 (QuietOperation) has no system requirement and no deferred reason.
+      - NEED-8 (DiagnosticInformation) has no system requirement and no deferred reason.
+      - NEED-9 (WarrantyAndOperatingInfo) has no system requirement and no deferred reason.

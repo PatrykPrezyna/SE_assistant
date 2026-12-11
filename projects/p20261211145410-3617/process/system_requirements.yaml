@@ -1,0 +1,14 @@
+# Written by the SE assistant after the team confirmed the list.
+requirements:
+  - id: REQ-1
+    name: AutomaticOperation
+    need: NEED-1
+    text: The SmartBreadMaker shall require no more than 5 minutes of user interaction per loaf.
+    verification: inspection
+  - id: REQ-2
+    name: NoSugarRecipes
+    need: NEED-1
+    text: The SmartBreadMaker shall not use sugar in any bread recipe.
+    verification: inspection
+deferred: []
+system: SmartBreadMaker

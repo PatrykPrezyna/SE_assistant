@@ -1,0 +1,342 @@
+{
+ "version": 1,
+ "name": "Meeting 2026-12-11",
+ "at": "2026-12-11T19:12:00Z",
+ "status": {
+  "elements": 35,
+  "stakeholders": {
+   "total": 5,
+   "done": 5
+  },
+  "needs": {
+   "total": 9,
+   "done": 1
+  },
+  "satisfied": {
+   "total": 2,
+   "done": 0
+  },
+  "verified": {
+   "total": 2,
+   "done": 0
+  },
+  "warnings": 0
+ },
+ "snapshot": {
+  "NewProject::SmartBreadMaker": [
+   "SmartBreadMaker",
+   "part def",
+   "64228b4639",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "connected to BusyParent",
+    "connected to Housekeeper",
+    "connected to Internet",
+    "connected to KitchenTable",
+    "connected to PersonalAIAssistant",
+    "connected to PowerSupply"
+   ]
+  ],
+  "NewProject::CustomerSchedulesAndBakesBread": [
+   "CustomerSchedulesAndBakesBread",
+   "use case def",
+   "d9472ddf66",
+   [
+    "involves BusyParent",
+    "involves SmartBreadMaker"
+   ]
+  ],
+  "Context::ExternalEntity": [
+   "ExternalEntity",
+   "part def",
+   "c6230d3fed",
+   []
+  ],
+  "Context::Person": [
+   "Person",
+   "part def",
+   "6c5fcf4f0e",
+   [
+    "specializes ExternalEntity"
+   ]
+  ],
+  "Context::ExternalSystem": [
+   "ExternalSystem",
+   "part def",
+   "8b1dffc670",
+   [
+    "specializes ExternalEntity"
+   ]
+  ],
+  "Context::Environment": [
+   "Environment",
+   "part def",
+   "358501e74d",
+   [
+    "specializes ExternalEntity"
+   ]
+  ],
+  "Context::PowerSupply": [
+   "PowerSupply",
+   "part def",
+   "41d8f5c07c",
+   [
+    "part of SystemContext",
+    "specializes ExternalSystem",
+    "connected to SmartBreadMaker"
+   ]
+  ],
+  "Context::Internet": [
+   "Internet",
+   "part def",
+   "7d42c11093",
+   [
+    "part of SystemContext",
+    "specializes ExternalSystem",
+    "connected to SmartBreadMaker"
+   ]
+  ],
+  "Context::KitchenTable": [
+   "KitchenTable",
+   "part def",
+   "815ba30004",
+   [
+    "part of SystemContext",
+    "specializes Environment",
+    "connected to SmartBreadMaker"
+   ]
+  ],
+  "Context::SystemContext": [
+   "SystemContext",
+   "part def",
+   "6496d35dc0",
+   [
+    "has part busyParent",
+    "has part housekeeper",
+    "has part internet",
+    "has part kitchenTable",
+    "has part personalAIAssistant",
+    "has part powerSupply",
+    "has part supportOrganization",
+    "has part system"
+   ]
+  ],
+  "StakeholderNeeds::StakeholderNeed": [
+   "StakeholderNeed",
+   "requirement def",
+   "c1cb802272",
+   []
+  ],
+  "StakeholderNeeds::ConvenientHealthyFood": [
+   "ConvenientHealthyFood",
+   "requirement",
+   "47fc8849ae",
+   [
+    "need of BusyParent"
+   ]
+  ],
+  "StakeholderNeeds::AffordablePrice": [
+   "AffordablePrice",
+   "requirement",
+   "e6293c65d9",
+   [
+    "need of BusyParent"
+   ]
+  ],
+  "StakeholderNeeds::ClearAPI": [
+   "ClearAPI",
+   "requirement",
+   "83213d1c48",
+   [
+    "need of PersonalAIAssistant"
+   ]
+  ],
+  "StakeholderNeeds::EasyRefilling": [
+   "EasyRefilling",
+   "requirement",
+   "977d9762c6",
+   [
+    "need of Housekeeper"
+   ]
+  ],
+  "StakeholderNeeds::SafeRefilling": [
+   "SafeRefilling",
+   "requirement",
+   "d95bcacdf1",
+   [
+    "need of Housekeeper"
+   ]
+  ],
+  "StakeholderNeeds::QuickRefilling": [
+   "QuickRefilling",
+   "requirement",
+   "f51387e5d1",
+   [
+    "need of Housekeeper"
+   ]
+  ],
+  "StakeholderNeeds::QuietOperation": [
+   "QuietOperation",
+   "requirement",
+   "498c8e699c",
+   [
+    "need of FamilyMembers"
+   ]
+  ],
+  "StakeholderNeeds::DiagnosticInformation": [
+   "DiagnosticInformation",
+   "requirement",
+   "99ddd9adbd",
+   [
+    "need of SupportOrganization"
+   ]
+  ],
+  "StakeholderNeeds::WarrantyAndOperatingInfo": [
+   "WarrantyAndOperatingInfo",
+   "requirement",
+   "2cda8c4889",
+   [
+    "need of SupportOrganization"
+   ]
+  ],
+  "Stakeholders::Stakeholder": [
+   "Stakeholder",
+   "part def",
+   "bc16dab734",
+   []
+  ],
+  "Stakeholders::Customer": [
+   "Customer",
+   "part def",
+   "31471f0345",
+   [
+    "specializes Stakeholder"
+   ]
+  ],
+  "Stakeholders::InternalStakeholder": [
+   "InternalStakeholder",
+   "part def",
+   "0fcbf23812",
+   [
+    "specializes Stakeholder"
+   ]
+  ],
+  "Stakeholders::RegulatoryStakeholder": [
+   "RegulatoryStakeholder",
+   "part def",
+   "b54e9e68fe",
+   [
+    "specializes Stakeholder"
+   ]
+  ],
+  "Stakeholders::BusyParent": [
+   "BusyParent",
+   "part def",
+   "de7d721978",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "specializes Customer",
+    "connected to SmartBreadMaker"
+   ]
+  ],
+  "Stakeholders::PersonalAIAssistant": [
+   "PersonalAIAssistant",
+   "part def",
+   "5091cf8a63",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "specializes Stakeholder",
+    "connected to SmartBreadMaker"
+   ]
+  ],
+  "Stakeholders::Housekeeper": [
+   "Housekeeper",
+   "part def",
+   "28194aec10",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "specializes Stakeholder",
+    "connected to SmartBreadMaker"
+   ]
+  ],
+  "Stakeholders::Joe": [
+   "Joe",
+   "part def",
+   "9725863398",
+   [
+    "part of OperationalContext",
+    "specializes InternalStakeholder"
+   ]
+  ],
+  "Stakeholders::Matt": [
+   "Matt",
+   "part def",
+   "ca6c37e8e0",
+   [
+    "part of OperationalContext",
+    "specializes InternalStakeholder"
+   ]
+  ],
+  "Stakeholders::FamilyMembers": [
+   "FamilyMembers",
+   "part def",
+   "d98be155b4",
+   [
+    "part of OperationalContext",
+    "specializes Stakeholder"
+   ]
+  ],
+  "Stakeholders::SupportOrganization": [
+   "SupportOrganization",
+   "part def",
+   "22be420c53",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "specializes Stakeholder",
+    "connected to SmartBreadMaker"
+   ]
+  ],
+  "Stakeholders::OperationalContext": [
+   "OperationalContext",
+   "part def",
+   "0402f87e01",
+   [
+    "has part busyParent",
+    "has part familyMembers",
+    "has part housekeeper",
+    "has part joe",
+    "has part matt",
+    "has part personalAIAssistant",
+    "has part smartBreadMaker",
+    "has part supportOrganization"
+   ]
+  ],
+  "SystemRequirements::SystemRequirement": [
+   "SystemRequirement",
+   "requirement def",
+   "585026292f",
+   []
+  ],
+  "SystemRequirements::AutomaticOperation": [
+   "AutomaticOperation",
+   "requirement",
+   "01786cd738",
+   [
+    "derived from ConvenientHealthyFood"
+   ]
+  ],
+  "SystemRequirements::NoSugarRecipes": [
+   "NoSugarRecipes",
+   "requirement",
+   "8222281610",
+   [
+    "derived from ConvenientHealthyFood"
+   ]
+  ]
+ }
+}

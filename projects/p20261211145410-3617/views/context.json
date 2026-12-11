@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "name": "Context",
+  "description": "The system of interest in the middle, and the people, systems, and places that interact with it.",
+  "elements": [
+    "NewProject::SmartBreadMaker",
+    "Stakeholders::BusyParent",
+    "Stakeholders::PersonalAIAssistant",
+    "Stakeholders::Housekeeper",
+    "Stakeholders::SupportOrganization",
+    "Context::PowerSupply",
+    "Context::Internet",
+    "Context::KitchenTable"
+  ],
+  "nodes": {
+    "NewProject::SmartBreadMaker": {
+      "x": 540,
+      "y": 372
+    },
+    "Stakeholders::BusyParent": {
+      "x": 540,
+      "y": 32
+    },
+    "Stakeholders::PersonalAIAssistant": {
+      "x": 806,
+      "y": 160
+    },
+    "Stakeholders::Housekeeper": {
+      "x": 871,
+      "y": 448
+    },
+    "Stakeholders::SupportOrganization": {
+      "x": 688,
+      "y": 678
+    },
+    "Context::PowerSupply": {
+      "x": 392,
+      "y": 678
+    },
+    "Context::Internet": {
+      "x": 209,
+      "y": 448
+    },
+    "Context::KitchenTable": {
+      "x": 274,
+      "y": 160
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}
