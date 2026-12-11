@@ -57,7 +57,7 @@ package Context {
         doc /* An autonomous robotic system designed to clean day care classroom environments efficiently, detect and segregate small objects, identify safety hazards and equipment defects, and provide facility managers with comprehensive environmental monitoring and compliance documentation. The system of interest and the people, systems, and places that interact with it. OperationalContext lists who has a stake, including roles that do not cross this boundary. */
         part system : DayCareVacuumCleaner;
         part cleaningPersonnel : CleaningPersonnel;
-        part teacher : Teacher;
+        part teachers : Teachers;
         part facilityTechnician : FacilityTechnician;
         part serviceTeam : ServiceTeam;
         part classroom : Classroom;
@@ -72,7 +72,7 @@ package Context {
         connection initiatesCleaningCyclesMonitorsOperationRetrievesSortedObjects connect cleaningPersonnel to system {
             doc /* Initiates cleaning cycles, monitors operation, retrieves sorted objects (both). */
         }
-        connection providesFeedbackOnCleaningQualityAndClassroomSafetyObservations connect teacher to system {
+        connection providesFeedbackOnCleaningQualityAndClassroomSafetyObservations connect teachers to system {
             doc /* Provides feedback on cleaning quality and classroom safety observations (in). */
         }
         connection performsRoutineMaintenanceTroubleshootsFaultsAccessesDiagnosticData connect facilityTechnician to system {

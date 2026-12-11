@@ -21,7 +21,7 @@ package Stakeholders {
         attribute interacts : Boolean = true;
     }
 
-    part def Teacher :> Customer {
+    part def Teachers :> Customer {
         doc /* Classroom occupant affected by cleaning quality, noise levels, and safety. Provides feedback on classroom environment and toy detection accuracy. Relation: Affected by the system. */
         attribute interacts : Boolean = true;
     }
@@ -34,11 +34,6 @@ package Stakeholders {
     part def FacilityTechnician :> Customer {
         doc /* Responsible for routine maintenance, troubleshooting, system diagnostics, and coordination between cleaning personnel and service teams. Requires intuitive interfaces, clear maintenance procedures, and remote support capabilities. Relation: Affected by the system. */
         attribute interacts : Boolean = true;
-    }
-
-    part def Parent :> Customer {
-        doc /* Relation: Affected by the system. */
-        attribute interacts : Boolean = false;
     }
 
     part def ProductSafetyAuthority :> RegulatoryStakeholder {
@@ -74,10 +69,9 @@ package Stakeholders {
         doc /* The system of interest and the stakeholders around it. */
         part dayCareVacuumCleaner : DayCareVacuumCleaner;
         part cleaningPersonnel : CleaningPersonnel;
-        part teacher : Teacher;
+        part teachers : Teachers;
         part shoolDirectors : ShoolDirectors;
         part facilityTechnician : FacilityTechnician;
-        part parent : Parent;
         part productSafetyAuthority : ProductSafetyAuthority;
         part serviceTeam : ServiceTeam;
         part productManager : ProductManager;

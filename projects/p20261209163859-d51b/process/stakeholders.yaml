@@ -10,7 +10,7 @@ stakeholders:
     relation: affected
     description: Primary operator of the system; directly affected by cleaning efficiency, ease of use, and maintenance requirements. Their feedback drives product improvements.
     interacts: true
-  - name: Teacher
+  - name: Teachers
     category: customer
     needs:
       - id: NEED-1
@@ -49,11 +49,6 @@ stakeholders:
     relation: affected
     description: Responsible for routine maintenance, troubleshooting, system diagnostics, and coordination between cleaning personnel and service teams. Requires intuitive interfaces, clear maintenance procedures, and remote support capabilities.
     interacts: true
-  - name: Parent
-    category: customer
-    needs: []
-    relation: affected
-    interacts: false
   - name: ProductSafetyAuthority
     category: regulatory
     needs:

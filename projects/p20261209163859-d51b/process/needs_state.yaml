@@ -2,7 +2,7 @@
 methodology: product-development
 activity: define-stakeholder-needs
 method: need-per-stakeholder
-status: done
+status: open
 register: process/stakeholders.yaml
 system: DayCareVacuumCleaner
 outputs:
@@ -16,7 +16,7 @@ stakeholders:
     interacts: true
     needs:
       - NEED-2
-  - name: Teacher
+  - name: Teachers
     category: customer
     relation: affected
     interacts: true
@@ -38,6 +38,11 @@ stakeholders:
     interacts: true
     needs:
       - NEED-3
+  - name: Parent
+    category: customer
+    relation: affected
+    interacts: false
+    needs: []
   - name: ProductSafetyAuthority
     category: regulatory
     relation: influences
@@ -71,5 +76,7 @@ stakeholders:
     needs: []
 exit:
   - id: each-has-need
-    met: true
+    met: false
     text: Every stakeholder outside the team (not internal) has at least one stakeholder need.
+    detail:
+      - Parent has no stakeholder need.

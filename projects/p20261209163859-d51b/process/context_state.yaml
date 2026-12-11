@@ -14,7 +14,7 @@ entities:
     kind: person
     direction: both
     definedIn: Stakeholders
-  - name: Teacher
+  - name: Teachers
     kind: person
     direction: in
     definedIn: Stakeholders

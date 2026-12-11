@@ -8,7 +8,7 @@
     "Stakeholders::RegulatoryStakeholder",
     "Stakeholders::CleaningPersonnel",
     "StakeholderNeeds::ReducedWorkload",
-    "Stakeholders::Teacher",
+    "Stakeholders::Teachers",
     "StakeholderNeeds::QuickCleanup",
     "Stakeholders::ShoolDirectors",
     "StakeholderNeeds::ChildSafety",
@@ -18,7 +18,6 @@
     "StakeholderNeeds::TeacherSatisfaction",
     "Stakeholders::FacilityTechnician",
     "StakeholderNeeds::IntuitiveMaintenance",
-    "Stakeholders::Parent",
     "Stakeholders::ProductSafetyAuthority",
     "StakeholderNeeds::ApplianceSafetyCompliance"
   ],
@@ -43,7 +42,7 @@
       "x": 471,
       "y": 56
     },
-    "Stakeholders::Teacher": {
+    "Stakeholders::Teachers": {
       "x": 40,
       "y": 220
     },
@@ -82,10 +81,6 @@
     "StakeholderNeeds::IntuitiveMaintenance": {
       "x": 480,
       "y": 1300
-    },
-    "Stakeholders::Parent": {
-      "x": 85,
-      "y": 936
     },
     "Stakeholders::ProductSafetyAuthority": {
       "x": 60,

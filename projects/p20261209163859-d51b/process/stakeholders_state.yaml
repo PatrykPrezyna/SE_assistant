@@ -16,7 +16,7 @@ stakeholders:
     interacts: true
     needs:
       - NEED-2
-  - name: Teacher
+  - name: Teachers
     category: customer
     relation: affected
     interacts: true
@@ -38,11 +38,6 @@ stakeholders:
     interacts: true
     needs:
       - NEED-3
-  - name: Parent
-    category: customer
-    relation: affected
-    interacts: false
-    needs: []
   - name: ProductSafetyAuthority
     category: regulatory
     relation: influences

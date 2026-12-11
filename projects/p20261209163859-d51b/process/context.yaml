@@ -6,7 +6,7 @@ entities:
     kind: person
     interaction: Initiates cleaning cycles, monitors operation, retrieves sorted objects
     direction: both
-  - name: Teacher
+  - name: Teachers
     kind: person
     interaction: Provides feedback on cleaning quality and classroom safety observations
     direction: in
