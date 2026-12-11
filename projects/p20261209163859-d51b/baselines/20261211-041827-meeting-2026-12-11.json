@@ -1,0 +1,767 @@
+{
+ "version": 1,
+ "name": "Meeting 2026-12-11",
+ "at": "2026-12-11T04:18:27Z",
+ "status": {
+  "elements": 83,
+  "stakeholders": {
+   "total": 5,
+   "done": 5
+  },
+  "needs": {
+   "total": 9,
+   "done": 9
+  },
+  "satisfied": {
+   "total": 16,
+   "done": 0
+  },
+  "verified": {
+   "total": 16,
+   "done": 0
+  },
+  "warnings": 0
+ },
+ "snapshot": {
+  "NewProject::CleanClassroom": [
+   "CleanClassroom",
+   "use case def",
+   "96428fde0b",
+   [
+    "involves ChargingStation",
+    "involves CleaningPersonnel",
+    "involves DayCareVacuumCleaner",
+    "involves Toys"
+   ]
+  ],
+  "NewProject::LearnEnvironment": [
+   "LearnEnvironment",
+   "use case def",
+   "68a625be24",
+   [
+    "involves Classroom",
+    "involves CleaningPersonnel",
+    "involves DayCareVacuumCleaner"
+   ]
+  ],
+  "Architecture::CleaningMechanism": [
+   "CleaningMechanism",
+   "part def",
+   "9318a53615",
+   [
+    "part of DayCareVacuumCleanerArchitecture",
+    "connected to ControlSystem",
+    "connected to NavigationSystem",
+    "has part brushAssembly",
+    "has part dustBin",
+    "has part vacuumMotor"
+   ]
+  ],
+  "Architecture::VacuumMotor": [
+   "VacuumMotor",
+   "part def",
+   "ce140c0714",
+   [
+    "part of CleaningMechanism"
+   ]
+  ],
+  "Architecture::BrushAssembly": [
+   "BrushAssembly",
+   "part def",
+   "7f29bca1a0",
+   [
+    "part of CleaningMechanism"
+   ]
+  ],
+  "Architecture::DustBin": [
+   "DustBin",
+   "part def",
+   "e73bd7c1d1",
+   [
+    "part of CleaningMechanism"
+   ]
+  ],
+  "Architecture::DetectionSystem": [
+   "DetectionSystem",
+   "part def",
+   "490f909ee6",
+   [
+    "part of DayCareVacuumCleanerArchitecture",
+    "connected to ControlSystem",
+    "connected to NavigationSystem",
+    "has part camera",
+    "has part imageDatabase",
+    "has part lidarSensor",
+    "has part processingUnit"
+   ]
+  ],
+  "Architecture::Camera": [
+   "Camera",
+   "part def",
+   "13ef247a43",
+   [
+    "part of DetectionSystem"
+   ]
+  ],
+  "Architecture::LidarSensor": [
+   "LidarSensor",
+   "part def",
+   "5572722d01",
+   [
+    "part of DetectionSystem"
+   ]
+  ],
+  "Architecture::ProcessingUnit": [
+   "ProcessingUnit",
+   "part def",
+   "e6e9be1bfa",
+   [
+    "part of DetectionSystem"
+   ]
+  ],
+  "Architecture::ImageDatabase": [
+   "ImageDatabase",
+   "part def",
+   "48605e94b8",
+   [
+    "part of DetectionSystem"
+   ]
+  ],
+  "Architecture::NavigationSystem": [
+   "NavigationSystem",
+   "part def",
+   "1127852b15",
+   [
+    "part of DayCareVacuumCleanerArchitecture",
+    "connected to CleaningMechanism",
+    "connected to ControlSystem",
+    "connected to DetectionSystem",
+    "has part mappingAlgorithm",
+    "has part positioningSystem",
+    "has part wheelMotors"
+   ]
+  ],
+  "Architecture::WheelMotors": [
+   "WheelMotors",
+   "part def",
+   "bf7c633f86",
+   [
+    "part of NavigationSystem"
+   ]
+  ],
+  "Architecture::PositioningSystem": [
+   "PositioningSystem",
+   "part def",
+   "4f35fd0a75",
+   [
+    "part of NavigationSystem"
+   ]
+  ],
+  "Architecture::MappingAlgorithm": [
+   "MappingAlgorithm",
+   "part def",
+   "8db46b6b02",
+   [
+    "part of NavigationSystem"
+   ]
+  ],
+  "Architecture::ControlSystem": [
+   "ControlSystem",
+   "part def",
+   "2f77d49a24",
+   [
+    "part of DayCareVacuumCleanerArchitecture",
+    "connected to CleaningMechanism",
+    "connected to DetectionSystem",
+    "connected to NavigationSystem",
+    "has part decisionEngine",
+    "has part maintenanceInterface",
+    "has part remoteSupportModule"
+   ]
+  ],
+  "Architecture::DecisionEngine": [
+   "DecisionEngine",
+   "part def",
+   "b82d5d0de2",
+   [
+    "part of ControlSystem"
+   ]
+  ],
+  "Architecture::MaintenanceInterface": [
+   "MaintenanceInterface",
+   "part def",
+   "c5fa976ceb",
+   [
+    "part of ControlSystem"
+   ]
+  ],
+  "Architecture::RemoteSupportModule": [
+   "RemoteSupportModule",
+   "part def",
+   "8ec5ceabea",
+   [
+    "part of ControlSystem"
+   ]
+  ],
+  "Architecture::DayCareVacuumCleanerArchitecture": [
+   "DayCareVacuumCleanerArchitecture",
+   "part def",
+   "1ea1a2baf0",
+   [
+    "specializes DayCareVacuumCleaner",
+    "has part cleaningMechanism",
+    "has part controlSystem",
+    "has part detectionSystem",
+    "has part navigationSystem"
+   ]
+  ],
+  "CompetitiveBenchmarking::CompetingProduct": [
+   "CompetingProduct",
+   "part def",
+   "93d27e746a",
+   []
+  ],
+  "CompetitiveBenchmarking::TraditionalManualCleaning": [
+   "TraditionalManualCleaning",
+   "part def",
+   "6e0c5278bc",
+   [
+    "specializes CompetingProduct"
+   ]
+  ],
+  "CompetitiveBenchmarking::CommercialVacuumCleaner": [
+   "CommercialVacuumCleaner",
+   "part def",
+   "18badf57c3",
+   [
+    "specializes CompetingProduct"
+   ]
+  ],
+  "Context::ExternalEntity": [
+   "ExternalEntity",
+   "part def",
+   "c6230d3fed",
+   []
+  ],
+  "Context::Person": [
+   "Person",
+   "part def",
+   "6c5fcf4f0e",
+   [
+    "specializes ExternalEntity"
+   ]
+  ],
+  "Context::ExternalSystem": [
+   "ExternalSystem",
+   "part def",
+   "8b1dffc670",
+   [
+    "specializes ExternalEntity"
+   ]
+  ],
+  "Context::Environment": [
+   "Environment",
+   "part def",
+   "358501e74d",
+   [
+    "specializes ExternalEntity"
+   ]
+  ],
+  "Context::Classroom": [
+   "Classroom",
+   "part def",
+   "93cd00a6b6",
+   [
+    "part of SystemContext",
+    "specializes Environment",
+    "connected to DayCareVacuumCleaner"
+   ]
+  ],
+  "Context::Storage": [
+   "Storage",
+   "part def",
+   "0e8a515605",
+   [
+    "part of SystemContext",
+    "specializes Environment",
+    "connected to DayCareVacuumCleaner"
+   ]
+  ],
+  "Context::Hallway": [
+   "Hallway",
+   "part def",
+   "f6c79628db",
+   [
+    "part of SystemContext",
+    "specializes Environment",
+    "connected to DayCareVacuumCleaner"
+   ]
+  ],
+  "Context::ChargingStation": [
+   "ChargingStation",
+   "part def",
+   "dcbf57ae99",
+   [
+    "part of SystemContext",
+    "specializes ExternalSystem",
+    "connected to DayCareVacuumCleaner"
+   ]
+  ],
+  "Context::MaintenanceApp": [
+   "MaintenanceApp",
+   "part def",
+   "0945db1b3e",
+   [
+    "part of SystemContext",
+    "specializes ExternalSystem",
+    "connected to DayCareVacuumCleaner"
+   ]
+  ],
+  "Context::WasteDisposal": [
+   "WasteDisposal",
+   "part def",
+   "c27f7ad1af",
+   [
+    "part of SystemContext",
+    "specializes ExternalSystem",
+    "connected to DayCareVacuumCleaner"
+   ]
+  ],
+  "Context::Toys": [
+   "Toys",
+   "part def",
+   "9e66893ca5",
+   [
+    "part of SystemContext",
+    "specializes Environment",
+    "connected to DayCareVacuumCleaner"
+   ]
+  ],
+  "Context::Shelves": [
+   "Shelves",
+   "part def",
+   "51bebf00bf",
+   [
+    "part of SystemContext",
+    "specializes Environment",
+    "connected to DayCareVacuumCleaner"
+   ]
+  ],
+  "Context::SystemContext": [
+   "SystemContext",
+   "part def",
+   "9552bf7208",
+   [
+    "has part chargingStation",
+    "has part classroom",
+    "has part cleaningPersonnel",
+    "has part facilityTechnician",
+    "has part hallway",
+    "has part maintenanceApp",
+    "has part serviceTeam",
+    "has part shelves"
+   ]
+  ],
+  "StakeholderNeeds::StakeholderNeed": [
+   "StakeholderNeed",
+   "requirement def",
+   "c1cb802272",
+   []
+  ],
+  "StakeholderNeeds::ReducedWorkload": [
+   "ReducedWorkload",
+   "requirement",
+   "30c55c968b",
+   [
+    "need of CleaningPersonnel"
+   ]
+  ],
+  "StakeholderNeeds::QuickCleanup": [
+   "QuickCleanup",
+   "requirement",
+   "ad6819e52a",
+   [
+    "need of Teacher"
+   ]
+  ],
+  "StakeholderNeeds::ChildSafety": [
+   "ChildSafety",
+   "requirement",
+   "a15dafb2b4",
+   [
+    "need of Director"
+   ]
+  ],
+  "StakeholderNeeds::ComplianceDocumentation": [
+   "ComplianceDocumentation",
+   "requirement",
+   "1db552d9da",
+   [
+    "need of Director"
+   ]
+  ],
+  "StakeholderNeeds::CostEffectiveness": [
+   "CostEffectiveness",
+   "requirement",
+   "5182ef2874",
+   [
+    "need of Director"
+   ]
+  ],
+  "StakeholderNeeds::MaintenanceCostReduction": [
+   "MaintenanceCostReduction",
+   "requirement",
+   "bf8afc23d0",
+   [
+    "need of Director"
+   ]
+  ],
+  "StakeholderNeeds::TeacherSatisfaction": [
+   "TeacherSatisfaction",
+   "requirement",
+   "8db391d118",
+   [
+    "need of Director"
+   ]
+  ],
+  "StakeholderNeeds::IntuitiveMaintenance": [
+   "IntuitiveMaintenance",
+   "requirement",
+   "b29c272748",
+   [
+    "need of FacilityTechnician"
+   ]
+  ],
+  "StakeholderNeeds::ApplianceSafetyCompliance": [
+   "ApplianceSafetyCompliance",
+   "requirement",
+   "ee9d3f368d",
+   [
+    "need of ProductSafetyAuthority"
+   ]
+  ],
+  "StakeholderNeeds::RepairInstructions": [
+   "RepairInstructions",
+   "requirement",
+   "3478277381",
+   [
+    "need of ServiceTeam"
+   ]
+  ],
+  "StakeholderNeeds::FaultIdentification": [
+   "FaultIdentification",
+   "requirement",
+   "e391da3319",
+   [
+    "need of ServiceTeam"
+   ]
+  ],
+  "StakeholderNeeds::RemoteDiagnostics": [
+   "RemoteDiagnostics",
+   "requirement",
+   "25d8d68c0e",
+   [
+    "need of ServiceTeam"
+   ]
+  ],
+  "StakeholderNeeds::RemoteGuidance": [
+   "RemoteGuidance",
+   "requirement",
+   "0679927340",
+   [
+    "need of ServiceTeam"
+   ]
+  ],
+  "StakeholderNeeds::RemoteMonitoring": [
+   "RemoteMonitoring",
+   "requirement",
+   "4a00a037e5",
+   [
+    "need of ServiceTeam"
+   ]
+  ],
+  "Stakeholders::Stakeholder": [
+   "Stakeholder",
+   "part def",
+   "bc16dab734",
+   []
+  ],
+  "Stakeholders::Customer": [
+   "Customer",
+   "part def",
+   "31471f0345",
+   [
+    "specializes Stakeholder"
+   ]
+  ],
+  "Stakeholders::InternalStakeholder": [
+   "InternalStakeholder",
+   "part def",
+   "0fcbf23812",
+   [
+    "specializes Stakeholder"
+   ]
+  ],
+  "Stakeholders::RegulatoryStakeholder": [
+   "RegulatoryStakeholder",
+   "part def",
+   "b54e9e68fe",
+   [
+    "specializes Stakeholder"
+   ]
+  ],
+  "Stakeholders::CleaningPersonnel": [
+   "CleaningPersonnel",
+   "part def",
+   "2b53c7735a",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "specializes Customer",
+    "connected to DayCareVacuumCleaner"
+   ]
+  ],
+  "Stakeholders::Teacher": [
+   "Teacher",
+   "part def",
+   "04b18fb4cd",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "specializes Customer",
+    "connected to DayCareVacuumCleaner"
+   ]
+  ],
+  "Stakeholders::Director": [
+   "Director",
+   "part def",
+   "8f9db91333",
+   [
+    "part of OperationalContext",
+    "specializes Customer"
+   ]
+  ],
+  "Stakeholders::FacilityTechnician": [
+   "FacilityTechnician",
+   "part def",
+   "6b2a88ca3e",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "specializes Customer",
+    "connected to DayCareVacuumCleaner"
+   ]
+  ],
+  "Stakeholders::ProductSafetyAuthority": [
+   "ProductSafetyAuthority",
+   "part def",
+   "959fd33b71",
+   [
+    "part of OperationalContext",
+    "specializes RegulatoryStakeholder"
+   ]
+  ],
+  "Stakeholders::ServiceTeam": [
+   "ServiceTeam",
+   "part def",
+   "6ff40c233a",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "specializes InternalStakeholder",
+    "connected to DayCareVacuumCleaner"
+   ]
+  ],
+  "Stakeholders::ProductManager": [
+   "ProductManager",
+   "part def",
+   "161fa6cd59",
+   [
+    "part of OperationalContext",
+    "specializes InternalStakeholder"
+   ]
+  ],
+  "Stakeholders::MechanicalEngineer": [
+   "MechanicalEngineer",
+   "part def",
+   "b938e60b39",
+   [
+    "part of OperationalContext",
+    "specializes InternalStakeholder"
+   ]
+  ],
+  "Stakeholders::SoftwareEngineer": [
+   "SoftwareEngineer",
+   "part def",
+   "30a3c887d6",
+   [
+    "part of OperationalContext",
+    "specializes InternalStakeholder"
+   ]
+  ],
+  "Stakeholders::DayCareVacuumCleaner": [
+   "DayCareVacuumCleaner",
+   "part def",
+   "52a225677f",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "connected to ChargingStation",
+    "connected to Classroom",
+    "connected to CleaningPersonnel",
+    "connected to FacilityTechnician",
+    "connected to Hallway",
+    "connected to MaintenanceApp"
+   ]
+  ],
+  "Stakeholders::OperationalContext": [
+   "OperationalContext",
+   "part def",
+   "fc77b6c3e1",
+   [
+    "has part cleaningPersonnel",
+    "has part dayCareVacuumCleaner",
+    "has part director",
+    "has part facilityTechnician",
+    "has part mechanicalEngineer",
+    "has part productManager",
+    "has part productSafetyAuthority",
+    "has part serviceTeam"
+   ]
+  ],
+  "SystemRequirements::SystemRequirement": [
+   "SystemRequirement",
+   "requirement def",
+   "585026292f",
+   []
+  ],
+  "SystemRequirements::AutonomousCleanup": [
+   "AutonomousCleanup",
+   "requirement",
+   "19d91427bd",
+   [
+    "derived from QuickCleanup"
+   ]
+  ],
+  "SystemRequirements::EfficientCleaning": [
+   "EfficientCleaning",
+   "requirement",
+   "968aa15e0f",
+   [
+    "derived from ReducedWorkload"
+   ]
+  ],
+  "SystemRequirements::ToyDetection": [
+   "ToyDetection",
+   "requirement",
+   "13e067eaf5",
+   [
+    "derived from QuickCleanup"
+   ]
+  ],
+  "SystemRequirements::SafetyHazardDetection": [
+   "SafetyHazardDetection",
+   "requirement",
+   "68f1b5d5e6",
+   [
+    "derived from ChildSafety"
+   ]
+  ],
+  "SystemRequirements::DefectDocumentation": [
+   "DefectDocumentation",
+   "requirement",
+   "0fcf6c44d5",
+   [
+    "derived from ComplianceDocumentation"
+   ]
+  ],
+  "SystemRequirements::IntuitiveParts": [
+   "IntuitiveParts",
+   "requirement",
+   "40b6007617",
+   [
+    "derived from IntuitiveMaintenance"
+   ]
+  ],
+  "SystemRequirements::QuarterlyMaintenance": [
+   "QuarterlyMaintenance",
+   "requirement",
+   "be8a1ae5dc",
+   [
+    "derived from IntuitiveMaintenance"
+   ]
+  ],
+  "SystemRequirements::ServiceRepairGuide": [
+   "ServiceRepairGuide",
+   "requirement",
+   "2aa209cc17",
+   [
+    "derived from RepairInstructions"
+   ]
+  ],
+  "SystemRequirements::FaultDiagnosis": [
+   "FaultDiagnosis",
+   "requirement",
+   "660c0a59d9",
+   [
+    "derived from FaultIdentification"
+   ]
+  ],
+  "SystemRequirements::RemoteTroubleshooting": [
+   "RemoteTroubleshooting",
+   "requirement",
+   "05f31bec4c",
+   [
+    "derived from RemoteGuidance"
+   ]
+  ],
+  "SystemRequirements::CostEffective": [
+   "CostEffective",
+   "requirement",
+   "00ec284b14",
+   [
+    "derived from CostEffectiveness"
+   ]
+  ],
+  "SystemRequirements::TeacherWorkloadReduction": [
+   "TeacherWorkloadReduction",
+   "requirement",
+   "11223afd08",
+   [
+    "derived from TeacherSatisfaction"
+   ]
+  ],
+  "SystemRequirements::RemoteFaultReadout": [
+   "RemoteFaultReadout",
+   "requirement",
+   "a429988c35",
+   [
+    "derived from RemoteDiagnostics"
+   ]
+  ],
+  "SystemRequirements::RemoteStatusReporting": [
+   "RemoteStatusReporting",
+   "requirement",
+   "1c6c1c322e",
+   [
+    "derived from RemoteMonitoring"
+   ]
+  ],
+  "SystemRequirements::ToolFreeWearParts": [
+   "ToolFreeWearParts",
+   "requirement",
+   "200ba6d680",
+   [
+    "derived from MaintenanceCostReduction"
+   ]
+  ],
+  "SystemRequirements::ApplianceSafetyStandard": [
+   "ApplianceSafetyStandard",
+   "requirement",
+   "d790cce6a0",
+   [
+    "derived from ApplianceSafetyCompliance"
+   ]
+  ]
+ }
+}

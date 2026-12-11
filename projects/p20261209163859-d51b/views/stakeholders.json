@@ -75,16 +75,16 @@
       "y": 1120
     },
     "Stakeholders::FacilityTechnician": {
-      "x": 40,
-      "y": 1300
+      "x": 69,
+      "y": 1259
     },
     "StakeholderNeeds::IntuitiveMaintenance": {
       "x": 480,
       "y": 1300
     },
     "Stakeholders::ProductSafetyAuthority": {
-      "x": 39,
-      "y": 1509
+      "x": 60,
+      "y": 1488
     },
     "StakeholderNeeds::ApplianceSafetyCompliance": {
       "x": 469,
@@ -93,9 +93,9 @@
   },
   "hiddenEdges": [],
   "view": {
-    "tx": 354.9328472203078,
-    "ty": -536.1430749414742,
-    "s": 0.770005873149762
+    "tx": 487.75746607311726,
+    "ty": 34.53057941512975,
+    "s": 0.48657844990548205
   },
   "options": {
     "attrs": true,
