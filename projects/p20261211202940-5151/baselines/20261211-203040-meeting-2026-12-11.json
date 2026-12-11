@@ -1,0 +1,97 @@
+{
+ "version": 1,
+ "name": "Meeting 2026-12-11",
+ "at": "2026-12-11T20:30:40Z",
+ "status": {
+  "elements": 11,
+  "stakeholders": {
+   "total": 0,
+   "done": 0
+  },
+  "needs": {
+   "total": 0,
+   "done": 0
+  },
+  "satisfied": {
+   "total": 0,
+   "done": 0
+  },
+  "verified": {
+   "total": 0,
+   "done": 0
+  },
+  "warnings": 0
+ },
+ "snapshot": {
+  "InfusionPumpExample::InfusionPump": [
+   "InfusionPump",
+   "part def",
+   "e15f901204",
+   []
+  ],
+  "InfusionPumpExample::Patient": [
+   "Patient",
+   "part def",
+   "711d35a83d",
+   []
+  ],
+  "InfusionPumpExample::Clinician": [
+   "Clinician",
+   "part def",
+   "a6fd983d12",
+   []
+  ],
+  "InfusionPumpExample::evStartInfusion": [
+   "evStartInfusion",
+   "item",
+   "6382cd3aaf",
+   []
+  ],
+  "InfusionPumpExample::evLowPower": [
+   "evLowPower",
+   "item",
+   "c4b2210b9b",
+   []
+  ],
+  "InfusionPumpExample::evInfusionComplete": [
+   "evInfusionComplete",
+   "item",
+   "a1fa5bc726",
+   []
+  ],
+  "InfusionPumpExample::evPowerRestored": [
+   "evPowerRestored",
+   "item",
+   "d00a26c3b9",
+   []
+  ],
+  "InfusionPumpExample::InfuseMedicationUC": [
+   "InfuseMedicationUC",
+   "use case",
+   "6f808ea6fc",
+   [
+    "involves Clinician",
+    "involves InfusionPump",
+    "involves Patient"
+   ]
+  ],
+  "InfusionPumpExample::InfuseMedicationUC::Infusing": [
+   "Infusing",
+   "state",
+   "c6d11b6311",
+   []
+  ],
+  "InfusionPumpExample::InfuseMedicationUC::LowPowerHandling": [
+   "LowPowerHandling",
+   "state",
+   "701bd8a6f6",
+   []
+  ],
+  "InfusionPumpExample::InfuseMedicationUC::Completed": [
+   "Completed",
+   "state",
+   "61b98a0467",
+   []
+  ]
+ }
+}
