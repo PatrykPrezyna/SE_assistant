@@ -214,14 +214,18 @@ call the `validate` tool with `{ "code": "<file contents>" }`.
 ## Hosting for a team
 
 The same explorer can run in the cloud, so teammates just open a URL and
-sign in with GitHub, with nothing to install. The container clones the
-*model* repo, pulls teammates' pushes about every 30 s, and turns every View
-save into a commit on `main` authored by whoever saved it. Signing in
+sign in with GitHub, with nothing to install. The blueprint serves **this
+repository**: the container clones it at startup, so every project under
+`projects/` is on the site, and pulls new pushes about every 30 s. Saves
+are autosaved to `main` every 5 minutes (`AUTOSAVE_MINUTES`); **Set
+baseline** and **Save version** commit at once with a name, and the page
+reminds you to save a version after 5 minutes of unnamed changes
+(`REMIND_MINUTES`). Set `AUTOSAVE_MINUTES=0` to commit every save instead. Signing in
 creates nothing: it opens the project that browser last had open, or
 shows the list of projects under `projects/` in that repo, where **New
 project** starts one. Files already in the
-repo (the spine-cooling model, in the current deployment) stay reachable
-as **Cool Spine**, and a save there is committed like any other project.
+repo root (none in this repository; the spine-cooling model in
+`cool-spine-model`) stay reachable as **Cool Spine**, and a save there is committed like any other project.
 If `projects/peritasai/` is missing, the first boot creates that project
 and commits it. *Hosted mode* and
 *Projects* in
@@ -235,7 +239,7 @@ Cloud Run) with the same environment variables.
 2. **Create a token the server uses to pull and push the model repo.**
    GitHub → Settings → Developer settings → Personal access tokens →
    *Fine-grained tokens* → Generate. Repository access: *Only select
-   repositories* → the **model** repo (e.g. `cool-spine-model`).
+   repositories* → the repo `GITHUB_REPO` names (this repo, `SE_assistant`).
    Permissions → Repository → **Contents: Read and write** (Metadata: read
    is added automatically). Copy the token and note its expiry date, because
    the server stops syncing when it expires.
@@ -277,11 +281,14 @@ Cloud Run) with the same environment variables.
    Anonymous mode (`ALLOW_ANONYMOUS=1`) has no session cookie, so it
    cannot unlock a project while its password is set.
 
-   `SESSION_SECRET` is generated for you. `GITHUB_REPO` (default
-   `PatrykPrezyna/cool-spine-model`), `MODEL_PATH` (default `.`, the repo
-   root) and `GITHUB_BRANCH` are set in `render.yaml`. Click **Apply**.
+   `SESSION_SECRET` is generated for you. `GITHUB_REPO` (this repo,
+   `PatrykPrezyna/SE_assistant`), `MODEL_PATH` (`.`, the repo root),
+   `GITHUB_BRANCH`, `AUTOSAVE_MINUTES` and `REMIND_MINUTES` are set in
+   `render.yaml`. Click **Apply**. A service created before this change
+   keeps the values in its dashboard: change `GITHUB_REPO` there and add
+   the two `*_MINUTES` variables.
 5. **Check it.** The deploy log ends with `Serving
-   PatrykPrezyna/cool-spine-model:. on port 8080`. Open the URL: the
+   PatrykPrezyna/SE_assistant:. on port 8080`. Open the URL: the
    sign-in page asks for a name (guest) or offers **Sign in with GitHub**,
    and then you land on the explorer's home page.
 6. **Invite teammates.** Model repo → Settings → Collaborators → *Add
@@ -290,9 +297,9 @@ Cloud Run) with the same environment variables.
 
 Living with it:
 
-- **Pull before editing Views locally.** Saves in the hosted explorer are
-  pushed to `main`, so run `git pull` before you edit Views on your own
-  machine.
+- **Pull before editing locally.** The hosted explorer pushes to `main`
+  of this repo (autosaves, baselines, Save version), so run `git pull`
+  before you edit projects or push from your own machine.
 - **Changing the model needs no redeploy.** Push `.sysml` edits as usual; the
   hosted explorer picks them up on the next refresh. Only changes to the
   explorer itself (`src/`, `Dockerfile`, `pyproject.toml`) trigger a rebuild.
@@ -300,8 +307,8 @@ Living with it:
   the last save wins.
 - **Free plan.** The service sleeps after 15 min idle, and the next visitor
   waits about a minute for it to wake. Render's *Starter* plan keeps it
-  awake. Nothing is lost while it sleeps, because every save is already in
-  git.
+  awake. Before it sleeps, Render stops the server, which autosaves and
+  pushes what is pending, so nothing is lost.
 - **Several models.** Create one service per model, each with its own
   `GITHUB_REPO`/`MODEL_PATH`, URL, and OAuth app.
 
@@ -309,7 +316,7 @@ Try the container locally before deploying:
 
 ```
 docker build -t system-explorer .
-docker run --rm -p 8080:8080 -e GITHUB_REPO=PatrykPrezyna/cool-spine-model \
+docker run --rm -p 8080:8080 -e GITHUB_REPO=PatrykPrezyna/SE_assistant \
   -e MODEL_PATH=. -e GITHUB_TOKEN=<token> -e ALLOW_ANONYMOUS=1 system-explorer
 ```
 

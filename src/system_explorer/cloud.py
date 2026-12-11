@@ -89,13 +89,22 @@ class GitSync:
     """
 
     def __init__(self, remote, repo_dir: Path, branch="main", token=None,
-                 pull_interval=30.0, async_push=True):
+                 pull_interval=30.0, async_push=True, autosave_seconds=0,
+                 remind_seconds=300):
         self.remote = remote
         self.repo_dir = Path(repo_dir)
         self.branch = branch
         self.token = token
         self.pull_interval = pull_interval
         self.async_push = async_push
+        # Deferred commits (spec 0082): with autosave_seconds > 0 a save
+        # is only recorded; autosave(), a baseline, or a named save
+        # commits it. 0 keeps the commit-every-save behavior.
+        self.autosave_seconds = float(autosave_seconds or 0)
+        self.remind_seconds = float(remind_seconds)
+        self._pending = {}    # repo-relative path -> scope
+        self._scopes = {}     # scope -> {"since", "notes", "autosaved"}
+        self._autosave_timer = None
         self._lock = threading.RLock()  # serializes every git command
         self._last_pull = 0.0
         self._push_pending = False
@@ -160,16 +169,27 @@ class GitSync:
                 print(f"warning: git pull failed: {res.stderr.strip()}",
                       file=sys.stderr)
 
-    def commit_and_push(self, paths, message, user=None):
-        """Commit `paths` (written or deleted) as `user`, then push."""
+    def _rel(self, path):
+        return str(Path(path).resolve().relative_to(self.repo_dir.resolve()))
+
+    def commit_and_push(self, paths, message, user=None, allow_empty=False,
+                        push_now=False):
+        """Commit `paths` (written or deleted) as `user`, then push.
+
+        Returns True when a commit was made. `allow_empty` commits the
+        message even when nothing changed (a named save after an
+        autosave, spec 0082). `push_now` skips the push timer.
+        """
         with self._lock:
-            rel = [str(Path(p).resolve().relative_to(self.repo_dir.resolve()))
-                   for p in paths]
-            self._git("add", "-A", "--", *rel)
+            rel = [self._rel(p) for p in paths]
+            if rel:
+                self._git("add", "-A", "--", *rel)
             staged = self._git("diff", "--cached", "--quiet", check=False)
-            if staged.returncode == 0:
-                return  # saved content identical to what's committed
+            if staged.returncode == 0 and not allow_empty:
+                return False  # saved content identical to what's committed
             args = ["commit", "-q", "-m", message]
+            if staged.returncode == 0:
+                args.append("--allow-empty")
             if user and user.get("guest"):
                 name = clean_guest_name(user.get("name")) or "Guest"
                 args += ["--author", f"{name} (guest) <{GUEST_EMAIL}>"]
@@ -177,10 +197,140 @@ class GitSync:
                 args += ["--author", f"{user.get('name') or user['login']} "
                                      f"<{_noreply_email(user)}>"]
             self._git(*args)
-        if self.async_push:
+        if self.async_push and not push_now:
             self._schedule_push()
         else:
             self.push()
+        return True
+
+    # -- deferred commits (spec 0082) ------------------------------------
+
+    @property
+    def deferred(self):
+        return self.autosave_seconds > 0
+
+    def _changed(self, rel):
+        """Paths among `rel` whose working copy differs from HEAD."""
+        if not rel:
+            return []
+        res = self._git("status", "--porcelain", "--untracked-files=all",
+                        "--", *rel, check=False)
+        return [line for line in res.stdout.splitlines() if line.strip()]
+
+    def record(self, paths, message, user=None, scope=""):
+        """A deferred save: remember the files, commit nothing yet."""
+        with self._lock:
+            rel = [self._rel(p) for p in paths]
+            if not self._changed(rel):
+                return False  # saved content identical to what's committed
+            for r in rel:
+                self._pending[r] = scope
+            state = self._scopes.setdefault(
+                scope, {"since": time.time(), "notes": [], "autosaved": False})
+            who = ""
+            if user:
+                who = user.get("name") or user.get("login") or ""
+            note = f"{message} ({who})" if who else message
+            if note not in state["notes"]:
+                state["notes"].append(note)
+            return True
+
+    def _scope_pending(self, scope):
+        return [r for r, s in self._pending.items() if s == scope]
+
+    def commit_scope(self, scope, paths, message, user=None):
+        """A named commit: `paths` plus the scope's pending files, now.
+
+        Ends the scope's unnamed changes. When everything was already
+        autosaved, the commit is empty and carries only the message.
+        """
+        with self._lock:
+            rel = [self._rel(p) for p in paths] + self._scope_pending(scope)
+            state = self._scopes.get(scope)
+            had_unnamed = bool(state and state["autosaved"])
+            files = [self.repo_dir / r for r in dict.fromkeys(rel)]
+            made = self.commit_and_push(files, message, user,
+                                        allow_empty=had_unnamed and not paths,
+                                        push_now=True)
+            for r in rel:
+                self._pending.pop(r, None)
+            self._scopes.pop(scope, None)
+            return made
+
+    def autosave(self):
+        """Commit every pending file as the bot, and push. True if it did."""
+        with self._lock:
+            if not self._pending:
+                if self._ahead():
+                    self.push()  # an earlier push failed: try again
+                return False
+            rel = list(self._pending)
+            notes = []
+            for scope in dict.fromkeys(self._pending.values()):
+                state = self._scopes.get(scope)
+                if state:
+                    notes += state["notes"]
+                    state["notes"] = []
+            count = len(self._changed(rel))
+            body = "\n".join(f"- {n}" for n in notes)
+            message = f"Autosave: {count} change(s)"
+            if body:
+                message += "\n\n" + body
+            scopes = list(dict.fromkeys(self._pending.values()))
+            self._pending.clear()  # committed below, or nothing to commit
+            made = self.commit_and_push([self.repo_dir / r for r in rel],
+                                        message, None, push_now=True)
+            for scope in scopes:
+                if scope in self._scopes:
+                    if made:
+                        self._scopes[scope]["autosaved"] = True
+                    elif not self._scopes[scope]["autosaved"]:
+                        self._scopes.pop(scope)  # reverted: nothing to name
+            return made
+
+    def _ahead(self):
+        res = self._git("rev-list", "--count", f"origin/{self.branch}..HEAD",
+                        check=False)
+        return res.returncode == 0 and res.stdout.strip() not in ("", "0")
+
+    def save_status(self, scope):
+        """What the page needs to remind about unnamed changes."""
+        with self._lock:
+            state = self._scopes.get(scope)
+            pending = bool(self._scope_pending(scope))
+            if state and not pending and not state["autosaved"]:
+                # reverted to what is committed: nothing left to name
+                self._scopes.pop(scope, None)
+                state = None
+            return {
+                "deferred": self.deferred,
+                "pending": pending,
+                "unnamedSeconds": (time.time() - state["since"]) if state else None,
+                "remindSeconds": self.remind_seconds,
+            }
+
+    def start_autosave(self):
+        """Run autosave() every autosave_seconds, on a daemon timer."""
+        if not self.deferred:
+            return
+
+        def tick():
+            try:
+                self.autosave()
+            except RuntimeError as exc:
+                print(f"warning: autosave failed: {exc}", file=sys.stderr)
+            self.start_autosave()
+
+        timer = threading.Timer(self.autosave_seconds, tick)
+        timer.daemon = True
+        self._autosave_timer = timer
+        timer.start()
+
+    def stop_autosave(self):
+        timer = self._autosave_timer
+        self._autosave_timer = None
+        if timer is not None:
+            timer.cancel()
 
     def _schedule_push(self):
         # a burst of saves (switching Views auto-saves) becomes one push
@@ -212,7 +362,14 @@ class GitSync:
         The commit sits in the container until the push. Render sends
         SIGTERM and then drops the disk, so shutdown calls this before
         the process exits. A push that has already started is waited on.
+        Deferred saves (spec 0082) are autosaved first.
         """
+        if self.deferred:
+            self.stop_autosave()
+            try:
+                self.autosave()
+            except RuntimeError as exc:
+                print(f"warning: {exc}", file=sys.stderr)
         with self._push_lock:
             timer = self._push_timer
             pending = self._push_pending
@@ -593,6 +750,17 @@ def _env(name, default=None, required=False):
     return value
 
 
+def _minutes(name, default):
+    """An environment variable in minutes, as seconds (spec 0082)."""
+    raw = (_env(name, "") or "").strip()
+    try:
+        value = float(raw) if raw else float(default)
+    except ValueError:
+        print(f"warning: {name} is not a number; using {default}", flush=True)
+        value = float(default)
+    return max(value, 0.0) * 60
+
+
 def serve_until_stopped(server, sync):
     """Serve until the process is asked to stop, then flush a waiting push.
 
@@ -641,9 +809,20 @@ def cloud_main():
     port = int(_env("PORT", "8080"))
 
     sync = GitSync(remote, work_dir, branch, token,
-                   pull_interval=float(_env("PULL_INTERVAL", "30")))
+                   pull_interval=float(_env("PULL_INTERVAL", "30")),
+                   autosave_seconds=_minutes("AUTOSAVE_MINUTES", 0),
+                   remind_seconds=_minutes("REMIND_MINUTES", 5))
     print(f"Cloning {repo}@{branch} ...", flush=True)
     sync.clone_or_update()
+    if sync.deferred:
+        # spec 0082: saves wait for an autosave, a baseline, or Save version
+        print(f"Deferred commits: autosave every "
+              f"{sync.autosave_seconds / 60:g} min, reminder after "
+              f"{sync.remind_seconds / 60:g} min", flush=True)
+        sync.start_autosave()
+    else:
+        print("Every save is committed and pushed "
+              "(set AUTOSAVE_MINUTES to defer)", flush=True)
 
     folder = (work_dir / model_path).resolve()
     try:

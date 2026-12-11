@@ -864,6 +864,7 @@
   </div>
   <button id="warnBtn" style="display:none" title="Model validation warnings — click to show/hide"></button>
   <span class="grow"></span>
+  <button id="saveVersionBtn" type="button" hidden title="Commit this project's changes to the repository with a message">Save version</button>
   <button id="reviewBtn" type="button" hidden title="Answer the review questions and send them by e-mail">Review</button>
   <button id="assistantToggle" title="Open the SE assistant chat">Chat</button>
   <button id="expertBtn" aria-pressed="false" title="Expert mode — element tree, Display, More, Save and Revert">Expert</button>
@@ -7791,6 +7792,84 @@ async function sendReview() {
 
 document.getElementById("reviewBtn").addEventListener("click", openReviewForm);
 loadReviewConfig();
+
+// Spec 0082: hosted saves are deferred. They are autosaved every few
+// minutes; a baseline or Save version commits them with a name. After
+// REMIND_MINUTES of changes without a name, the page asks for a message.
+const SAVE_STATUS_POLL_MS = 30000;
+let saveStatus = null;
+let saveReminderSnoozedUntil = 0;
+
+function renderSaveStatus() {
+  const btn = document.getElementById("saveVersionBtn");
+  if (!saveStatus || !saveStatus.deferred) { btn.hidden = true; return; }
+  btn.hidden = false;
+  const unnamed = saveStatus.unnamedSeconds != null;
+  btn.textContent = unnamed ? "Save version \u2022" : "Save version";
+  btn.title = unnamed
+    ? "Changes not saved with a message yet (they are autosaved). Click to save a version."
+    : "No changes since the last saved version or baseline.";
+}
+
+async function loadSaveStatus() {
+  try {
+    const res = await fetch("/api/save-status");
+    if (!res.ok) return null;
+    saveStatus = await res.json();
+  } catch (err) { return null; }
+  renderSaveStatus();
+  return saveStatus;
+}
+
+function openSaveVersion(reminder) {
+  formModal("Save version", [
+    { id: "message", label: "What did you change?", value: "",
+      required: "Write a short message about the changes." },
+  ], async values => {
+    try {
+      const res = await fetch("/api/save-version", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: values.message }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        flash((data && data.error) || "The version could not be saved.");
+        return;
+      }
+      saveStatus = data;
+      renderSaveStatus();
+      flash("Version saved to the repository");
+    } catch (err) { flash("The version could not be saved."); }
+  }, values => (values.message.length > 200
+    ? { field: "message", message: "The message is longer than 200 characters." } : null));
+  if (reminder) {
+    const minutes = Math.round((saveStatus.unnamedSeconds || 0) / 60);
+    modalBody.insertAdjacentHTML("afterbegin",
+      `<p id="saveReminder" style="margin:0 0 8px">You have changed this project for `
+      + `${minutes} min without saving a version. The changes are only autosaved. `
+      + `Write what you changed to save them permanently.</p>`);
+  }
+}
+
+async function pollSaveStatus() {
+  const data = await loadSaveStatus();
+  if (data && !data.deferred) return;  // local tool, or commit-every-save
+  if (!data) { setTimeout(pollSaveStatus, SAVE_STATUS_POLL_MS); return; }
+  const due = data.unnamedSeconds != null
+    && data.unnamedSeconds >= (data.remindSeconds || 300);
+  if (due && Date.now() >= saveReminderSnoozedUntil
+      && modalOverlay.classList.contains("hidden")) {
+    // Cancel waits another REMIND_MINUTES before asking again
+    saveReminderSnoozedUntil = Date.now() + (data.remindSeconds || 300) * 1000;
+    openSaveVersion(true);
+  }
+  setTimeout(pollSaveStatus, SAVE_STATUS_POLL_MS);
+}
+
+document.getElementById("saveVersionBtn").addEventListener("click",
+  () => openSaveVersion(false));
+pollSaveStatus();
 
 init();
 </script>

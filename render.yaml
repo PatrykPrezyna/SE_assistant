@@ -9,21 +9,32 @@ services:
     dockerContext: .
     plan: free
     healthCheckPath: /healthz
-    # the container clones the model repo itself, so only changes to the
-    # explorer trigger a redeploy, never model edits
+    # The container clones this repository at startup and serves its
+    # projects/ folder (spec 0082), so only changes to the explorer
+    # trigger a redeploy, never project edits or the server's own commits.
     buildFilter:
       paths:
         - src/**
         - Dockerfile
         - pyproject.toml
     envVars:
-      # the model repo (not this one); GITHUB_TOKEN must have access to it
+      # this repository; GITHUB_TOKEN must be able to push to it
       - key: GITHUB_REPO
-        value: PatrykPrezyna/cool-spine-model
+        value: PatrykPrezyna/SE_assistant
       - key: GITHUB_BRANCH
         value: main
+      # the repository root is the workspace: projects live in projects/
       - key: MODEL_PATH
         value: "."
+      # Deferred commits (spec 0082): saves are committed as "Autosave"
+      # every AUTOSAVE_MINUTES; Set baseline and Save version commit at
+      # once with a name. After REMIND_MINUTES of changes without a name
+      # the page asks for a commit message. AUTOSAVE_MINUTES=0 commits
+      # every save instead.
+      - key: AUTOSAVE_MINUTES
+        value: "5"
+      - key: REMIND_MINUTES
+        value: "5"
       - key: PUBLIC_URL
         sync: false
       - key: GITHUB_TOKEN

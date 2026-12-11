@@ -1423,7 +1423,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 cloud.sync.pull()  # throttled: picks up teammates' pushes
             return False
 
-        def _saved(self, paths, message):
+        def _saved(self, paths, message, named=False):
             # A project save stays inside projects/<id>/. A Cool Spine save
             # stays inside the workspace root and does not touch projects/.
             # Either way the path cannot leave the open model folder.
@@ -1436,8 +1436,79 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 )
                 for path in paths:
                     check(path)
-            if cloud is not None:
-                cloud.sync.commit_and_push(paths, message, self.user)
+            if cloud is None:
+                return
+            sync = cloud.sync
+            if not getattr(sync, "deferred", False):
+                sync.commit_and_push(paths, message, self.user)
+                return
+            # Deferred commits (spec 0082): a baseline commits its project
+            # at once; any other save waits for autosave or Save version.
+            by_scope = {}
+            for path in paths:
+                by_scope.setdefault(self._scope_of(path), []).append(path)
+            for scope, group in by_scope.items():
+                if named:
+                    sync.commit_scope(scope, group, message, self.user)
+                else:
+                    sync.record(group, message, self.user, scope)
+
+        def _scope_of(self, path):
+            """`projects/<id>` for a project file, "" for anything else."""
+            if library is not None:
+                try:
+                    rel = Path(path).resolve().relative_to(
+                        library.projects_dir.resolve())
+                except ValueError:
+                    return ""
+                if rel.parts:
+                    return f"projects/{rel.parts[0]}"
+            return ""
+
+        def _current_scope(self):
+            if self.model_folder is None:
+                return None
+            return self._scope_of(Path(self.model_folder) / "_")
+
+        def _save_status(self):
+            sync = cloud.sync if cloud is not None else None
+            if sync is None or not getattr(sync, "deferred", False):
+                return {"deferred": False, "pending": False,
+                        "unnamedSeconds": None, "remindSeconds": None}
+            scope = self._current_scope()
+            if scope is None:  # no project open yet: keep the page polling
+                return {"deferred": True, "pending": False,
+                        "unnamedSeconds": None,
+                        "remindSeconds": sync.remind_seconds}
+            return sync.save_status(scope)
+
+        def _save_version(self):
+            """POST /api/save-version: commit the open project with a message."""
+            sync = cloud.sync if cloud is not None else None
+            scope = self._current_scope()
+            if sync is None or not getattr(sync, "deferred", False) or scope is None:
+                self.send_error(409, "saves are not deferred here")
+                return
+            try:
+                body = self._read_json_body(want_object=True)
+            except BadRequestBody as exc:
+                self._reject_body(exc, "/api/save-version")
+                return
+            message = " ".join(str(body.get("message") or "").split())[:200]
+            if not message:
+                self._send(json.dumps({"ok": False,
+                                       "error": "Write what you changed."}),
+                           status=400)
+                return
+            try:
+                made = sync.commit_scope(scope, [], message, self.user)
+            except RuntimeError as exc:
+                self._send(json.dumps({"ok": False, "error": str(exc)}),
+                           status=502)
+                return
+            result = self._save_status()
+            result.update({"ok": True, "committed": bool(made)})
+            self._send(json.dumps(result))
 
         def _view_path(self, view_id):
             if not view_id or not RE_VIEW_ID.match(view_id):
@@ -2204,6 +2275,8 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 self._send(json.dumps(self._projects_payload()))
             elif path == "/api/review":
                 self._send(json.dumps(review.review_config(review_email)))
+            elif path == "/api/save-status":
+                self._send(json.dumps(self._save_status()))
             elif path == "/api/session" and assistant_settings:
                 if not self._check_assistant_auth():
                     self.send_error(401, "Authentication required")
@@ -2475,6 +2548,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             if self._project_is_locked():
                 self._send_locked()
                 return
+            if path == "/api/save-version":
+                self._save_version()
+                return
             chatting = bool(path == "/api/chat" and assistant_settings)
             writing = chatting or path in (
                 "/api/layout", "/api/views", "/api/model/edit", "/api/activity",
@@ -2624,6 +2700,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 # connector's report and a person's edit do not collide
                 since = None
                 written = []
+                named = False
                 try:
                     if body.get("op") == "picture":
                         # a picture dropped on the page (spec 0051): the
@@ -2648,6 +2725,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                             self.model_folder, body.get("name"), model)
                         since = record["id"]
                         message = f"Set baseline {record['name']}"
+                        named = True  # commits at once (spec 0082)
                     elif (body.get("op") == "describe" and "summary" in body
                           and system_element.name_of(self.model_folder)
                           and overview.system_info(
@@ -2675,7 +2753,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     self._send(json.dumps({"ok": False, "error": str(exc)}),
                                status=400)
                     return
-                self._saved(written + [target], message)
+                self._saved(written + [target], message, named=named)
                 result = self._overview_payload(since or self._overview_since())
                 result["ok"] = True
                 self._send(json.dumps(self._note_switch(result)))

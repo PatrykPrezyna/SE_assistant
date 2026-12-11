@@ -14854,6 +14854,169 @@ class ProjectCloudTests(unittest.TestCase):
         self.assertEqual((status, body), (200, "peritas-secret-note"))
 
 
+@unittest.skipUnless(shutil.which("git"), "git not found; skipping cloud tests")
+class DeferredCommitTests(unittest.TestCase):
+    """Spec 0082: hosted saves wait for autosave, a baseline or Save version."""
+
+    # the same hosted workspace as ProjectCloudTests, without its tests
+    setUp_hosted = ProjectCloudTests.setUp
+    tearDown = ProjectCloudTests.tearDown
+    request = ProjectCloudTests.request
+    sign_in = ProjectCloudTests.sign_in
+    login = ProjectCloudTests.login
+
+    def setUp(self):
+        self.setUp_hosted()
+        self.sync.autosave_seconds = 300  # deferred; the timer is not started
+        self.sync.remind_seconds = 300
+
+    def remote_subjects(self):
+        return _git(self.bare, "log", "--format=%s", "main").splitlines()
+
+    def status(self, cookie):
+        status, _, body = self.request("GET", "/api/save-status", cookie=cookie)
+        self.assertEqual(status, 200, body)
+        return json.loads(body)
+
+    def save_view(self, cookie, name="Context"):
+        status, _, body = self.request(
+            "PUT", "/api/views/context", {"name": name}, cookie)
+        self.assertEqual(status, 200, body)
+
+    def test_saves_are_pending_until_autosave(self):
+        base = _git(self.bare, "rev-parse", "main")
+        cookie = self.login()
+        self.save_view(cookie)
+        self.assertEqual(_git(self.bare, "rev-parse", "main"), base)
+        info = self.status(cookie)
+        self.assertTrue(info["deferred"])
+        self.assertTrue(info["pending"])
+        self.assertIsNotNone(info["unnamedSeconds"])
+        self.assertEqual(info["remindSeconds"], 300)
+        self.assertTrue(self.sync.autosave())
+        log = _git(self.bare, "log", "-1", "--format=%an|%s%n%b", "main")
+        self.assertTrue(log.startswith(cloud_mod.BOT_NAME + "|Autosave: "), log)
+        self.assertIn("Update view 'Context' (Alice)", log)
+        self.assertIn("Create project", log)
+        info = self.status(cookie)
+        self.assertFalse(info["pending"])
+        # autosave does not name the changes: the reminder still counts
+        self.assertIsNotNone(info["unnamedSeconds"])
+        self.assertFalse(self.sync.autosave())  # nothing left
+
+    def test_baseline_commits_the_project_at_once(self):
+        cookie = self.login()
+        self.save_view(cookie)
+        status, _, body = self.request(
+            "POST", "/api/overview", {"op": "baseline", "name": "Review 1"},
+            cookie)
+        self.assertEqual(status, 200, body)
+        log = _git(self.bare, "log", "-1", "--format=%an|%s", "main").strip()
+        self.assertEqual(log, "Alice|Set baseline Review 1")
+        files = _git(self.bare, "show", "--name-only", "--format=", "main")
+        self.assertIn("views/context.json", files)
+        self.assertIn("project.json", files)
+        info = self.status(cookie)
+        self.assertFalse(info["pending"])
+        self.assertIsNone(info["unnamedSeconds"])
+
+    def test_save_version_names_the_changes(self):
+        cookie = self.login()
+        self.save_view(cookie)
+        status, _, body = self.request(
+            "POST", "/api/save-version", {"message": "  "}, cookie)
+        self.assertEqual(status, 400, body)
+        status, _, body = self.request(
+            "POST", "/api/save-version", {"message": "Draw the context"},
+            cookie)
+        self.assertEqual(status, 200, body)
+        result = json.loads(body)
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["committed"])
+        self.assertIsNone(result["unnamedSeconds"])
+        log = _git(self.bare, "log", "-1", "--format=%an|%s", "main").strip()
+        self.assertEqual(log, "Alice|Draw the context")
+        files = _git(self.bare, "show", "--name-only", "--format=", "main")
+        self.assertIn("views/context.json", files)
+
+    def test_save_version_after_autosave_is_an_empty_commit(self):
+        cookie = self.login()
+        self.save_view(cookie)
+        self.sync.autosave()
+        status, _, body = self.request(
+            "POST", "/api/save-version", {"message": "Context agreed"}, cookie)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(self.remote_subjects()[0], "Context agreed")
+        files = _git(self.bare, "show", "--name-only", "--format=", "main")
+        self.assertEqual(files.strip(), "")
+        self.assertIsNone(self.status(cookie)["unnamedSeconds"])
+        # nothing to name now: no second commit
+        before = self.remote_subjects()
+        status, _, body = self.request(
+            "POST", "/api/save-version", {"message": "Again"}, cookie)
+        self.assertEqual(status, 200, body)
+        self.assertFalse(json.loads(body)["committed"])
+        self.assertEqual(self.remote_subjects(), before)
+
+    def test_unchanged_save_is_not_pending(self):
+        cookie = self.login()
+        self.save_view(cookie)
+        self.request("POST", "/api/save-version", {"message": "Start"}, cookie)
+        _, _, body = self.request("GET", "/api/views/context", cookie=cookie)
+        status, _, _ = self.request(
+            "PUT", "/api/views/context", json.loads(body), cookie)
+        self.assertEqual(status, 200)
+        info = self.status(cookie)
+        self.assertFalse(info["pending"])
+        self.assertIsNone(info["unnamedSeconds"])
+
+    def test_flush_autosaves_pending_files(self):
+        cookie = self.login()
+        self.save_view(cookie)
+        self.sync.flush()
+        self.assertTrue(self.remote_subjects()[0].startswith("Autosave: "))
+        shown = _git(self.bare, "show", "--name-only", "--format=", "main")
+        self.assertIn("views/context.json", shown)
+
+    def test_immediate_mode_reports_not_deferred(self):
+        self.sync.autosave_seconds = 0
+        cookie = self.login()
+        self.assertTrue(self.remote_subjects()[0].startswith("Create project"))
+        self.assertFalse(self.status(cookie)["deferred"])
+        status, _, _ = self.request(
+            "POST", "/api/save-version", {"message": "x"}, cookie)
+        self.assertEqual(status, 409)
+
+    def test_render_blueprint_serves_this_repository(self):
+        text = Path(__file__).resolve().parents[1].joinpath(
+            "render.yaml").read_text(encoding="utf-8")
+        lines = [line.strip() for line in text.splitlines()]
+
+        def value_of(key):
+            idx = lines.index(f"- key: {key}")
+            return lines[idx + 1]
+
+        self.assertEqual(value_of("GITHUB_REPO"),
+                         "value: PatrykPrezyna/SE_assistant")
+        self.assertEqual(value_of("MODEL_PATH"), 'value: "."')
+        self.assertEqual(value_of("AUTOSAVE_MINUTES"), 'value: "5"')
+        self.assertEqual(value_of("REMIND_MINUTES"), 'value: "5"')
+        # the server's own commits to projects/ must not redeploy it
+        filt = text.split("buildFilter:", 1)[1].split("envVars:", 1)[0]
+        self.assertNotIn("projects", filt)
+        old = os.environ.get("AUTOSAVE_MINUTES")
+        try:
+            os.environ["AUTOSAVE_MINUTES"] = "2.5"
+            self.assertEqual(cloud_mod._minutes("AUTOSAVE_MINUTES", 0), 150)
+            os.environ["AUTOSAVE_MINUTES"] = "soon"
+            self.assertEqual(cloud_mod._minutes("AUTOSAVE_MINUTES", 0), 0)
+        finally:
+            if old is None:
+                os.environ.pop("AUTOSAVE_MINUTES", None)
+            else:
+                os.environ["AUTOSAVE_MINUTES"] = old
+
+
 class ProjectCliTests(unittest.TestCase):
     def _serve(self, folder, *extra):
         import socket

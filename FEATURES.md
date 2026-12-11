@@ -1403,7 +1403,9 @@ e-mail.
 `system-explorer-cloud` serves a workspace from a GitHub repo to a whole
 team from a container (`Dockerfile` and `render.yaml`, a ready-made Render
 blueprint, are at the root of this repo; the models live in that repo, under
-`projects/`). Step-by-step setup is in
+`projects/`). The blueprint serves this repository itself (spec 0082): the
+container clones it and opens its `projects/`, so a project committed here
+is on the hosted site, and hosted changes are committed back here. Step-by-step setup is in
 README.md → *Hosting for a team*. The git repo stays the single source of
 truth — the container holds only a disposable clone:
 
@@ -1441,6 +1443,22 @@ truth — the container holds only a disposable clone:
   container disk (REQ-HOST-009). A push rejected because someone else pushed first is retried
   once after a rebase. Concurrent edits to the *same* View are not merged:
   the last save wins.
+- **Deferred commits** (spec 0082, REQ-HOST-015..017) — with
+  `AUTOSAVE_MINUTES` above 0 (the Render blueprint sets 5), a save is
+  written in the container and recorded as pending instead of committed.
+  Every `AUTOSAVE_MINUTES` the pending files are committed as the bot in
+  one `Autosave: N change(s)` commit, whose body lists the saves and who
+  made them, and pushed. **Set baseline** commits the project's pending
+  files with the baseline at once, as the person. **Save version** in the
+  toolbar (hosted, deferred only) asks *What did you change?* and commits
+  the project's pending files with that message as the person; after an
+  autosave the commit is empty and carries only the message. When a
+  project has had changes without a baseline or a Save version for
+  `REMIND_MINUTES` (default 5), the page opens that dialog with a
+  reminder; Cancel asks again after another `REMIND_MINUTES`. The button
+  shows a dot while such changes exist. Shutdown autosaves before it
+  pushes. `GET /api/save-status` and `POST /api/save-version` back the
+  button. Without `AUTOSAVE_MINUTES`, every save is committed as above.
 - **Sign-in** — every page and API request needs a session; signed out, `/`
   redirects to `/auth/login` and the API returns 401. `/auth/login` asks
   for a name and offers **Continue as guest**, with a **Sign in with
