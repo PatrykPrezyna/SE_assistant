@@ -52,7 +52,7 @@ from .projects import (
     read_project_cookie,
 )
 from .request_guard import BadRequestBody, local_refusal, read_json_body
-from . import overview, review, system_element, traceability
+from . import local_git, overview, review, system_element, traceability
 from .version import __version__
 
 # Assistant imports are done on-demand to avoid circular dependencies
@@ -1437,6 +1437,10 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 for path in paths:
                     check(path)
             if cloud is None:
+                if named:
+                    # spec 0085: a local baseline is committed and pushed
+                    self._local_git = local_git.commit_and_push(
+                        self._local_scope(paths), message)
                 return
             sync = cloud.sync
             if not getattr(sync, "deferred", False):
@@ -1452,6 +1456,14 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     sync.commit_scope(scope, group, message, self.user)
                 else:
                     sync.record(group, message, self.user, scope)
+
+        def _local_scope(self, paths):
+            """A project's whole folder; for anything else, the files written."""
+            if library is not None:
+                scopes = {self._scope_of(p) for p in paths}
+                if len(scopes) == 1 and next(iter(scopes)):
+                    return [library.root / next(iter(scopes))]
+            return list(paths)
 
         def _scope_of(self, path):
             """`projects/<id>` for a project file, "" for anything else."""
@@ -2753,9 +2765,12 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     self._send(json.dumps({"ok": False, "error": str(exc)}),
                                status=400)
                     return
+                self._local_git = None
                 self._saved(written + [target], message, named=named)
                 result = self._overview_payload(since or self._overview_since())
                 result["ok"] = True
+                if self._local_git and self._local_git.get("repo"):
+                    result["git"] = self._local_git  # spec 0085
                 self._send(json.dumps(self._note_switch(result)))
                 return
             if path == "/api/layout":
@@ -2989,9 +3004,10 @@ def main():
     )
     ap.add_argument(
         "--review-email", metavar="ADDRESS",
-        default=os.environ.get("REVIEW_EMAIL", ""),
-        help="show the Review form, whose answers are e-mailed to ADDRESS "
-             "(default: the REVIEW_EMAIL environment variable)",
+        default=review.configured_address(os.environ.get("REVIEW_EMAIL")),
+        help="the address the Review form's answers are e-mailed to "
+             "(default: the REVIEW_EMAIL environment variable, else "
+             f"{review.DEFAULT_ADDRESS}; 'off' hides the Review form)",
     )
     args = ap.parse_args()
 
@@ -3064,8 +3080,9 @@ def main():
     except (ImportError, ModuleNotFoundError):
         print("SE assistant module not available; chat panel will be disabled")
 
-    review_email = review.review_address(args.review_email)
-    if args.review_email and not review_email:
+    raw_review = review.configured_address(args.review_email)
+    review_email = review.review_address(raw_review)
+    if raw_review and not review_email:
         print(f"warning: not an e-mail address, Review is off: {args.review_email}")
     elif review_email:
         print(f"Review form on: answers are e-mailed to {review_email}")

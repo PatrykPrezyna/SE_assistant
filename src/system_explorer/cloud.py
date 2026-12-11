@@ -883,7 +883,8 @@ def cloud_main():
         print("SE assistant module not available", flush=True)
     
     # The Review form (spec 0081): the address the reviewers' answers go to.
-    raw_review = _env("REVIEW_EMAIL", "") or ""
+    # Unset means review.DEFAULT_ADDRESS; "off" turns the form off.
+    raw_review = review.configured_address(_env("REVIEW_EMAIL", ""))
     review_email = review.review_address(raw_review)
     if raw_review and not review_email:
         print("warning: REVIEW_EMAIL is not an e-mail address; Review is off",

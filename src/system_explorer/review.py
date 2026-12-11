@@ -48,6 +48,25 @@ ABOUT = (
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+$")
 
+# The thesis's review answers go here unless REVIEW_EMAIL (or
+# --review-email) names another address; "off" turns the form off.
+DEFAULT_ADDRESS = "patryk78@mit.edu"
+
+
+def configured_address(raw):
+    """The address the server is started with: `raw`, or DEFAULT_ADDRESS.
+
+    Unset or blank gives DEFAULT_ADDRESS. "off" (or "0", "none") gives ""
+    and turns the Review form off. Anything else is returned as given and
+    checked by review_address.
+    """
+    text = (raw or "").strip()
+    if not text:
+        return DEFAULT_ADDRESS
+    if text.lower() in ("off", "0", "none"):
+        return ""
+    return text
+
 
 def review_address(raw):
     """The review address, or '' when ``raw`` is not one."""

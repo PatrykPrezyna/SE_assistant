@@ -30,6 +30,9 @@ an e-mail with what is there so far.
     on and send again.
 - With all six answered, the subject and body are as in spec 0081.
 - `POST /api/review/mail` returns `answered` and `total` with the mail.
+- The review address is `patryk78@mit.edu` (`DEFAULT_ADDRESS` in
+  `review.py`) unless `REVIEW_EMAIL` or `--review-email` names another;
+  `off` hides the form. The server still sends no e-mail itself.
 - The answers are still kept in this browser only. Another browser or
   device does not see them, and the server stores nothing (spec 0081).
 
@@ -37,4 +40,5 @@ an e-mail with what is there so far.
 
 - `ReviewTests.test_compose_lists_every_question_and_answer`
 - `ReviewTests.test_progress_mail_names_how_many_are_answered`
+- `ReviewTests.test_unset_address_falls_back_to_the_default_and_off_hides`
 - `ReviewDomTests.test_review_button_opens_the_six_questions`

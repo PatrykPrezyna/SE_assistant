@@ -6802,6 +6802,16 @@ function renderChanges(data, editable, now) {
   }
 }
 
+// Spec 0085: the local explorer commits and pushes a baseline.
+function baselineGitNote(git) {
+  if (!git) return "Baseline set";
+  if (git.pushed) return "Baseline set, committed and pushed";
+  if (git.committed)
+    return "Baseline set and committed. Not pushed: " + (git.error || "git push failed");
+  if (git.error) return "Baseline set. Not committed: " + git.error;
+  return "Baseline set (no changes to commit)";
+}
+
 function setBaseline() {
   const today = new Date().toISOString().slice(0, 10);
   formModal("Set a baseline", [
@@ -6813,7 +6823,7 @@ function setBaseline() {
     if (!data || !data.changes || !data.changes.since) return;
     overviewSince = data.changes.since.id;
     renderOverview();
-    flash("Baseline set");
+    flash(baselineGitNote(data.git));
   }, values => (values.name.length > 80
     ? { field: "name", message: "The name is longer than 80 characters." } : null));
 }

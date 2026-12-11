@@ -27,6 +27,10 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC))
+# Spec 0085: a local baseline commits and pushes. The tests must never do
+# that in the developer's own clone; LocalBaselineGitTests turn it back on
+# inside throwaway repositories.
+os.environ["SYSTEM_EXPLORER_NO_GIT"] = "1"
 from system_explorer import (  # noqa: E402
     __version__,
     make_handler,
@@ -13018,6 +13022,16 @@ class DeepLinkDomTests(unittest.TestCase):
 class ReviewTests(unittest.TestCase):
     """Spec 0081: the review form's questions and the e-mail it composes."""
 
+    def test_unset_address_falls_back_to_the_default_and_off_hides(self):
+        from system_explorer import review as review_mod
+        self.assertTrue(review_mod.review_address(review_mod.DEFAULT_ADDRESS))
+        for unset in (None, "", "   "):
+            self.assertEqual(review_mod.configured_address(unset),
+                             review_mod.DEFAULT_ADDRESS)
+        for off in ("off", "OFF", "0", "none"):
+            self.assertEqual(review_mod.configured_address(off), "")
+        self.assertEqual(review_mod.configured_address(" a@b.org "), "a@b.org")
+
     def test_progress_mail_names_how_many_are_answered(self):
         from system_explorer import review as review_mod
         partial = review_mod.compose(
@@ -14908,6 +14922,92 @@ class ProjectCloudTests(unittest.TestCase):
         status, _, body = self.request(
             "GET", "/api/doc?path=projects/peritasai/notes.md", cookie=root)
         self.assertEqual((status, body), (200, "peritas-secret-note"))
+
+
+@unittest.skipUnless(shutil.which("git"), "git not found")
+class LocalBaselineGitTests(unittest.TestCase):
+    """Spec 0085: Set baseline in the local explorer commits and pushes."""
+
+    def setUp(self):
+        from unittest.mock import patch
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.bare = root / "remote.git"
+        _git(root, "init", "-q", "--bare", "-b", "main", str(self.bare))
+        self.repo = root / "repo"
+        _git(root, "clone", "-q", str(self.bare), str(self.repo))
+        for key, value in (("user.name", "Dev"), ("user.email", "dev@example.org"),
+                           ("commit.gpgsign", "false"), ("core.fsmonitor", "false")):
+            _git(self.repo, "config", key, value)
+        (self.repo / "README.md").write_text("tool\n", encoding="utf-8")
+        _git(self.repo, "add", "README.md")
+        _git(self.repo, "commit", "-q", "-m", "seed")
+        _git(self.repo, "push", "-q", "-u", "origin", "main")
+        self.library = projects_mod.ProjectLibrary(self.repo)
+        self.project = self.library.create_empty("dev", "Vacuum Cleaner")
+        env = patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("SYSTEM_EXPLORER_NO_GIT", None)
+
+    def remote_log(self):
+        return _git(self.bare, "log", "--format=%s", "main").splitlines()
+
+    def test_baseline_commits_only_the_project_and_pushes(self):
+        from system_explorer import local_git
+        # unrelated work in the repository stays as it is
+        (self.repo / "README.md").write_text("tool, edited\n", encoding="utf-8")
+        (self.repo / "notes.txt").write_text("staged\n", encoding="utf-8")
+        _git(self.repo, "add", "notes.txt")
+        result = local_git.commit_and_push([self.project["dir"]], "Set baseline Review 1")
+        self.assertEqual(result, {"repo": True, "committed": True,
+                                  "pushed": True, "error": ""})
+        self.assertEqual(self.remote_log()[0], "Set baseline Review 1")
+        files = _git(self.bare, "show", "--name-only", "--format=", "main").split()
+        self.assertTrue(files)
+        self.assertTrue(all(f.startswith("projects/") for f in files), files)
+        status = _git(self.repo, "status", "--porcelain")
+        self.assertIn(" M README.md", status)
+        self.assertIn("A  notes.txt", status)
+        # nothing new: no second commit
+        again = local_git.commit_and_push([self.project["dir"]], "Set baseline 2")
+        self.assertFalse(again["committed"])
+        self.assertEqual(self.remote_log()[0], "Set baseline Review 1")
+        # the whole repository is never committed this way
+        whole = local_git.commit_and_push([self.repo], "Everything")
+        self.assertFalse(whole["committed"])
+        self.assertIn("whole repository", whole["error"])
+
+    def test_a_failed_push_keeps_the_commit_and_says_why(self):
+        from system_explorer import local_git
+        _git(self.repo, "remote", "set-url", "origin", str(self.repo.parent / "gone.git"))
+        result = local_git.commit_and_push([self.project["dir"]], "Set baseline X")
+        self.assertTrue(result["committed"])
+        self.assertFalse(result["pushed"])
+        self.assertTrue(result["error"])
+        self.assertIn("Set baseline X", _git(self.repo, "log", "-1", "--format=%s"))
+
+    def test_set_baseline_in_the_local_explorer_commits(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(
+            self.repo, self.repo / "layout.json", library=self.library))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        cookie = f"{projects_mod.PROJECT_COOKIE}={self.project['id']}"
+        status, _, body = _http(server.server_address[1], "POST", "/api/overview",
+                                {"op": "baseline", "name": "Meeting 1"}, cookie)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(json.loads(body)["git"]["pushed"], True)
+        self.assertEqual(self.remote_log()[0], "Set baseline Meeting 1")
+
+    def test_off_outside_a_repository_and_with_the_switch(self):
+        from system_explorer import local_git
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(local_git.commit_and_push([Path(tmp)], "x")["repo"], False)
+        os.environ["SYSTEM_EXPLORER_NO_GIT"] = "1"
+        self.assertEqual(
+            local_git.commit_and_push([self.project["dir"]], "x")["repo"], False)
 
 
 class DescribeProjectTests(unittest.TestCase):

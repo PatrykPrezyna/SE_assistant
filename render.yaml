@@ -64,7 +64,8 @@ services:
       - key: PERITASAI_PASSWORD
         sync: false
       # The address the reviewers' answers are e-mailed to (the Review
-      # form, spec 0081). Leave it unset to hide the Review button.
+      # form, spec 0081). Unset means the address in review.py
+      # (DEFAULT_ADDRESS); set "off" to hide the Review button.
       - key: REVIEW_EMAIL
         sync: false
       # SE Assistant (AI chat) configuration

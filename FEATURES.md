@@ -28,7 +28,8 @@ system-explorer <folder> [--port 8199] [--no-open]
   the site is written only when validation reports no warnings.
 - `--review-email <address>` — show the **Review** form of the expert
   review; its answers are e-mailed to `<address>` (see **Expert review
-  form**). The default is the `REVIEW_EMAIL` environment variable.
+  form**). The default is the `REVIEW_EMAIL` environment variable, else
+  the address in `review.py` (`DEFAULT_ADDRESS`); `off` hides the form.
 - `--workspace` — treat `<folder>` as a workspace (see **Projects**). A
   folder with no `.sysml` files does this even without the flag. Starting
   a workspace creates nothing: the newest project opens, and with none
@@ -694,7 +695,12 @@ same product are.
   `<folder>/baselines/<date>-<time>-<name>.json` with the status counts
   and a fingerprint of every element. Everyone who opens the project
   sees them. A project keeps at most 60. The page does not delete one;
-  removing the file does.
+  removing the file does. In the local explorer, when the workspace is in a
+  git repository, setting a baseline also commits the project's folder,
+  and only it, as `Set baseline <name>` with your git identity, and
+  pushes the branch (spec 0085); the toast says whether the commit and
+  the push went through. A failed push keeps the commit. On the hosted
+  site the baseline is committed and pushed by the server (spec 0082).
 - **History of a connected model** (spec 0049): every report is kept,
   newest first, and a card shows **History · N reports**: a
   seven-character id, the message (`message` in the report, or
@@ -1374,8 +1380,12 @@ Appendix B) answer six questions in the tool and send the answers by
 e-mail.
 
 - **On or off.** The form is on when the server has a review address:
-  `REVIEW_EMAIL` (hosted and local) or `--review-email` (local). An
-  address without `@` or with white space is ignored with a warning.
+  `REVIEW_EMAIL` (hosted and local) or `--review-email` (local), else
+  `DEFAULT_ADDRESS` in `review.py`, so it is on by default. `off` (or `0`,
+  `none`) turns it off. An address without `@` or with white space is
+  ignored with a warning.
+- **No mail service.** The server sends no e-mail and needs no mail
+  account: the reviewer's own e-mail program sends the message.
   Then the toolbar shows **Review**, before **Chat**.
 - **The form.** The six questions of Appendix B, each with *yes*, *in
   part* and *no* and a field for the reason; **About you** (role,
@@ -1521,7 +1531,7 @@ Environment variables:
 | `GIT_REMOTE` | no | clone URL override (non-GitHub host, or a local path for testing) |
 | `GUEST_SIGN_IN` | no | `0` turns guest sign-in off, leaving GitHub sign-in only. Default on |
 | `ALLOW_ANONYMOUS` | no | `1` turns sign-in off (*not needed then). Local testing only |
-| `REVIEW_EMAIL` | no | turns on the **Review** form; the reviewers' answers are e-mailed to this address (spec 0081) |
+| `REVIEW_EMAIL` | no | the address the **Review** form's answers are e-mailed to (spec 0081); unset means `DEFAULT_ADDRESS` in `review.py`, `off` hides the form |
 | `COOL_SPINE_PASSWORD` | no | locks Cool Spine until this password is entered. Unset or blank leaves it readable and, in hosted mode, writable |
 | `PERITASAI_PASSWORD` | no | locks the PeritasAI project the same way. Unset or blank leaves it unlocked |
 | `PROJECT_PASSWORD_<ID>` | no | locks any other project id. `<ID>` is the id in uppercase with hyphens as underscores. Not used when that id has a row in `PROJECT_PASSWORD_ENV` |
