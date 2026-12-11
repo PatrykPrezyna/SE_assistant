@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "Infuse medication",
+  "description": "The use case, its subject, and its actors.",
+  "elements": [
+    "InfusionPumpExample::InfuseMedicationUC",
+    "InfusionPumpExample::InfusionPump",
+    "InfusionPumpExample::Patient",
+    "InfusionPumpExample::Clinician"
+  ],
+  "nodes": {
+    "InfusionPumpExample::InfuseMedicationUC": {"x": 220, "y": 72},
+    "InfusionPumpExample::InfusionPump": {"x": 40, "y": 280},
+    "InfusionPumpExample::Patient": {"x": 280, "y": 280},
+    "InfusionPumpExample::Clinician": {"x": 520, "y": 280}
+  },
+  "hiddenEdges": [],
+  "view": {"x": 24, "y": 24, "k": 1},
+  "options": {"edgeLabels": true}
+}
