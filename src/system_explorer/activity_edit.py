@@ -93,6 +93,8 @@ def apply_edit(folder, command):
 def _mutate(behavior, command, op):
     if op == "add-lane":
         _add_lane(behavior, _need(command, "name", "Who is the new stakeholder?"))
+    elif op == "remove-lane":
+        _remove_lane(behavior, command)
     elif op == "add-action":
         _add_action(behavior, command)
     elif op == "connect":
@@ -170,6 +172,8 @@ def _message(op, command, owner):
         return "Added a fork and a join to the activity in the SysML model."
     if op == "add-lane":
         return f"Added the {name} lane to the activity in the SysML model."
+    if op == "remove-lane":
+        return f"Removed the {name} lane from the activity in the SysML model."
     if op == "add-subactivity":
         return f"Added sub-activity '{name}' to the SysML model."
     if op == "rename":
@@ -344,6 +348,25 @@ def _add_lane(behavior, name):
     role = _role_for(name, behavior["lanes"])
     behavior["lanes"].append({"role": role, "type": name, "action": ""})
     behavior.setdefault("newTypes", []).append(name)
+
+
+LANE_NOT_EMPTY = (
+    "A stakeholder can be removed only when no activity is assigned to it. "
+    "Move or delete its steps first."
+)
+
+
+def _remove_lane(behavior, command):
+    """Drop an empty stakeholder lane (its `actor` statement). Spec 0090."""
+    who = _need(command, "name", "Which stakeholder should be removed?")
+    lane = _find_lane(behavior, who)
+    if not lane:
+        raise ActivityEditError(f"There is no {who} lane in this activity.")
+    role = lane["role"]
+    if any(l["role"] == role and l.get("action") for l in behavior["lanes"]):
+        raise ActivityEditError(LANE_NOT_EMPTY)
+    behavior["lanes"] = [l for l in behavior["lanes"] if l["role"] != role]
+    behavior.setdefault("removedRoles", []).append(role)
 
 
 def _lane_of(behavior, action):
@@ -1212,6 +1235,8 @@ def _rewrite_definition(text, owner, behavior):
             role = actor.group(2) or actor.group(3)
             if any(lane["role"] == role for lane in behavior["lanes"]):
                 seen_roles.add(role)
+                continue
+            if role in (behavior.get("removedRoles") or []):
                 continue
         kept.append(statement.strip())
     # Actors the behavior still wants are rendered fresh, so drop nothing

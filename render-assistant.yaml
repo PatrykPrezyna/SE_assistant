@@ -1,5 +1,5 @@
 # Render blueprint for SE Assistant (the AI-powered modeling chat)
-# See "SE assistant (local chat)" in README.md
+# See docs/assistant.md
 #
 # This deploys the assistant chat interface. For the hosted System Explorer
 # (team collaboration on a git-backed model), use render.yaml instead.

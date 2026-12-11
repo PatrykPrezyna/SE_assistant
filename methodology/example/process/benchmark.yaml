@@ -1,26 +1,10 @@
-# Competitive benchmark register of the worked example (spec 0042).
-# The products are generic kinds of product, and the ratings illustrate the method.
+# Competitive benchmark register of the worked example (specs 0042 and 0093).
+# The products are generic kinds of product. There are no scores for now.
 system: InfusionPump
 products:
   - name: GravityDripWithWarmer
     description: A gravity drip set with a separate inline fluid warmer.
     lesson: Cheap and familiar to the nurses, but the flow cannot be stopped at once. A stop the nurse can reach without a tool sets the pump apart.
-    ratings:
-      NEED-1: 2
-      NEED-2: 2
-      NEED-6: 2
-      NEED-5: 3
-      NEED-3: 1
-      NEED-4: 2
-      NEED-7: 5
   - name: StandardInfusionPump
     description: A volumetric infusion pump that delivers fluid warmed beforehand in a cabinet.
     lesson: Its stop and flow control are the standard to match. It has no temperature control, which the pump adds.
-    ratings:
-      NEED-1: 1
-      NEED-2: 2
-      NEED-6: 5
-      NEED-5: 3
-      NEED-3: 3
-      NEED-4: 4
-      NEED-7: 4

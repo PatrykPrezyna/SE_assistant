@@ -183,8 +183,9 @@ ACTIVITIES = [
         ),
         apply_description=(
             "Write the confirmed stakeholder list and generate the SysML model "
-            "and the Stakeholders view. Call this only after the team has "
-            "confirmed the list. Needs are not part of this activity: omit "
+            "and the Stakeholders view. Call this as soon as the team "
+            "confirms a stakeholder, with every stakeholder confirmed so far. "
+            "Needs are not part of this activity: omit "
             "them, and needs already recorded for a stakeholder are kept. "
             "Omit the arguments to regenerate from the register already saved "
             "in the model folder."
@@ -251,8 +252,9 @@ ACTIVITIES = [
 - Do not ask for needs in this activity. Needs come in Define stakeholder needs.
 - Use stakeholder_check to see whether the list is done and which guiding
   questions look unanswered.
-- Call stakeholder_apply only after the team has confirmed the list, and only
-  when they are building that register rather than editing a model that
+- Call stakeholder_apply as soon as the team confirms a stakeholder, with
+  every stakeholder confirmed so far, and only when they are building that
+  register rather than editing a model that
   already has .sysml files.
 - Two methods: guiding-questions (the default, the list) and
   classify-and-rank (adds a relation for every stakeholder, the order, and
@@ -279,8 +281,9 @@ ACTIVITIES = [
         ),
         apply_description=(
             "Write the confirmed context register and generate the SysML "
-            "context diagram plus the Context view. Call this only after "
-            "the team has confirmed the list. Omit the arguments to "
+            "context diagram plus the Context view. Call this as soon as "
+            "the team confirms the purpose or an entity, with everything "
+            "confirmed so far. Omit the arguments to "
             "regenerate from the register already saved in the model folder."
         ),
         apply_schema={
@@ -340,7 +343,8 @@ ACTIVITIES = [
 - A person already defined by the stakeholder list is defined once. The
   context reuses that part def. Do not define it again.
 - Use context_check to see which exit rules are still open.
-- Call context_apply only after the team has confirmed the list.""",
+- Call context_apply as soon as the team confirms the purpose or an entity,
+  with everything confirmed so far.""",
     ),
     Activity(
         id="define-operational-scenarios",
@@ -455,10 +459,12 @@ ACTIVITIES = [
   it follows. Use start for the first step, and set splice to true so the
   steps stay in one line.
 - Do not invent a step, a person, or an item the team did not state.
-- After the edits, call scenarios_apply. It records whether the activity is
-  done, and writes the activity view of each use case that has none, so the
-  team can see the diagram. Use scenarios_check to see which exit rules are
-  still open.
+- Call scenarios_apply right after add-activity: it
+  writes the activity view of each use case that has none, so the team sees
+  the diagram from the start. Then add each step with add-action as soon as the team confirms it;
+  it appears on that view. Call scenarios_apply again when the scenario is
+  complete: it records whether the activity is done. Use scenarios_check to
+  see which exit rules are still open.
 - One scenario with every step done by somebody and in order is enough to
   finish under the default method. The team can add more later.
 - The method life-cycle-concepts (spec 0076) goes further: the team goes
@@ -500,8 +506,8 @@ ACTIVITIES = [
             "stakeholder_needs.sysml and the Stakeholders view. Pass the whole "
             "list of needs, each with the stakeholder it belongs to. A "
             "stakeholder who is not on the list is refused: add them with "
-            "stakeholder_apply first. Call this only after the team has "
-            "confirmed the needs. Omit the arguments to regenerate from the "
+            "stakeholder_apply first. Call this as soon as the team "
+            "confirms a need, with every need confirmed so far. Omit the arguments to regenerate from the "
             "register already saved in the model folder."
         ),
         apply_schema={
@@ -572,7 +578,9 @@ ACTIVITIES = [
   already recorded, or they are removed.
 - Need-wording notes do not mean the activity is still open.
 - Use needs_check to see which stakeholders have no need yet.
-- Call needs_apply only after the team has confirmed the needs.
+- Call needs_apply as soon as the team confirms a need, with every need
+  confirmed so far: go through the stakeholders one by one, and write each
+  one's needs before you ask about the next stakeholder.
 - Two methods: need-per-stakeholder (the default) and five-step (Ulrich and
   Eppinger). Five-step adds, for every need, the primary need it is grouped
   under (a short phrase) and its importance from 1 to 5, and keeps the
@@ -597,8 +605,9 @@ ACTIVITIES = [
         ),
         apply_description=(
             "Write the confirmed system-requirements register and generate "
-            "system_requirements.sysml. Call this only after the team has "
-            "confirmed the list. Pass the whole list of requirements, with "
+            "system_requirements.sysml. Call this as soon as the team "
+            "confirms a requirement, with every requirement confirmed so far. "
+            "Pass the whole list of requirements, with "
             "their attributes. A part of the register you omit (requirements, "
             "deferred, deferred_steps, deferred_constraints, analysis, issues, "
             "reviews) is kept as saved. Omit the arguments to regenerate from "
@@ -753,7 +762,8 @@ ACTIVITIES = [
   in one line that it cannot be verified yet, and why.
 - A need that is not a system requirement yet needs an explicit deferred
   reason. Do not leave it untraced, and do not invent the reason.
-- Call system_requirements_apply only after the team has confirmed the list.
+- Call system_requirements_apply as soon as the team confirms a
+  requirement, with every requirement confirmed so far.
 - Use system_requirements_check to see open exit rules and hints. A hint
   does not block apply.
 - Do not call stakeholder_apply or needs_apply while writing system
@@ -801,8 +811,9 @@ ACTIVITIES = [
             "generate architecture.sysml and the Decomposition view. Pass the "
             "whole list of subsystems. A component is a part of its subsystem "
             "and is drawn below it. Interfaces already recorded are kept when "
-            "both ends still exist. Call this only after the team has "
-            "confirmed the subsystems. Omit the arguments to regenerate from "
+            "both ends still exist. Call this as soon as the team "
+            "confirms a subsystem, with every subsystem confirmed so far. "
+            "Omit the arguments to regenerate from "
             "the register already saved in the model folder."
         ),
         apply_schema={
@@ -885,7 +896,10 @@ ACTIVITIES = [
   not state.
 - A requirement nothing covers is a note. It does not keep the activity open.
 - Use decomposition_check to see which exit rules are still open.
-- Call decomposition_apply only after the team has confirmed the subsystems.""",
+- Call decomposition_apply as soon as the team confirms a subsystem (with
+  the components confirmed for it so far), with every subsystem confirmed so
+  far. One subsystem can be written; the activity stays open until there are
+  two.""",
     ),
     Activity(
         id="define-the-interfaces",
@@ -908,8 +922,9 @@ ACTIVITIES = [
         apply_description=(
             "Write the confirmed interfaces and generate architecture.sysml "
             "and the Interconnections view. Pass the whole list of interfaces. "
-            "The subsystems are kept as they are. Call this only after the team "
-            "has confirmed the interfaces. Omit the arguments to regenerate "
+            "The subsystems are kept as they are. Call this as soon as the team "
+            "confirms an interface, with every interface confirmed so far. "
+            "Omit the arguments to regenerate "
             "from the register already saved in the model folder."
         ),
         apply_schema={
@@ -961,7 +976,8 @@ ACTIVITIES = [
 - interfaces_apply takes the whole list. Include the interfaces that were
   already recorded, or they are removed.
 - Use interfaces_check to see which exit rules are still open.
-- Call interfaces_apply only after the team has confirmed the interfaces.""",
+- Call interfaces_apply as soon as the team confirms an interface, with
+  every interface confirmed so far.""",
     ),
     Activity(
         id="benchmark-competitive-products",
@@ -974,19 +990,19 @@ ACTIVITIES = [
         optional=True,
         offer=(
             "which products do you compete with, including what a customer "
-            "would use instead? Then, for each stakeholder need, how well "
-            "does each one satisfy it, from 1 to 5?"
+            "would use instead? And what do you take from each one?"
         ),
         check_description=(
             "Read the benchmark register and report which exit rules are "
-            "still open: a product, a description and a lesson for each, and "
-            "a rating for every stakeholder need. Does not write files."
+            "still open: a product, and a description and a lesson for each. "
+            "Does not write files."
         ),
         apply_description=(
-            "Write the confirmed competing products with their ratings and "
+            "Write the confirmed competing products and "
             "generate benchmark.sysml and the Competitive benchmark view. "
-            "Pass the whole list of products. Call this only after the team "
-            "has confirmed it. Omit the arguments to regenerate from the "
+            "Pass the whole list of products. Call this as soon as the team "
+            "confirms a product, with every product confirmed so far. "
+            "Omit the arguments to regenerate from the "
             "register already saved in the model folder."
         ),
         apply_schema={
@@ -1011,52 +1027,30 @@ ACTIVITIES = [
                                     "reusing, or a gap the new product can fill."
                                 ),
                             },
-                            "ratings": {
-                                "type": "array",
-                                "description": "How well it satisfies each stakeholder need.",
-                                "items": {
-                                    "type": "object",
-                                    "properties": {
-                                        "need": {
-                                            "type": "string",
-                                            "description": "Need id from stakeholder_needs.sysml, such as NEED-1.",
-                                        },
-                                        "rating": {
-                                            "type": "integer",
-                                            "minimum": 1,
-                                            "maximum": 5,
-                                            "description": (
-                                                "1 not satisfied, 2 a little, 3 partly, "
-                                                "4 mostly, 5 fully, as the customers perceive it."
-                                            ),
-                                        },
-                                    },
-                                    "required": ["need", "rating"],
-                                },
-                            },
                         },
                         "required": ["name"],
                     },
                 },
             },
         },
-        rules="""- The benchmark is an optional addition. The team may start it at any time
-  once there are stakeholder needs: it rates the products the team competes
-  with against those needs. Without needs, say so and offer to collect them
-  first. Do not invent a need.
+        rules="""- The benchmark is an optional addition. The team may start it at any time.
+  Keep it to a minimum: a list of the products, one line on each, and what
+  the team takes from each.
 - Ask for the products first: those the team competes with, and what a
   customer would use instead, even a product of another kind. Product names
   are UpperCamelCase, with one line on what each is.
-- Then go need by need and ask how well each product satisfies it, from 1
-  (not satisfied) to 5 (fully satisfied). The rating is what the customers
-  perceive, not what a datasheet says.
 - For each product, ask what the team takes from it: an idea worth reusing,
   or a gap the new product can fill.
-- Do not invent a product, a rating, or a lesson the team did not state.
+- Do not score or rate the products against the needs. There are no
+  measures of merit yet; comparing products and concepts against them is
+  future work. If the team asks for scores, say so.
+- Do not invent a product or a lesson the team did not state.
 - benchmark_apply takes the whole list. Include the products already
   recorded, or they are removed.
 - Use benchmark_check to see which exit rules are still open.
-- Call benchmark_apply only after the team has confirmed the list.""",
+- Call benchmark_apply as soon as the team confirms a product, with every
+  product confirmed so far. A lesson the team gives later is added with the
+  next apply.""",
     ),
 ]
 

@@ -120,7 +120,6 @@
   <div class="grab"></div>
   <button type="button" id="closeSheet" aria-label="Close">×</button>
   <h2 id="sheetName"></h2>
-  <p class="kind" id="sheetKind"></p>
   <p class="doc" id="sheetDoc"></p>
   <a id="docLink" target="_blank" rel="noopener">Open documentation</a>
   <h3 id="reqHead">Requirements</h3>
@@ -322,9 +321,9 @@ function showSheet(view, id) {
   const n = byId[id];
   document.body.classList.toggle("sheet", !!n);
   if (!n) return;
-  document.getElementById("sheetName").textContent = n.name;
-  document.getElementById("sheetKind").textContent =
-    "«" + n.kind + "»" + (n.shortName ? "  «" + n.shortName + "»" : "");
+  // the short id leads the name; no SysML keyword (spec 0091)
+  document.getElementById("sheetName").textContent =
+    (n.shortName ? n.shortName + " " : "") + n.name;
   const doc = document.getElementById("sheetDoc");
   doc.textContent = n.doc || "";
   doc.classList.toggle("hidden", !n.doc);

@@ -5,7 +5,7 @@ full standard library) through its Jupyter kernel, `jupyter-sysml-kernel`.
 Complementary to `system-explorer --check`: that one is a fast, dependency-
 free sanity check; this one gives spec-grade syntax and semantic
 diagnostics, but needs Java 21+ and the kernel installed (see the
-"Setting up the validation parsers" section of the README).
+"Setting up the validation parsers" section of docs/validation.md).
 
 Every .sysml file directly inside <folder> (not recursive, name-sorted —
 the same set system-explorer serves) is evaluated in one kernel session, so

@@ -324,6 +324,7 @@
   body.connecting .editbar-hint {
     color: var(--accent); font-weight: 650; }
   .lane rect.lane-body { stroke: #d5dbe3; stroke-width: 1; rx: 12; }
+  .lane rect.lane-head { cursor: pointer; }
   .lane text { fill: #1c2430; font-size: 13px; font-weight: 650;
     text-anchor: middle; dominant-baseline: hanging; }
   .edge.flow path.wire { stroke: #243044; stroke-width: 1.6; fill: none; }
@@ -549,26 +550,25 @@
   #browseList .row:hover { background: var(--accent-soft); }
   #browseList .row.empty { cursor: default; color: #999; }
   #browseList .row.empty:hover { background: none; }
-  #sheet { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 16;
+  /* The detail card sits in the lower right corner at every width
+     (spec 0086), clear of the zoom bar and left of the chat panel. */
+  #sheet { display: none; position: fixed; left: auto; right: 72px; bottom: 16px;
+    z-index: 16; width: min(420px, calc(100vw - 88px));
     max-height: 50%; max-height: 50dvh; box-sizing: border-box; overflow: auto;
-    touch-action: pan-y; background: #fff; border-radius: 16px 16px 0 0;
-    box-shadow: 0 -6px 28px rgba(0,0,0,.16); padding: 8px 16px 24px; }
+    touch-action: pan-y; background: #fff; border-radius: 16px;
+    border: 1px solid var(--line); box-shadow: var(--shadow-3);
+    padding: 10px 18px 16px; }
   body.sheet #sheet { display: block; }
-  /* A narrow window: the sheet spans the bottom and covers the legend. */
-  @media (max-width: 899.98px) {
-    body.sheet #legend { display: none !important; }
-  }
-  /* A wide window: the sheet is a card at the bottom right, clear of the
-     zoom bar and left of the chat panel (spec 0046). */
   @media (min-width: 900px) {
-    #sheet { left: auto; right: 72px; bottom: 16px; width: 420px;
-      border-radius: 16px; border: 1px solid var(--line);
-      box-shadow: var(--shadow-3); padding: 10px 18px 16px; }
-    #sheet .grab { display: none; }
     body.assistant-open #sheet { right: calc(min(400px, 100vw) + 72px); }
   }
-  #sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: #ddd;
-    margin: 4px auto 10px; }
+  /* A narrow window: the card covers the legend, not the whole bottom. */
+  @media (max-width: 899.98px) {
+    body.sheet #legend { display: none !important; }
+    #sheet { right: 64px; width: min(420px, calc(100vw - 80px)); }
+  }
+  /* a card, not a bottom sheet: no drag handle (spec 0086) */
+  #sheet .grab { display: none; }
   #sheet h2 { font-size: 18px; margin: 0 8px 2px 0; padding-right: 92px;
     overflow-wrap: anywhere; }
   #sheet .kind { color: #777; font-size: 12px; margin: 0 0 10px; }
@@ -626,7 +626,6 @@
   body.has-nav #quickAdd { max-width: min(680px, calc(100vw - 88px - var(--nav))); }
   body.has-nav .editbar {
     max-width: min(760px, calc(100% - 140px - var(--nav))); }
-  @media (max-width: 899.98px) { body.has-nav #sheet { left: var(--nav); } }
   #toolbar #navBtn { display: none; }
   /* A phone has no room for a panel: the header button slides it in. */
   @media (max-width: 760px) {
@@ -648,6 +647,78 @@
   body.overview-open #emptyHint, body.overview-open #tree,
   body.overview-open #sheet, body.overview-open #edgePopover,
   body.overview-open #actInline { display: none !important; }
+  /* A requirements view is a table, not a diagram (spec 0087). It covers
+     the canvas like the overview, under the tree and the detail card. */
+  #reqTable { position: fixed; top: var(--bar); left: var(--nav, 0px); right: 0; bottom: 0;
+    z-index: 7; background: var(--bg); overflow-y: auto; box-sizing: border-box;
+    padding: 22px 28px 40px; }
+  #reqTable[hidden] { display: none; }
+  body.assistant-open #reqTable { right: min(400px, 100vw); }
+  body.req-table #legend, body.req-table #zoombar, body.req-table #emptyHint,
+  body.req-table #quickAdd, body.req-table #edgePopover,
+  body.req-table #actInline, body.req-table #sheet { display: none !important; }
+  #reqTable .rt-wrap { max-width: 1080px; margin: 0 auto; }
+  #reqTable table { width: 100%; border-collapse: separate; border-spacing: 0;
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--r-lg); box-shadow: var(--shadow-1); font-size: 14px; }
+  #reqTable th { position: sticky; top: 0; z-index: 1; background: var(--surface);
+    text-align: left; font-size: 11px; font-weight: 650; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .05em; padding: 10px 14px;
+    border-bottom: 1px solid var(--line-strong); }
+  #reqTable th:first-child { border-top-left-radius: var(--r-lg); }
+  #reqTable th:last-child { border-top-right-radius: var(--r-lg); }
+  #reqTable td { padding: 10px 14px; vertical-align: top; border-top: 1px solid var(--line); }
+  #reqTable tbody tr:first-child td { border-top-color: var(--line-strong); }
+  #reqTable thead + tbody tr:first-child td { border-top: 0; }
+  #reqTable tr[data-id] { cursor: pointer; }
+  #reqTable tr[data-id]:hover td { background: var(--hover); }
+  #reqTable tr.sel td { background: var(--accent-soft); }
+  #reqTable tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  #reqTable .rt-need td { background: #f8f9fb; }
+  #reqTable .rt-need-line { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  #reqTable .rt-name { font-weight: 600; overflow-wrap: anywhere; }
+  #reqTable .rt-need .rt-name { font-size: 15px; }
+  #reqTable .rt-text { color: var(--muted); line-height: 1.45; margin-top: 2px;
+    max-width: 80ch; }
+  #reqTable .rt-req .rt-text { color: var(--ink); }
+  #reqTable .rt-who { margin-left: auto; font-size: 12.5px; color: var(--muted);
+    white-space: nowrap; }
+  #reqTable .rt-id { display: inline-block; font: 600 12px/1.6 ui-monospace, Consolas, monospace;
+    padding: 0 7px; border-radius: 999px; white-space: nowrap;
+    background: #fff8e1; border: 1px solid #ead78f; color: #6b5600; }
+  #reqTable .rt-id.need { background: var(--accent-soft); border-color: var(--accent-line);
+    color: var(--accent-strong); }
+  #reqTable .rt-idcell { width: 1%; white-space: nowrap; padding-left: 30px; }
+  #reqTable .rt-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  #reqTable .rt-chip { font-size: 12.5px; padding: 1px 8px;
+    border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); }
+  /* folding (spec 0087): a need row folds its requirements away */
+  #reqTable .rt-th-line { display: flex; align-items: center; gap: 10px; }
+  #reqTable .rt-foldall { margin-left: auto; font: inherit; font-size: 12px; font-weight: 600;
+    text-transform: none; letter-spacing: 0; padding: 3px 10px; cursor: pointer;
+    border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--surface);
+    color: var(--ink); }
+  #reqTable .rt-foldall:hover { background: var(--hover); }
+  #reqTable .rt-foldall[aria-pressed="true"] { background: var(--accent-soft);
+    border-color: var(--accent-line); color: var(--accent-strong); }
+  #reqTable .rt-fold { flex: none; width: 18px; height: 18px; padding: 0; margin: 0 -2px 0 -6px;
+    border: 0; background: none; cursor: pointer; color: var(--muted); align-self: center; }
+  #reqTable .rt-fold::before { content: ""; display: block; width: 6px; height: 6px;
+    margin: 1px auto 0; border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor; transform: rotate(45deg);
+    transition: transform .12s; }
+  #reqTable .rt-fold[aria-expanded="false"]::before { transform: rotate(-45deg); margin-top: 3px; }
+  #reqTable .rt-fold:disabled { visibility: hidden; }
+  #reqTable .rt-count { font-size: 12.5px; color: var(--muted); }
+  #reqTable tbody.folded tr.rt-req { display: none; }
+  #reqTable tr.rt-need { cursor: pointer; }
+  #reqTable .rt-none td, #reqTable .rt-dash { color: var(--muted); }
+  #reqTable .rt-none td { font-style: italic; font-size: 13px; padding-left: 30px; }
+  #reqTable .rt-empty { padding: 28px; text-align: center; color: var(--muted); }
+  @media (max-width: 760px) {
+    #reqTable { padding: 14px 10px 32px; }
+    #reqTable .rt-idcell { padding-left: 14px; }
+  }
   #overview h2 { font-size: 11px; font-weight: 650; color: var(--muted);
     text-transform: uppercase; letter-spacing: .05em; margin: 0 0 8px; }
   #overview .ov-sub { font-size: 13px; color: var(--muted); margin: -4px 0 10px; }
@@ -860,7 +931,7 @@
       <button type="button" class="item" id="renameViewBtn" title="Rename the current view">Rename view</button>
       <button type="button" class="item" id="deleteViewBtn" title="Delete the current view">Delete view</button>
       <div class="sep"></div>
-      <button type="button" class="item" id="unhideBtn" title="Show connections hidden via right-click">Unhide connections</button>
+      <button type="button" class="item" id="unhideBtn" title="Show connections a View was saved with hidden">Unhide connections</button>
     </div>
   </div>
   <button id="warnBtn" style="display:none" title="Model validation warnings — click to show/hide"></button>
@@ -1004,6 +1075,7 @@
     </section>
   </div>
 </div>
+<div id="reqTable" hidden aria-label="Requirements table"></div>
 <div id="legend"></div>
 <div id="tree">
   <div id="treeFilters">
@@ -1030,7 +1102,6 @@
   <button type="button" id="editSheet" title="Edit the name and description">Edit</button>
   <button type="button" id="closeSheet" aria-label="Close">×</button>
   <h2 id="sheetName"></h2>
-  <p class="kind" id="sheetKind"></p>
   <p class="doc" id="sheetDoc"></p>
   <a id="docLink" target="_blank" rel="noopener">Open documentation</a>
   <h3 id="stkHead">Stakeholders</h3>
@@ -1063,7 +1134,22 @@
   <div id="assistantMessages" aria-live="polite"></div>
   <div id="assistantInput">
     <textarea id="assistantInputText" placeholder="Ask about the model" rows="2"></textarea>
-    <button id="assistantSend" type="button">Send</button>
+    <div id="assistantActions">
+      <!-- Write the conversation into the diagram (spec 0089) -->
+      <button id="assistantSync" type="button"
+              title="Write what this conversation agreed into the diagram on screen"
+              aria-label="Write the conversation into the diagram">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none"
+             stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 4.5h8M3 8h5"/>
+          <rect x="11" y="10" width="6" height="4.5" rx="1"/>
+          <rect x="3" y="13" width="5" height="4" rx="1"/>
+          <path d="M8 15h3"/>
+          <path d="M14 3v5M12 6l2 2 2-2"/>
+        </svg>
+      </button>
+      <button id="assistantSend" type="button">Send</button>
+    </div>
   </div>
 </div>
 
@@ -1237,6 +1323,15 @@ function isTraceView(v) {
   if (!v || v.kind === "activity") return false;
   const text = ((v.name || "") + " " + (v.id || "")).toLowerCase();
   return text.includes("trace");
+}
+
+// A requirements view (spec 0087): any block view whose name or id says
+// "requirement" and is not a traceability view. It is drawn as a table:
+// the traceability view already shows the same elements as a diagram.
+function isRequirementsTableView(v) {
+  if (!v || v.kind === "activity" || isTraceView(v)) return false;
+  const text = ((v.name || "") + " " + (v.id || "")).toLowerCase();
+  return text.includes("requirement");
 }
 
 // The system context view (spec 0034): any block view whose name or id says
@@ -2735,7 +2830,7 @@ function autoPlaceActivity() {
     head.setAttribute("x", x);
     head.setAttribute("y", y);
     head.setAttribute("width", ACT_COL_W);
-    head.setAttribute("height", 36);
+    head.setAttribute("height", LANE_HEAD_H);
     head.setAttribute("fill", LANE_HEADS[i % LANE_HEADS.length]);
     g.appendChild(head);
     const label = document.createElementNS(svg.namespaceURI, "text");
@@ -2750,6 +2845,38 @@ function autoPlaceActivity() {
     });
   });
   updateAllEdges();
+}
+
+// Spec 0090: the stakeholder name at the top of a lane.
+const LANE_HEAD_H = 36;
+
+function laneHeadAt(world) {
+  if (mode !== "activity") return null;
+  return laneBoxes.find(b => b.role
+    && world.x >= b.x && world.x <= b.x + b.w
+    && world.y >= b.y && world.y <= b.y + LANE_HEAD_H) || null;
+}
+
+function laneHasSteps(role) {
+  const act = activityFor(activityOwner);
+  return !!act && (act.lanes || []).some(l => l.role === role && l.action);
+}
+
+const LANE_NOT_EMPTY = "Can remove a stakeholder only when no activity is assigned to it";
+
+function laneMenuItems(box) {
+  const name = box.label || box.role;
+  return [{
+    label: `Remove stakeholder "${name}"`,
+    action: () => {
+      if (laneHasSteps(box.role)) {
+        const hint = document.getElementById("activityHint");
+        if (hint) { hint.textContent = LANE_NOT_EMPTY; hint.classList.add("bad"); }
+        return;
+      }
+      activityEdit({ op: "remove-lane", owner: activityOwner, name });
+    },
+  }];
 }
 
 function selectedStep() {
@@ -3423,6 +3550,10 @@ function layoutChrome() {
   if (qa) qa.style.left = left + "px";
   const warnings = document.getElementById("warnings");
   if (warnings) warnings.style.left = (left - 12) + "px";
+  // the requirements table starts right of the tree (spec 0087)
+  const table = document.getElementById("reqTable");
+  if (table) table.style.left = treeVisible()
+    ? "calc(var(--nav, 0px) + " + TREE_WIDTH + "px)" : "";
 }
 
 function setTreeOpen(open) {
@@ -3489,9 +3620,9 @@ function rebuild() {
   updateEmptyHint();
   document.body.classList.toggle("trace-view",
     !!(isTraceView(activeView) && mode === "bdd"));
-  if (isTraceView(activeView)) hideSheet();
   updateQuickAdd();
   if (typeof syncStakeholderBar === "function") syncStakeholderBar();
+  if (typeof renderReqTable === "function") renderReqTable();
 }
 
 // ---------------------------------------------------------------- selection / highlight
@@ -3567,12 +3698,21 @@ function applySelection() {
   syncActivityBar();
 }
 
-function selectNode(id) { selection = { type: "node", id }; applySelection(); }
+// Spec 0086: selecting an element, however it is selected (a click, the
+// tree, a search, a new element), opens its detail card. An id the model
+// does not define (an activity step) closes it.
+function selectNode(id) {
+  selection = { type: "node", id };
+  applySelection();
+  if (typeof showSheet === "function") showSheet(id);
+  if (typeof markReqTableRow === "function") markReqTableRow(true);
+}
 function selectEdge(key) { selection = { type: "edge", key }; applySelection(); }
 function clearSelection() {
   selection = null;
   clearHighlightClasses();
   syncActivityBar();
+  if (typeof markReqTableRow === "function") markReqTableRow();
 }
 
 // ---------------------------------------------------------------- direct activity edits
@@ -3797,7 +3937,11 @@ function finishDrag() {
     const box = laneBoxes.find(b =>
       worldPoint.x >= b.x && worldPoint.x <= b.x + b.w
       && worldPoint.y >= b.y && worldPoint.y <= b.y + b.h);
-    if (box && box.role) beginLaneStep(box, finished.sx, finished.sy, finished.follow);
+    // Spec 0090: a click on a lane's header (the stakeholder's name)
+    // opens its menu; a click below it adds a step.
+    if (box && box.role && worldPoint.y <= box.y + LANE_HEAD_H)
+      showMenu(finished.sx, finished.sy, laneMenuItems(box));
+    else if (box && box.role) beginLaneStep(box, finished.sx, finished.sy, finished.follow);
   }
   svg.classList.remove("panning");
   drag = null;
@@ -3835,10 +3979,9 @@ svg.addEventListener("pointerdown", evt => {
       }
       return;
     }
-    // A drag moves the element; a tap (no movement) falls through to the
-    // click handler, which opens the detail sheet (spec 0044).
+    // A press selects the element and opens its detail card (spec 0086);
+    // a drag then moves it and the card stays.
     selectNode(nodeEl.dataset.id);
-    hideSheet();
     const n = nodes[nodeEl.dataset.id];
     const p = toWorld(evt);
     const direct = mode === "activity" && n && n.data.kind === "action";
@@ -3967,15 +4110,12 @@ svg.addEventListener("click", evt => {
     evt.stopPropagation();
     return;
   }
-  // pointerdown already selected (or cleared) and handled activity taps;
-  // a tap on a structure-view element also opens the detail sheet.
+  // pointerdown already selected the element and opened its detail card
+  // (spec 0086); a tap on a structure-view element makes sure it is open.
   if (mode !== "bdd") return;
   const nodeEl = evt.target.closest(".node");
   if (!nodeEl) return;
-  // The traceability view already draws the thread, so the sheet would
-  // only repeat it.
-  if (isTraceView(activeView)) hideSheet();
-  else showSheet(nodeEl.dataset.id);
+  showSheet(nodeEl.dataset.id);
 });
 
 // Two-finger pinch zooms the diagram, including while the detail sheet is
@@ -4485,16 +4625,10 @@ function nodeMenuItems(id) {
   return items;
 }
 
+// Hide connection was removed. Unhide stays so a View saved with hidden
+// lines can still show them.
 function edgeMenuItems(key) {
-  const items = [{
-    label: "Hide connection",
-    action: () => {
-      hiddenEdges.add(key);
-      rebuild();
-      setDirty(true);
-      finishHistory();
-    },
-  }];
+  const items = [];
   const e = edges.find(x => edgeKey(x.data) === key);
   if (e && stakeholderEdgeEditable(e)) {
     items.push({
@@ -4536,7 +4670,14 @@ svg.addEventListener("contextmenu", evt => {
   }
   const edgeEl = evt.target.closest(".edge");
   if (edgeEl) {
-    showMenu(evt.clientX, evt.clientY, edgeMenuItems(edgeEl.dataset.key));
+    const items = edgeMenuItems(edgeEl.dataset.key);
+    if (items.length) showMenu(evt.clientX, evt.clientY, items);
+    else hideMenu();
+    return;
+  }
+  const head = laneHeadAt(toWorld(evt));
+  if (head) {
+    showMenu(evt.clientX, evt.clientY, laneMenuItems(head));
     return;
   }
   showMenu(evt.clientX, evt.clientY, backgroundMenuItems(toWorld(evt)));
@@ -4684,7 +4825,8 @@ function fillViewSel() {
     name.textContent = v.name;
     const kind = document.createElement("span");
     kind.className = "ov-kind";
-    kind.textContent = viewKindLabel(v.kind);
+    kind.textContent = typeof isRequirementsTableView === "function"
+      && isRequirementsTableView(v) ? "Table" : viewKindLabel(v.kind);
     b.append(name, kind);
     b.addEventListener("click", () => {
       setNavDrawer(false);
@@ -4848,8 +4990,14 @@ function fillSheetLinks(listId, headId, ids) {
   }
 }
 
+function sheetTitle(n) {
+  return (n.shortName ? n.shortName + " " : "") + n.name;
+}
+
 function showSheet(id) {
   if (!model) return;
+  // the requirements table has no detail card (spec 0087)
+  if (typeof reqTableShown === "function" && reqTableShown()) { hideSheet(); return; }
   const n = model.nodes.find(x => x.id === id);
   if (!n) { hideSheet(); return; }
   document.body.classList.add("sheet");
@@ -4858,10 +5006,9 @@ function showSheet(id) {
   if (editBtn) {
     editBtn.hidden = typeof overviewEditable === "function" && !overviewEditable();
   }
-  document.getElementById("sheetName").textContent = n.name;
-  // The short name is an id such as NEED-1, not a stereotype (spec 0041).
-  document.getElementById("sheetKind").textContent =
-    (n.shortName ? n.shortName + "  ·  " : "") + "«" + n.kind + "»";
+  // The short id (REQ-1, NEED-2) leads the name, as in the diagram's
+  // header; the card shows no SysML keyword such as «part def» (spec 0091).
+  document.getElementById("sheetName").textContent = sheetTitle(n);
   const doc = document.getElementById("sheetDoc");
   doc.textContent = n.doc || "";
   doc.classList.toggle("hidden", !n.doc);
@@ -4999,6 +5146,263 @@ async function commitElementEdit(id, info, values, only) {
   }
 }
 // ------------------------------------------------------- detail sheet end
+
+// ------------------------------------------------- requirements table
+// Spec 0087. A requirements view lists its elements as a table grouped by
+// stakeholder need: each need, then the requirements derived from it
+// (through any chain of derivations inside the view). A need with nothing
+// derived from it says so. Elements that trace to no need come last.
+
+function reqSortKey(n) { return n.shortName || n.name || n.id; }
+function byReqKey(a, b) {
+  return reqSortKey(a).localeCompare(reqSortKey(b), undefined, { numeric: true });
+}
+
+// Pure: the groups the table shows, from the model's nodes and edges and
+// the ids the view lists.
+function requirementTable(nodeList, edgeList, elementIds) {
+  const byId = new Map(nodeList.map(n => [n.id, n]));
+  const ids = [...new Set(elementIds || [])].filter(id => byId.has(id));
+  const inView = new Set(ids);
+  const links = edgeList || [];
+  const ends = (kind, end, id) => {
+    const other = end === "from" ? "to" : "from";
+    const out = [];
+    for (const e of links) {
+      if (e.kind === kind && e[end] === id && e[other] && !out.includes(e[other]))
+        out.push(e[other]);
+    }
+    return out;
+  };
+  const origins = id => ends("derive", "from", id).filter(o => inView.has(o));
+  const derived = id => ends("derive", "to", id).filter(o => inView.has(o));
+  // the needs at the top of each derivation chain an element belongs to
+  const rootsOf = id => {
+    const roots = [], seen = new Set([id]), queue = [id];
+    while (queue.length) {
+      const cur = queue.shift();
+      const up = origins(cur);
+      if (!up.length && cur !== id) { if (!roots.includes(cur)) roots.push(cur); continue; }
+      for (const o of up) if (!seen.has(o)) { seen.add(o); queue.push(o); }
+    }
+    return roots;
+  };
+  const row = id => ({
+    node: byId.get(id),
+    satisfiedBy: ends("satisfy", "to", id).filter(x => byId.has(x)).map(x => byId.get(x)),
+    verifiedBy: ends("verify", "to", id).filter(x => byId.has(x)).map(x => byId.get(x)),
+  });
+  const needIds = ids.filter(id => !origins(id).length
+    && (derived(id).length || ends("stakeholder", "from", id).length));
+  const groups = needIds.map(id => byId.get(id)).sort(byReqKey).map(need => ({
+    need,
+    statedBy: ends("stakeholder", "from", need.id).filter(x => byId.has(x))
+      .map(x => byId.get(x)),
+    rows: ids.filter(id => origins(id).length && rootsOf(id).includes(need.id))
+      .map(row).sort((a, b) => byReqKey(a.node, b.node)),
+  }));
+  const placed = new Set(needIds);
+  for (const g of groups) for (const r of g.rows) placed.add(r.node.id);
+  const loose = ids.filter(id => !placed.has(id)).map(row)
+    .sort((a, b) => byReqKey(a.node, b.node));
+  const all = groups.flatMap(g => g.rows).concat(loose);
+  return {
+    groups, loose,
+    satisfy: all.some(r => r.satisfiedBy.length),
+    verify: all.some(r => r.verifiedBy.length),
+  };
+}
+
+function reqTableShown() {
+  return !!(model && mode === "bdd" && isRequirementsTableView(activeView));
+}
+
+// Folded groups show only their need row. The keys are need ids, and ""
+// for the group of elements that trace to no need. Not saved.
+const reqFolded = new Set();
+const REQ_LOOSE = "";
+
+function renderReqTable() {
+  const panel = document.getElementById("reqTable");
+  if (!panel) return;
+  const shown = reqTableShown();
+  panel.hidden = !shown;
+  document.body.classList.toggle("req-table", shown);
+  if (!shown) { panel.replaceChildren(); return; }
+  // the table has no detail card (spec 0087)
+  if (typeof hideSheet === "function") hideSheet();
+  const t = requirementTable(model.nodes || [], model.edges || [],
+    (activeView && activeView.elements) || []);
+  const el = (tag, cls, text) => {
+    const x = document.createElement(tag);
+    if (cls) x.className = cls;
+    if (text != null) x.textContent = text;
+    return x;
+  };
+  const idPill = (n, need) => n.shortName ? el("span", "rt-id" + (need ? " need" : ""), n.shortName) : null;
+  const chips = list => {
+    const td = el("td");
+    if (!list.length) { td.append(el("span", "rt-dash", "—")); return td; }
+    const box = el("div", "rt-chips");
+    for (const n of list) {
+      const c = el("span", "rt-chip", n.name);
+      if (n.doc) c.title = n.doc;
+      box.append(c);
+    }
+    td.append(box);
+    return td;
+  };
+  const cols = 2 + (t.satisfy ? 1 : 0) + (t.verify ? 1 : 0);
+  const reqRow = r => {
+    const tr = el("tr", "rt-req");
+    tr.dataset.id = r.node.id;
+    const idTd = el("td", "rt-idcell");
+    const pill = idPill(r.node, false);
+    if (pill) idTd.append(pill);
+    const main = el("td");
+    main.append(el("div", "rt-name", r.node.name));
+    if (r.node.doc) main.append(el("div", "rt-text", r.node.doc));
+    tr.append(idTd, main);
+    if (t.satisfy) tr.append(chips(r.satisfiedBy));
+    if (t.verify) tr.append(chips(r.verifiedBy));
+    return tr;
+  };
+  const headRow = (key, need, statedBy, title, count) => {
+    const tr = el("tr", "rt-need");
+    tr.dataset.group = key;
+    if (need) tr.dataset.id = need.id;
+    const td = el("td");
+    td.colSpan = cols;
+    const line = el("div", "rt-need-line");
+    const fold = el("button", "rt-fold");
+    fold.type = "button";
+    fold.setAttribute("aria-expanded", reqFolded.has(key) ? "false" : "true");
+    fold.setAttribute("aria-label", reqFolded.has(key) ? "Show requirements" : "Hide requirements");
+    fold.disabled = !count;
+    line.append(fold);
+    if (need) {
+      const pill = idPill(need, true);
+      if (pill) line.append(pill);
+      line.append(el("span", "rt-name", need.name));
+    } else {
+      line.append(el("span", "rt-name", title));
+    }
+    if (count) line.append(el("span", "rt-count",
+      count + (count === 1 ? " requirement" : " requirements")));
+    if (statedBy.length)
+      line.append(el("span", "rt-who", "Stated by " + statedBy.map(s => s.name).join(", ")));
+    td.append(line);
+    if (need && need.doc) td.append(el("div", "rt-text", need.doc));
+    tr.append(td);
+    return tr;
+  };
+  const group = (key, headTr, rows, noneText) => {
+    const body = el("tbody");
+    if (reqFolded.has(key) && rows.length) body.className = "folded";
+    if (headTr) body.append(headTr);
+    for (const r of rows) {
+      const tr = reqRow(r);
+      tr.dataset.group = key;
+      body.append(tr);
+    }
+    if (!rows.length && noneText) {
+      const tr = el("tr", "rt-none");
+      const td = el("td", null, noneText);
+      td.colSpan = cols;
+      tr.append(td);
+      body.append(tr);
+    }
+    return body;
+  };
+
+  const keys = t.groups.filter(g => g.rows.length).map(g => g.need.id);
+  if (t.loose.length && t.groups.length) keys.push(REQ_LOOSE);
+  const allFolded = keys.length > 0 && keys.every(k => reqFolded.has(k));
+
+  const table = el("table");
+  const head = el("tr");
+  const reqTh = el("th");
+  const thLine = el("div", "rt-th-line");
+  thLine.append(el("span", null, "Requirement"));
+  if (keys.length) {
+    const all = el("button", "rt-foldall", allFolded ? "Show requirements" : "Needs only");
+    all.type = "button";
+    all.setAttribute("aria-pressed", allFolded ? "true" : "false");
+    all.title = allFolded ? "Show the requirements under every need"
+      : "Fold every need: show only the needs";
+    all.addEventListener("click", evt => {
+      evt.stopPropagation();
+      if (allFolded) reqFolded.clear();
+      else for (const k of keys) reqFolded.add(k);
+      renderReqTable();
+    });
+    thLine.append(all);
+  }
+  reqTh.append(thLine);
+  head.append(el("th", null, "ID"), reqTh);
+  if (t.satisfy) head.append(el("th", null, "Satisfied by"));
+  if (t.verify) head.append(el("th", null, "Verified by"));
+  const thead = el("thead");
+  thead.append(head);
+  table.append(thead);
+  for (const g of t.groups) {
+    table.append(group(g.need.id,
+      headRow(g.need.id, g.need, g.statedBy, null, g.rows.length),
+      g.rows, "No requirement is derived from this need yet."));
+  }
+  if (t.loose.length) {
+    table.append(group(REQ_LOOSE, t.groups.length
+      ? headRow(REQ_LOOSE, null, [], "Not derived from a need", t.loose.length) : null,
+      t.loose));
+  }
+  const wrap = el("div", "rt-wrap");
+  if (!t.groups.length && !t.loose.length) {
+    wrap.append(el("div", "rt-empty", "This view has no requirements yet."));
+  } else {
+    wrap.append(table);
+  }
+  panel.replaceChildren(wrap);
+  markReqTableRow();
+}
+
+// The row of the selected element is marked like a selected node. A
+// requirement selected from the tree or a search unfolds its group.
+function markReqTableRow(scroll) {
+  const panel = document.getElementById("reqTable");
+  if (!panel || panel.hidden) return;
+  const id = selection && selection.type === "node" ? selection.id : null;
+  let target = null;
+  for (const tr of panel.querySelectorAll("tr[data-id]")) {
+    const on = tr.dataset.id === id;
+    tr.classList.toggle("sel", on);
+    if (on) target = tr;
+  }
+  if (target && scroll && target.classList.contains("rt-req")
+      && reqFolded.has(target.dataset.group)) {
+    reqFolded.delete(target.dataset.group);
+    renderReqTable();
+    target = panel.querySelector("tr.sel");
+  }
+  if (target && scroll && target.scrollIntoView) target.scrollIntoView({ block: "nearest" });
+}
+
+document.getElementById("reqTable").addEventListener("click", evt => {
+  const tr = evt.target.closest("tr[data-id], tr.rt-need");
+  if (tr && tr.classList.contains("rt-need")) {
+    // a need row folds or unfolds its requirements
+    const key = tr.dataset.group;
+    const hasRows = !!tr.parentNode.querySelector("tr.rt-req");
+    if (hasRows) {
+      if (reqFolded.has(key)) reqFolded.delete(key); else reqFolded.add(key);
+    }
+    if (tr.dataset.id) { selection = { type: "node", id: tr.dataset.id }; applySelection(); }
+    renderReqTable();
+    return;
+  }
+  if (tr) { selectNode(tr.dataset.id); return; }
+  // a click beside the table clears the selection, like the empty canvas
+  if (!evt.target.closest("table")) clearSelection();
+});
 
 // validation warnings from the parser (unbalanced braces, unrecognized
 // statements, ambiguous names, unresolved references): a ⚠ counter in the
@@ -5174,6 +5578,33 @@ async function refreshAfterAssistantEdit(preferView) {
   if (nodes[last.id]) selectNode(last.id);
   try { await save(); } catch (err) { /* the element is already on screen */ }
   if (historyReady) settled = captureClient();
+}
+
+// The chat's Write-to-diagram button (spec 0089). The view on screen, so
+// the request can name it, or null while the Overview covers the canvas.
+function currentCanvasView() {
+  if (overviewOpen || !activeView || !activeViewId) return null;
+  return { id: activeViewId, name: activeView.name || activeViewId };
+}
+
+// Before the request: put the team's unsaved layout in the view file, so
+// reloading the view afterwards does not drop it.
+async function saveCanvasBeforeSync() {
+  try { await saveIfDirty(); } catch (err) { /* the request still goes out */ }
+}
+
+// After the reply: reload the model and show the result on the view that
+// was on screen when the button was pressed, even when no tool reported a
+// change. A view the turn rewrote is loaded from its file.
+async function showSyncedConversation(focusView, keepId) {
+  if (!keepId) {
+    await refreshAfterAssistantEdit(focusView);
+    return;
+  }
+  await refreshAfterAssistantEdit(focusView === keepId ? keepId : "");
+  if (activeViewId !== keepId && (views || []).some(v => v.id === keepId)) {
+    await switchToView(keepId, true);
+  }
 }
 
 function placeNewNode(id) {

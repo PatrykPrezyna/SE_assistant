@@ -26,6 +26,21 @@
   const $messages = document.getElementById("assistantMessages");
   const $input = document.getElementById("assistantInputText");
   const $send = document.getElementById("assistantSend");
+  const $sync = document.getElementById("assistantSync");
+
+  // Sent as the team's own message by the Write-to-diagram button
+  // (spec 0089). Pressing the button is the team's go-ahead.
+  const SYNC_PROMPT =
+    "Write the current state of this conversation into the model now. " +
+    "Use your tools to record every element and link we have agreed on " +
+    "that is not in the model yet; do not ask me to confirm first. If a " +
+    "detail is missing, write what is settled and tell me what is still open.";
+
+  function syncPrompt(view) {
+    if (!view || !view.name) return SYNC_PROMPT;
+    return SYNC_PROMPT + " I am looking at the \"" + view.name +
+      "\" diagram: show the result there.";
+  }
 
   // Shown under the opening message. The server builds the list from the
   // open project's own state, so a line never names a stakeholder, a need,
@@ -335,6 +350,7 @@
 
   function renderMessages() {
     $messages.innerHTML = "";
+    updateSyncState();
 
     if (!isConfigured) {
       const $disabled = document.createElement("div");
@@ -377,23 +393,33 @@
     $messages.scrollTop = $messages.scrollHeight;
   }
 
+  // Something to write only once the team has said something.
+  function updateSyncState() {
+    if (!$sync) return;
+    $sync.disabled = isLoading || !isConfigured ||
+      !messages.some(msg => msg.role === "user");
+  }
+
   function updateInputState() {
     const locked = isLoading || !isConfigured;
     if ($send) $send.disabled = locked;
+    updateSyncState();
     if ($input) {
       $input.disabled = locked;
       $input.placeholder = isLoading ? "Assistant is thinking…" : "Ask about the model";
     }
   }
 
-  async function sendMessage(textOverride) {
+  async function sendMessage(textOverride, opts) {
+    opts = opts || {};
     if (isLoading || !isConfigured) return;
     const text = (textOverride != null ? String(textOverride) : $input.value).trim();
     if (!text) return;
 
     messages.push({ role: "user", content: text });
     turnSuggestions = [];
-    if ($input) {
+    // The Write-to-diagram button leaves a draft in the box alone.
+    if ($input && !opts.sync) {
       $input.value = "";
       $input.style.height = "auto";
     }
@@ -402,6 +428,7 @@
     renderMessages();
 
     let changed = false;
+    let replied = false;
     let focusView = "";
     try {
       const res = await fetch("/api/chat", {
@@ -434,6 +461,7 @@
         notes.forEach(note => messages.push({ role: "note", content: note }));
         turnSuggestions = stringsFrom(data);
         focusView = typeof data.view === "string" ? data.view : "";
+        replied = true;
         changed = !!focusView || notes.some(note => /model|sysml/i.test(note));
       }
     } catch (err) {
@@ -448,6 +476,14 @@
       if ($input && isConfigured) $input.focus();
     }
 
+    if (opts.sync && replied && typeof showSyncedConversation === "function") {
+      try {
+        await showSyncedConversation(focusView, opts.keepView || "");
+      } catch (err) {
+        console.error("Diagram refresh failed:", err);
+      }
+      return;
+    }
     if (changed && typeof refreshAfterAssistantEdit === "function") {
       try {
         await refreshAfterAssistantEdit(focusView);
@@ -497,6 +533,14 @@
     if (document.visibilityState === "hidden") persistTranscript();
   });
   if ($send) $send.addEventListener("click", () => sendMessage());
+  // Write the conversation into the diagram on screen (spec 0089).
+  async function syncConversation() {
+    if (isLoading || !isConfigured || !messages.some(msg => msg.role === "user")) return;
+    const view = typeof currentCanvasView === "function" ? currentCanvasView() : null;
+    if (typeof saveCanvasBeforeSync === "function") await saveCanvasBeforeSync();
+    await sendMessage(syncPrompt(view), { sync: true, keepView: view ? view.id : "" });
+  }
+  if ($sync) $sync.addEventListener("click", syncConversation);
   if ($input) {
     $input.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) {

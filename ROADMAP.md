@@ -116,7 +116,7 @@ decision.
 - **Priority:** P2
 - **Traces:** DP10. REQ-STK-012.
 - **Requirements:** REQ-ACT-004, once decisions can be stored.
-- **Rationale:** Support choosing a concept or architecture so one person does not pick it quickly with the reason left unstated. DP10 is author-only and not yet a Ch. 4 selection criterion.
+- **Rationale:** Support choosing a concept or architecture so one person does not pick it quickly with the reason left unstated. DP10 is author-only and not yet a Ch. 4 selection criterion. This includes defining measures of merit and comparing concepts against them. The competitive benchmark has no scores until then (spec 0093); once measures of merit exist, the competing products can be scored against the same measures as the concepts.
 
 ### FEAT-015 — Publish views where the team already reads
 

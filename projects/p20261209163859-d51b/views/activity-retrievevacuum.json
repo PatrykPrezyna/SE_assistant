@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "name": "Activity \u2014 RetrieveVacuum",
+  "elements": [],
+  "nodes": {},
+  "hiddenEdges": [],
+  "view": null,
+  "options": {},
+  "created": "2026-12-11T17:10:50.091124Z",
+  "kind": "activity",
+  "activityOwner": "NewProject::CleanClassroom::sub::RetrieveVacuum",
+  "description": "Swimlane activity diagram."
+}

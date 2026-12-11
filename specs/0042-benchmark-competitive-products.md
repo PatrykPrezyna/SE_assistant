@@ -3,7 +3,7 @@
 **Status:** Implemented
 **Date:** 2026-12-05
 
-**Superseded in part:** spec 0043 moves the repository references to rules version 6 of the Reference Activity Repository (CA09 is now CA03, CA14 CA08). Its ids win where this spec says otherwise.
+**Superseded in part:** spec 0093 removes the ratings, the `each-need-rated` exit rule, and the needs as an input: the benchmark is a list of products with a description and a lesson each, and scores wait for measures of merit. Spec 0043 moves the repository references to rules version 6 of the Reference Activity Repository (CA09 is now CA03, CA14 CA08). Its ids win where this spec says otherwise.
 
 Requirements: REQ-ACTV-020, REQ-ACTV-021.
 

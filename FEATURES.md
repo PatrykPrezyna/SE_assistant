@@ -3,8 +3,8 @@
 Complete, always-up-to-date reference of what the explorer parses, renders,
 validates, and serves. Written to be loaded as context by an LLM coding
 agent working on this tool or on a model viewed with it (humans welcome
-too). Setup, troubleshooting, and developer workflow live in
-[README.md](README.md). Stable requirement ids are in
+too). Getting started is in [README.md](README.md); setup, troubleshooting,
+and developer workflow are in [docs/](docs/). Stable requirement ids are in
 [REQUIREMENTS.md](REQUIREMENTS.md). Open defects are in
 [KNOWN_BUGS.md](KNOWN_BUGS.md). The backlog is
 [ROADMAP.md](ROADMAP.md).
@@ -47,7 +47,7 @@ versions wrote to `layout.json` (`ibdOwner`, `mode`, `ucdOwner`,
 are ignored on load and dropped on the next save (`STALE_LAYOUT_KEYS` in
 `viewer.html`), as is a leftover `home` flag.
 
-Validators that ship with the package (setup in README.md, *Setting up the
+Validators that ship with the package (setup in [docs/validation.md](docs/validation.md), *Setting up the
 validation parsers*):
 
 - `python -m system_explorer.official_check <folder>` — the OMG pilot
@@ -138,8 +138,7 @@ Relationships extracted as edges:
   resolved to those defs and surfaced as an edge between them — it renders
   in the block definition diagram whenever both defs are members of the
   active View, same as any other edge — build a View containing the
-  connected part defs to see them, and use **Hide connection** to declutter
-  it if it gets busy; no separate diagram type is needed.
+  connected part defs to see them; no separate diagram type is needed.
 
 ### Usage nodes — one element per part usage
 
@@ -209,7 +208,7 @@ it remains a pure reference.
 ### Dialect notes — non-standard constructs
 
 This tool's dialect is **not** fully standard SysML v2; the official
-reference parser (see README, "Setting up the validation parsers")
+reference parser (see docs/validation.md, "Setting up the validation parsers")
 rejects these constructs the explorer accepts:
 
 - `actor def` (in standard v2, actors are usages typed by part defs, not defs)
@@ -319,9 +318,8 @@ diagnostics use the validators listed under CLI above.
   view) the same click walks the whole thread instead of one hop: the
   selected element, every element reachable through satisfy, verify, derive,
   stakeholder, or association edges, and those edges, stay bright, and
-  everything else on the canvas is dimmed. The detail sheet stays closed
-  there, because the thread is already on the diagram. Other views keep the
-  one-hop highlight.
+  everything else on the canvas is dimmed. The detail sheet opens there
+  too (spec 0086). Other views keep the one-hop highlight.
 - **Save** (or Ctrl+S) persists the active View (membership, positions,
   pan/zoom, display options) and the global state (docs, tree panel, active
   View). The same write runs on its own about 400 ms after an edit, and
@@ -442,13 +440,16 @@ diagnostics use the validators listed under CLI above.
   the diagram; a new lane suggests the people already in the model.
 - **Standard** and **Expert** mode (the **Expert** header button;
   specs 0044 and 0047) — see *Standard and Expert
-  mode* below. The page always opens in Standard mode. Both modes edit. A tap on an element that does not move
-  it opens the detail sheet
-  (the element's short id and kind, as in `NEED-1 · «requirement»`,
-  its `doc`, its documentation link, **Stakeholders** (who states a
+  mode* below. The page always opens in Standard mode. Both modes edit. Selecting an element
+  opens the detail sheet, a card in the lower right corner at every
+  window width (spec 0086): a click or press on it (the card stays up
+  while it is dragged), the element tree, a search, a link, a new
+  element, or a rename. The card's title leads with the element's short id, as in
+  `REQ-1 StopOnCommand`, and shows no SysML keyword such as «part def»
+  (spec 0091); then its `doc`, its documentation link, **Stakeholders** (who states a
   need), **Needs stated** (on a stakeholder), **Derived from**, **Derived
   requirements**, **Requirements**, **Satisfied by**, and **Verified
-  by**; a list with nothing in it is left out); a drag moves the element.
+  by**; a list with nothing in it is left out. A drag moves the element.
   The sheet's **Edit** button (spec 0072; hidden when the project is
   read-only or locked) opens a dialog with the element's **Name** and
   **Description**. OK writes them where the element comes from: for a
@@ -524,8 +525,8 @@ switches back.
   the activity direct edits (rename a step in place, move it between
   lanes, reorder it); the context bar (**Add external entity**); the
   Stakeholders-view bar; the right-click menu (open activity, rename,
-  change description, documentation link, hide connection, delete a
-  stakeholder connection); the interview quick-add bar on a use-case
+  change description, documentation link, delete a
+  stakeholder connection, remove an empty stakeholder lane); the interview quick-add bar on a use-case
   view; **Chat**; the views panel, **Copy link**, **Projects** (which
   also lists the examples), and renaming the project; **Undo** / **Redo** and the
   save-status word (writes are automatic); pan, zoom, **+** / **−** /
@@ -560,7 +561,7 @@ switches back.
 - **The panel on the left** (`#nav`) is there whenever a project is
   open, on the Overview page and with any view open. It holds
   **Overview** (`#overviewBtn`) and, under **Views**, every View by name
-  with its kind (Diagram, Activity, Traceability) in `#navViews`. The
+  with its kind (Diagram, Activity, Traceability, Table) in `#navViews`. The
   open view is marked (`class="current"`, `aria-current="page"`). On the
   Overview page **Overview** is marked and the view that was open last
   keeps a quiet mark (`class="last"`).
@@ -773,7 +774,9 @@ not let you drop a member from a View, and the element tree is read-only
   4. **Elements**: whatever `satisfy`s a requirement. The logical
      components (the part defs of the `Architecture` package) are left
      out unless one satisfies a requirement, even when the saved view
-     still lists them (spec 0062);
+     still lists them (spec 0062). Decompose the system writes a
+     `satisfy` for every requirement a subsystem or component covers,
+     so those are traced (spec 0088);
   5. **Verification**: verification defs and cases, and whatever
      `verify`s a requirement.
   Requirement defs that only type other requirements (`StakeholderNeed`,
@@ -784,6 +787,22 @@ not let you drop a member from a View, and the element tree is read-only
   open Traceability View picks up new members without a page reload.
   The lines are the model's own `stakeholder`, `derive`, `satisfy`, and
   `verify` relations. It is listed after the activities' Views.
+- **Requirements view as a table** (spec 0087). A view whose name or id
+  says "requirement" (and is not a traceability view), such as
+  **System requirements**, opens as a table instead of a diagram; the
+  views panel labels it **Table**. There is no title above it. The rows
+  are grouped by stakeholder need: a header row with the need's id,
+  name, the number of requirements under it, its text and who states
+  it, then the requirements derived from it (also through a chain of
+  derivations) with id, name and text, sorted by id. A need with nothing
+  derived from it says so, and members that trace to no need come last
+  under "Not derived from a need". **Satisfied by** and **Verified by**
+  columns appear only when some row has one. A click on a need row folds
+  or unfolds its requirements; **Needs only** in the table header folds
+  every need, and then reads **Show requirements**. Folding is not saved;
+  a requirement picked in the tree or a search unfolds its need. A click
+  on a row selects and marks it. The table opens no detail card. The
+  view file keeps its members and positions.
 - An edge between two elements renders automatically once both are
   members. The activity that writes a View decides its members: the
   page has no **Show related** and no **Remove from view** (spec 0076).
@@ -792,9 +811,11 @@ not let you drop a member from a View, and the element tree is read-only
   - on an *element*: **Rename…** and **Change description…** (below),
     the documentation link entries. Activity diagrams
     are Views (see below), not a submenu.
-  - on a *connection*: **Hide connection** (removes only the line, without
-    removing either endpoint — for decluttering a busy View).
-  - on the *background*: **Unhide connections (n)**, **Fit view**.
+  - on a *connection*: **Delete connection** where the connection can be
+    edited; otherwise no menu. **Hide connection** was removed (spec 0090).
+  - on the *background*: **Unhide connections (n)** (for a View saved with
+    hidden lines), **Fit view**.
+  - on an activity *lane header*: **Remove stakeholder** (below).
   - close with Esc or by clicking elsewhere.
 - **Rename and describe** (spec 0076): right-click an element on a block
   View → **Rename…** opens a dialog with its name, **Change
@@ -969,6 +990,13 @@ chat or the register.
   any apostrophe, the way it is written to the file (`Surgeon's check`
   becomes `Surgeons check`), so later edits can refer to it as typed
   (spec 0041).
+  Click (or right-click) a lane's header, the band with the
+  stakeholder's name, for **Remove stakeholder**. A lane with no step is
+  removed: its `actor` goes from the activity, and the stakeholder's
+  `part def` stays in the model (`remove-lane`, one Undo step). A lane
+  with a step is not removed; the activity bar shows the warning "Can
+  remove a stakeholder only when no activity is assigned to it", and the
+  server refuses the same op (spec 0090).
 - The diagram itself can be edited without the bar
   (spec 0006). **Click an action** and type: Enter commits the rename,
   Esc cancels. The name is checked the same way as **Rename** (empty is
@@ -1425,7 +1453,7 @@ blueprint, are at the root of this repo; the models live in that repo, under
 `projects/`). The blueprint serves this repository itself (spec 0082): the
 container clones it and opens its `projects/`, so a project committed here
 is on the hosted site, and hosted changes are committed back here. Step-by-step setup is in
-README.md → *Hosting for a team*. The git repo stays the single source of
+[docs/hosting.md](docs/hosting.md). The git repo stays the single source of
 truth — the container holds only a disposable clone:
 
 - **Startup** — clones `GITHUB_BRANCH` of `GITHUB_REPO` into `WORK_DIR`.
@@ -1951,16 +1979,17 @@ generates. When every file in the folder is generated, it goes to
 ### Benchmark competitive products (`competitive_benchmarking.py`, REQ-ACTV-020, REQ-ACTV-021)
 
 An optional addition, listed last (specs 0042 and 0059). The team lists the products it competes
-with, rates how well each satisfies each stakeholder need, and notes
-what it takes from each. It carries out CA02 of the Reference Activity
+with, one line on each, and notes what it takes from each. It is kept to
+a minimum for now (spec 0093): there are no scores per need. Measures of
+merit, and a comparison of products and concepts against them, are
+future work (ROADMAP FEAT-014). It carries out CA02 of the Reference Activity
 Repository (CA09 in rules version 5, CA03 in rules version 6; source PDD6-A05, Ulrich and Eppinger pp. 16-18). CA02 has
 no method of its own; rules version 5 attaches PDD6-M11 step PDD6-047
-(p. 99), the chart of perceived satisfaction of the needs, as its
-supporting method. It needs the stakeholder needs, because the ratings
-are against them; the textbook uses the benchmark to set the targets,
-so a team that wants that runs it before the system requirements. It
-is never the current activity: the team starts it from the chat or the
-Overview at any time.
+(p. 99) as its supporting method; of that step the tool keeps only the
+list of competing products, not the chart of perceived satisfaction of
+the needs. It does not read the stakeholder needs. It is never the
+current activity: the team starts it from the chat or the Overview at
+any time.
 
 ```
 python methodology/competitive_benchmarking.py check <model-folder>
@@ -1968,26 +1997,23 @@ python methodology/competitive_benchmarking.py apply <model-folder>
 ```
 
 - `process/benchmark.yaml` — the register: `system` and `products`, each
-  with `name` (UpperCamelCase), `description`, `lesson`, and `ratings`, a
-  map from need id (`NEED-1`) to an integer from 1 (not satisfied) to 5
-  (fully satisfied), as the customers perceive it.
+  with `name` (UpperCamelCase), `description`, and `lesson`. A `ratings`
+  key from an older register is ignored, and the report says so.
 - `benchmark.sysml` — package `CompetitiveBenchmarking`: an abstract
-  `CompetingProduct` whose doc gives the scale, and per product a
-  `part def <Name> :> CompetingProduct` with the description and lesson
-  in its doc and one `attribute satisfies<NeedName> : Integer = n;` per
-  rating.
+  `CompetingProduct`, and per product a `part def <Name> :> CompetingProduct`
+  with the description and lesson in its doc. No attributes.
 - `views/benchmark.json` — "Competitive benchmark": `CompetingProduct`
   above, the products in a row below. Saved positions are kept.
 - `process/benchmark_state.yaml` — the state.
 
-Exit rules: `has-product`, `each-product-described`, `each-need-rated`,
+The method is "List of competing products" (`competitor-list`): list,
+then learn. Exit rules: `has-product`, `each-product-described`,
 `each-product-has-lesson`. With no register, `check` reports the activity
-open and writes nothing, and `apply` writes a template. A rating outside
-1 to 5, a need id that is not in `stakeholder_needs.sysml`, a name used
+open and writes nothing, and `apply` writes a template. A name used
 twice, and a name the model already uses (the system, a stakeholder,
 `CompetingProduct`) are refused, and nothing is written. The assistant
-tools are `benchmark_check` and `benchmark_apply`; the metric chart of
-the same textbook step is out of scope, because no activity has metrics.
+tools are `benchmark_check` and `benchmark_apply`; the assistant asks for
+the products and the lessons, and does not ask for or invent a score.
 
 ### Define system requirements (`system_requirements.py`, REQ-SYSREQ)
 
@@ -2066,8 +2092,10 @@ answer** under SE assistant).
   that requirement to its need:
   `#derivation connection { end #original ::> need; end #derive ::> req; }`.
   The explorer draws that as a derive edge (REQ-PARSE-015).
-- `views/system-requirements.json` — a two-column view, needs beside the
-  requirements derived from them, with derive labels on.
+- `views/system-requirements.json` — the needs and the requirements
+  derived from them. The explorer shows it as a table grouped by need
+  (spec 0087); the positions it saves (two columns, needs beside their
+  requirements) are kept for a diagram.
 - `process/system_requirements_state.yaml` — open or done, the coverage
   of each need, and the hints.
 
@@ -2157,11 +2185,18 @@ components).
   system, with the item as its `doc`. A component is a `part` of its
   subsystem's def, and a connection names it by its path
   (`cleaningMechanism.vacuumMotor`). The doc of a subsystem or component
-  carries its description, its components not modeled yet, the
-  requirements it covers, and its
-  interfaces to things outside the system. Those are not drawn as
-  connections: the outside thing belongs to the context, not to the
-  system. When no other file defines the system, this file does.
+  is its description, plus its components not modeled yet. It does not
+  repeat what the model already holds (spec 0092, REQ-ACTV-035): the
+  requirements it covers are `satisfy` relations, and are named in the
+  text ("Covers: ...") only when no satisfy can be written for them. An
+  interface to something outside the system is not drawn as a
+  connection (the outside thing belongs to the context, not to the
+  system) and is kept in the register. When no other file defines the
+  system, this file does.
+  Each part def also has one `satisfy '<REQ-id>';` per requirement it
+  covers that `system_requirements.sysml` defines, and the package then
+  imports that file's package, so the Traceability view draws the part
+  with a «satisfy» line (spec 0088, REQ-ACTV-034).
 - `views/decomposition.json` (Decompose the system) — a tree: the
   architecture definition on top, its subsystems below it, and the
   components of a subsystem below that subsystem. Saved positions are kept; a new box is not
@@ -2265,6 +2300,32 @@ assistant works on the project that is open and on no other.
 `.md`, `.txt`, and `.csv` files in the open model folder. While the
 workspace-root model is open, `projects/` is skipped, so the chat does
 not read another project's files.
+
+**Write to diagram.** The icon button above **Send** (spec 0089) sends,
+as the team's turn, a request to write everything the conversation has
+agreed into the model now, without asking to confirm first, and names
+the view on screen. The open view's layout is saved first. After the
+reply the model reloads and the result is shown on that same view, even
+when no tool reported a change; a view the turn moved away from is opened
+again. The button is disabled until the team has written something, and
+it leaves a draft in the input box alone.
+
+**Write as you go (REQ-ASSIST-028, spec 0094).** In a guided activity
+the assistant writes each entry as soon as the team confirms it: a
+stakeholder, a need, an entity of the context, a requirement, a
+subsystem, an interface, a product. It calls the activity's apply in
+that turn with every entry confirmed so far, then asks for the next
+one, so the diagram grows during the conversation instead of at the
+end of the list. An apply that leaves the activity open is expected
+meanwhile, and its open exit rules are not read out after each entry.
+When the team says the list is complete, the assistant applies the
+whole list once more and ends without a question. For a scenario,
+`scenarios_apply` runs right after the use case is added, so its
+activity view exists, and each confirmed step appears on it. The
+explorer's closing line ("… is complete. Please read the diagram …
+Next is …") is left out of a reply that ends with a question, because
+a list can meet its exit rules after its first entry while the
+assistant still asks for more; the move-on chip is still offered first.
 
 **Transcript.** The conversation is stored in the browser's
 `localStorage`, not in the model folder. The key is

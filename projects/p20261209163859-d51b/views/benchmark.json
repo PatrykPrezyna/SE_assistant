@@ -9,8 +9,8 @@
   ],
   "nodes": {
     "CompetitiveBenchmarking::CompetingProduct": {
-      "x": 200,
-      "y": 40
+      "x": 194,
+      "y": 34
     },
     "CompetitiveBenchmarking::TraditionalManualCleaning": {
       "x": -10,

@@ -784,7 +784,7 @@ def _write_benchmark_register(arguments, settings):
 
 
 def _clean_products(raw):
-    """The products as the register holds them: ratings keyed by need id."""
+    """The products as the register holds them. No ratings (spec 0093)."""
     if not isinstance(raw, list):
         return raw
     rows = []
@@ -796,15 +796,6 @@ def _clean_products(raw):
         for key in ("description", "lesson"):
             if item.get(key) is not None:
                 row[key] = item.get(key)
-        ratings = item.get("ratings")
-        if isinstance(ratings, list):
-            mapped = {}
-            for entry in ratings:
-                if isinstance(entry, dict) and isinstance(entry.get("need"), str):
-                    mapped[entry["need"]] = entry.get("rating")
-            ratings = mapped
-        if ratings is not None:
-            row["ratings"] = ratings
         rows.append(row)
     return rows
 

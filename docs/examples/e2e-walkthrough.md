@@ -21,8 +21,8 @@ Eppinger (specs 0042 and 0059):
    a need.
 7. Decompose the system. The chunks it is split into.
 8. Define the interfaces. What the chunks exchange.
-9. Optional: Benchmark competitive products. How well the products you
-   compete with satisfy each need.
+9. Optional: Benchmark competitive products. The products you compete
+   with, and what you take from each. There are no scores for now.
 
 The order is the suggested one. You can start, continue or review any
 activity at any time: say so in the chat, or use the activity's button
@@ -303,26 +303,25 @@ or review or change an activity. It should not start a later activity
 Type:
 
 ```
-We compete with a GardenFrame, an unheated cold frame for seedlings. It keeps the seedlings warm a little, 2 for the warm seedlings, and it needs nobody at night, 4 for the overnight need. We take from it that it is cheap and simple; the box must beat it on cold nights. That list is complete.
+We compete with a GardenFrame, an unheated cold frame for seedlings. We take from it that it is cheap and simple; the box must beat it on cold nights. That list is complete.
 ```
 
 After you confirm the list, the assistant writes:
 
 | File | What it is |
 | --- | --- |
-| `process/benchmark.yaml` | The products, their ratings, and what you take from each |
+| `process/benchmark.yaml` | The products and what you take from each |
 | `process/benchmark_state.yaml` | `status: done` |
 | `benchmark.sysml` | One `part def` per product |
 | `views/benchmark.json` | The Competitive benchmark view |
 
-The view shows **CompetingProduct** above **GardenFrame**. Each rating
-is an attribute of the product, from 1 (the need is not satisfied) to 5
-(fully satisfied): `satisfiesWarmSeedlings = 2` and
-`satisfiesUnattendedNight = 4`. The rating is what the customers
-perceive, not a datasheet value.
+The view shows **CompetingProduct** above **GardenFrame**. The
+description and what you take from it are in the product's doc. The
+benchmark has no scores for now: measures of merit, to compare products
+and concepts, are future work (spec 0093).
 
-The activity is done when every product has a description, a rating for
-every need, and a note on what the team takes from it.
+The activity is done when every product has a description and a note on
+what the team takes from it.
 
 The benchmark names no next activity: the reply asks if you want to
 review or change one.

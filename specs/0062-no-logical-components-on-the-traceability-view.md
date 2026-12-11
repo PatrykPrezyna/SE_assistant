@@ -8,6 +8,9 @@ Requirements: REQ-VIEW-020.
 Supersedes in part spec 0040: the fourth column no longer takes the part
 definitions of the `Architecture` package.
 
+**Followed by:** spec 0088. Decompose the system now writes a `satisfy`
+for each requirement a part covers, so those parts are traced again.
+
 ## Problem
 
 The Traceability view put every concrete part definition of the

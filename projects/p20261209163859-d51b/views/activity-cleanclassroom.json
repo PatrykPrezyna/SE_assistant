@@ -8,19 +8,19 @@
   "nodes": {
     "NewProject::CleanClassroom::act::decide1": {
       "x": 326,
-      "y": 666
+      "y": 974
     },
     "NewProject::CleanClassroom::act::decide2": {
       "x": 326,
-      "y": 1049
+      "y": 1357
     },
     "NewProject::CleanClassroom::act::merge1": {
       "x": 332,
-      "y": 901
+      "y": 1209
     },
     "NewProject::CleanClassroom::act::merge2": {
       "x": 332,
-      "y": 1284
+      "y": 1592
     },
     "NewProject::CleanClassroom::act::start": {
       "x": 442,
@@ -36,62 +36,84 @@
     },
     "NewProject::CleanClassroom::act::StartVacuum": {
       "x": 268,
-      "y": 291
+      "y": 599
     },
     "NewProject::CleanClassroom::act::ScanClassroom": {
       "x": 268,
-      "y": 366
+      "y": 674
     },
     "NewProject::CleanClassroom::act::FindObject": {
       "x": 268,
-      "y": 441
+      "y": 749
     },
     "NewProject::CleanClassroom::act::TakePicture": {
       "x": 268,
-      "y": 516
+      "y": 824
     },
     "NewProject::CleanClassroom::act::CheckDatabase": {
       "x": 268,
-      "y": 591
+      "y": 899
     },
     "NewProject::CleanClassroom::act::GrabAndPlace": {
       "x": 268,
-      "y": 751
+      "y": 1059
     },
     "NewProject::CleanClassroom::act::PlaceOnUnknownShelf": {
       "x": 268,
-      "y": 826
+      "y": 1134
     },
     "NewProject::CleanClassroom::act::CheckForDamage": {
       "x": 268,
-      "y": 974
+      "y": 1282
     },
     "NewProject::CleanClassroom::act::SendPictureToDirector": {
       "x": 268,
-      "y": 1134
+      "y": 1442
     },
     "NewProject::CleanClassroom::act::PlaceOnDangerousShelf": {
       "x": 267,
-      "y": 1209
+      "y": 1517
     },
     "NewProject::CleanClassroom::act::ContinueScanning": {
       "x": 268,
-      "y": 1357
+      "y": 1665
     },
     "NewProject::CleanClassroom::act::ReturnToChargingStation": {
       "x": 264,
-      "y": 1432
+      "y": 1740
     },
     "NewProject::CleanClassroom::act::done": {
       "x": 440,
-      "y": 1507
+      "y": 1815
+    },
+    "NewProject::CleanClassroom::act::InitialCheck": {
+      "x": 268,
+      "y": 216
+    },
+    "NewProject::CleanClassroom::act::decide3": {
+      "x": 326,
+      "y": 291
+    },
+    "NewProject::CleanClassroom::act::merge3": {
+      "x": 332,
+      "y": 526
+    },
+    "NewProject::CleanClassroom::act::Yes": {
+      "x": 268,
+      "y": 451
+    },
+    "NewProject::CleanClassroom::act::No": {
+      "x": 268,
+      "y": 376
     }
   },
-  "hiddenEdges": [],
+  "hiddenEdges": [
+    "flow|NewProject::CleanClassroom::act::decide3|NewProject::CleanClassroom::act::Yes|yes"
+  ],
   "view": {
-    "tx": 25.27047692180298,
-    "ty": -104.62959522574323,
-    "s": 0.9877640016649926
+    "tx": 519.5037158475332,
+    "ty": -518.3892706967351,
+    "s": 0.6241831310150399
   },
   "options": {
     "attrs": true,

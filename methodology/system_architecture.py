@@ -309,6 +309,21 @@ def _requirement_ids(model_folder):
     return [match.group(1) for match in _REQUIREMENT.finditer(stripped)]
 
 
+def _requirements_package(model_folder):
+    """The package system_requirements.sysml declares, or None."""
+    path = model_folder / REQUIREMENTS_FILE
+    if not path.is_file():
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    stripped = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    stripped = re.sub(r"//[^\n]*", "", stripped)
+    match = _PACKAGE.search(stripped)
+    return match.group(1) if match else None
+
+
 def _system_fallback(model_folder):
     system, _entities = _context(model_folder)
     if system and IDENT.fullmatch(system):
@@ -406,7 +421,10 @@ def _analyse(model_folder, methodology_id, activity, phase, command):
     files = []
     wrote_model = False
     if chunks:
-        files.append((sysml_rel, _architecture_sysml(system, chunks, interfaces, defined)))
+        files.append((sysml_rel, _architecture_sysml(
+            system, chunks, interfaces, defined,
+            _requirement_ids(model_folder), _requirements_package(model_folder),
+        )))
         files.append((
             view_rel,
             _view_text(model_folder / view_rel, phase, system, chunks, defined, interfaces),
@@ -903,51 +921,61 @@ def _connection_name(item, used):
     return name
 
 
-def _chunk_doc(chunk, interfaces):
+def _chunk_doc(chunk, satisfied):
+    """The part's text is its description (spec 0092). What the model
+    already holds is not repeated: a covered requirement that is written
+    as a satisfy, and the interfaces, which the register and the views
+    hold. Only what the model cannot hold yet stays in the text."""
     bits = [_sentence(chunk["description"]) if chunk["description"] else "Description: not set."]
     # components with a name are parts of this one; the others are words
     others = [e for e in chunk["elements"] if e not in chunk.get("children", [])]
     if others:
         bits.append("Components not modeled yet: " + ", ".join(others) + ".")
-    if chunk["requirements"]:
-        bits.append("Covers: " + ", ".join(chunk["requirements"]) + ".")
-    outside = []
-    for interface in interfaces:
-        if not interface["external"]:
-            continue
-        if interface["from"] == chunk["name"]:
-            outside.append(f"to {interface['to']}: {_interface_text(interface)}")
-        elif interface["to"] == chunk["name"]:
-            outside.append(f"from {interface['from']}: {_interface_text(interface)}")
-    if outside:
-        bits.append("Outside the system: " + " ".join(outside))
+    # a requirement no satisfy can name (no system_requirements.sysml, or an unknown id)
+    unsatisfied = [r for r in chunk["requirements"] if r not in satisfied]
+    if unsatisfied:
+        bits.append("Covers: " + ", ".join(unsatisfied) + ".")
     return " ".join(bits)
 
 
-def _architecture_sysml(system, chunks, interfaces, defined):
+def _architecture_sysml(system, chunks, interfaces, defined,
+                        requirement_ids=None, requirements_package=None):
+    """The text of architecture.sysml. A part that covers a requirement of
+    system_requirements.sysml satisfies it, so the Traceability view draws
+    the line from the requirement to the part (spec 0088)."""
     system_name = system or SYSTEM_DEFAULT
     owner = defined.get(system_name)
+    known = set(requirement_ids or ()) if requirements_package else set()
+
+    def satisfied(chunk):
+        return [r for r in chunk["requirements"] if r in known]
     lines = [
         f"// {GENERATED_NOTE}",
         f"// {system_name}{ARCHITECTURE_SUFFIX} is {system_name} with its subsystems; a subsystem holds its",
         "// components. An interface inside the system is a connection. An interface to something",
-        "// outside the system is in the text of the subsystem or component that carries it.",
+        "// outside the system is kept in the register (process/architecture.yaml).",
         f"package {PACKAGE} {{",
     ]
+    satisfies = any(satisfied(chunk) for chunk in chunks)
     if owner:
         lines.append(f"    private import {owner}::*;")
+    if satisfies and requirements_package != owner:
+        lines.append(f"    private import {requirements_package}::*;")
+    if owner or satisfies:
         lines.append("")
-    else:
+    if not owner:
         lines.append(f"    part def {system_name} {{")
         lines.append("        doc /* System of interest named in the architecture register. */")
         lines.append("    }")
         lines.append("")
     for chunk in chunks:
         lines.append(f"    part def {chunk['name']} {{")
-        lines.append(f"        doc /* {_chunk_doc(chunk, interfaces)} */")
+        lines.append(f"        doc /* {_chunk_doc(chunk, satisfied(chunk))} */")
         # its components are parts of it
         for child in chunk.get("children", []):
             lines.append(f"        part {_role(child)} : {child};")
+        for requirement in satisfied(chunk):
+            lines.append(f"        satisfy '{requirement}';")
         lines.append("    }")
         lines.append("")
     lines.append(f"    part def {system_name}{ARCHITECTURE_SUFFIX} :> {system_name} {{")

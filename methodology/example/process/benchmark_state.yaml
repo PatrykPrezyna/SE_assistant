@@ -1,47 +1,16 @@
 # Written by competitive_benchmarking.py. Re-run the tool after editing the register.
 methodology: product-development
 activity: benchmark-competitive-products
-method: perceived-satisfaction
+method: competitor-list
 status: done
 register: process/benchmark.yaml
 system: InfusionPump
 outputs:
   - benchmark.sysml
   - views/benchmark.json
-needs:
-  - id: NEED-1
-    name: SetTargetTemperature
-  - id: NEED-2
-    name: StableTemperature
-  - id: NEED-6
-    name: StopWithoutDelay
-  - id: NEED-5
-    name: SafeTissueTemperature
-  - id: NEED-3
-    name: TraceableNeeds
-  - id: NEED-4
-    name: ShownConformity
-  - id: NEED-7
-    name: ReachWearParts
 products:
   - name: GravityDripWithWarmer
-    rated:
-      - NEED-1
-      - NEED-2
-      - NEED-6
-      - NEED-5
-      - NEED-3
-      - NEED-4
-      - NEED-7
   - name: StandardInfusionPump
-    rated:
-      - NEED-1
-      - NEED-2
-      - NEED-6
-      - NEED-5
-      - NEED-3
-      - NEED-4
-      - NEED-7
 exit:
   - id: has-product
     met: true
@@ -49,9 +18,6 @@ exit:
   - id: each-product-described
     met: true
     text: Every product has a one-line description.
-  - id: each-need-rated
-    met: true
-    text: Every product is rated against every stakeholder need.
   - id: each-product-has-lesson
     met: true
     text: Every product has a note on what the team takes from it.

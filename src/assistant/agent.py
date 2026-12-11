@@ -552,7 +552,7 @@ def suggestions(model_folder):
         lines += ["Why does each stakeholder care?", "Those needs are complete"]
     elif activity.id == "benchmark-competitive-products":
         lines += ["Which products do we compete with?",
-                  "How well does each one satisfy our needs?"]
+                  "What do we take from each one?"]
     elif activity.id == "define-system-requirements":
         untraced = [
             need for need in (state or {}).get("needs") or []
@@ -687,16 +687,18 @@ Rules for all activities:
   any activity at any time, the optional ones included. When the team asks
   for an activity (such as "Let's start Define system requirements"), work
   on that one with its tools, even while an earlier one is still open. If it
-  needs what another activity makes (the benchmark rates the stakeholder
-  needs), say what is missing and offer that one. Otherwise work on the
+  needs what another activity makes (the system requirements trace the
+  stakeholder needs), say what is missing and offer that one. Otherwise work on the
   current activity, and do not offer the next one while it is still open.
 - Not every message is about an activity. When the team just wants to talk
   (a question, an idea, an explanation, a discussion), answer it directly
   and do not steer back to an activity unless they ask.
-- When an apply reports Status: done, the explorer adds a closing line to
-  your reply: it asks the team to read the diagram, check it, and rearrange
-  it if needed, and it names the next activity. Do not write that line
-  yourself. Start the next activity only after the team confirms the result
+- When an apply reports Status: done and your reply does not end with a
+  question, the explorer adds a closing line to your reply: it asks the
+  team to read the diagram, check it, and rearrange it if needed, and it
+  names the next activity. Do not write that line yourself. Status: done
+  means the exit rules are met, not that the team has finished the list:
+  while the team is still giving entries, keep asking for the next one. Start the next activity only after the team confirms the result
   or asks to move on. Then offer it with its question and its methods.
 - Replies to click. When your reply asks the team something, end it with
   one line of short replies, written as the team would say them, in this
@@ -760,6 +762,15 @@ Rules for all activities:
   A hint does not keep the activity open.
 - A check tool reads and reports. An apply tool writes. Call an apply tool
   only after the team has confirmed what it writes.
+- Write as you go. As soon as the team confirms one entry (a stakeholder,
+  a need, an entity of the context, a requirement, a subsystem, an
+  interface, a product), call the activity's apply tool in that same turn
+  with every entry confirmed so far, then ask for the next entry. Do not
+  wait for the whole list: the diagram grows while the team talks. An
+  apply that reports the activity still open is expected while the list
+  grows; do not read out its open exit rules after each entry.
+- When the team says the list is complete, call the apply tool once more
+  with the whole list, and end that reply without a question.
 - An apply replaces the whole list it is given. Put in every entry, and for
   each entry every detail the team gave anywhere in this conversation, not
   only in the last message (a direction, a category, a description, an
@@ -858,11 +869,23 @@ def split_replies(text):
     return cleaned, replies[:MAX_REPLIES]
 
 
+def asks_something(text):
+    """True when a reply ends with a question to the team.
+
+    The assistant writes each entry as soon as it is confirmed (spec 0094),
+    so a list can meet its exit rules while the team is still giving
+    entries. A reply that asks for the next one is not the end of the
+    activity. Chips alone do not count: a finished activity offers them too.
+    """
+    lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    return bool(lines) and lines[-1].rstrip("*_ )").endswith("?")
+
+
 def _with_offer(text, handoff):
     text = (text or "").strip()
     if not text:
         text = "I could not produce a reply. Please try again."
-    if not handoff:
+    if not handoff or asks_something(text):
         return text
     marker, sentence = handoff
     if marker.lower() in text.lower():

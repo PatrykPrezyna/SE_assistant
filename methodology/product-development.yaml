@@ -28,9 +28,9 @@
 # architecture and interfaces (pp. 120-121). The benchmark of competing
 # products is not in the handbook. It is an optional addition (spec 0059,
 # `optional: true`): listed last, never the current activity, and started
-# by the team at any time once there are needs, which it rates the
-# products against. The textbook uses it to set the target specifications
-# (Ulrich and Eppinger, p. 99). Spec 0042. Any activity may be started or
+# by the team at any time. For now it is only a list of the competing
+# products and what the team takes from each, without scores (spec
+# 0093); scores wait for measures of merit. Spec 0042. Any activity may be started or
 # picked up at any time; the order is the suggested one.
 #
 # Worked example:
@@ -623,7 +623,7 @@ activities:
     name: Benchmark competitive products
     order: 9
     optional: true
-    summary: List the products the team competes with, and rate how well each one satisfies each stakeholder need. The result shows where the product can stand out and which ideas are worth taking.
+    summary: List the products the team competes with, and note what the team takes from each. The result shows which ideas are worth taking and which gaps the product can fill. There are no scores yet; measures of merit to compare products and concepts are future work.
     reference:
       repository: systems-engineering-task-map
       activity: CA02
@@ -631,37 +631,20 @@ activities:
       supporting_method: PDD6-M11
       supporting_steps:
         - PDD6-047
-    inputs:
-      needs: stakeholder_needs.sysml
     methods:
-      - id: perceived-satisfaction
-        name: Chart of perceived satisfaction of the needs
-        source: "Ulrich and Eppinger, Product Design and Development, 6th edition, pp. 16-18 (benchmarking of competitive products) and p. 99 (step 2 of establishing the target specifications, PDD6-047: the chart of how well the competing products satisfy the needs). The steps are the tool's own."
+      - id: competitor-list
+        name: List of competing products
+        source: "Ulrich and Eppinger, Product Design and Development, 6th edition, pp. 16-18 (benchmarking of competitive products) and p. 99 (step 2 of establishing the target specifications, PDD6-047). Of that step the tool keeps only the list of competing products; the chart of how well each satisfies the needs waits for measures of merit (spec 0093). The steps are the tool's own."
         steps:
           - id: list
             text: List the products the team competes with. Include what a customer would use instead, even when it is a product of another kind. Write one line on each.
-          - id: rate
-            text: For each stakeholder need, rate how well each product satisfies it, from 1 to 5. Rate what the customers perceive, not what the datasheet says.
           - id: learn
             text: For each product, note what the team takes from it. It is an idea worth reusing, or a gap the new product can fill.
-        satisfaction:
-          - value: 1
-            label: The need is not satisfied.
-          - value: 2
-            label: The need is satisfied a little.
-          - value: 3
-            label: The need is partly satisfied.
-          - value: 4
-            label: The need is mostly satisfied.
-          - value: 5
-            label: The need is fully satisfied.
         exit:
           - id: has-product
             text: At least one competing product is listed.
           - id: each-product-described
             text: Every product has a one-line description.
-          - id: each-need-rated
-            text: Every product is rated against every stakeholder need.
           - id: each-product-has-lesson
             text: Every product has a note on what the team takes from it.
     tool: methodology/competitive_benchmarking.py

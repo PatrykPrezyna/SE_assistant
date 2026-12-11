@@ -135,8 +135,8 @@ never written into the repo.
 ### BUG-031 — An interface to something outside the system is not drawn
 
 - **Severity:** low
-- **Description:** Define the interfaces writes a `connection` for an interface between two chunks. An interface between a chunk and a context entity (a person, an external system, an environment) is written into the chunk's `doc` and into `process/interfaces_state.yaml` only. The Interconnections view therefore shows no line to the outside. The model has no definition in which a chunk and a context entity are both parts.
-- **Workaround:** Read the "Outside the system" sentence in the chunk's text, or the state file. The Context view still shows each interaction at the level of the whole system.
+- **Description:** Define the interfaces writes a `connection` for an interface between two chunks. An interface between a chunk and a context entity (a person, an external system, an environment) is kept in the register (`process/architecture.yaml`) and `process/interfaces_state.yaml` only; since spec 0092 it is no longer repeated in the chunk's `doc`. The Interconnections view therefore shows no line to the outside. The model has no definition in which a chunk and a context entity are both parts.
+- **Workaround:** Read the register or the state file, or the activity's report, which lists each interface and where it is. The Context view still shows each interaction at the level of the whole system.
 - **Requirements:** REQ-ACTV-009
 - **Source:** specs/0026, Implementation notes; `methodology/system_architecture.py`; `SystemArchitectureTests.test_example_parses_with_parts_and_labelled_connections`
 

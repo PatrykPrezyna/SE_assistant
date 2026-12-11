@@ -19,7 +19,8 @@ are in `tests/test_system_explorer.py`. Dev install: `pip install -e .`, then
 
 **Rule: every new feature added to this tool must, in the same change:**
 1. be documented in `FEATURES.md` (the feature reference; `README.md`
-   covers setup, hosting and developer workflow), and
+   covers getting started; setup details, hosting and developer workflow are
+   in `docs/`), and
 2. get a test in `tests/test_system_explorer.py`
    (plain unittest; parser tests, HTTP tests via `ServerFixture`,
    headless-Edge DOM tests for viewer behavior — these auto-skip without Edge).

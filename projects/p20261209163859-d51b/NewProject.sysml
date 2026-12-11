@@ -6,7 +6,6 @@ package NewProject {
     use case def CleanClassroom {
         actor cleaningPersonnel : CleaningPersonnel {
             perform OpenCloset;
-            perform RetrieveVacuum;
         }
         actor dayCareVacuumCleaner : DayCareVacuumCleaner {
             perform StartVacuum;
@@ -21,11 +20,13 @@ package NewProject {
             perform ContinueScanning;
             perform PlaceOnDangerousShelf;
             perform ReturnToChargingStation;
+            perform InitialCheck;
+            perform Yes;
+            perform No;
         }
         actor toys : Toys;
         actor chargingStation : ChargingStation;
         action OpenCloset;
-        action RetrieveVacuum;
         action StartVacuum;
         action ScanClassroom;
         action FindObject;
@@ -38,15 +39,19 @@ package NewProject {
         action ContinueScanning;
         action PlaceOnDangerousShelf;
         action ReturnToChargingStation;
+        action InitialCheck;
+        action Yes;
+        action No;
         decide decide1;
         decide decide2;
+        decide decide3;
         merge merge1;
         merge merge2;
+        merge merge3;
         attribute identified : Boolean;
         attribute damaged : Boolean;
+        attribute yes : Boolean;
         first start then OpenCloset;
-        first OpenCloset then RetrieveVacuum;
-        first RetrieveVacuum then StartVacuum;
         first StartVacuum then ScanClassroom;
         first ScanClassroom then FindObject;
         first FindObject then TakePicture;
@@ -65,6 +70,13 @@ package NewProject {
         first merge2 then ContinueScanning;
         first ContinueScanning then ReturnToChargingStation;
         first ReturnToChargingStation then done;
+        first OpenCloset then InitialCheck;
+        first InitialCheck then decide3;
+        if yes then Yes;
+        else No;
+        first Yes then merge3;
+        first No then merge3;
+        first merge3 then StartVacuum;
     }
 
     use case def LearnEnvironment {
