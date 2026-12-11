@@ -1,0 +1,218 @@
+{
+ "version": 1,
+ "name": "Meeting 2026-12-11",
+ "at": "2026-12-11T20:31:55Z",
+ "status": {
+  "elements": 22,
+  "stakeholders": {
+   "total": 0,
+   "done": 0
+  },
+  "needs": {
+   "total": 7,
+   "done": 0
+  },
+  "satisfied": {
+   "total": 4,
+   "done": 3
+  },
+  "verified": {
+   "total": 4,
+   "done": 1
+  },
+  "warnings": 0
+ },
+ "snapshot": {
+  "InsulinPumpContext::InsulinPump": [
+   "InsulinPump",
+   "part def",
+   "ee5d64109a",
+   [
+    "part of OperationalContext"
+   ]
+  ],
+  "InsulinPumpContext::Patient": [
+   "Patient",
+   "part def",
+   "1d330edd2c",
+   [
+    "part of OperationalContext"
+   ]
+  ],
+  "InsulinPumpContext::Caregiver": [
+   "Caregiver",
+   "part def",
+   "a321a800d3",
+   [
+    "part of OperationalContext"
+   ]
+  ],
+  "InsulinPumpContext::Endocrinologist": [
+   "Endocrinologist",
+   "part def",
+   "d18563efc9",
+   [
+    "part of OperationalContext"
+   ]
+  ],
+  "InsulinPumpContext::Regulator": [
+   "Regulator",
+   "part def",
+   "61f35d9290",
+   [
+    "part of OperationalContext"
+   ]
+  ],
+  "InsulinPumpContext::Manufacturer": [
+   "Manufacturer",
+   "part def",
+   "6ae46b1242",
+   [
+    "part of OperationalContext"
+   ]
+  ],
+  "InsulinPumpContext::OperationalContext": [
+   "OperationalContext",
+   "part def",
+   "8ec4923252",
+   [
+    "has part caregiver",
+    "has part endocrinologist",
+    "has part manufacturer",
+    "has part patient",
+    "has part pump",
+    "has part regulator"
+   ]
+  ],
+  "InsulinPumpNeeds::StakeholderNeed": [
+   "StakeholderNeed",
+   "requirement def",
+   "35c8b00be7",
+   []
+  ],
+  "InsulinPumpNeeds::SteadyBasal": [
+   "SteadyBasal",
+   "requirement def",
+   "1d17bfbcbf",
+   [
+    "specializes StakeholderNeed"
+   ]
+  ],
+  "InsulinPumpNeeds::MealBolus": [
+   "MealBolus",
+   "requirement def",
+   "9b6a7c7da2",
+   [
+    "specializes StakeholderNeed"
+   ]
+  ],
+  "InsulinPumpNeeds::PrescribedRatio": [
+   "PrescribedRatio",
+   "requirement def",
+   "7324cfa4c0",
+   [
+    "specializes StakeholderNeed"
+   ]
+  ],
+  "InsulinPumpNeeds::OcclusionAlarm": [
+   "OcclusionAlarm",
+   "requirement def",
+   "db3cacb17a",
+   [
+    "specializes StakeholderNeed"
+   ]
+  ],
+  "InsulinPumpNeeds::MarketEvidence": [
+   "MarketEvidence",
+   "requirement def",
+   "a3ae09b187",
+   [
+    "specializes StakeholderNeed"
+   ]
+  ],
+  "InsulinPumpNeeds::SimpleReset": [
+   "SimpleReset",
+   "requirement def",
+   "e470402b10",
+   [
+    "specializes StakeholderNeed"
+   ]
+  ],
+  "InsulinPumpRequirements::SystemRequirement": [
+   "SystemRequirement",
+   "requirement def",
+   "a3863efde0",
+   []
+  ],
+  "InsulinPumpRequirements::DeliverBasalRate": [
+   "DeliverBasalRate",
+   "requirement def",
+   "9db7f1e321",
+   [
+    "satisfies SteadyBasal",
+    "specializes SystemRequirement"
+   ]
+  ],
+  "InsulinPumpRequirements::ConfirmedBolus": [
+   "ConfirmedBolus",
+   "requirement def",
+   "1e1cb16f98",
+   [
+    "satisfies MealBolus",
+    "satisfies PrescribedRatio",
+    "specializes SystemRequirement"
+   ]
+  ],
+  "InsulinPumpRequirements::StopOnOcclusion": [
+   "StopOnOcclusion",
+   "requirement def",
+   "2eee6b8379",
+   [
+    "satisfies MarketEvidence",
+    "satisfies OcclusionAlarm",
+    "satisfies SimpleReset",
+    "specializes SystemRequirement"
+   ]
+  ],
+  "InsulinPumpUseCases::DeliverBasalInsulin": [
+   "DeliverBasalInsulin",
+   "use case def",
+   "33e171ca6c",
+   [
+    "satisfies DeliverBasalRate",
+    "involves InsulinPump",
+    "involves Patient"
+   ]
+  ],
+  "InsulinPumpUseCases::DeliverBolus": [
+   "DeliverBolus",
+   "use case def",
+   "d954c10b92",
+   [
+    "satisfies ConfirmedBolus",
+    "involves Endocrinologist",
+    "involves InsulinPump",
+    "involves Patient"
+   ]
+  ],
+  "InsulinPumpUseCases::HandleOcclusionAlarm": [
+   "HandleOcclusionAlarm",
+   "use case def",
+   "b63552972f",
+   [
+    "satisfies StopOnOcclusion",
+    "involves Caregiver",
+    "involves InsulinPump",
+    "involves Patient"
+   ]
+  ],
+  "InsulinPumpVerification::BasalRateBenchTest": [
+   "BasalRateBenchTest",
+   "verification def",
+   "6997101a82",
+   [
+    "verifies DeliverBasalRate"
+   ]
+  ]
+ }
+}
