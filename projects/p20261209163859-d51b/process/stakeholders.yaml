@@ -10,7 +10,7 @@ stakeholders:
     relation: affected
     description: Primary operator of the system; directly affected by cleaning efficiency, ease of use, and maintenance requirements. Their feedback drives product improvements.
     interacts: true
-  - name: Teachers
+  - name: Teacher
     category: customer
     needs:
       - id: NEED-1

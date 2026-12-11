@@ -5,7 +5,7 @@
   "elements": [
     "Stakeholders::DayCareVacuumCleaner",
     "Stakeholders::CleaningPersonnel",
-    "Stakeholders::Teachers",
+    "Stakeholders::Teacher",
     "Stakeholders::FacilityTechnician",
     "Stakeholders::ServiceTeam",
     "Context::Classroom",
@@ -26,9 +26,9 @@
       "x": 796,
       "y": 36
     },
-    "Stakeholders::Teachers": {
-      "x": 540,
-      "y": 32
+    "Stakeholders::Teacher": {
+      "x": 710,
+      "y": 78
     },
     "Stakeholders::FacilityTechnician": {
       "x": 872,
@@ -67,8 +67,8 @@
       "y": 187
     },
     "Context::Shelves": {
-      "x": 275,
-      "y": 68
+      "x": 257,
+      "y": 1
     }
   },
   "hiddenEdges": [],

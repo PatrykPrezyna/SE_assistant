@@ -13,7 +13,7 @@ package StakeholderNeeds {
 
     requirement <'NEED-1'> QuickCleanup : StakeholderNeed {
         doc /* The system must enable rapid and thorough classroom cleaning to minimize disruption to teaching schedules. */
-        stakeholder teachers : Teachers;
+        stakeholder teacher : Teacher;
     }
 
     requirement <'NEED-7a'> ChildSafety : StakeholderNeed {

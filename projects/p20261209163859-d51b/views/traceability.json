@@ -5,7 +5,7 @@
   "kind": "traceability",
   "elements": [
     "Stakeholders::CleaningPersonnel",
-    "Stakeholders::Teachers",
+    "Stakeholders::Teacher",
     "Stakeholders::ShoolDirectors",
     "Stakeholders::FacilityTechnician",
     "Stakeholders::ProductSafetyAuthority",
@@ -57,7 +57,7 @@
       "x": 40,
       "y": 40
     },
-    "Stakeholders::Teachers": {
+    "Stakeholders::Teacher": {
       "x": 40,
       "y": 220
     },

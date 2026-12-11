@@ -8,7 +8,7 @@
     "Stakeholders::RegulatoryStakeholder",
     "Stakeholders::CleaningPersonnel",
     "StakeholderNeeds::ReducedWorkload",
-    "Stakeholders::Teachers",
+    "Stakeholders::Teacher",
     "StakeholderNeeds::QuickCleanup",
     "Stakeholders::ShoolDirectors",
     "StakeholderNeeds::ChildSafety",
@@ -42,7 +42,7 @@
       "x": 471,
       "y": 56
     },
-    "Stakeholders::Teachers": {
+    "Stakeholders::Teacher": {
       "x": 40,
       "y": 220
     },
@@ -93,8 +93,8 @@
   },
   "hiddenEdges": [],
   "view": {
-    "tx": 384.6606117881822,
-    "ty": 97.38739089026376,
+    "tx": 627.5185255198487,
+    "ty": 77.23383742911197,
     "s": 0.48657844990548155
   },
   "options": {

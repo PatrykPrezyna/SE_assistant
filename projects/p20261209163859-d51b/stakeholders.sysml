@@ -21,7 +21,7 @@ package Stakeholders {
         attribute interacts : Boolean = true;
     }
 
-    part def Teachers :> Customer {
+    part def Teacher :> Customer {
         doc /* Classroom occupant affected by cleaning quality, noise levels, and safety. Provides feedback on classroom environment and toy detection accuracy. Relation: Affected by the system. */
         attribute interacts : Boolean = true;
     }
@@ -69,7 +69,7 @@ package Stakeholders {
         doc /* The system of interest and the stakeholders around it. */
         part dayCareVacuumCleaner : DayCareVacuumCleaner;
         part cleaningPersonnel : CleaningPersonnel;
-        part teachers : Teachers;
+        part teacher : Teacher;
         part shoolDirectors : ShoolDirectors;
         part facilityTechnician : FacilityTechnician;
         part productSafetyAuthority : ProductSafetyAuthority;

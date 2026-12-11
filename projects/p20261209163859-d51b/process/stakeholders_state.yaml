@@ -16,7 +16,7 @@ stakeholders:
     interacts: true
     needs:
       - NEED-2
-  - name: Teachers
+  - name: Teacher
     category: customer
     relation: affected
     interacts: true
