@@ -157,7 +157,11 @@
     }
   },
   "hiddenEdges": [],
-  "view": null,
+  "view": {
+    "tx": 276.97370580942055,
+    "ty": -208.43823014466338,
+    "s": 0.3749138137705694
+  },
   "options": {
     "attrs": true,
     "parts": false,

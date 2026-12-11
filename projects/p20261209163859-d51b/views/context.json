@@ -24,15 +24,15 @@
     },
     "Stakeholders::CleaningPersonnel": {
       "x": 796,
-      "y": 81
+      "y": 36
     },
     "Stakeholders::Teacher": {
       "x": 540,
       "y": 32
     },
     "Stakeholders::FacilityTechnician": {
-      "x": 834,
-      "y": 202
+      "x": 872,
+      "y": 178
     },
     "Stakeholders::ServiceTeam": {
       "x": 880,
@@ -63,8 +63,8 @@
       "y": 372
     },
     "Context::Toys": {
-      "x": 198,
-      "y": 154
+      "x": 204,
+      "y": 187
     },
     "Context::Shelves": {
       "x": 275,
@@ -73,8 +73,8 @@
   },
   "hiddenEdges": [],
   "view": {
-    "tx": -139.7800861141011,
-    "ty": 131.68555540448244,
+    "tx": -157.7802081844136,
+    "ty": 106.35221189862307,
     "s": 0.9581270182992464
   },
   "options": {

@@ -3,5 +3,12 @@
   "name": "Vaccum Cleaner",
   "created": "2026-12-09T16:38:59Z",
   "owner": "",
-  "kind": "empty"
+  "kind": "empty",
+  "people": [
+    {
+      "name": "patryk",
+      "first": "2026-12-11T12:46:07Z",
+      "last": "2026-12-11T12:46:07Z"
+    }
+  ]
 }
