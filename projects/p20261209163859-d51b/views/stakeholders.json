@@ -10,7 +10,7 @@
     "StakeholderNeeds::ReducedWorkload",
     "Stakeholders::Teacher",
     "StakeholderNeeds::QuickCleanup",
-    "Stakeholders::Director",
+    "Stakeholders::ShoolDirectors",
     "StakeholderNeeds::ChildSafety",
     "StakeholderNeeds::ComplianceDocumentation",
     "StakeholderNeeds::CostEffectiveness",
@@ -50,7 +50,7 @@
       "x": 480,
       "y": 220
     },
-    "Stakeholders::Director": {
+    "Stakeholders::ShoolDirectors": {
       "x": 40,
       "y": 400
     },

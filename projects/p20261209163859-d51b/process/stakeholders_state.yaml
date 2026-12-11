@@ -22,7 +22,7 @@ stakeholders:
     interacts: true
     needs:
       - NEED-1
-  - name: Director
+  - name: ShoolDirectors
     category: customer
     relation: influences
     interacts: false

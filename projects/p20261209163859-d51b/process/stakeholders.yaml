@@ -19,7 +19,7 @@ stakeholders:
     relation: affected
     description: Classroom occupant affected by cleaning quality, noise levels, and safety. Provides feedback on classroom environment and toy detection accuracy.
     interacts: true
-  - name: Director
+  - name: ShoolDirectors
     category: customer
     needs:
       - id: NEED-7a

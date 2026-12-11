@@ -6,7 +6,7 @@
   "elements": [
     "Stakeholders::CleaningPersonnel",
     "Stakeholders::Teacher",
-    "Stakeholders::Director",
+    "Stakeholders::ShoolDirectors",
     "Stakeholders::FacilityTechnician",
     "Stakeholders::ProductSafetyAuthority",
     "StakeholderNeeds::ReducedWorkload",
@@ -44,7 +44,7 @@
       "x": 40,
       "y": 220
     },
-    "Stakeholders::Director": {
+    "Stakeholders::ShoolDirectors": {
       "x": 40,
       "y": 580
     },
@@ -159,9 +159,9 @@
   },
   "hiddenEdges": [],
   "view": {
-    "tx": 349.1650204655949,
-    "ty": 26.013139405965262,
-    "s": 0.37491381377056937
+    "tx": 155.14242423802278,
+    "ty": -383.74654244943986,
+    "s": 0.817895065815511
   },
   "options": {
     "attrs": true,

@@ -18,27 +18,27 @@ package StakeholderNeeds {
 
     requirement <'NEED-7a'> ChildSafety : StakeholderNeed {
         doc /* The system must reliably detect safety hazards in the classroom environment to protect children. */
-        stakeholder director : Director;
+        stakeholder shoolDirectors : ShoolDirectors;
     }
 
     requirement <'NEED-7b'> ComplianceDocumentation : StakeholderNeed {
         doc /* The system must document detected defects and safety issues for compliance reporting. */
-        stakeholder director : Director;
+        stakeholder shoolDirectors : ShoolDirectors;
     }
 
     requirement <'NEED-8a'> CostEffectiveness : StakeholderNeed {
         doc /* The system must operate cost-effectively over its lifecycle. */
-        stakeholder director : Director;
+        stakeholder shoolDirectors : ShoolDirectors;
     }
 
     requirement <'NEED-8b'> MaintenanceCostReduction : StakeholderNeed {
         doc /* The system must minimize maintenance and repair costs. */
-        stakeholder director : Director;
+        stakeholder shoolDirectors : ShoolDirectors;
     }
 
     requirement <'NEED-9'> TeacherSatisfaction : StakeholderNeed {
         doc /* The system must enhance the classroom environment and teacher satisfaction through effective cleaning and safety monitoring. */
-        stakeholder director : Director;
+        stakeholder shoolDirectors : ShoolDirectors;
     }
 
     requirement <'NEED-3'> IntuitiveMaintenance : StakeholderNeed {

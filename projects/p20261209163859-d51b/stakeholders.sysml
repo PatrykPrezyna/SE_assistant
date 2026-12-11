@@ -26,7 +26,7 @@ package Stakeholders {
         attribute interacts : Boolean = true;
     }
 
-    part def Director :> Customer {
+    part def ShoolDirectors :> Customer {
         doc /* Facility manager who makes purchasing and operational decisions. Balances budget constraints with safety compliance and teacher satisfaction. Relation: Able to influence the system. */
         attribute interacts : Boolean = false;
     }
@@ -70,7 +70,7 @@ package Stakeholders {
         part dayCareVacuumCleaner : DayCareVacuumCleaner;
         part cleaningPersonnel : CleaningPersonnel;
         part teacher : Teacher;
-        part director : Director;
+        part shoolDirectors : ShoolDirectors;
         part facilityTechnician : FacilityTechnician;
         part productSafetyAuthority : ProductSafetyAuthority;
         part serviceTeam : ServiceTeam;
