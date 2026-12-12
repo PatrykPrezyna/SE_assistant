@@ -3,6 +3,8 @@
 **Status:** Implemented
 **Date:** 2026-12-10
 
+**Superseded:** spec 0095 drops the Tailored Activity Repository. A guided activity names its source activities, tasks and method steps directly, and no `CAxx` id.
+
 Requirements: REQ-ACTV-001, REQ-ACTV-022.
 
 ## Summary

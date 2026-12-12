@@ -1683,17 +1683,17 @@ The declaration is [`methodology/product-development.yaml`](methodology/product-
 The worked model is [`methodology/example`](methodology/example), an
 infusion pump taken through all nine.
 
-| # | Activity | Script | Output | View | Repository entry |
+| # | Activity | Script | Output | View | Source activities |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Describe the project | `project_description.py` | the project's description (doc of the system part def, or `overview.json`) | Overview | none (EC1) |
-| 2 | Identify stakeholders | `stakeholder_analysis.py` | `stakeholders.sysml` | Stakeholders | CA03 |
-| 3 | Define the system context | `context_diagram.py` | `context.sysml` | Context | CA28 |
-| 4 | Define operational scenarios | `operational_scenarios.py` | use cases in the model | the activity diagram | CA04 |
-| 5 | Define stakeholder needs | `stakeholder_analysis.py --activity needs` | `stakeholder_needs.sysml` | Stakeholders | CA05 |
-| 6 | Define system requirements | `system_requirements.py` | `system_requirements.sysml` | System requirements | CA06 |
-| 7 | Decompose the system | `system_architecture.py` | `architecture.sysml` | Decomposition | CA29 |
-| 8 | Define the interfaces | `system_architecture.py --activity interfaces` | `architecture.sysml` | Interconnections | CA30 |
-| 9 (optional) | Benchmark competitive products | `competitive_benchmarking.py` | `benchmark.sysml` | Competitive benchmark | CA02 |
+| 2 | Identify stakeholders | `stakeholder_analysis.py` | `stakeholders.sysml` | Stakeholders | TP02-A01 |
+| 3 | Define the system context | `context_diagram.py` | `context.sysml` | Context | TP02-A02, TP04-A01, TP04-A02 |
+| 4 | Define operational scenarios | `operational_scenarios.py` | use cases in the model | the activity diagram | TP02-A02 |
+| 5 | Define stakeholder needs | `stakeholder_analysis.py --activity needs` | `stakeholder_needs.sysml` | Stakeholders | TP02-A03, PDD6-A10 |
+| 6 | Define system requirements | `system_requirements.py` | `system_requirements.sysml` | System requirements | TP03-A02, TP02-A05, TP02-A06, TP03-A03, TP03-A04, PDD6-A11 |
+| 7 | Decompose the system | `system_architecture.py` | `architecture.sysml` | Decomposition | TP04-A02, TP04-A04, PDD6-A16 |
+| 8 | Define the interfaces | `system_architecture.py --activity interfaces` | `architecture.sysml` | Interconnections | TP04-A04, TP05-A02, PDD6-A16 |
+| 9 (optional) | Benchmark competitive products | `competitive_benchmarking.py` | `benchmark.sysml` | Competitive benchmark | PDD6-A05, PDD6-A11 |
 
 **Describe the project (spec 0083).** The first activity asks what the
 product is, who it is for, and what it does for them, and records one or
@@ -1702,9 +1702,9 @@ doc of the system part def, or the `overview.json` description of a
 project that names no system. It is done whenever the Overview shows a
 description, read from the model each time, so writing it in the
 Overview counts too. Chat tools `description_check` and
-`description_apply`. It names no consolidated Activity: the reference
-repository excludes the mission statement and Business or Mission
-Analysis by EC1, and this activity only records what the team brings in.
+`description_apply`. It names no source activity: the mission statement
+and Business or Mission Analysis are excluded by EC1, and this activity
+only records what the team brings in.
 
 **Optional additions (spec 0059).** An activity with `optional: true` in
 the methodology file (and `optional=True` in `assistant/activities.py`)
@@ -1720,23 +1720,21 @@ with `extends: <id>` is that earlier method plus more: its steps and exit
 rules come after the ones it extends. The words a register may use
 (categories, relations, kinds, guiding questions, patterns, the
 importance scale) are shared by all methods of an activity. Each activity also has a
-`reference`: the consolidated Activity of the Reference Activity
-Repository (repository `systems-engineering-task-map`, file
-`combined_activity_map.yaml`, rules version 8; spec 0075) and the source tasks.
-Each activity names exactly one consolidated Activity, and no two name
-the same one. Rules version 4 of the repository formed the decomposition
-and the interfaces (now CA29 and CA30) for this from the tasks and
-method steps the two architecture activities use; before, these named
-two other entries and three more beside them. Rules version 6 excluded
-source activities before the combination and numbered the entries anew;
-`previous_id` in the repository gives the old ids. A reference may also list `steps`, the method
-steps of Ulrich and Eppinger that the consolidated Activity holds, and
-a `supporting_method` attached to it from another Activity, with
-`supporting_steps`, the steps of that method the activity uses. Rules
-version 5 attached PDD6-M11 step PDD6-047 to the benchmark (CA02) in this way.
-The operational scenarios had PDD6-M33 attached until rules version 6
-excluded its home (PDD6-A31, a service); their method `process-flow`
-still follows it, with the textbook as its source. A
+`reference`, which names its sources directly (spec 0095). The ids are
+those of the two extractions in the repository
+`systems-engineering-task-map`: `activities` are the source activities
+the guided activity draws on (`TPxx-Ayy` of the INCOSE handbook,
+`PDD6-Ayy` of Ulrich and Eppinger), `tasks` the handbook tasks it carries
+out, `methods` the methods of Ulrich and Eppinger it follows, and `steps`
+their method steps. Only source activities that remain after the
+exclusion (EC1 to EC5) are named. One guided activity may name several
+source activities, and several guided activities may name the same one.
+No guided activity uses an excluded source activity or its method: the
+operational scenarios no longer name the process flow diagram PDD6-M33,
+whose home PDD6-A31 is excluded (EC3, a service). There is no combined repository
+between the sources and this file: until spec 0095 each guided activity
+named one consolidated Activity (`CAxx`) of the Tailored Activity
+Repository. A
 method whose steps are the tool's own says so in its `source`. The
 older single `method` mapping is still read.
 
@@ -2029,9 +2027,8 @@ python methodology/operational_scenarios.py check <model-folder>
 python methodology/operational_scenarios.py apply <model-folder>
 ```
 
-**Method.** The process flow diagram of Ulrich and Eppinger (pp.
-361-362), which the textbook gives for services and which is applied
-here to a use of a product: name one use and who takes part, list the
+**Method.** The tool's own steps for the handbook's tasks on operational
+scenarios (p. 108, INCOSE-024 and -026): name one use and who takes part, list the
 steps, put them in order with who does each, and walk through the
 result with someone who knows the use.
 
@@ -2047,7 +2044,8 @@ counting the start and the end). One finished scenario is enough.
 
 **Second method: Operational and other life cycle concepts (spec 0076,
 REQ-ACTV-030).** `life-cycle-concepts` extends the process flow so that the
-activity covers every task of CA04 (INCOSE-023, -024, -026 and -028; the
+activity covers every remaining task on the operational and other life
+cycle concepts of TP02-A02 (INCOSE-023, -024, -026 and -028; the
 risks, INCOSE-029, are excluded by EC2). The team goes through the stages
 transition, operation, maintenance and disposal. Each stage gets a use case
 with steps, or a reason why it does not concern the product. For each
@@ -2088,10 +2086,10 @@ An optional addition, listed last (specs 0042 and 0059). The team lists the prod
 with, one line on each, and notes what it takes from each. It is kept to
 a minimum for now (spec 0093): there are no scores per need. Measures of
 merit, and a comparison of products and concepts against them, are
-future work (ROADMAP FEAT-014). It carries out CA02 of the Reference Activity
-Repository (CA09 in rules version 5, CA03 in rules version 6; source PDD6-A05, Ulrich and Eppinger pp. 16-18). CA02 has
-no method of its own; rules version 5 attaches PDD6-M11 step PDD6-047
-(p. 99) as its supporting method; of that step the tool keeps only the
+future work (ROADMAP FEAT-014). It carries out the source activity
+PDD6-A05 (Ulrich and Eppinger pp. 16-18). PDD6-A05 has
+no method of its own; the reference names PDD6-M11 step PDD6-047
+(p. 99, from PDD6-A11) with it; of that step the tool keeps only the
 list of competing products, not the chart of perceived satisfaction of
 the needs. It does not read the stakeholder needs. It is never the
 current activity: the team starts it from the chat or the Overview at
@@ -2177,15 +2175,10 @@ concepts (spec 0076) is carried (`constraint`) or in
 - a review per stakeholder who has a need (`reviews`, `agreed: true`).
 
 After agreement the assistant suggests a baseline on the Overview.
-Together, the three methods carry out all 18 tasks of CA06. A requirement
-traces to one need. Apply writes the specification fields into the
-requirement as attributes (`verificationMethod`, `successCriterion`,
-`rationale`, and kind, metric, unit, marginal, ideal, criticality,
-constraint, scenario steps), so they are in the model text and a later
-diff can name them (spec 0098). A register that has none of those fields
-still applies. The analysis, the issues and the reviews stay in the
-register, the state and the report. `system_requirements_apply` keeps a
-part of the register that the call omits.
+Together, the three methods carry out all 18 tasks the reference names (spec 0095). The attributes
+stay in the register, the state and the report; the SysML is the same for
+every method. `system_requirements_apply` keeps a part of the register that
+the call omits.
 
 **Hints.** Missing `shall`, a vague word, `and/or`, and a sentence that
 matches no EARS pattern are printed and do not change the exit code. The

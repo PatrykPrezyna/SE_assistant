@@ -3,8 +3,9 @@
 Eight process steps live outside the viewer. They are declared in
 [`methodology/product-development.yaml`](../methodology/product-development.yaml),
 in the order of the INCOSE handbook. Each has one method or more with a
-named source, and a reference to the entry of the Reference Activity
-Repository it carries out. A model folder holds a register per script
+named source, and a reference to the source activities, tasks and method
+steps it carries out, by their ids in the two source extractions (spec
+0095). A model folder holds a register per script
 under `process/`. A script checks that register and writes standard
 SysML v2.
 

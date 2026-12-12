@@ -7,19 +7,24 @@
 # `extends` adds its steps and exit rules to the method it names, so a
 # team can switch to it later and keep what it has (spec 0027). The
 # method in use is recorded in the activity's state file.
-# `reference` names the consolidated Activity of the Reference Activity
-# Repository (repository systems-engineering-task-map, file
-# combined_activity_map.yaml, rules version 8) and the source tasks.
-# Each activity names exactly one consolidated Activity, and no two name
-# the same one. The exception is Describe the project (spec 0083), which
-# names none: what it records is excluded by EC1. `steps` lists the method steps of Ulrich and Eppinger
-# that the consolidated Activity holds, and `supporting_method` a method
-# that is attached to it from another Activity, with the steps used
-# (`supporting_steps`).
+# `reference` names the sources directly (spec 0095): the ids are those
+# of the two extractions in the repository systems-engineering-task-map
+# (repositories/1_incose_handbook and repositories/2_ulrich_eppinger).
+# `activities` lists the source activities the guided activity draws on
+# (TPxx-Ayy of the INCOSE handbook, PDD6-Ayy of Ulrich and Eppinger),
+# `tasks` the handbook tasks it carries out, `methods` the methods of
+# Ulrich and Eppinger it follows, and `steps` their method steps. A guided
+# activity names only source activities that remain after the exclusion
+# (EC1 to EC5, repositories/3_source_exclusions): no guided activity uses
+# an excluded source activity or its method (the author's decision of
+# 12 December 2026, spec 0095). The
+# exception is Describe the project (spec 0083), which names no source
+# activity: what it records is excluded by EC1. There is no combined
+# repository between the sources and this file any more (until spec 0095
+# each guided activity named one consolidated Activity, CAxx).
 # `tool` is the script that checks the register and writes the model.
 # Progress is stored in the model folder (see `register` and `outputs`),
-# not in this file. Specs 0025 and 0026; the ids are those of rules
-# version 8 (spec 0075).
+# not in this file. Specs 0025, 0026 and 0095.
 #
 # The project's description comes first (spec 0083): what the project is
 # about, which every later activity refers to. Then the order follows the
@@ -51,21 +56,20 @@ activities:
     name: Describe the project
     order: 1
     summary: Say in one or two sentences what the project is about, what the product is, who it is for, and what it does for them. Every later activity refers to it.
-    # Spec 0083. This activity names no consolidated Activity. The
-    # reference repository (rules version 8) excludes Business or Mission
-    # Analysis (TP01) and the mission statement of product planning by
-    # EC1: they are decided before the development project starts. The
-    # team brings that decision in. This activity only records it, as the
-    # project's description, so that the later activities have it to
-    # refer to. It is the one exception to "each activity names exactly
-    # one consolidated Activity".
+    # Spec 0083. This activity names no source activity. Business or
+    # Mission Analysis (TP01) and the mission statement of product
+    # planning are excluded by EC1: they are decided before the
+    # development project starts. The team brings that decision in. This
+    # activity only records it, as the project's description, so that the
+    # later activities have it to refer to. It is the one guided activity
+    # without a source activity.
     reference:
       repository: none
       excluded: "EC1: Business or Mission Analysis (TP01) and the mission statement of product planning are decided before the development project starts. The activity records the result the team brings in."
     methods:
       - id: short-description
         name: Short description
-        source: "The tool's own. It records the product description the team brings in from product planning (the mission statement, excluded from the reference repository by EC1)."
+        source: "The tool's own. It records the product description the team brings in from product planning (the mission statement, excluded by EC1)."
         steps:
           - id: what
             text: Say what the product is.
@@ -93,7 +97,8 @@ activities:
     summary: Name everyone who has a stake in the product, and ask the guiding questions to find who is missing. Needs come in a later activity.
     reference:
       repository: systems-engineering-task-map
-      activity: CA03
+      activities:
+        - TP02-A01
       tasks:
         - INCOSE-019
     methods:
@@ -198,7 +203,10 @@ activities:
     summary: Name the system of interest and list the people, external systems, and places that interact with it, with one line on what crosses the boundary. The result is the context diagram. People come from the stakeholder list.
     reference:
       repository: systems-engineering-task-map
-      activity: CA28
+      activities:
+        - TP02-A02
+        - TP04-A01
+        - TP04-A02
       tasks:
         - INCOSE-025
         - INCOSE-027
@@ -256,26 +264,23 @@ activities:
     summary: Take one use of the product and write down who does what, and in which order. The result is the activity diagram of a use case.
     reference:
       repository: systems-engineering-task-map
-      activity: CA04
+      activities:
+        - TP02-A02
       # INCOSE-023 (the operational concept) and INCOSE-028 (constraints on
       # the solution) are guided by the method life-cycle-concepts only
-      # (spec 0076). INCOSE-029 (risks) is excluded from CA04 by EC2.
+      # (spec 0076). INCOSE-029 (risks) is excluded by EC2.
       tasks:
         - INCOSE-023
         - INCOSE-024
         - INCOSE-026
         - INCOSE-028
-      # No supporting method since rules version 6 (spec 0043): the process
-      # flow diagram (PDD6-M33, steps PDD6-149, -150 and -152) has its home
-      # in PDD6-A31, which the repository excludes (EC3). The method below
-      # still follows it; its source is the textbook, outside the repository.
     inputs:
       stakeholders: stakeholders.sysml
       context: context.sysml
     methods:
       - id: process-flow
         name: Process flow of one use
-        source: "Ulrich and Eppinger, Product Design and Development, 6th edition, pp. 361-362 (the process flow diagram, given there for services); INCOSE Systems Engineering Handbook, 5th edition, p. 108"
+        source: "INCOSE Systems Engineering Handbook, 5th edition, p. 108 (defining a set of operational scenarios or use cases: tasks INCOSE-024 and -026). The steps are the tool's own."
         steps:
           - id: pick-use
             text: Name one use of the product, and the people and external systems that take part. Take them from the stakeholder list and the context.
@@ -295,7 +300,7 @@ activities:
       - id: life-cycle-concepts
         name: Operational and other life cycle concepts
         extends: process-flow
-        source: "INCOSE Systems Engineering Handbook, 5th edition, p. 108 (developing the operational concept and other life cycle concepts: tasks INCOSE-023, -024, -026 and -028 in the Tailored Activity Repository). The stages are the four processes of the handbook that follow verification (transition, operation, maintenance, disposal). The steps are the tool's own. Spec 0076."
+        source: "INCOSE Systems Engineering Handbook, 5th edition, p. 108 (developing the operational concept and other life cycle concepts: tasks INCOSE-023, -024, -026 and -028). The stages are the four processes of the handbook that follow verification (transition, operation, maintenance, disposal). The steps are the tool's own. Spec 0076."
         choose: More thorough. Use it when people other than the users deliver, install, service or dispose of the product, or when the team wants the constraints on the solution before the requirements.
         steps:
           - id: stages
@@ -336,11 +341,22 @@ activities:
     summary: Write at least one stakeholder need for each stakeholder on the list, except the internal ones (the team itself). A need says why they care. It does not have to say shall, give units, or use EARS.
     reference:
       repository: systems-engineering-task-map
-      activity: CA05
+      activities:
+        - TP02-A03
+        - PDD6-A10
       tasks:
         - INCOSE-030
         - INCOSE-031
         - INCOSE-032
+      # followed by the method five-step only
+      methods:
+        - PDD6-M09
+      steps:
+        - PDD6-035
+        - PDD6-036
+        - PDD6-037
+        - PDD6-038
+        - PDD6-039
     inputs:
       stakeholders: process/stakeholders.yaml
     methods:
@@ -359,7 +375,7 @@ activities:
       - id: five-step
         name: Five steps of Ulrich and Eppinger
         extends: need-per-stakeholder
-        source: "Ulrich and Eppinger, Product Design and Development, 6th edition, pp. 75-88 (method PDD6-M09 in the Reference Activity Repository)"
+        source: "Ulrich and Eppinger, Product Design and Development, 6th edition, pp. 75-88 (method PDD6-M09)"
         choose: More thorough. Use it when the needs come from interviews or observation, and the team must decide which needs matter most.
         steps:
           - id: gather
@@ -400,12 +416,19 @@ activities:
     summary: A need says why. A system requirement says an observable property of the system. The design, later, says how.
     reference:
       repository: systems-engineering-task-map
-      activity: CA06
+      activities:
+        - TP03-A02
+        - TP02-A05
+        - TP02-A06
+        - TP03-A03
+        - TP03-A04
+        - PDD6-A11
       # The default method ears guides INCOSE-049, -050, -054, -042 and -061
       # (the needs it starts from and the derive traces). The method
       # specified adds INCOSE-048, -051 to -053 and -060 (spec 0077); the
       # method agreed adds INCOSE-036, -039 to -041, -055 and -057 to -059
-      # (spec 0078). Seven tasks of CA06 are excluded (EC2, EC4).
+      # (spec 0078). Seven tasks of these source activities are excluded
+      # (EC2, EC4).
       tasks:
         - INCOSE-048
         - INCOSE-049
@@ -425,6 +448,12 @@ activities:
         - INCOSE-059
         - INCOSE-060
         - INCOSE-061
+      # steps 1 and 3 of PDD6-M11, used by the method specified only
+      methods:
+        - PDD6-M11
+      steps:
+        - PDD6-046
+        - PDD6-048
     methods:
       - id: ears
         name: EARS statement for each need
@@ -550,10 +579,15 @@ activities:
     summary: Split the system into a small number of subsystems, each with its components, and say in one line what each does. The result is the logical decomposition.
     reference:
       repository: systems-engineering-task-map
-      activity: CA29
+      activities:
+        - TP04-A02
+        - TP04-A04
+        - PDD6-A16
       tasks:
         - INCOSE-074
         - INCOSE-081
+      methods:
+        - PDD6-M17
       steps:
         - PDD6-079
         - PDD6-080
@@ -589,10 +623,15 @@ activities:
     summary: For each pair of subsystems or components that work together, and for each one that meets something outside the system, write down what is exchanged.
     reference:
       repository: systems-engineering-task-map
-      activity: CA30
+      activities:
+        - TP04-A04
+        - TP05-A02
+        - PDD6-A16
       tasks:
         - INCOSE-082
         - INCOSE-103
+      methods:
+        - PDD6-M17
       steps:
         - PDD6-082
     inputs:
@@ -626,10 +665,15 @@ activities:
     summary: List the products the team competes with, and note what the team takes from each. The result shows which ideas are worth taking and which gaps the product can fill. There are no scores yet; measures of merit to compare products and concepts are future work.
     reference:
       repository: systems-engineering-task-map
-      activity: CA02
+      # PDD6-A05 has no method of its own. Step 2 of PDD6-M11 (PDD6-A11)
+      # collects the benchmarking information.
+      activities:
+        - PDD6-A05
+        - PDD6-A11
       tasks: []
-      supporting_method: PDD6-M11
-      supporting_steps:
+      methods:
+        - PDD6-M11
+      steps:
         - PDD6-047
     methods:
       - id: competitor-list

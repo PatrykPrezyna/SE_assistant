@@ -344,17 +344,17 @@ the menu, and you do not need it for this conversation.
 
 ## Where each activity comes from
 
-Each activity in `methodology/product-development.yaml` names the entry
-of the Reference Activity Repository it carries out (ids of rules
-version 8, spec 0075), and each method names its source:
+Each activity in `methodology/product-development.yaml` names the source
+activities it draws on (ids of the two extractions in the repository
+systems-engineering-task-map, spec 0095), and each method names its source:
 
-| Activity | Repository entry | Source of the method |
+| Activity | Source activities | Source of the method |
 | --- | --- | --- |
-| Identify stakeholders | CA03 | INCOSE handbook, p. 110; Ulrich and Eppinger, p. 68 |
-| Define the system context | CA28 | the tool's own steps |
-| Define operational scenarios | CA04 | Ulrich and Eppinger, pp. 361-362; INCOSE handbook, p. 108 |
-| Define stakeholder needs | CA05 | the tool's own steps |
-| Define system requirements | CA06 | the tool's own steps (EARS) |
-| Decompose the system | CA29 | Ulrich and Eppinger, pp. 193-196 |
-| Define the interfaces | CA30 | Ulrich and Eppinger, p. 198 |
-| Benchmark competitive products (optional) | CA02 | Ulrich and Eppinger, pp. 16-18 and p. 99 |
+| Identify stakeholders | TP02-A01 | INCOSE handbook, p. 110; Ulrich and Eppinger, p. 68 |
+| Define the system context | TP02-A02, TP04-A01, TP04-A02 | the tool's own steps |
+| Define operational scenarios | TP02-A02 | the tool's own steps (INCOSE handbook, p. 108) |
+| Define stakeholder needs | TP02-A03, PDD6-A10 | the tool's own steps |
+| Define system requirements | TP03-A02, TP02-A05, TP02-A06, TP03-A03, TP03-A04, PDD6-A11 | the tool's own steps (EARS) |
+| Decompose the system | TP04-A02, TP04-A04, PDD6-A16 | Ulrich and Eppinger, pp. 193-196 |
+| Define the interfaces | TP04-A04, TP05-A02, PDD6-A16 | Ulrich and Eppinger, p. 198 |
+| Benchmark competitive products (optional) | PDD6-A05, PDD6-A11 | Ulrich and Eppinger, pp. 16-18 and p. 99 |
