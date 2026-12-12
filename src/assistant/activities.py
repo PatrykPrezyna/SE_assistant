@@ -71,7 +71,12 @@ class Activity:
         writes nothing; apply switches to it and records it.
         """
         check_schema = {"type": "object", "properties": {}}
-        apply_schema = self.apply_schema
+        apply_schema = {
+            "type": self.apply_schema.get("type", "object"),
+            "properties": dict(self.apply_schema.get("properties") or {}),
+        }
+        if self.apply_schema.get("required"):
+            apply_schema["required"] = list(self.apply_schema["required"])
         if method_ids and len(method_ids) > 1:
             listed = ", ".join(method_ids)
             choice = {
@@ -86,13 +91,19 @@ class Activity:
                     "method would add."
                 ))},
             }
-            apply_schema = dict(self.apply_schema)
-            apply_schema["properties"] = dict(self.apply_schema.get("properties") or {})
             apply_schema["properties"]["method"] = dict(choice, description=(
                 f"Optional. The method the team chose ({listed}); the first is "
                 "the default. Omit it to keep the method in use. Pass only "
                 "method to change it and regenerate from the saved register."
             ))
+        apply_schema["properties"]["complete"] = {
+            "type": "boolean",
+            "description": (
+                "True only when the team has just said this list is complete "
+                "(or clicked a reply such as 'That list is complete'). "
+                "Omit it, or pass false, while the team is still adding entries."
+            ),
+        }
         return [
             {
                 "type": "function",
@@ -960,6 +971,15 @@ ACTIVITIES = [
                         "required": ["from", "to", "item"],
                     },
                 },
+                "context": {
+                    "type": "string",
+                    "enum": ["none"],
+                    "description": (
+                        "Pass none only when the team says the system has no "
+                        "external entities. Otherwise omit it. An empty context "
+                        "does not finish this activity."
+                    ),
+                },
             },
         },
         rules="""- An interface is what two parts of the system exchange, in one line. Kind
@@ -977,7 +997,10 @@ ACTIVITIES = [
   already recorded, or they are removed.
 - Use interfaces_check to see which exit rules are still open.
 - Call interfaces_apply as soon as the team confirms an interface, with
-  every interface confirmed so far.""",
+  every interface confirmed so far.
+- An empty system context does not finish this activity. Define the system
+  context first. If the team says the system has no external entities, pass
+  context "none".""",
     ),
     Activity(
         id="benchmark-competitive-products",

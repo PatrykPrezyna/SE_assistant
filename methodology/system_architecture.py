@@ -410,7 +410,8 @@ def _analyse(model_folder, methodology_id, activity, phase, command):
         lines.append("Model files were not changed.")
         return Result(1, "\n".join(lines) + "\n", [])
     _context_system, entities = _context(model_folder)
-    rules = _exit_rules(activity, chunks, interfaces, entities)
+    rules = _exit_rules(
+        activity, chunks, interfaces, entities, _context_none(register))
     status = "done" if all(rule["met"] for rule in rules) else "open"
     notes = _notes(phase, chunks, _requirement_ids(model_folder))
     outputs = activity["outputs"]
@@ -484,6 +485,8 @@ def _register_template(model_folder, system):
         "# component names; one of",
         "# them may be a name from the context. kind is optional: material, energy,",
         "# or signal. incidental is optional: true for an interaction nobody intended.",
+        "# context: none — only when the team says the system has no external",
+        "# entities. Without a context, Define the interfaces stays open.",
         "#",
     ]
     ids = _requirement_ids(model_folder)
@@ -798,7 +801,15 @@ def _path(chunk_name, chunks):
 # ---------------------------------------------------------------- rules and notes
 
 
-def _exit_rules(activity, chunks, interfaces, entities):
+def _context_none(register):
+    """True when the register records that the system has no external entities."""
+    if not isinstance(register, dict):
+        return False
+    note = register.get("context")
+    return isinstance(note, str) and note.strip().lower() == "none"
+
+
+def _exit_rules(activity, chunks, interfaces, entities, context_none=False):
     by_id = {rule["id"]: rule["text"] for rule in activity["method"]["exit"]}
     subsystems = [chunk for chunk in chunks if not chunk.get("parent")]
     by_name = {chunk["name"]: chunk for chunk in chunks}
@@ -820,6 +831,23 @@ def _exit_rules(activity, chunks, interfaces, entities):
         name for name, interaction in (entities or {}).items() if interaction
     ]
     unassigned = [name for name in interacting if name not in carried]
+    # An empty context used to pass: nothing was unassigned, so the rule
+    # was met. A missing context, or one with no entities, is not done
+    # unless the team recorded context: none (spec 0097).
+    context_empty = not entities
+    if context_none and context_empty:
+        context_detail = []
+    elif context_empty:
+        context_detail = [
+            "The system context has no external entities. Define the system "
+            "context first, or record context: none when the team says the "
+            "system has none."
+        ]
+    else:
+        context_detail = [
+            f"No subsystem or component carries the interaction with {name}."
+            for name in unassigned
+        ]
     if len(subsystems) >= MIN_CHUNKS:
         count_detail = []
     elif subsystems:
@@ -841,10 +869,8 @@ def _exit_rules(activity, chunks, interfaces, entities):
             or ([] if chunks else nothing),
         ),
         "each-context-interaction-assigned": (
-            bool(chunks) and not unassigned,
-            [f"No subsystem or component carries the interaction with {name}."
-             for name in unassigned]
-            or ([] if chunks else nothing),
+            bool(chunks) and not unassigned and (not context_empty or context_none),
+            context_detail or ([] if chunks else nothing),
         ),
     }
     rules = []
