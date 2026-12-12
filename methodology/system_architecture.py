@@ -53,7 +53,7 @@ REQUIREMENTS_FILE = "system_requirements.sysml"
 IDENT = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 DECOMPOSITION_EXIT_IDS = ("has-subsystems", "each-part-described")
 INTERFACES_EXIT_IDS = ("each-subsystem-connected", "each-context-interaction-assigned")
-KINDS = ("material", "energy", "signal")
+KINDS = ("material", "energy", "signal", "mechanical")
 MIN_CHUNKS = 2
 
 GENERATED_NOTE = (
@@ -484,7 +484,9 @@ def _register_template(model_folder, system):
         "# An interface has from, to, and item. from and to are subsystem or",
         "# component names; one of",
         "# them may be a name from the context. kind is optional: material, energy,",
-        "# or signal. incidental is optional: true for an interaction nobody intended.",
+        "# signal, or mechanical (mounting, support, or a force). incidental is",
+        "# optional: true for an interaction nobody intended. A carrier such as a",
+        "# frame is not linked to every part it holds.",
         "# context: none — only when the team says the system has no external",
         "# entities. Without a context, Define the interfaces stays open.",
         "#",

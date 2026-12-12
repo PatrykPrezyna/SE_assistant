@@ -966,7 +966,11 @@ ACTIVITIES = [
                             },
                             "kind": {
                                 "type": "string",
-                                "enum": ["material", "energy", "signal"],
+                                "enum": ["material", "energy", "signal", "mechanical"],
+                                "description": (
+                                    "material, energy, signal, or mechanical "
+                                    "(mounting, support, or a force)."
+                                ),
                             },
                             "incidental": {
                                 "type": "boolean",
@@ -988,7 +992,11 @@ ACTIVITIES = [
             },
         },
         rules="""- An interface is what two parts of the system exchange, in one line. Kind
-  is optional: material, energy, or signal.
+  is optional: material, energy, signal, or mechanical. Use mechanical for
+  mounting, support, or a force.
+- Do not draw one link from a carrier (a frame) to every part it holds.
+  Draw a link for the pairs that actually connect, or say the frame is the
+  mounting of the subsystem.
 - from and to are subsystem or component names. One of them may be a name on
   the context: that is how a part carries an interaction with something
   outside the system.

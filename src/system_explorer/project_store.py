@@ -709,5 +709,5 @@ def _now():
 
 def _model_sources(system):
     """The same starter files ``ProjectLibrary.create_empty`` writes."""
-    from .projects import _model_sources as sources
-    return sources("NewProject", system)
+    from .projects import PACKAGE, _model_sources as sources
+    return sources(PACKAGE, system)

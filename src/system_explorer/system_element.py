@@ -24,7 +24,8 @@ GENERATED = "// Generated"
 # Names the activities write into a project (packages and the defs every
 # generated file has). The system cannot take one of them.
 GENERATED_NAMES = frozenset({
-    "NewProject", "NewProjectContext", "Context", "Stakeholders",
+    "Project", "ProjectContext", "NewProject", "NewProjectContext",
+    "Context", "Stakeholders",
     "StakeholderNeeds", "UserNeeds", "SystemRequirements", "Architecture",
     "CompetitiveBenchmarking", "SystemContext", "OperationalContext",
     "ExternalEntity", "Person", "ExternalSystem", "Environment",
@@ -45,8 +46,8 @@ def identifier(display, taken=()):
     """The part def name for a display name: its words, each capitalized.
 
     A name in ``taken`` (a package of the project, another element) gets
-    ``System`` after it: "New Project" in package NewProject is
-    NewProjectSystem.
+    ``System`` after it: "Project" is ProjectSystem, and the old package
+    name "New Project" is NewProjectSystem.
     """
     words = re.findall(r"[A-Za-z0-9]+", str(display or ""))
     name = "".join(w[:1].upper() + w[1:] for w in words)

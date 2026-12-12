@@ -73,6 +73,14 @@ variable; the value is never written into the repo.
 - **Requirements:** REQ-VAL-001, REQ-VAL-006
 - **Source:** TODO.md, coverage-gap note; NOTATION.md N11; FEATURES.md, Validation
 
+### BUG-059 — A quoted name with a space is dropped, with no warning
+
+- **Severity:** medium
+- **Description:** `part def` and `requirement def` (and a usage) take the name as a word of letters and digits after an optional short id. `part def 'Hub motor';` and `requirement <'REQ-1'> 'Motor cuts off at 25 km/h' { }` match neither pattern, so the element is not a node and no warning is emitted. `requirement` is a known keyword, so the unknown-keyword warning stays silent too. Standard mode spells a CamelCase identifier as words instead (spec 0100); the file keeps the identifier.
+- **Workaround:** Keep the name UpperCamelCase (`HubMotor`, `MotorCutOffAt25KmH`) and put the sentence in the `doc`.
+- **Requirements:** REQ-PARSE-001, REQ-VIEW-059
+- **Source:** spec 0100. Tests: none (the drop is not the contract).
+
 ## Tool limits
 
 ### BUG-011 — The viewer is one large script
@@ -194,6 +202,29 @@ variable; the value is never written into the repo.
 - **Description:** Define the interfaces was done with an empty system context, because the context rule passed when nothing was left unassigned. Identify stakeholders announced "complete … Next is …" after the first stakeholder: one stakeholder meets the exit rule, and the closing line was added whenever the reply did not end with a question mark. An empty context now keeps the activity open unless the register says `context: none`. The closing line is added only when the apply reports Status: done and the team confirmed the list (`complete: true` on the apply, or their last message).
 - **Requirements:** REQ-ACTV-036, REQ-ASSIST-029
 - **Source:** specs/0097
+
+Spec 0100 fixed BUG-057, BUG-058, and BUG-060.
+
+### BUG-057 — A short window hid the later review questions
+
+- **Status:** fixed
+- **Description:** All six review questions were in the dialog, and a window about 1366×640 showed about two and a half of them, so a reviewer could count five. The title now says `N of 6 answered`, and the introduction says there are six questions. The question texts are unchanged.
+- **Requirements:** REQ-VIEW-058
+- **Source:** spec 0100
+
+### BUG-058 — A link copied early named no project
+
+- **Status:** fixed
+- **Description:** `?project=` was written only at the end of loading, after the model and the view were chosen. A link copied while the model was still loading, or from a project whose file did not parse, named no project. The address now gains the project id as soon as it is known, and keeps a view the link already names.
+- **Requirements:** REQ-HOST-022
+- **Source:** spec 0100
+
+### BUG-060 — Standard mode showed CamelCase identifiers
+
+- **Status:** fixed
+- **Description:** A view showed an element's identifier (`MotorCutOffAt25KmH`) in Standard mode. Standard mode now shows that name as words. Expert mode still shows the identifier.
+- **Requirements:** REQ-VIEW-059
+- **Source:** spec 0100
 
 Found by the exploratory test of spec 0041, and fixed there.
 
@@ -443,3 +474,4 @@ These TODO.md notes are already addressed. They are not open bugs.
 - The activity diagram and direct editing shipped in specs 0002 and 0006.
 - Hosted mode exists (REQ-HOST-001). A VS Code or Cursor extension does not; that remains FEAT-035.
 - Book trace forms are parsed. `#derivation connection` with `end #original` and `end #derive` is a derive edge. `#refinement dependency` and `#trace dependency` are refine and trace edges (REQ-PARSE-015, spec 0013). BUG-008 is fixed. `#derivation dependency` was already REQ-PARSE-004.
+- A project created before spec 0100 keeps `NewProject.sysml` and `NewProjectContext.sysml`. Those files still open. A new project is `Project.sysml` and `ProjectContext.sysml`. Nothing migrates the old names (REQ-PROJ-015).

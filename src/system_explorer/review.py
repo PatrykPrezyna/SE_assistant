@@ -14,8 +14,9 @@ SE_EXPERIENCE = ("none", "have used it", "have introduced it")
 FIELD_MAX = 2000
 
 INTRO = (
-    "Answer each question with yes, in part, or no, and give the reason "
-    "in one or two sentences. A no is as useful as a yes."
+    "There are six questions. Answer each question with yes, in part, or "
+    "no, and give the reason in one or two sentences. A no is as useful "
+    "as a yes."
 )
 
 # Question 6 is still open in the thesis ("TO BE DECIDED: alternative A
