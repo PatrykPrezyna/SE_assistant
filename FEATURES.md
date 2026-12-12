@@ -1257,9 +1257,10 @@ already has `.sysml` files still opens that folder as the one model.
   of that browser. Signing in again opens the project the browser last
   had open. A local workspace opens its newest project. With no project
   open, the page shows **Open a project** in place of the diagram: the
-  saved projects, the workspace-root model, **New project**, and the
+  saved projects, **New project**, and the
   examples. Until one is picked, the model, every write, and the chat
-  answer 409 (REQ-PROJ-008).
+  answer 409 (REQ-PROJ-008). An empty list says there is no project yet
+  and offers **New project**.
 - **Where they live.** `<workspace>/projects/<id>/`. `<id>` is a lowercase
   token. The decision to keep them in the git repo, and not on the
   container disk, is [docs/adr/0007-git-backed-projects.md](docs/adr/0007-git-backed-projects.md).
@@ -1270,8 +1271,9 @@ already has `.sysml` files still opens that folder as the one model.
   The same dialog saves the new display name. In hosted mode that write
   is committed with the other project saves. The page updates the toolbar
   and the menu without reloading, so undo steps for the open project stay.
-  The packaged examples are read-only and cannot be renamed. Cool Spine
-  cannot be renamed either.
+  The packaged examples are read-only and cannot be renamed. Renaming a
+  project that has its own repository changes the display name and keeps
+  the project id and the repository name.
 - **Open recent.** The **Projects** toolbar menu lists saved projects,
   newest first, by display name. Choosing one sets the `sx_project`
   cookie, clears the undo history, and reads that project in place (the
@@ -1286,7 +1288,7 @@ already has `.sysml` files still opens that folder as the one model.
   filled with the name this browser gave last, or the hosted session's
   name; an empty name is refused. A tab asks once per project, and a
   project opened from the menu or just created does not ask. Examples,
-  Cool Spine, a single-model folder and a locked project do not ask.
+  a single-model folder and a locked project do not ask.
   **Continue** posts `POST /api/projects/presence` with `{"name"}`; the
   server adds the name to `people` in `project.json` (`name`, `first`,
   `last`, newest first, at most 50; the same name, case ignored, gets a
@@ -1295,15 +1297,12 @@ already has `.sysml` files still opens that folder as the one model.
   each saved project. The Projects menu and the project list show
   "Opened by <name> · <date time>" under the project, and the Overview
   adds "opened by <name> <when>" to its facts. The name is not a
-  sign-in, and an example or Cool Spine records nothing
+  sign-in, and an example records nothing
   (`{"recorded": false}`).
-- **Cool Spine.** `.sysml` files that already sit in the workspace root
-  (the spine-cooling model, in the Render deployment) are listed as
-  **Cool Spine**. A view, layout, or model save writes those files. In
-  hosted mode that save is committed and pushed as the signed-in user,
-  the same path as a project save. The save stays inside the workspace
-  root and does not change `projects/`. A project save still cannot
-  write the root. See [specs/0011-editable-cool-spine-and-project-passwords.md](specs/0011-editable-cool-spine-and-project-passwords.md).
+- **The workspace root is not a project.** `.sysml` files that sit in
+  the workspace root are not listed. `system-explorer <folder>` still
+  opens a single model when that folder itself contains `.sysml` and
+  `--workspace` is not set.
 - **Examples.** The **Projects** menu lists the packaged examples after
   the saved projects, under the heading **Examples**. There is no
   separate Example button (spec 0053). **Insulin pump** is
@@ -1336,18 +1335,14 @@ already has `.sysml` files still opens that folder as the one model.
   read-only). `POST /api/projects/open` with `{"id"}` switches.
   `POST /api/projects/example` opens an example. The body may be
   `{"id": "infusion"}`; omit `id` for the insulin pump (`example`).
-  The ids `example` and `infusion` are the packages, and `repository` is
-  Cool Spine. None of them is a directory name under `projects/`.
+  The ids `example` and `infusion` are the packages. Neither is a
+  directory name under `projects/`.
 - **Project passwords** (REQ-HOST-004, REQ-HOST-007). In hosted mode a
-  project can be locked by an environment variable. Cool Spine
-  (`repository`) uses `COOL_SPINE_PASSWORD`. PeritasAI (`peritasai`) uses
-  `PERITASAI_PASSWORD`. Any other project id uses
-  `PROJECT_PASSWORD_<ID>`, where `<ID>` is the id in uppercase and
-  hyphens are underscores (`ward-cooling` reads
-  `PROJECT_PASSWORD_WARD_COOLING`). A row in `PROJECT_PASSWORD_ENV` in
-  `app.py` gives a project its own variable name; that row wins over
-  `PROJECT_PASSWORD_<ID>`. Unset or blank means the project is not
-  locked. Opening a locked project from the menu shows a password
+  project is locked by `PROJECT_PASSWORD_<ID>`, where `<ID>` is the
+  project id in uppercase and hyphens are underscores (`ward-cooling`
+  reads `PROJECT_PASSWORD_WARD_COOLING`). Unset or blank means the
+  project is not locked. The value is never committed. Opening a locked
+  project from the menu shows a password
   prompt and a lock icon. The model, its views, its layout,
   documentation, and the browse listing are not returned, and writes
   are refused, until the password matches. The check hashes both sides
@@ -1361,11 +1356,10 @@ already has `.sysml` files still opens that folder as the one model.
   id in the body is ignored. A link `?project=<id>` does not bind a
   locked project and does not return its files unless that session is
   already unlocked (REQ-PROJ-007).
-- **PeritasAI** (REQ-HOST-008). Hosted startup creates
-  `projects/peritasai/` when that folder is not already a project: an
-  empty `PeritasAI` package, an empty context file, and the display
-  name PeritasAI. The folder is committed with the usual sync. An
-  existing folder is left as it is. Local mode does not create it.
+- **No project at startup** (REQ-HOST-008). Hosted startup creates
+  nothing. An empty workspace shows the project list and **New project**.
+  A folder already under `projects/` is left as it is. Local mode does
+  not create one either.
 
 The Masterclass infusion pump is one package, `InfusionPumpExample`:
 the pump, the patient, and the clinician; the use case
@@ -1464,11 +1458,8 @@ truth — the container holds only a disposable clone:
   repo, and it must be a directory). It does not have to contain `.sysml`
   files. Signing in creates nothing. It opens the project that browser
   last had open, or shows the project list. Projects live under
-  `projects/`. The files already at the workspace root stay in git and
-  can be opened as **Cool Spine**; a save there is committed like a
-  project save. If `projects/peritasai/` is missing, startup creates that project
-  and commits it. When `COOL_SPINE_PASSWORD` or `PERITASAI_PASSWORD` is
-  set, that project stays locked until its password is entered. See
+  `projects/`. Startup creates no project. When `PROJECT_PASSWORD_<ID>`
+  is set, that project stays locked until its password is entered. See
   **Projects**.
 - **Reads pull** — every signed-in GET first runs `git pull --rebase`, at
   most once per `PULL_INTERVAL` seconds (default 30), so `.sysml` edits and
@@ -1547,22 +1538,33 @@ truth — the container holds only a disposable clone:
 - **A repository per project** (spec 0095, REQ-HOST-018..021) — with
   `PROJECTS_STORAGE=github` (the default), **New project** and the first
   write that copies an example create a repository named
-  `{PROJECTS_REPO_PREFIX}{id}` (default prefix `se-project-`) on
-  `PROJECTS_REPO_OWNER`, or on the account that owns `GITHUB_TOKEN` when
-  the owner is unset. The repository is private unless
-  `PROJECTS_REPO_PRIVATE` is `false`. The starter files are committed and
-  pushed there before the page opens the project, even when autosave is
-  on, and the code repository is not touched. Later saves, autosaves,
-  baselines, and Save version push that repository. The clones live
-  outside the code checkout (`PROJECTS_WORK_DIR`). On startup the server
-  lists the owner's repositories and clones each one whose name starts
-  with the prefix and whose `project.json` id is the rest of the name.
-  That list is the registry: there is no index file to drift out of date.
-  A list that fails is a warning; the code checkout still serves, and the
-  next New project shows GitHub's reason. `PROJECTS_STORAGE=legacy` keeps
-  creating projects under `projects/` in the code repository. Projects
-  already there, Cool Spine, and PeritasAI (still created in the code
-  repository when missing) keep committing there. A 401 or 403 from
+  `{PROJECTS_REPO_PREFIX}` plus a slug of the display name (default
+  prefix `se-project-`, so **Electric Bike** is
+  `se-project-electric-bike`) on `PROJECTS_REPO_OWNER`, or on the account
+  that owns `GITHUB_TOKEN` when the owner is unset. The whole name is
+  lower case, letters, digits and hyphens, at most 60 characters. A name
+  already taken gets `-2`, then `-3`. The project id stays in
+  `project.json` and does not change when the project is renamed; the
+  repository name is chosen only at creation. The repository is private
+  unless `PROJECTS_REPO_PRIVATE` is `false`. The app's files live in
+  `PROJECTS_MODEL_DIR` (default `model`): the SysML files, `process/`,
+  `views/`, `layout.json`, `project.json`, and `baselines/`. A README at
+  the repository root is written once and says that folder is managed by
+  System Explorer. Anything else in the repository (`docs/`, `src/`) is
+  left alone. The starter files are committed and pushed before the page
+  opens the project, even when autosave is on, and the code repository is
+  not touched. Later saves, autosaves, baselines, and Save version stage
+  and commit only that folder (never `git add -A` of the whole
+  repository) and, before the push, fetch and rebase so a commit made
+  outside the folder is kept. The clones live outside the code checkout
+  (`PROJECTS_WORK_DIR`). On startup the server lists the owner's
+  repositories and clones each one whose name starts with the prefix and
+  whose `<model>/project.json` holds a usable project id. That list is
+  the registry: there is no index file to drift out of date. A list that
+  fails is a warning; the code checkout still serves, and the next New
+  project shows GitHub's reason. `PROJECTS_STORAGE=legacy` keeps creating
+  projects under `projects/` in the code repository. Projects already
+  there keep committing there. A 401 or 403 from
   GitHub becomes a sentence the page shows, naming the permissions below,
   and the token is not in it. The permissions are a fine-grained token
   with **All repositories**, **Administration: Read and write**, and
@@ -1577,7 +1579,7 @@ Environment variables:
 |---|---|---|
 | `GITHUB_REPO` | yes | `owner/name` of the repo holding the model |
 | `MODEL_PATH` | yes | model folder inside the repo; `.` when the model is at the repo root |
-| `GITHUB_TOKEN` | yes | fine-grained PAT for that repo: *Contents* read/write (+ *Metadata* read, granted by default) |
+| `GITHUB_TOKEN` | yes | fine-grained PAT: All repositories, Administration read/write (create a project repository), Contents read/write. A classic token with the `repo` scope also works |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | yes* | the GitHub OAuth app used for sign-in |
 | `SESSION_SECRET` | yes* | long random string that signs session cookies |
 | `PUBLIC_URL` | yes* | the URL people open, e.g. `https://system-explorer.onrender.com` |
@@ -1590,12 +1592,11 @@ Environment variables:
 | `GUEST_SIGN_IN` | no | `0` turns guest sign-in off, leaving GitHub sign-in only. Default on |
 | `ALLOW_ANONYMOUS` | no | `1` turns sign-in off (*not needed then). Local testing only |
 | `REVIEW_EMAIL` | no | the address the **Review** form's answers are e-mailed to (spec 0081); unset means `DEFAULT_ADDRESS` in `review.py`, `off` hides the form |
-| `COOL_SPINE_PASSWORD` | no | locks Cool Spine until this password is entered. Unset or blank leaves it readable and, in hosted mode, writable |
-| `PERITASAI_PASSWORD` | no | locks the PeritasAI project the same way. Unset or blank leaves it unlocked |
-| `PROJECT_PASSWORD_<ID>` | no | locks any other project id. `<ID>` is the id in uppercase with hyphens as underscores. Not used when that id has a row in `PROJECT_PASSWORD_ENV` |
+| `PROJECT_PASSWORD_<ID>` | no | locks that project until this password is entered. `<ID>` is the project id in uppercase with hyphens as underscores. Unset or blank leaves it unlocked. Never commit the value |
 | `PROJECTS_STORAGE` | no | `github` (default) gives each new project its own repository; `legacy` keeps creating folders under `projects/` in `GITHUB_REPO` |
 | `PROJECTS_REPO_OWNER` | no | account or organization that owns new project repositories. Unset means the account `GITHUB_TOKEN` belongs to |
-| `PROJECTS_REPO_PREFIX` | no | start of each project repository's name, default `se-project-`. The project id is the rest. Empty means legacy |
+| `PROJECTS_REPO_PREFIX` | no | start of each project repository's name, default `se-project-`. A slug of the display name follows it. Empty means legacy |
+| `PROJECTS_MODEL_DIR` | no | the one folder inside each project repository that the app reads and writes, default `model`. One folder name, not a path |
 | `PROJECTS_REPO_PRIVATE` | no | `true` (default) or `false`. `false` creates public repositories |
 | `PROJECTS_REPO_BRANCH` | no | branch of each project repository, default `main` |
 | `PROJECTS_WORK_DIR` | no | where those clones live. Default is a sibling of `WORK_DIR`. Must be outside the code checkout |

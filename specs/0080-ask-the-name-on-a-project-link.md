@@ -1,6 +1,8 @@
 # Spec 0080: Ask the name when a project link opens
 
-**Status:** Implemented
+**Status:** Implemented. Spec 0095 removed the workspace-root project this
+spec called Cool Spine. An example and a single-model folder still do
+not ask for a name.
 **Date:** 2026-12-10
 
 Requirements: REQ-PROJ-013.

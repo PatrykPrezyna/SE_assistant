@@ -1,10 +1,13 @@
 """One Git repository per hosted project (spec 0095).
 
-The code checkout stays the home of Cool Spine and of projects that
-already live under ``projects/``. A new project, when storage is
-``github``, is a private repository of its own. The registry is the
-owner's repository list, filtered by name prefix: GitHub is the record,
-so there is no index file to keep in step.
+The code checkout stays the home of projects that already live under
+``projects/``. A new project, when storage is ``github``, is a private
+repository of its own. The app's files live in one folder of that
+repository (``model/`` by default). The registry is the owner's
+repository list, filtered by name prefix: GitHub is the record, so
+there is no index file to keep in step. A match counts when
+``<model>/project.json`` names a project id. The repository name is the
+prefix plus a slug of the display name, chosen once.
 
 The token is passed to git as an HTTP header, the same way ``GitSync``
 already does, and it is removed from any message that might be shown
@@ -34,6 +37,9 @@ from . import system_element
 _PREFIX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$")
 _OWNER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
 _BRANCH_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
+_MODEL_DIR_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$")
+# The whole repository name, prefix included. Room is left for "-2".
+REPO_NAME_MAX = 60
 _API = "https://api.github.com"
 
 
@@ -293,6 +299,45 @@ def remote_for(created, owner, name):
     return f"https://github.com/{owner}/{name}.git"
 
 
+def slug_of(name):
+    """``Electric Bike`` becomes ``electric-bike``.
+
+    Lower case, digits, and hyphens. A name with nothing usable becomes
+    ``project``.
+    """
+    slug = re.sub(r"[^a-z0-9]+", "-", str(name or "").lower()).strip("-")
+    return slug or "project"
+
+
+def choose_repo_name(prefix, slug, taken, max_len=REPO_NAME_MAX):
+    """``prefix`` + slug, then ``-2``, ``-3``, until the name is free.
+
+    The result is at most ``max_len`` characters. ``taken`` is the set of
+    repository names that already exist.
+    """
+    slug = slug.strip("-") or "project"
+    reserve = 3  # "-99"
+    room = max_len - len(prefix) - reserve
+    if room < 1:
+        raise ValueError(
+            "PROJECTS_REPO_PREFIX leaves no room for a project name."
+        )
+    base = slug[:room].strip("-") or "project"
+    candidate = prefix + base
+    if candidate not in taken and len(candidate) <= max_len:
+        return candidate
+    for number in range(2, 100):
+        suffix = f"-{number}"
+        trimmed = base
+        if len(prefix) + len(trimmed) + len(suffix) > max_len:
+            keep = max_len - len(prefix) - len(suffix)
+            trimmed = base[:keep].strip("-") or "p"
+        candidate = prefix + trimmed + suffix
+        if candidate not in taken:
+            return candidate
+    raise GitHubError(409, "Could not find a free repository name.")
+
+
 def _flag(name, default):
     raw = (os.environ.get(name) or "").strip().lower()
     if not raw:
@@ -324,6 +369,7 @@ def open_store(library, token, repo_dir):
         return None
     owner = (os.environ.get("PROJECTS_REPO_OWNER") or "").strip()
     branch = (os.environ.get("PROJECTS_REPO_BRANCH") or "main").strip()
+    model_dir = (os.environ.get("PROJECTS_MODEL_DIR") or "model").strip()
     repo_dir = Path(repo_dir).resolve()
     root = Path(
         os.environ.get("PROJECTS_WORK_DIR") or (repo_dir.parent / "project-repos")
@@ -347,6 +393,7 @@ def open_store(library, token, repo_dir):
         prefix=prefix,
         private=_flag("PROJECTS_REPO_PRIVATE", True),
         branch=branch,
+        model_dir=model_dir,
     )
 
 
@@ -356,8 +403,9 @@ class ProjectStore:
     """
 
     def __init__(self, library, github, root, *, owner="", prefix="se-project-",
-                 private=True, branch="main", autosave_seconds=0,
-                 remind_seconds=300, pull_interval=30.0, async_push=True):
+                 private=True, branch="main", model_dir="model",
+                 autosave_seconds=0, remind_seconds=300, pull_interval=30.0,
+                 async_push=True):
         self.library = library
         self.github = github
         self.root = Path(root)
@@ -365,6 +413,7 @@ class ProjectStore:
         self.prefix = (prefix or "").strip()
         self.private = bool(private)
         self.branch = (branch or "main").strip()
+        self.model_dir = (model_dir or "model").strip().strip("/")
         self.autosave_seconds = float(autosave_seconds or 0)
         self.remind_seconds = float(remind_seconds or 0)
         self.pull_interval = float(pull_interval)
@@ -409,16 +458,7 @@ class ProjectStore:
             name = str(repo.get("name") or "")
             if not name.startswith(self.prefix):
                 continue
-            project_id = name[len(self.prefix):]
-            if not self._usable_id(project_id):
-                print(f"warning: skipping {name}: {project_id!r} is not a "
-                      "project id", flush=True)
-                continue
-            if self._legacy_only(project_id):
-                print(f"warning: {project_id} is already in the code "
-                      "repository; leaving that copy in place", flush=True)
-                continue
-            folder = self.root / project_id
+            folder = self.root / name
             remote = remote_for(repo, self.owner, name)
             branch = str(repo.get("default_branch") or self.branch)
             sync = self._make_sync(remote, folder, branch)
@@ -428,11 +468,19 @@ class ProjectStore:
                 print(f"warning: could not clone {name}: "
                       f"{redact(exc, self.github.token)}", flush=True)
                 continue
-            if not self._json_matches(folder, project_id):
-                print(f"warning: skipping {name}: project.json is missing "
-                      "or names another id", flush=True)
+            meta = self._read_meta(folder)
+            project_id = meta.get("id") if isinstance(meta, dict) else None
+            if not self._usable_id(project_id):
+                print(f"warning: skipping {name}: "
+                      f"{self.model_dir}/project.json is missing or its id "
+                      "is not a project id", flush=True)
                 continue
-            self.library.attach(project_id, folder)
+            if self._legacy_only(project_id):
+                print(f"warning: {project_id} is already in the code "
+                      "repository; leaving that copy in place", flush=True)
+                continue
+            model = folder / self.model_dir
+            self.library.attach(project_id, model)
             self._syncs[project_id] = sync
             count += 1
         return count
@@ -451,27 +499,45 @@ class ProjectStore:
                 copy_name if copy_name is not None else name)
         self._ready()
         project_id = self._allocate_id()
-        repo_name = self.prefix + project_id
-        if len(repo_name) > 100:
-            raise GitHubError(
-                400, "The repository name would be longer than GitHub allows.")
+        taken = self._taken_names()
+        slug = slug_of(display)
         description = f"System Explorer project: {display}"
-        created = self.github.create_repo(
-            self.owner, repo_name, private=self.private,
-            description=description, kind=self._kind)
+        created = None
+        repo_name = None
+        for _ in range(5):
+            repo_name = choose_repo_name(self.prefix, slug, taken)
+            try:
+                created = self.github.create_repo(
+                    self.owner, repo_name, private=self.private,
+                    description=description, kind=self._kind)
+                break
+            except GitHubError as exc:
+                if exc.status != 409:
+                    raise
+                taken.add(repo_name)
+        if created is None:
+            raise GitHubError(409, "Could not find a free repository name.")
         remote = remote_for(created, self.owner, repo_name)
         branch = str((created or {}).get("default_branch") or self.branch)
-        folder = self.root / project_id
+        folder = self.root / repo_name
         try:
+            readme = folder / "README.md"
+            readme.parent.mkdir(parents=True, exist_ok=True)
+            readme.write_text(self._readme(display), encoding="utf-8")
             info = self._write(
-                folder, project_id, owner, display, repo_name, branch,
+                folder / self.model_dir, project_id, owner, display,
+                repo_name, branch,
                 copy_from=copy_from, kind=kind or ("copy" if copy_from else "empty"),
             )
             sync = self._make_sync(remote, folder, branch)
             sync.ensure_origin()
             message = (f"Copy {display}" if copy_from
                        else f"Create project '{display}'")
-            sync.commit_and_push(info["files"], message, user, push_now=True)
+            # README.md is written once, beside the model folder. Later
+            # saves commit only that folder.
+            sync.commit_and_push(
+                [readme, *info["files"]], message, user,
+                push_now=True, outside=True)
         except GitHubError:
             self._discard(project_id, folder, repo_name)
             raise
@@ -510,7 +576,12 @@ class ProjectStore:
             "created": _now(),
             "owner": owner or "",
             "kind": kind,
-            "git": {"owner": self.owner, "name": repo_name, "branch": branch},
+            "git": {
+                "owner": self.owner,
+                "name": repo_name,
+                "branch": branch,
+                "dir": self.model_dir,
+            },
         }
         sources = None
         if copy_from is None:
@@ -544,6 +615,8 @@ class ProjectStore:
             async_push=self.async_push,
             autosave_seconds=self.autosave_seconds,
             remind_seconds=self.remind_seconds,
+            model_prefix=self.model_dir,
+            pull_before_push=True,
         )
 
     def _allocate_id(self):
@@ -577,15 +650,35 @@ class ProjectStore:
             or any(folder.glob("*.sysml"))
         )
 
-    def _json_matches(self, folder, project_id):
-        path = folder / "project.json"
+    def _read_meta(self, clone):
+        path = Path(clone) / self.model_dir / "project.json"
         if not path.is_file():
-            return False
+            return None
         try:
             meta = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return False
-        return isinstance(meta, dict) and meta.get("id") == project_id
+            return None
+        return meta if isinstance(meta, dict) else None
+
+    def _taken_names(self):
+        names = set()
+        for repo in self.github.list_repos(self.owner, self._kind):
+            if isinstance(repo, dict) and repo.get("name"):
+                names.add(str(repo["name"]))
+        if self.root.is_dir():
+            names.update(path.name for path in self.root.iterdir())
+        return names
+
+    def _readme(self, display):
+        folder = self.model_dir
+        return (
+            f"# {display}\n\n"
+            "This repository is a System Explorer project.\n\n"
+            f"The `{folder}/` folder is managed by System Explorer: the "
+            "SysML model, views, layout, baselines, and project.json. "
+            "Other folders, such as documentation or source code, are "
+            "left untouched.\n"
+        )
 
     def _check_config(self):
         if self.prefix and not _PREFIX_RE.match(self.prefix):
@@ -601,6 +694,11 @@ class ProjectStore:
         if not _BRANCH_RE.match(self.branch):
             raise ValueError(
                 "PROJECTS_REPO_BRANCH has characters git will not take."
+            )
+        if (not _MODEL_DIR_RE.match(self.model_dir)
+                or self.model_dir in (".", "..", ".git")):
+            raise ValueError(
+                "PROJECTS_MODEL_DIR must be one folder name, not a path."
             )
 
 

@@ -4,9 +4,8 @@ Defects and limits that are still true on `main`. Each one names the
 requirement it affects. Workarounds are what a user can do today.
 Fixed notes are listed at the end so they are not re-filed.
 
-Nothing here is a password. `COOL_SPINE_PASSWORD`, `PERITASAI_PASSWORD`,
-and `PROJECT_PASSWORD_<ID>` are environment variables; the values are
-never written into the repo.
+Nothing here is a password. `PROJECT_PASSWORD_<ID>` is an environment
+variable; the value is never written into the repo.
 
 ## Parser gaps
 
@@ -175,7 +174,7 @@ never written into the repo.
 ### BUG-052 — Projects already in the code repository still commit there
 
 - **Severity:** low
-- **Description:** A new hosted project is its own GitHub repository (spec 0095), so a save of that project does not push the code repository. Cool Spine, PeritasAI, and any project already under `projects/` still commit the code repository. A save of one of those can still be rejected because the owner's laptop pushed the same branch, and the other way around.
+- **Description:** A new hosted project is its own GitHub repository (spec 0095), so a save of that project does not push the code repository. A project already under `projects/` still commits the code repository. A save of one of those can still be rejected because the owner's laptop pushed the same branch, and the other way around. The workspace root is not a project, and startup creates none.
 - **Workaround:** For new work, create a project (it gets its own repository). To move an existing project, follow the note in [docs/hosting.md](docs/hosting.md).
 - **Requirements:** REQ-HOST-019, REQ-HOST-020
 - **Source:** spec 0095. Not moved automatically.

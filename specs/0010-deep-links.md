@@ -3,7 +3,9 @@
 **Status:** Implemented
 **Date:** 2026-11-30
 
-Depends on spec 0004 (projects) and spec 0007 (the Cool Spine lock). The
+Depends on spec 0004 (projects) and spec 0007 (the Cool Spine lock).
+Spec 0095 removed that lock; a deep link to a locked project now means
+any project whose `PROJECT_PASSWORD_<ID>` is set. The
 published viewer already puts the open view in the query string
 (`publish_viewer.html`, `?v=` and `?e=`). This spec does the same job for
 the main explorer.

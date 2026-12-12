@@ -109,9 +109,11 @@ To update the tool later, run the install command again with `--upgrade`.
 | Use the AI assistant (Chat) | [docs/assistant.md](docs/assistant.md) |
 | Run it online for my team, with GitHub sign-in | [docs/hosting.md](docs/hosting.md) |
 
-On the hosted site, a **new project is its own private GitHub repository**.
-Projects already in this repository (Cool Spine, PeritasAI, and anything
-under `projects/`) stay where they are and keep their history. The token
+On the hosted site, a **new project is its own private GitHub repository**,
+named from the project's display name (`se-project-electric-bike`). The
+model lives in that repository's `model/` folder; docs and software beside
+it are left alone. The site starts with no project and offers **New
+project**. A folder already under `projects/` stays where it is. The token
 permissions, the environment variables, and how to move an existing
 project are in [docs/hosting.md](docs/hosting.md).
 | Publish read-only diagrams for phones | [docs/publishing.md](docs/publishing.md) |

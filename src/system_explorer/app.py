@@ -39,10 +39,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from .projects import (
-    COOL_SPINE_NAME,
     EXAMPLE_ID,
-    PERITASAI_ID,
-    REPOSITORY_ID,
     ProjectLibrary,
     ProjectNameError,
     bundled_examples,
@@ -281,27 +278,16 @@ RE_TRANSITION = re.compile(
     r"^transition\s+(?:([\w:]+)\s+)?(?:accept\s+(\w+)\s+)?then\s+([\w:]+)$"
 )
 
-# Hosted locks. The named variable is the one that counts for that id.
-# A project id that is not listed here is locked when PROJECT_PASSWORD_<ID>
-# is set. <ID> is the project id in uppercase with "-" replaced by "_".
+# Hosted locks. A project is locked when PROJECT_PASSWORD_<ID> is set.
+# <ID> is the project id in uppercase with "-" replaced by "_".
 # Example: project id "ward-cooling" reads PROJECT_PASSWORD_WARD_COOLING.
-# Add a row to give a project a friendlier variable name.
 # Unset or blank means that project is not locked. The value is never logged.
-COOL_SPINE_ENV = "COOL_SPINE_PASSWORD"
-PERITASAI_ENV = "PERITASAI_PASSWORD"
-PROJECT_PASSWORD_ENV = {
-    REPOSITORY_ID: COOL_SPINE_ENV,
-    PERITASAI_ID: PERITASAI_ENV,
-}
 
 
 def password_env_name(project_id):
     """Environment variable that locks ``project_id``, or None."""
     if not isinstance(project_id, str) or not project_id:
         return None
-    mapped = PROJECT_PASSWORD_ENV.get(project_id)
-    if mapped:
-        return mapped
     if not RE_PROJECT_ID.match(project_id):
         return None
     return "PROJECT_PASSWORD_" + project_id.upper().replace("-", "_")
@@ -313,11 +299,6 @@ def project_password(project_id):
     if not env:
         return ""
     return (os.environ.get(env) or "").strip()
-
-
-def cool_spine_password():
-    """Password that locks Cool Spine, or '' when that lock is off."""
-    return project_password(REPOSITORY_ID)
 
 
 def passwords_match(got, expected):
@@ -1427,9 +1408,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             return False
 
         def _saved(self, paths, message, named=False):
-            # A project save stays inside projects/<id>/. A Cool Spine save
-            # stays inside the workspace root and does not touch projects/.
-            # Either way the path cannot leave the open model folder.
+            # A save stays inside the open model's folder.
             if library is not None:
                 kind = (getattr(self, "project", None) or {}).get("kind")
                 check = (
@@ -1446,7 +1425,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                         self._local_scope(paths), message)
                 return
             # A project with its own repository commits there (spec 0095).
-            # A legacy project and Cool Spine stay on the code checkout.
+            # A legacy project stays on the code checkout.
             buckets = []
             index = {}
             for path in paths:
@@ -1595,16 +1574,13 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
         def _project_unlocked(self, project_id):
             """True when this session already entered that project's password.
 
-            A session issued before per-project flags, with ``coolSpine``,
-            still unlocks Cool Spine. The password itself is not on the session.
+            The password itself is not on the session.
             """
             user = getattr(self, "user", None)
             if not isinstance(user, dict) or not project_id:
                 return False
             unlocked = user.get("unlocked")
             if isinstance(unlocked, dict) and unlocked.get(project_id) is True:
-                return True
-            if project_id == REPOSITORY_ID and user.get("coolSpine") is True:
                 return True
             return False
 
@@ -1613,15 +1589,13 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             return cloud is not None and bool(project_password(project_id))
 
         def _lock_state(self, project):
-            """Mark a password lock. The display name of Cool Spine stays put."""
+            """Mark a password lock on the project the caller already named."""
             if not isinstance(project, dict):
                 return project
             project_id = project.get("id")
             if not self._password_active(project_id):
                 return project
             project = dict(project)
-            if project_id == REPOSITORY_ID:
-                project["name"] = COOL_SPINE_NAME
             project["protected"] = True
             project["locked"] = not self._project_unlocked(project_id)
             return project
@@ -2080,9 +2054,8 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             # The assistant works on the one project that is open, and is
             # told its name so it does not reason about any other.
             settings.project_name = (self.project or {}).get("name") or ""
-            # The workspace root holds every project under projects/. A
-            # chat about the root model must not read those folders: they
-            # are other projects, and some are password-locked.
+            # If the open folder is the workspace itself, do not read
+            # projects/. Those folders are other projects.
             if library is not None and self.model_folder == library.root:
                 settings.context_exclude = (library.projects_dir,)
             return settings
@@ -2199,8 +2172,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
         def _path_owner(self, resolved):
             """Id of the project a file in the workspace belongs to, or None.
 
-            A path under ``projects/<id>/`` belongs to that project. Any
-            other path inside the workspace root belongs to the root model.
+            A path under ``projects/<id>/`` belongs to that project, and so
+            does a file in a project that has its own repository. A file
+            in the workspace root belongs to no project.
             """
             if library is None:
                 return None
@@ -2210,14 +2184,10 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             try:
                 rel = resolved.relative_to(library.projects_dir.resolve())
             except ValueError:
-                rel = None
-            if rel is not None and rel.parts:
-                return rel.parts[0]
-            try:
-                resolved.relative_to(library.root)
-            except ValueError:
                 return None
-            return REPOSITORY_ID
+            if rel.parts:
+                return rel.parts[0]
+            return None
 
         def _path_locked(self, resolved):
             """True when the path is inside a project this session has not unlocked."""
@@ -3090,8 +3060,7 @@ def main():
         help="treat the folder as a workspace: projects live under "
              "projects/, and one is open at a time. The newest project "
              "opens; with none yet, the page offers New project. A folder "
-             "with no .sysml files does this without the flag. Existing "
-             "files in the folder stay put and can be opened as Cool Spine.",
+             "with no .sysml files does this without the flag.",
     )
     ap.add_argument(
         "--review-email", metavar="ADDRESS",

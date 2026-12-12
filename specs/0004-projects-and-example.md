@@ -12,7 +12,8 @@ or 0004.
 **Author:** System
 **Date:** 2026-11-28
 
-Spec 0011 allows saves of the workspace-root model (Cool Spine). The
+Spec 0011 allowed saves of the workspace-root model. Spec 0095
+withdrew that: the root is not a project. The
 packaged examples stay read-only until copied. A project save still
 cannot write that root.
 

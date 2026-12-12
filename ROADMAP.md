@@ -237,6 +237,13 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 - **Requirements:** none yet. Spec 0095 creates every project repository with the server's token, on one owner.
 - **Rationale:** The app can be hosted by someone else. A user connects their own GitHub account by installing a GitHub App on that account, and their project repositories are created there, private to them. The host's token is not the owner of their models. FEAT-049 is the setup guide; this is the App that replaces the shared personal access token.
 
+### FEAT-051 — A large software repository next to the model
+
+- **Priority:** P3
+- **Traces:** AB9. R8. REQ-STK-008.
+- **Requirements:** none yet. Spec 0095 already keeps the app's files in `model/` and rebases before it pushes, so other commits in that repository are kept.
+- **Rationale:** A project repository may also hold a large software tree. Two follow-ups, neither required for the layout: an optional sparse checkout of only `model/`, so the server does not clone the software; and path-filtered CI on that repository, so a model autosave does not start the software build.
+
 ## Tool foundations
 
 From a code review on 2026-12-01. These do not add a method for the
@@ -267,7 +274,7 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Traces:** AB9. R8. REQ-STK-008.
 - **Requirements:** REQ-HOST-013. It rewords REQ-HOST-004 and REQ-HOST-008.
 - **Spec:** specs/0021 (proposed).
-- **Rationale:** "Cool Spine" and "PeritasAI" are in the package. Another team that hosts the tool gets both in its repo.
+- **Rationale:** Spec 0095 removed the workspace-root project and the project hosted startup used to create. What remains is keeping any later deployment name out of the package.
 
 ### FEAT-043 — The chat and quick-add add elements the same way
 

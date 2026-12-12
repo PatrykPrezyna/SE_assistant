@@ -5,10 +5,8 @@ A project that already lives in the code checkout is a directory under
 ``<workspace>/projects/<id>/`` and is committed with that checkout's git
 sync. A project created while storage is ``github`` (spec 0095) lives in
 its own clone, attached here with ``attach``, and is committed to that
-repository instead. The workspace-root model (Cool Spine, in the
-deployment) is editable too: a save while it is open may write files in
-that root, and may not write under ``projects/``. A save while a project
-is open may not write the root.
+repository instead. The workspace root is not itself a project. A save while a project is
+open stays inside that project's folder.
 
 The insulin-pump example and the Masterclass infusion-pump example ship
 in this package. Neither is copied into the workspace until someone edits it.
@@ -34,12 +32,6 @@ INFUSION_NAME = "Infusion pump (SysML v2 Masterclass)"
 EXAMPLE_COPY_NAME = "Insulin Pump Example"
 INFUSION_COPY_NAME = "Infusion pump (SysML v2 Masterclass)"
 DEFAULT_PROJECT_NAME = "New project"
-# Menu name of the .sysml files that already sit in the workspace root.
-COOL_SPINE_NAME = "Cool Spine"
-# Created on hosted startup when projects/peritasai/ is missing.
-PERITASAI_ID = "peritasai"
-PERITASAI_NAME = "PeritasAI"
-PERITASAI_PACKAGE = "PeritasAI"
 NAME_MAX = 80
 # Who opened a project from a link (spec 0080).
 PERSON_NAME_MAX = 60
@@ -107,7 +99,7 @@ _RESERVED = frozenset({EXAMPLE_ID, INFUSION_ID, REPOSITORY_ID})
 def _model_sources(package, system=None):
     """A package file and an empty context file.
 
-    ``package`` is a SysML package name (``NewProject``, ``PeritasAI``),
+    ``package`` is a SysML package name (``NewProject``),
     not the display name and not the folder id. ``system`` is the part def
     of the system of interest (spec 0063): the project's name as a SysML
     name. Its doc is the description the overview shows.
@@ -441,7 +433,9 @@ class ProjectLibrary:
             except system_element.SystemError_ as exc:
                 raise ProjectNameError(str(exc)) from None
             meta["system"] = new
-        meta["id"] = folder.name
+        # The id is the one the caller named. A GitHub project's folder
+        # is ``model/``, so the folder name is not the id.
+        meta["id"] = project_id
         meta["name"] = display
         if not meta.get("created"):
             meta["created"] = _now()
@@ -508,16 +502,12 @@ class ProjectLibrary:
         return None
 
     def repository_entry(self):
-        if not _sysml_files(self.root):
-            return None
-        return {
-            "id": REPOSITORY_ID,
-            "name": COOL_SPINE_NAME,
-            "readOnly": False,
-            "kind": "repository",
-            "created": "",
-            "owner": "",
-        }
+        """The workspace root is not a project (spec 0095).
+
+        ``.sysml`` files sitting next to ``projects/`` are left where they
+        are. They are not listed and not opened.
+        """
+        return None
 
     def resolve(self, project_id):
         """Return a binding dict, or None when ``project_id`` is unknown."""
@@ -555,7 +545,9 @@ class ProjectLibrary:
     def _describe(self, folder: Path):
         meta = self._read_meta(folder)
         return {
-            "id": folder.name,
+            # The folder of a GitHub project is ``model/``, not the id.
+            # ``project.json`` is the id. A legacy folder is named by it.
+            "id": meta.get("id") or folder.name,
             "name": meta.get("name") or "Project",
             "created": meta.get("created") or "",
             "owner": meta.get("owner") or "",

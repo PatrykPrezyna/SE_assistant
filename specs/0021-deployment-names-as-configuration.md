@@ -1,6 +1,9 @@
 # Spec 0021: Deployment names are configuration
 
-**Status:** Proposed
+**Status:** Proposed. Spec 0095 removed the Cool Spine listing and the
+PeritasAI project this spec names, so that half no longer needs
+environment variables. What remains is keeping any later deployment
+name out of the package (FEAT-041).
 **Date:** 2026-12-01
 
 Depends on spec 0011 (project passwords). Changes no behavior for the

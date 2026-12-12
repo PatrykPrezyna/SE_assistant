@@ -1,6 +1,9 @@
 # Spec 0007: Masterclass infusion pump, and a password on Cool Spine
 
-**Status:** Implemented
+**Status:** Implemented. The Cool Spine lock described below was removed
+by spec 0095: the workspace root is not a project, and a hosted project
+is locked only by `PROJECT_PASSWORD_<ID>`. The infusion-pump example
+stays.
 **Author:** System
 **Date:** 2026-11-30
 

@@ -37,10 +37,6 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 from .app import explorer_return_path, make_handler
 from . import review
 from .projects import (
-    PERITASAI_ID,
-    PERITASAI_NAME,
-    PERITASAI_PACKAGE,
-    REPOSITORY_ID,
     ProjectLibrary,
     clean_person_name,
 )
@@ -93,13 +89,19 @@ class GitSync:
 
     def __init__(self, remote, repo_dir: Path, branch="main", token=None,
                  pull_interval=30.0, async_push=True, autosave_seconds=0,
-                 remind_seconds=300):
+                 remind_seconds=300, model_prefix=None, pull_before_push=False):
         self.remote = remote
         self.repo_dir = Path(repo_dir)
         self.branch = branch
         self.token = token
         self.pull_interval = pull_interval
         self.async_push = async_push
+        # A project repository commits only under this directory (spec 0095).
+        # None keeps a checkout that is itself the model.
+        self.model_prefix = (str(model_prefix).strip("/") if model_prefix else "")
+        # Rebase onto the remote before pushing, so a commit made outside
+        # the model folder is not a rejected push.
+        self.pull_before_push = bool(pull_before_push)
         # Deferred commits (spec 0082): with autosave_seconds > 0 a save
         # is only recorded; autosave(), a baseline, or a named save
         # commits it. 0 keeps the commit-every-save behavior.
@@ -188,8 +190,19 @@ class GitSync:
     def _rel(self, path):
         return str(Path(path).resolve().relative_to(self.repo_dir.resolve()))
 
+    def _require_model(self, rel):
+        """Refuse a path outside the model folder of a project repository."""
+        prefix = self.model_prefix
+        if not prefix:
+            return
+        for item in rel:
+            if item != prefix and not item.startswith(prefix + "/"):
+                raise RuntimeError(
+                    f"refusing to commit outside {prefix}/: {item}"
+                )
+
     def commit_and_push(self, paths, message, user=None, allow_empty=False,
-                        push_now=False):
+                        push_now=False, outside=False):
         """Commit `paths` (written or deleted) as `user`, then push.
 
         Returns True when a commit was made. `allow_empty` commits the
@@ -198,7 +211,10 @@ class GitSync:
         """
         with self._lock:
             rel = [self._rel(p) for p in paths]
+            if not outside:
+                self._require_model(rel)
             if rel:
+                # Paths only. Never `git add -A` of the whole repository.
                 self._git("add", "-A", "--", *rel)
             staged = self._git("diff", "--cached", "--quiet", check=False)
             if staged.returncode == 0 and not allow_empty:
@@ -212,6 +228,8 @@ class GitSync:
             elif user:
                 args += ["--author", f"{user.get('name') or user['login']} "
                                      f"<{_noreply_email(user)}>"]
+            if self.model_prefix and rel:
+                args += ["--", *rel]
             self._git(*args)
         if self.async_push and not push_now:
             self._schedule_push()
@@ -237,6 +255,7 @@ class GitSync:
         """A deferred save: remember the files, commit nothing yet."""
         with self._lock:
             rel = [self._rel(p) for p in paths]
+            self._require_model(rel)
             if not self._changed(rel):
                 return False  # saved content identical to what's committed
             for r in rel:
@@ -404,13 +423,40 @@ class GitSync:
             return
         self._push_done.wait(timeout)
 
+    def _rebase_onto_remote(self):
+        """Replay local commits onto origin, when that branch exists.
+
+        A repository that has not been pushed yet has nothing to rebase
+        onto. A conflict is aborted and raised; the working tree is left
+        as it was.
+        """
+        fetched = self._git("fetch", "-q", "origin", self.branch, check=False)
+        if fetched.returncode != 0:
+            return
+        have = self._git(
+            "rev-parse", "--verify", "--quiet", f"origin/{self.branch}",
+            check=False)
+        if have.returncode != 0:
+            return
+        res = self._git(
+            "rebase", "--autostash", f"origin/{self.branch}", check=False)
+        if res.returncode != 0:
+            self._git("rebase", "--abort", check=False)
+            detail = (res.stderr or res.stdout or "").strip()
+            raise RuntimeError(f"git rebase failed: {detail}")
+
     def push(self):
         with self._lock:
+            if self.pull_before_push:
+                self._rebase_onto_remote()
             res = self._git("push", "-q", "origin", f"HEAD:{self.branch}",
                             check=False)
             if res.returncode != 0:
-                # most likely a teammate pushed first: rebase onto it, retry
-                self.pull(force=True)
+                # a commit landed on the remote while this one was made
+                if self.pull_before_push:
+                    self._rebase_onto_remote()
+                else:
+                    self.pull(force=True)
                 self._git("push", "-q", "origin", f"HEAD:{self.branch}")
 
 
@@ -498,9 +544,8 @@ class GitHubAuth:
     def session_with_unlock(self, user, project_id) -> str:
         """Same session, plus the flag that ``project_id`` was unlocked.
 
-        Flags already on the session stay. An older ``coolSpine`` flag is
-        kept as an unlock of the workspace-root model. The expiry stays
-        the one already signed. The password is not stored.
+        Flags already on the session stay. The expiry stays the one
+        already signed. The password is not stored.
         """
         unlocked = {}
         current = user.get("unlocked")
@@ -508,8 +553,6 @@ class GitHubAuth:
             for key, value in current.items():
                 if isinstance(key, str) and value is True:
                     unlocked[key] = True
-        if user.get("coolSpine") is True:
-            unlocked[REPOSITORY_ID] = True
         if isinstance(project_id, str) and project_id:
             unlocked[project_id] = True
         payload = {
@@ -522,10 +565,6 @@ class GitHubAuth:
         if user.get("guest") is True:
             payload["guest"] = True
         return self.sign(payload)
-
-    def session_with_cool_spine(self, user) -> str:
-        """Unlock Cool Spine. Prefer ``session_with_unlock`` for other projects."""
-        return self.session_with_unlock(user, REPOSITORY_ID)
 
     def next_cookie(self, path):
         """Remember a sanitized return path across the GitHub redirect."""
@@ -802,21 +841,6 @@ def serve_until_stopped(server, sync, also=()):
             item.flush()
 
 
-def ensure_hosted_projects(library, sync):
-    """Create built-in hosted projects the clone does not have yet.
-
-    Today that is PeritasAI (``projects/peritasai/``): an empty package and
-    an empty context file, committed with the same ``commit_and_push`` path
-    as any other project save. An existing folder is left alone. No password
-    is written. Returns the created project, or None when it was already there.
-    """
-    info = library.ensure_project(PERITASAI_ID, PERITASAI_NAME, PERITASAI_PACKAGE)
-    if info is None:
-        return None
-    sync.commit_and_push(info["files"], f"Create project '{info['name']}'")
-    return info
-
-
 def cloud_main():
     """`system-explorer-cloud`: clone the repo, then serve one model folder."""
     repo = _env("GITHUB_REPO", required=True)            # owner/name
@@ -850,17 +874,10 @@ def cloud_main():
         sys.exit(f"MODEL_PATH escapes the repository: {model_path}")
     if not folder.is_dir():
         sys.exit(f"MODEL_PATH is not a directory: {model_path}")
-    # The folder is a workspace. Projects live under projects/ and are
-    # committed with GitSync. Cool Spine (the .sysml files already in the
-    # folder) can be saved too; those commits use the same path. See
-    # docs/adr/0007-git-backed-projects.md and spec 0011.
+    # The folder is a workspace. A project that already lives under
+    # projects/ is committed with this checkout. A new project is its own
+    # repository (spec 0095). Nothing is created until someone asks.
     library = ProjectLibrary(folder)
-    created = ensure_hosted_projects(library, sync)
-    if created:
-        print(
-            f"Created project '{created['name']}' ({created['id']})",
-            flush=True,
-        )
 
     if _env("ALLOW_ANONYMOUS") == "1":
         auth = None
@@ -934,7 +951,8 @@ def cloud_main():
         owner = store.owner or "the token's account"
         visibility = "private" if store.private else "public"
         print(f"New projects: {visibility} repositories {owner}/{store.prefix}* "
-              f"({count} already cloned)", flush=True)
+              f"with files in {store.model_dir}/ ({count} already cloned)",
+              flush=True)
         if sync.deferred:
             store.start_autosave()
     else:

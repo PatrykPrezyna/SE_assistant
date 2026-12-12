@@ -5,9 +5,9 @@ sign in with GitHub, with nothing to install. The blueprint serves **this
 repository**: the container clones it at startup. **New project** creates
 a **new private GitHub repository** for that project (spec 0095) and
 stores the SysML model there, so a save does not push this repository and
-does not rebuild the service. Projects already under `projects/` in this
-repository, Cool Spine, and PeritasAI stay in this repository and keep
-being committed here. See [Moving a project](#moving-a-project-that-is-already-here).
+does not rebuild the service. A folder already under `projects/` in this
+repository stays here and keeps being committed here. See
+[Moving a project](#moving-a-project-that-is-already-here).
 
 Saves of a new project are autosaved to that project's `main` every 5
 minutes (`AUTOSAVE_MINUTES`); **Set baseline** and **Save version** commit
@@ -15,10 +15,8 @@ there at once with a name, and the page reminds you after 5 minutes of
 unnamed changes (`REMIND_MINUTES`). Set `AUTOSAVE_MINUTES=0` to commit
 every save instead. Signing in creates nothing: it opens the project that
 browser last had open, or shows the project list, where **New project**
-starts one. Files already in the repo root (none in this repository; the
-spine-cooling model in `cool-spine-model`) stay reachable as **Cool
-Spine**. If `projects/peritasai/` is missing, the first boot creates that
-project in this repository and commits it. *Hosted mode* and *Projects*
+starts one. The first boot creates no project: an empty site shows
+**New project**. *Hosted mode* and *Projects*
 in [FEATURES.md](../FEATURES.md) describe how it behaves. The setup below
 uses [Render](https://render.com) via the blueprint in `render.yaml`. Any
 platform that runs a Dockerfile works the same way (Fly.io, Azure
@@ -47,8 +45,14 @@ Container Apps, Cloud Run) with the same environment variables.
    version uses the token above. The repositories are created on the
    token's own account unless `PROJECTS_REPO_OWNER` names an organization
    the token can administer. They are private
-   (`PROJECTS_REPO_PRIVATE=true`) and named `se-project-` plus the
-   project id (`PROJECTS_REPO_PREFIX`).
+   (`PROJECTS_REPO_PRIVATE=true`). The name is `se-project-`
+   (`PROJECTS_REPO_PREFIX`) plus a slug of the display name, for example
+   `se-project-electric-bike`. A name already taken becomes
+   `se-project-electric-bike-2`. The project id is stored in
+   `model/project.json` and does not change if the project is renamed
+   later. The SysML model and the files the app writes live in `model/`
+   (`PROJECTS_MODEL_DIR`). The rest of that repository can hold docs or
+   software; the app does not commit those.
 3. **Create the sign-in app.** GitHub → Settings → Developer settings →
    *OAuth Apps* → New OAuth App:
    - Homepage URL: `https://system-explorer.onrender.com`
@@ -69,20 +73,12 @@ Container Apps, Cloud Run) with the same environment variables.
    - `GUEST_SIGN_IN`: leave unset to let anyone with the URL sign in as a
      guest by typing a name; their saves are committed as
      `<name> (guest)`. Set `0` to allow GitHub collaborators only.
-   - `COOL_SPINE_PASSWORD`: optional. When set, Cool Spine (the
-     spine-cooling files at the workspace root) asks for this password
-     before it can be opened, viewed, or edited, including over the API
-     and including a `?project=repository` link. A successful unlock is
-     remembered on the signed session, for that project only. Leave it
-     unset to keep Cool Spine readable and editable. Do not commit the
-     password.
-   - `PERITASAI_PASSWORD`: optional, same rules for the PeritasAI project
-     (`projects/peritasai/`). Leave it unset to leave that project
-     unlocked. Do not commit the password. To lock another project
-     later, add `PROJECT_PASSWORD_<ID>` in the dashboard the same way
-     (`<ID>` is the project id in uppercase, hyphens written as
-     underscores). A friendlier variable name is a row in
-     `PROJECT_PASSWORD_ENV` in `src/system_explorer/app.py`.
+   - To lock one project, add `PROJECT_PASSWORD_<ID>` in the dashboard.
+     `<ID>` is the project id in uppercase, hyphens written as
+     underscores (`ward-cooling` reads `PROJECT_PASSWORD_WARD_COOLING`).
+     Leave it unset to leave that project unlocked. Do not commit the
+     password. A successful unlock is remembered on the signed session,
+     for that project only.
 
    Anonymous mode (`ALLOW_ANONYMOUS=1`) has no session cookie, so it
    cannot unlock a project while its password is set.
@@ -90,8 +86,9 @@ Container Apps, Cloud Run) with the same environment variables.
    `SESSION_SECRET` is generated for you. `GITHUB_REPO` (this repo,
    `PatrykPrezyna/SE_assistant`), `MODEL_PATH` (`.`, the repo root),
    `GITHUB_BRANCH`, `AUTOSAVE_MINUTES`, `REMIND_MINUTES`,
-   `PROJECTS_STORAGE` (`github`), `PROJECTS_REPO_PREFIX` (`se-project-`)
-   and `PROJECTS_REPO_PRIVATE` (`true`) are set in `render.yaml`.
+   `PROJECTS_STORAGE` (`github`), `PROJECTS_REPO_PREFIX` (`se-project-`),
+   `PROJECTS_REPO_PRIVATE` (`true`) and `PROJECTS_MODEL_DIR` (`model`)
+   are set in `render.yaml`.
    `PROJECTS_REPO_OWNER` is asked for: leave it empty to create project
    repositories on the account that owns `GITHUB_TOKEN` (Patryk's
    account, for this deployment), or set an organization login to create
@@ -114,14 +111,16 @@ Container Apps, Cloud Run) with the same environment variables.
 Living with it:
 
 - **New projects do not push this repository.** A save, a baseline, and
-  Save version go to that project's repository (`se-project-<id>`), so
+  Save version go to that project's repository
+  (`se-project-electric-bike`), and only into its `model/` folder, so
   they do not collide with a push from your laptop to this repo, and they
   do not rebuild the service. Clone that repository if you want the model
-  on your machine.
-- **Pull before editing a legacy project locally.** Cool Spine, PeritasAI,
-  and anything still under `projects/` are commits on `main` of this
-  repo, so run `git pull` before you edit those or push from your own
-  machine.
+  on your machine. Docs and software in the same repository stay yours:
+  before it pushes, the server pulls and rebases, so a commit you made
+  outside `model/` is kept.
+- **Pull before editing a legacy project locally.** Anything still under
+  `projects/` is a commit on `main` of this repo, so run `git pull`
+  before you edit those or push from your own machine.
 - **Changing the model needs no redeploy.** The hosted explorer picks up
   a push to a project repository on the next refresh. Only changes to the
   explorer itself (`src/`, `Dockerfile`, `pyproject.toml`) trigger a rebuild.
@@ -136,27 +135,23 @@ Living with it:
 
 ## Moving a project that is already here
 
-The server does not move Cool Spine, PeritasAI, or any other folder
-under `projects/`. They keep working, and they keep committing to this
-repository. To give one its own repository:
+The server does not move a folder under `projects/`. It keeps working,
+and it keeps committing to this repository. To give one its own
+repository:
 
-1. On GitHub, create a **private** repository named `se-project-<id>`,
-   where `<id>` is the folder name (`peritasai`, or `p2026…-ab12`).
-   Do not add a README; the folder already has the files.
-2. From a clone of this repository, push that folder as the whole
-   repository. `project.json` must contain `"id": "<id>"` (it already
-   does). The branch should be `main`.
+1. On GitHub, create a **private** repository named `se-project-` plus a
+   slug of the display name (`se-project-electric-bike`).
+2. Put that project's files in `model/`, including `project.json`. Keep
+   the `"id"` it already has. Add a short README that says `model/` is
+   managed by System Explorer. The branch should be `main`. Other
+   folders in the new repository are left for you.
 3. Delete `projects/<id>/` from this repository and push that delete.
    Until you do, the copy in this repository wins and the new repository
    is left unused, so the two cannot quietly diverge.
 4. Restart the service (or wait for the next deploy). Startup lists
-   repositories named `se-project-*`, clones the one you pushed, and the
-   project opens as before. Its password variable does not change,
-   because the id did not change.
-
-Cool Spine is the files at the root of this checkout, not a folder under
-`projects/`, so this recipe does not apply to it. It stays in this
-repository.
+   repositories named `se-project-*`, reads `model/project.json`, and
+   the project opens under the same id. Its password variable does not
+   change, because the id did not change.
 
 Try the container locally before deploying:
 
