@@ -78,7 +78,7 @@ variable; the value is never written into the repo.
 - **Severity:** medium
 - **Description:** `part def` and `requirement def` (and a usage) take the name as a word of letters and digits after an optional short id. `part def 'Hub motor';` and `requirement <'REQ-1'> 'Motor cuts off at 25 km/h' { }` match neither pattern, so the element is not a node and no warning is emitted. `requirement` is a known keyword, so the unknown-keyword warning stays silent too. Standard mode spells a CamelCase identifier as words instead (spec 0100); the file keeps the identifier.
 - **Workaround:** Keep the name UpperCamelCase (`HubMotor`, `MotorCutOffAt25KmH`) and put the sentence in the `doc`.
-- **Requirements:** REQ-PARSE-001, REQ-VIEW-057
+- **Requirements:** REQ-PARSE-001, REQ-VIEW-059
 - **Source:** spec 0100. Tests: none (the drop is not the contract).
 
 ## Tool limits
@@ -196,7 +196,7 @@ Spec 0100 fixed BUG-057, BUG-058, and BUG-060.
 
 - **Status:** fixed
 - **Description:** All six review questions were in the dialog, and a window about 1366×640 showed about two and a half of them, so a reviewer could count five. The title now says `N of 6 answered`, and the introduction says there are six questions. The question texts are unchanged.
-- **Requirements:** REQ-VIEW-056
+- **Requirements:** REQ-VIEW-058
 - **Source:** spec 0100
 
 ### BUG-058 — A link copied early named no project
@@ -210,7 +210,7 @@ Spec 0100 fixed BUG-057, BUG-058, and BUG-060.
 
 - **Status:** fixed
 - **Description:** A view showed an element's identifier (`MotorCutOffAt25KmH`) in Standard mode. Standard mode now shows that name as words. Expert mode still shows the identifier.
-- **Requirements:** REQ-VIEW-057
+- **Requirements:** REQ-VIEW-059
 - **Source:** spec 0100
 
 ### BUG-043 — Deleting a lane's only step left a perform of it in the file

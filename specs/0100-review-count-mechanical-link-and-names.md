@@ -3,11 +3,13 @@
 **Status:** Implemented
 **Date:** 2026-12-12
 
-Requirements: REQ-VIEW-056, REQ-VIEW-057, REQ-ACTV-036, REQ-HOST-022, REQ-PROJ-015.
+Requirements: REQ-VIEW-058, REQ-VIEW-059, REQ-ACTV-037, REQ-HOST-022, REQ-PROJ-015.
 
 These ids are the next free numbers in each group on `main` at
-`c720024`. Batch A and batch B are open at the same time and may take
-the same numbers. If they land first, rebase this spec's ids.
+`f40608f`, after specs 0096–0099. REQ-VIEW-056 and REQ-VIEW-057 belong
+to specs 0098 and 0099. REQ-ACTV-036 belongs to spec 0097. REQ-PARSE-020
+and REQ-PARSE-021 are those specs as well; this spec adds no parse
+requirement. REQ-HOST-022 and REQ-PROJ-015 were still free.
 
 ## Problem
 

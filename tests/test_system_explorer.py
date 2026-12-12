@@ -10270,7 +10270,7 @@ class SystemArchitectureTests(unittest.TestCase):
             self.assertFalse((folder / "process" / "decomposition_state.yaml").exists())
 
     def test_mechanical_kind_is_written_and_matches_the_tool_schema(self):
-        """Spec 0100 (REQ-ACTV-036): mechanical is a fourth kind, the same
+        """Spec 0100 (REQ-ACTV-037): mechanical is a fourth kind, the same
         list in the register and in the assistant's tool."""
         from assistant.activities import ACTIVITIES
         act = next(a for a in ACTIVITIES if a.id == "define-the-interfaces")

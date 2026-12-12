@@ -59,7 +59,7 @@ decision.
 - **Priority:** P1
 - **Traces:** AB8. R7. REQ-STK-007.
 - **Requirements:** REQ-VIEW-009, REQ-VAL-006. Warnings that already show are REQ-VAL-002.
-- **Rationale:** Generate the three default views (`context`, `decomposition`, `interconnections`) and overwrite only those ids. The CoolSpine hand-made views are the reference: context shows the context block, its members, and their connections; decomposition shows the system and up to three levels, docs on, connectors hidden; interconnections shows connections among the system's first-level parts and omits the system block. Also show how many known constructs a file skipped, so the picture cannot look more complete than the text. This merges the earlier generated-views item and the skipped-construct count. The context-diagram activity now owns `views/context.json` for a model that runs that activity (spec 0014). A general generator must leave that file in place when the activity wrote it, and must still be able to create a context view for a model that has no context register. This item is not done. Standard mode now spells a CamelCase identifier as words (spec 0100, REQ-VIEW-057). A quoted name with a space is still dropped (BUG-059), and the published page still shows the identifier.
+- **Rationale:** Generate the three default views (`context`, `decomposition`, `interconnections`) and overwrite only those ids. The CoolSpine hand-made views are the reference: context shows the context block, its members, and their connections; decomposition shows the system and up to three levels, docs on, connectors hidden; interconnections shows connections among the system's first-level parts and omits the system block. Also show how many known constructs a file skipped, so the picture cannot look more complete than the text. This merges the earlier generated-views item and the skipped-construct count. The context-diagram activity now owns `views/context.json` for a model that runs that activity (spec 0014). A general generator must leave that file in place when the activity wrote it, and must still be able to create a context view for a model that has no context register. This item is not done. Standard mode now spells a CamelCase identifier as words (spec 0100, REQ-VIEW-059). A quoted name with a space is still dropped (BUG-059), and the published page still shows the identifier.
 
 ### FEAT-007 — Record decisions and rationale
 
@@ -87,7 +87,7 @@ decision.
 
 - **Priority:** P2
 - **Traces:** DP3. REQ-STK-001, REQ-STK-002.
-- **Requirements:** REQ-ACTV-036 names a fourth interface kind, `mechanical`, and tells the assistant not to link a frame to every part it holds (spec 0100).
+- **Requirements:** REQ-ACTV-037 names a fourth interface kind, `mechanical`, and tells the assistant not to link a frame to every part it holds (spec 0100).
 - **Rationale:** Split the product into modules and name interfaces before detailed design, including a document-first path that can move into the model later. Thesis Ch. 4 notes that interface management was not taken from the handbook, so the method needs another source. The document-first path is still open. The guided activity already writes interfaces (REQ-ACTV-008, REQ-ACTV-009), now including a mechanical kind.
 
 ### FEAT-011 — End-to-end medical-device example
