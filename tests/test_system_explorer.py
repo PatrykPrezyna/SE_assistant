@@ -2186,7 +2186,9 @@ class ServerTests(unittest.TestCase):
         # files); the server round-trips whatever blob it's given
         self.assertEqual(json.loads(self.srv.get("/api/layout")), {})
         layout = {"docs": {}, "treeOpen": True, "activeView": "default"}
-        self.assertEqual(json.loads(self.srv.post("/api/layout", layout)), {"ok": True})
+        saved = json.loads(self.srv.post("/api/layout", layout))
+        self.assertTrue(saved["ok"])
+        self.assertTrue(saved.get("modelRevision"))
         self.assertEqual(json.loads(self.srv.get("/api/layout")), layout)
         self.assertTrue(self.srv.layout_path.exists())
 
@@ -2331,6 +2333,7 @@ class ViewApiTests(unittest.TestCase):
 
     def test_create_view_returns_slug_id(self):
         created = json.loads(self.srv.post("/api/views", {"name": "Logical Architecture"}))
+        self.assertTrue(created.pop("modelRevision"))
         self.assertEqual(created, {"id": "logical-architecture",
                                     "name": "Logical Architecture",
                                     "description": "", "elementCount": 0,
@@ -2379,6 +2382,7 @@ class ViewApiTests(unittest.TestCase):
             "activityOwner": "ActPkg::Interaction",
             "description": "Swimlane activity diagram.",
         }))
+        self.assertTrue(created.pop("modelRevision"))
         self.assertEqual(created, {
             "id": "activity-interaction",
             "name": "Activity — Interaction",
@@ -20273,6 +20277,485 @@ class DetailSheetEditTests(unittest.TestCase):
                               " hiddenEdges: ['typing|P::A|P::B|'] }, { 'P::A': 'P::C' })")
         self.assertEqual(got, {"elements": ["P::C", "P::B"], "nodes": {"P::C": 1},
                                "hiddenEdges": ["typing|P::C|P::B|"]})
+
+
+@unittest.skipUnless(shutil.which("git"), "git not found; skipping cloud tests")
+class EditLeaseTests(unittest.TestCase):
+    """One editor at a time on a hosted project (spec 0101)."""
+
+    def setUp(self):
+        app_mod.edit_leases.clear()
+        app_mod.edit_leases.now = time.monotonic
+        self._lease_env = {
+            name: os.environ.get(name)
+            for name in ("LEASE_TTL_SECONDS", "LEASE_IDLE_SECONDS")
+        }
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.bare = root / "remote.git"
+        _git(root, "init", "-q", "--bare", "-b", "main", str(self.bare))
+        seed = root / "seed"
+        _git(root, "clone", "-q", str(self.bare), str(seed))
+        (seed / "CoolSpineSystemContext.sysml").write_text(
+            "package CoolSpine {}", encoding="utf-8")
+        _git(seed, "add", "-A")
+        _git(seed, "commit", "-q", "-m", "seed")
+        _git(seed, "push", "-q", "origin", "HEAD:main")
+        self.work = root / "work"
+        self.sync = cloud_mod.GitSync(
+            str(self.bare), self.work, "main", pull_interval=0, async_push=False)
+        self.sync.clone_or_update()
+        self.library = projects_mod.ProjectLibrary(self.work)
+        self.auth = _stub_auth()
+        ctx = cloud_mod.CloudContext(self.sync, self.auth, self.work)
+        self.server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            make_handler(self.work, self.work / "layout.json", ctx, library=self.library),
+        )
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        app_mod.edit_leases.now = time.monotonic
+        app_mod.edit_leases.clear()
+        for name, value in self._lease_env.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        self.server.shutdown()
+        self.server.server_close()
+        self.tmp.cleanup()
+
+    def request(self, method, path, body=None, cookie=None):
+        return _http(self.port, method, path, body, cookie)
+
+    def sign_in(self, code="alice"):
+        held = f"{cloud_mod.STATE_COOKIE}=abc"
+        status, headers, body = self.request(
+            "GET", f"/auth/callback?code={code}&state=abc", cookie=held)
+        self.assertEqual(status, 302, body)
+        jar = {}
+        for raw in headers.get_all("Set-Cookie"):
+            name, _, value = _cookie_pair(raw).partition("=")
+            if value:
+                jar[name] = value
+            else:
+                jar.pop(name, None)
+        return "; ".join(f"{name}={value}" for name, value in jar.items())
+
+    def open_project(self, code="alice", name="Ward"):
+        session = self.sign_in(code)
+        status, headers, body = self.request(
+            "POST", "/api/projects", {"name": name}, session)
+        self.assertEqual(status, 200, body)
+        created = json.loads(body)
+        project = _cookie_pair([
+            c for c in headers.get_all("Set-Cookie")
+            if c.startswith(projects_mod.PROJECT_COOKIE + "=")
+        ][0])
+        return session + "; " + project, created["id"]
+
+    def as_user(self, code, holder_cookie):
+        return self.sign_in(code) + "; " + self._project_part(holder_cookie)
+
+    def _project_part(self, cookie):
+        for part in cookie.split("; "):
+            if part.startswith(projects_mod.PROJECT_COOKIE + "="):
+                return part
+        self.fail("no project cookie in " + cookie)
+
+    def folder(self, project_id):
+        return self.work / "projects" / project_id
+
+    def lease(self, cookie, action, project=None):
+        body = {"action": action}
+        if project:
+            body["project"] = project
+        status, _, raw = self.request("POST", "/api/projects/lease", body, cookie)
+        self.assertEqual(status, 200, raw)
+        return json.loads(raw)
+
+    def post_layout(self, cookie, marker, revision="omit"):
+        body = {"docs": {"marker": marker}, "treeOpen": True}
+        if revision != "omit":
+            body["modelRevision"] = revision
+        return self.request("POST", "/api/layout", body, cookie)
+
+    def test_the_first_person_acquires_and_a_second_is_told_who(self):
+        alice, _project_id = self.open_project()
+        got = self.lease(alice, "acquire")
+        self.assertTrue(got["enforced"])
+        self.assertTrue(got["editing"])
+        self.assertEqual(got["holder"], "alice")
+        self.assertEqual(got["holderName"], "Alice")
+        self.assertFalse(got["available"])
+        again = self.lease(alice, "acquire")
+        self.assertTrue(again["editing"])
+        other_tab = self.as_user("alice", alice)
+        self.assertTrue(self.lease(other_tab, "acquire")["editing"])
+        bob = self.as_user("bob", alice)
+        watched = self.lease(bob, "acquire")
+        self.assertFalse(watched["editing"])
+        self.assertFalse(watched["available"])
+        self.assertEqual(watched["holderName"], "Alice")
+        self.assertEqual(watched["holder"], "alice")
+
+    def test_heartbeat_keeps_the_lease_and_silence_expires_it(self):
+        os.environ["LEASE_TTL_SECONDS"] = "30"
+        os.environ["LEASE_IDLE_SECONDS"] = "900"
+        clock = {"t": 1000.0}
+        app_mod.edit_leases.now = lambda: clock["t"]
+        alice, _project_id = self.open_project()
+        bob = self.as_user("bob", alice)
+        got = self.lease(alice, "acquire")
+        self.assertTrue(got["editing"])
+        clock["t"] = 1020
+        kept = self.lease(alice, "heartbeat")
+        self.assertTrue(kept["editing"])
+        self.assertFalse(kept["lost"])
+        clock["t"] = 1040
+        reader = self.lease(bob, "heartbeat")
+        self.assertFalse(reader["editing"])
+        self.assertEqual(reader["holderName"], "Alice")
+        clock["t"] = 1051
+        lost = self.lease(alice, "heartbeat")
+        self.assertTrue(lost["lost"])
+        self.assertFalse(lost["editing"])
+        self.assertTrue(lost["available"])
+        self.assertIn("away", lost["notice"].lower())
+        self.assertFalse(self.lease(alice, "heartbeat")["lost"])
+        taken = self.lease(bob, "acquire")
+        self.assertTrue(taken["editing"])
+        self.assertEqual(taken["holderName"], "Bob")
+
+    def test_an_idle_editor_loses_the_lease_while_the_page_is_open(self):
+        os.environ["LEASE_TTL_SECONDS"] = "1000"
+        os.environ["LEASE_IDLE_SECONDS"] = "100"
+        clock = {"t": 0.0}
+        app_mod.edit_leases.now = lambda: clock["t"]
+        alice, _project_id = self.open_project()
+        self.assertTrue(self.lease(alice, "acquire")["editing"])
+        clock["t"] = 90
+        self.assertTrue(self.lease(alice, "heartbeat")["editing"])
+        clock["t"] = 110
+        lost = self.lease(alice, "heartbeat")
+        self.assertTrue(lost["lost"])
+        self.assertFalse(lost["editing"])
+        self.assertTrue(lost["available"])
+        self.assertIn("stopped editing", lost["notice"])
+
+    def test_leaving_releases_the_lease_and_a_reader_does_not(self):
+        alice, project_id = self.open_project()
+        bob = self.as_user("bob", alice)
+        self.assertTrue(self.lease(alice, "acquire")["editing"])
+        released = self.lease(bob, "release", project_id)
+        self.assertFalse(released["editing"])
+        self.assertEqual(self.lease(alice, "heartbeat")["holderName"], "Alice")
+        self.assertTrue(self.lease(alice, "heartbeat")["editing"])
+        gone = self.lease(alice, "release", project_id)
+        self.assertFalse(gone["editing"])
+        self.assertTrue(gone["available"])
+        watching = self.lease(bob, "heartbeat")
+        self.assertFalse(watching["editing"])
+        self.assertTrue(watching["available"])
+        self.assertFalse(watching["lost"])
+        self.assertTrue(self.lease(bob, "acquire")["editing"])
+
+    def test_takeover_moves_the_lease_and_the_editor_hears_on_heartbeat(self):
+        alice, project_id = self.open_project()
+        bob = self.as_user("bob", alice)
+        self.assertTrue(self.lease(alice, "acquire")["editing"])
+        taken = self.lease(bob, "takeover")
+        self.assertTrue(taken["editing"])
+        self.assertEqual(taken["holderName"], "Bob")
+        heard = self.lease(alice, "heartbeat")
+        self.assertTrue(heard["lost"])
+        self.assertFalse(heard["editing"])
+        self.assertIn("Bob", heard["notice"])
+        self.assertIn("took over", heard["notice"])
+        self.assertFalse(self.lease(alice, "heartbeat")["lost"])
+        status, _, body = self.post_layout(alice, "from-alice")
+        self.assertEqual(status, 409, body)
+        self.assertIn("Bob is editing", body)
+        self.assertTrue(json.loads(body)["lease"])
+        layout = self.folder(project_id) / "layout.json"
+        before = layout.read_text(encoding="utf-8") if layout.exists() else ""
+        status, _, body = self.post_layout(bob, "from-bob")
+        self.assertEqual(status, 200, body)
+        self.assertIn("from-bob", layout.read_text(encoding="utf-8"))
+        status, _, body = self.post_layout(alice, "again")
+        self.assertEqual(status, 409, body)
+        self.assertIn("from-bob", layout.read_text(encoding="utf-8"))
+        self.assertNotEqual(before, layout.read_text(encoding="utf-8"))
+
+    def test_a_write_without_the_lease_is_refused(self):
+        alice, project_id = self.open_project()
+        bob = self.as_user("bob", alice)
+        self.assertTrue(self.lease(alice, "acquire")["editing"])
+        status, _, body = self.post_layout(alice, "kept")
+        self.assertEqual(status, 200, body)
+        layout = self.folder(project_id) / "layout.json"
+        kept = layout.read_bytes()
+        status, _, body = self.post_layout(bob, "stolen")
+        self.assertEqual(status, 409, body)
+        refused = json.loads(body)
+        self.assertIn("Alice is editing", refused["error"])
+        self.assertIn("view it", refused["error"])
+        self.assertTrue(refused["lease"])
+        self.assertEqual(layout.read_bytes(), kept)
+        status, _, body = self.request(
+            "POST", "/api/projects/rename", {"name": "Other Name"}, bob)
+        self.assertEqual(status, 409, body)
+        self.assertIn("is editing", body)
+        status, _, listed = self.request("GET", "/api/projects", cookie=alice)
+        self.assertEqual(json.loads(listed)["current"]["name"], "Ward")
+        status, _, body = self.request(
+            "POST", "/api/overview",
+            {"op": "baseline", "name": "Review"}, bob)
+        self.assertEqual(status, 409, body)
+        baselines = self.folder(project_id) / "baselines"
+        self.assertFalse(baselines.exists())
+        status, _, body = self.request(
+            "POST", "/api/chat",
+            {"messages": [{"role": "user", "content": "Add a part"}],
+             "project": project_id},
+            bob)
+        self.assertEqual(status, 409, body)
+        chat = json.loads(body)
+        self.assertIn("Alice is editing", chat["error"])
+        self.assertEqual(chat["messages"], [])
+        self.assertEqual(layout.read_bytes(), kept)
+
+    def test_a_stale_model_revision_cannot_overwrite(self):
+        alice, project_id = self.open_project()
+        self.assertTrue(self.lease(alice, "acquire")["editing"])
+        status, _, body = self.request("GET", "/api/model", cookie=alice)
+        self.assertEqual(status, 200, body)
+        opened = json.loads(body)["modelRevision"]
+        self.assertEqual(opened, app_mod.model_revision(self.folder(project_id)))
+        status, _, body = self.request(
+            "POST", "/api/projects/presence", {"name": "Pat"}, alice)
+        self.assertEqual(status, 200, body)
+        status, _, body = self.request("GET", "/api/model", cookie=alice)
+        self.assertEqual(json.loads(body)["modelRevision"], opened)
+        status, _, body = self.post_layout(alice, "first")
+        self.assertEqual(status, 200, body)
+        current = json.loads(body)["modelRevision"]
+        self.assertNotEqual(current, opened)
+        layout = self.folder(project_id) / "layout.json"
+        status, _, body = self.post_layout(alice, "stale", opened)
+        self.assertEqual(status, 409, body)
+        stale = json.loads(body)
+        self.assertTrue(stale["stale"])
+        self.assertIn("older copy", stale["error"])
+        self.assertEqual(stale["modelRevision"], current)
+        self.assertIn("first", layout.read_text(encoding="utf-8"))
+        self.assertNotIn("stale", layout.read_text(encoding="utf-8"))
+        status, _, body = self.post_layout(alice, "second", current)
+        self.assertEqual(status, 200, body)
+        self.assertIn("second", layout.read_text(encoding="utf-8"))
+        status, _, body = self.post_layout(alice, "third")
+        self.assertEqual(status, 200, body)
+        self.assertIn("third", layout.read_text(encoding="utf-8"))
+
+    def test_a_password_is_checked_before_the_lease(self):
+        alice, project_id = self.open_project(name="Locked Ward")
+        env = "PROJECT_PASSWORD_" + project_id.upper().replace("-", "_")
+        os.environ[env] = "dummy-secret"
+        try:
+            status, headers, body = self.request(
+                "POST", "/api/projects/open", {"id": project_id},
+                self.sign_in("alice"))
+            self.assertEqual(status, 200, body)
+            self.assertTrue(json.loads(body)["locked"])
+            project = _cookie_pair([
+                c for c in headers.get_all("Set-Cookie")
+                if c.startswith(projects_mod.PROJECT_COOKIE + "=")
+            ][0])
+            locked = self.sign_in("alice") + "; " + project
+            status, _, body = self.request(
+                "POST", "/api/projects/lease", {"action": "acquire"}, locked)
+            self.assertEqual(status, 403, body)
+            self.assertTrue(json.loads(body)["locked"])
+            self.assertNotIn(project_id, app_mod.edit_leases._rows)
+            status, good_headers, body = self.request(
+                "POST", "/api/projects/unlock",
+                {"password": "dummy-secret"}, locked)
+            self.assertEqual(status, 200, body)
+            new_session = _cookie_pair([
+                c for c in good_headers.get_all("Set-Cookie")
+                if c.startswith(cloud_mod.SESSION_COOKIE + "=")
+            ][0])
+            unlocked = new_session + "; " + project
+            got = self.lease(unlocked, "acquire")
+            self.assertTrue(got["editing"])
+            self.assertEqual(got["holderName"], "Alice")
+            bob_locked = self.sign_in("bob") + "; " + project
+            status, _, body = self.request(
+                "POST", "/api/projects/lease", {"action": "acquire"}, bob_locked)
+            self.assertEqual(status, 403, body)
+            status, bob_headers, body = self.request(
+                "POST", "/api/projects/unlock",
+                {"password": "dummy-secret"}, bob_locked)
+            self.assertEqual(status, 200, body)
+            bob_session = _cookie_pair([
+                c for c in bob_headers.get_all("Set-Cookie")
+                if c.startswith(cloud_mod.SESSION_COOKIE + "=")
+            ][0])
+            bob = bob_session + "; " + project
+            watched = self.lease(bob, "acquire")
+            self.assertFalse(watched["editing"])
+            self.assertEqual(watched["holderName"], "Alice")
+            status, _, body = self.post_layout(bob, "nope")
+            self.assertEqual(status, 409, body)
+            self.assertIn("Alice is editing", body)
+        finally:
+            os.environ.pop(env, None)
+
+    def test_a_guest_name_is_the_name_on_the_lease(self):
+        _alice, _project_id = self.open_project()
+        project = self._project_part(_alice)
+        guest = (
+            f"{cloud_mod.SESSION_COOKIE}={self.auth.make_guest_session('Anna')}"
+            f"; {project}"
+        )
+        got = self.lease(guest, "acquire")
+        self.assertTrue(got["editing"])
+        self.assertEqual(got["holderName"], "Anna")
+        self.assertEqual(got["holder"], "guest:anna")
+
+
+class EditLeasePageTests(unittest.TestCase):
+    """The banner markup, the blueprint, and local mode. No git remote."""
+
+    def test_blank_or_invalid_lease_times_use_the_defaults(self):
+        saved = {
+            name: os.environ.get(name)
+            for name in ("LEASE_TTL_SECONDS", "LEASE_IDLE_SECONDS")
+        }
+        try:
+            os.environ["LEASE_TTL_SECONDS"] = "nope"
+            os.environ["LEASE_IDLE_SECONDS"] = "0"
+            self.assertEqual(app_mod.edit_leases._ttl(), 60)
+            self.assertEqual(app_mod.edit_leases._idle(), 900)
+        finally:
+            for name, value in saved.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+
+    def test_the_page_ships_the_editing_banner(self):
+        page = VIEWER_HTML.read_text(encoding="utf-8")
+        self.assertIn('id="leaseBanner"', page)
+        self.assertIn("is editing — view only", page)
+        self.assertIn(">Start editing<", page)
+        self.assertIn(">Take over<", page)
+        panel = (SRC / "system_explorer" / "assistant_panel.js").read_text(
+            encoding="utf-8")
+        self.assertIn("assistantSetViewOnly", panel)
+        self.assertIn("View only — the chat cannot change the model", panel)
+
+    def test_render_blueprint_sets_the_lease_times(self):
+        text = Path(__file__).resolve().parents[1].joinpath(
+            "render.yaml").read_text(encoding="utf-8")
+        lines = [line.strip() for line in text.splitlines()]
+
+        def value_of(key):
+            idx = lines.index(f"- key: {key}")
+            return lines[idx + 1]
+
+        self.assertEqual(value_of("LEASE_TTL_SECONDS"), 'value: "60"')
+        self.assertEqual(value_of("LEASE_IDLE_SECONDS"), 'value: "900"')
+
+    def test_a_local_server_does_not_enforce_a_lease(self):
+        srv = ServerFixture()
+        try:
+            port = srv.server.server_address[1]
+            status, _, body = _http(
+                port, "POST", "/api/projects/lease", {"action": "acquire"})
+            self.assertEqual(status, 200, body)
+            payload = json.loads(body)
+            self.assertFalse(payload["enforced"])
+            self.assertTrue(payload["editing"])
+            model = json.loads(srv.get("/api/model"))
+            base = model["modelRevision"]
+            self.assertTrue(base)
+            status, _, body = _http(
+                port, "POST", "/api/layout",
+                {"docs": {"marker": "first"}, "modelRevision": base})
+            self.assertEqual(status, 200, body)
+            saved = json.loads(body)
+            self.assertNotEqual(saved["modelRevision"], base)
+            status, _, body = _http(
+                port, "POST", "/api/layout",
+                {"docs": {"marker": "stale"}, "modelRevision": base})
+            self.assertEqual(status, 409, body)
+            refused = json.loads(body)
+            self.assertTrue(refused["stale"])
+            self.assertIn("older copy", refused["error"])
+            on_disk = json.loads(srv.layout_path.read_text(encoding="utf-8"))
+            self.assertEqual(on_disk["docs"]["marker"], "first")
+            page = srv.get("/")
+            self.assertIn('id="leaseBanner"', page)
+        finally:
+            srv.close()
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class EditLeaseBannerTests(unittest.TestCase):
+    def test_the_banner_names_the_editor_and_offers_take_over(self):
+        js = viewer_js("// LEASE BANNER", "// LEASE BANNER END")
+        setup = js + """
+let leaseState = {enforced: false, editing: true};
+document.body.insertAdjacentHTML('afterbegin',
+  '<div id="leaseBanner" class="hidden"><span id="leaseText"></span>'
+  + '<button id="leaseStart" hidden>Start editing</button>'
+  + '<button id="leaseTake" hidden>Take over</button></div>');
+"""
+        got = run_js(setup, """(() => {
+  leaseState = {enforced: true, editing: false};
+  renderLeaseBanner({enforced: true, editing: false, available: false, holderName: "Alice"});
+  const held = {
+    text: document.getElementById("leaseText").textContent,
+    hidden: document.getElementById("leaseBanner").classList.contains("hidden"),
+    start: document.getElementById("leaseStart").hidden,
+    take: document.getElementById("leaseTake").hidden,
+    viewOnly: viewOnly()
+  };
+  renderLeaseBanner({enforced: true, editing: false, available: true, holderName: ""});
+  const free = {
+    text: document.getElementById("leaseText").textContent,
+    start: document.getElementById("leaseStart").hidden,
+    take: document.getElementById("leaseTake").hidden
+  };
+  leaseState = {enforced: true, editing: true};
+  renderLeaseBanner({enforced: true, editing: true, holderName: "Alice"});
+  const mine = {
+    hidden: document.getElementById("leaseBanner").classList.contains("hidden"),
+    viewOnly: viewOnly()
+  };
+  leaseState = {enforced: false, editing: true};
+  renderLeaseBanner({enforced: false, editing: true});
+  const local = {
+    hidden: document.getElementById("leaseBanner").classList.contains("hidden"),
+    viewOnly: viewOnly()
+  };
+  return {held: held, free: free, mine: mine, local: local};
+})()""")
+        self.assertEqual(got["held"]["text"], "Alice is editing — view only")
+        self.assertFalse(got["held"]["hidden"])
+        self.assertTrue(got["held"]["start"])
+        self.assertFalse(got["held"]["take"])
+        self.assertTrue(got["held"]["viewOnly"])
+        self.assertEqual(got["free"]["text"], "No one is editing this project.")
+        self.assertFalse(got["free"]["start"])
+        self.assertTrue(got["free"]["take"])
+        self.assertTrue(got["mine"]["hidden"])
+        self.assertFalse(got["mine"]["viewOnly"])
+        self.assertTrue(got["local"]["hidden"])
+        self.assertFalse(got["local"]["viewOnly"])
 
 
 if __name__ == "__main__":

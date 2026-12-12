@@ -1393,11 +1393,32 @@ already has `.sysml` files still opens that folder as the one model.
   one project does not unlock another. The password is not stored.
   After a match, saves are committed like any other save. Local
   `system-explorer` does not ask. Anonymous hosted mode has no session
-  cookie, so it cannot unlock a locked project. `POST /api/projects/unlock`
+  cookie, so it cannot unlock a locked project.   `POST /api/projects/unlock`
   with `{"password": "..."}` checks the project that is open; a project
   id in the body is ignored. A link `?project=<id>` does not bind a
   locked project and does not return its files unless that session is
   already unlocked (REQ-PROJ-007).
+- **One editor at a time** (spec 0101, REQ-HOST-023..025). On a hosted
+  project with a signed-in person, the first one to open it holds an
+  edit lease in the memory of this process. The page heartbeats about
+  every 12 seconds. `LEASE_TTL_SECONDS` (default 60) is how long a
+  quiet browser may go without a heartbeat. `LEASE_IDLE_SECONDS`
+  (default 900) is how long the holder may go without changing the
+  model. Leaving the page releases the lease. Someone else sees
+  `Name is editing — view only`, with editing controls and the chat
+  composer disabled, and **Start editing** once the lease is free.
+  **Take over** asks, then takes the lease; the previous editor's next
+  heartbeat switches them to view only. A save, a layout or view write,
+  a model edit, a rename, a baseline, Save version, and a chat turn are
+  refused with 409 when the caller does not hold the lease. A save that
+  names an older model revision is refused with 409, so a stale tab
+  cannot overwrite. `project.json` is not part of that revision, so
+  recording who opened the project does not make a save look stale.
+  The password is checked first. Local `system-explorer`, and a hosted
+  server with no signed-in user, do not show the banner. The lease is
+  not shared with a second instance and is dropped on restart. A
+  background tab whose timers are frozen can lose the lease after
+  `LEASE_TTL_SECONDS`.
 - **No project at startup** (REQ-HOST-008). Hosted startup creates
   nothing. An empty workspace shows the project list and **New project**.
   A folder already under `projects/` is left as it is. Local mode does
@@ -1525,9 +1546,11 @@ truth — the container holds only a disposable clone:
   When the process stops (Render sends SIGTERM on
   restart), a push that is still waiting runs immediately, and a push that
   has already started is waited on, so the commit is not left only on the
-  container disk (REQ-HOST-009). A push rejected because someone else pushed first is retried
-  once after a rebase. Concurrent edits to the *same* View are not merged:
-  the last save wins.
+  container disk (REQ-HOST-009).   A push rejected because someone else pushed first is retried
+  once after a rebase. On a hosted project, one person edits at a time
+  (spec 0101): everyone else sees the project read-only, and a save from
+  an older copy of the model is refused. A project opened on one machine,
+  with no signed-in team, still saves as before.
 - **Deferred commits** (spec 0082, REQ-HOST-015..017) — with
   `AUTOSAVE_MINUTES` above 0 (the Render blueprint sets 5), a save is
   written in the container and recorded as pending instead of committed.
@@ -1637,6 +1660,8 @@ Environment variables:
 | `ALLOW_ANONYMOUS` | no | `1` turns sign-in off (*not needed then). Local testing only |
 | `REVIEW_EMAIL` | no | the address the **Review** form's answers are e-mailed to (spec 0081); unset means `DEFAULT_ADDRESS` in `review.py`, `off` hides the form |
 | `PROJECT_PASSWORD_<ID>` | no | locks that project until this password is entered. `<ID>` is the project id in uppercase with hyphens as underscores. Unset or blank leaves it unlocked. Never commit the value |
+| `LEASE_TTL_SECONDS` | no | seconds without a heartbeat before an edit lease expires. Default `60`. Blank, zero, or not a number keeps the default. The lease is in this process only (spec 0101) |
+| `LEASE_IDLE_SECONDS` | no | seconds without a model change before an edit lease expires, even if the page is still heartbeating. Default `900`. Blank, zero, or not a number keeps the default |
 | `PROJECTS_STORAGE` | no | `github` (default) gives each new project its own repository; `legacy` keeps creating folders under `projects/` in `GITHUB_REPO` |
 | `PROJECTS_REPO_OWNER` | no | account or organization that owns new project repositories. Unset means the account `GITHUB_TOKEN` belongs to |
 | `PROJECTS_REPO_PREFIX` | no | start of each project repository's name, default `se-project-`. A slug of the display name follows it. Empty means legacy |
