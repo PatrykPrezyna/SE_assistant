@@ -20,9 +20,10 @@ decision.
 ### FEAT-001 — What changed since I last opened the project
 
 - **Priority:** P1
+- **Status:** Done (spec 0101, REQ-VIEW-060).
 - **Traces:** DP5, AB7. REQ-STK-010.
-- **Requirements:** none yet for the brief itself. Git pull and commit are REQ-HOST-003.
-- **Rationale:** When a user opens a project, show a short summary of model and view changes since that user's last visit, and since a chosen commit. Hosted mode already pulls and commits. This is the change-awareness briefing in ARCHITECTURE.md. It does not yet compare the model with CAD or with email.
+- **Requirements:** REQ-VIEW-060. The element list is REQ-VIEW-036 and REQ-VIEW-057. Git pull and commit are REQ-HOST-003.
+- **Rationale:** When a user opens a project, the Overview shows a one-sentence summary beside the change list: what was added or removed, the most important field change, and one new connection, since that person's last open in this browser or since the baseline the list is comparing with. The sentence is a fixed template, so it needs no language model. It does not follow a person to another computer, it does not compare with an arbitrary git commit, and it does not yet compare the model with CAD or with email.
 
 ### FEAT-002 — Compare the model with email or wiki notes
 
@@ -422,6 +423,7 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Chat open by default.** Spec 0052. The chat panel is open when the page opens (wider than a phone), and **Fit** fits the diagram to the canvas beside it (REQ-VIEW-041).
 - **Examples in the Projects menu.** Spec 0053. The **Example** button is gone; the **Projects** menu lists the examples under their own heading and is placed inside the window each time it opens (REQ-PROJ-009).
 - **What changed, in context and in full.** Spec 0070. Each row of the Overview's "What changed" list says where the element sits or which links it gained and lost, and "and N more" opens the whole list (REQ-VIEW-036).
+- **What changed since I last opened the project.** Spec 0101. One sentence above that list, from the same diff, since this person's last open in this browser or since the baseline on screen (REQ-VIEW-060). This was FEAT-001.
 - **The model keeps what the team agreed.** Specs 0098 and 0099. A deferred need's reason is a comment in the SysML and the requirements table shows it (REQ-SYSREQ-006, REQ-VIEW-056). Verification, the success criterion, the rationale and the other specification fields are attributes on the requirement (REQ-SYSREQ-007). What changed matches an element with a short id by that id and names the fields that moved (REQ-VIEW-057). A requirement still traces to one need.
 - **No relationships in the doc text.** Spec 0071. A generated stakeholder or need description no longer repeats the category, the stakeholder, or the primary need that the model holds as relationships (REQ-ASSIST-026).
 - **Exploratory test fixes.** Spec 0041. Activity deletes keep the lane and a new lane defines its person once (REQ-ACT-006); the bars and the warnings banner stay clear of the tree (REQ-VIEW-021); dialogs keep what was typed and show why a value is refused (REQ-VIEW-022); views open in sight and new elements land on screen (REQ-VIEW-023, REQ-CTX-009); the detail sheet follows the stakeholder-to-requirement thread (REQ-VIEW-024). Still open from that test: the example no longer matches its tests (BUG-041), a regenerated view is saved over by the explorer's copy (BUG-042), the tree crowds a phone with Edit on, a context name is made an identifier without saying so, and Delete view removes a view a method owns.
