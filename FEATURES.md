@@ -721,12 +721,12 @@ same product are.
   opened in a browser that knows the person's name (`sx-person-name`),
   keeps that person's snapshot at `sx-seen:<project id>:<name>`. An
   example, a single-model folder, or a browser with no name keeps one
-  snapshot for the browser at `sx-seen:<project id>` (spec 0101). The
+  snapshot for the browser at `sx-seen:<project id>` (spec 0102). The
   snapshot does not follow a person to another computer. A visit ends
   after 30 minutes away, a reload keeps the list, the reader's own edits
   count, and a first visit for that key has nothing to compare with.
   **Since <baseline>** compares with a baseline.
-  **One sentence** (`#ovChangeBrief`, spec 0101) sits above the list and
+  **One sentence** (`#ovChangeBrief`, spec 0102) sits above the list and
   describes the same comparison: "Since you last opened the project on
   10 Dec, 2 requirements were added and REQ-3's verification changed;
   Cleaning mechanism gained a connection to Frame." A baseline starts
@@ -737,7 +737,9 @@ same product are.
   new connection. Names follow the open mode (spec 0100). Nothing
   changed: "Nothing has changed since you last opened the project on
   10 Dec." A first visit hides the sentence. The assistant is not asked
-  to rephrase it.
+  to rephrase it. A person who does not hold the edit lease still sees
+  it: `GET /api/overview` is not refused, and while the view-only banner
+  is up the Overview starts below that banner.
 - **Baselines** (spec 0049): **Set a baseline** asks for a name (a
   meeting, a review) and writes
   `<folder>/baselines/<date>-<time>-<name>.json` with the status counts

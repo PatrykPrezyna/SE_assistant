@@ -852,7 +852,7 @@ def diff(old, new):
     }
 
 
-# ---- the plain-language summary (spec 0101) ----
+# ---- the plain-language summary (spec 0102) ----
 #
 # One sentence beside the What changed list, built from the diff the
 # list already shows. viewer.html `changeBrief` says the same words.
@@ -1073,7 +1073,7 @@ def _connection_clause(rows, name_of):
 
 
 def change_brief(diff, when="", baseline="", name_of=None):
-    """One sentence for the What changed list (spec 0101).
+    """One sentence for the What changed list (spec 0102).
 
     Built from the diff the list already shows, not a second comparison.
     ``when`` is a day such as ``10 Dec``. ``baseline`` is that baseline's

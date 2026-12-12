@@ -6300,7 +6300,7 @@ class OverviewProgressTests(unittest.TestCase):
             caught.exception.close()
 
     def test_the_change_brief_is_one_sentence(self):
-        """Spec 0101: one sentence from the diff, and a day in UTC."""
+        """Spec 0102: one sentence from the diff, and a day in UTC."""
         def words(name):
             return {
                 "CleaningMechanism": "Cleaning mechanism",
@@ -6382,6 +6382,34 @@ class OverviewProgressTests(unittest.TestCase):
                 }],
             }, when="10 Dec"),
             "Since you last opened the project on 10 Dec, REQ-3's verification changed.")
+        # a rename on its own names the short id, or the words of the mode
+        self.assertEqual(
+            overview_mod.change_brief({
+                "added": [], "removed": [],
+                "changed": [{
+                    "id": "REQ-3", "name": "MotorCutOffAt45KmH", "kind": "requirement",
+                    "detail": ["renamed MotorCutOffAt25KmH → MotorCutOffAt45KmH"],
+                }],
+            }, when="10 Dec", name_of=words),
+            "Since you last opened the project on 10 Dec, REQ-3 was renamed.")
+        self.assertEqual(
+            overview_mod.change_brief({
+                "added": [], "removed": [],
+                "changed": [{
+                    "id": "P::TorqueSensor", "name": "TorqueSensor", "kind": "part def",
+                    "detail": ["renamed SpeedSensor → TorqueSensor"],
+                }],
+            }, when="10 Dec", name_of=words),
+            "Since you last opened the project on 10 Dec, Torque sensor was renamed.")
+        self.assertEqual(
+            overview_mod.change_brief({
+                "added": [], "removed": [],
+                "changed": [{
+                    "id": "P::TorqueSensor", "name": "TorqueSensor", "kind": "part def",
+                    "detail": ["renamed SpeedSensor → TorqueSensor"],
+                }],
+            }, when="10 Dec"),
+            "Since you last opened the project on 10 Dec, TorqueSensor was renamed.")
         self.assertEqual(
             overview_mod.change_brief({
                 "added": [], "removed": [],
@@ -6646,7 +6674,7 @@ class OverviewProgressPageTests(unittest.TestCase):
         self.assertIn(">Just chat</span>", page)
         self.assertIn('id="ovFreeChatBtn"', page)
         # what changed: this browser has not been here before, so the
-        # sentence stays hidden (spec 0101)
+        # sentence stays hidden (spec 0102)
         self.assertIn("This is the first visit from this browser.", page)
         self.assertRegex(page, r'<p id="ovChangeBrief" class="ov-brief" hidden[^>]*></p>')
         self.assertNotIn("Nothing has changed since you last opened", page)
@@ -6687,7 +6715,7 @@ class OverviewProgressPageTests(unittest.TestCase):
                          ["Pulled &lt;dims&gt;", "Exported the envelope"])
 
     def test_the_sentence_matches_and_uses_the_open_modes_names(self):
-        """Spec 0101: the page's sentence matches overview.change_brief,
+        """Spec 0102: the page's sentence matches overview.change_brief,
         and Standard mode spells the connection in words."""
         example = {
             "added": [
@@ -20767,6 +20795,23 @@ class EditLeaseTests(unittest.TestCase):
         self.assertEqual(chat["messages"], [])
         self.assertEqual(layout.read_bytes(), kept)
 
+    def test_a_view_only_reader_can_read_the_overview(self):
+        """Spec 0102: the lease refuses Bob's writes, not the overview he reads."""
+        alice, _project_id = self.open_project()
+        bob = self.as_user("bob", alice)
+        self.assertTrue(self.lease(alice, "acquire")["editing"])
+        self.assertFalse(self.lease(bob, "acquire")["editing"])
+        status, _, body = self.request("GET", "/api/overview", cookie=bob)
+        self.assertEqual(status, 200, body)
+        data = json.loads(body)
+        self.assertIsInstance(data.get("snapshot"), dict)
+        self.assertIn("baselines", data)
+        status, _, body = self.post_layout(bob, "stolen")
+        self.assertEqual(status, 409, body)
+        status, _, body = self.request(
+            "POST", "/api/overview", {"op": "baseline", "name": "Review"}, bob)
+        self.assertEqual(status, 409, body)
+
     def test_a_stale_model_revision_cannot_overwrite(self):
         alice, project_id = self.open_project()
         self.assertTrue(self.lease(alice, "acquire")["editing"])
@@ -20996,6 +21041,44 @@ document.body.insertAdjacentHTML('afterbegin',
         self.assertFalse(got["mine"]["viewOnly"])
         self.assertTrue(got["local"]["hidden"])
         self.assertFalse(got["local"]["viewOnly"])
+
+    def test_the_overview_starts_below_the_view_only_banner(self):
+        """Spec 0102: the sentence sits in the Overview, below the banner."""
+        src = VIEWER_HTML.read_text(encoding="utf-8")
+        rule = re.search(
+            r"body\.view-only #overview,\s*body\.view-only #reqTable \{[^}]+\}",
+            src)
+        self.assertIsNotNone(rule)
+        overview = src.split('id="overview"', 1)[1].split('id="reqTable"', 1)[0]
+        self.assertIn('id="ovChangeBrief"', overview)
+        css = " ".join((
+            ":root { --bar: 48px; }"
+            "#leaseBanner { position: fixed; top: var(--bar); left: 0; right: 0;"
+            " height: 36px; box-sizing: border-box; display: block; }"
+            "#overview { position: fixed; top: var(--bar); left: 0; right: 0; bottom: 0; }"
+            "#ovChangeBrief { margin: 0; }"
+            + rule.group(0)
+        ).split())
+        got = run_js(
+            "document.head.insertAdjacentHTML('beforeend', '<style>"
+            + css + "</style>');\n"
+            "document.body.classList.add('view-only');\n"
+            "document.body.insertAdjacentHTML('beforeend',"
+            "'<div id=\"leaseBanner\">Alice is editing — view only</div>"
+            "<div id=\"overview\"><p id=\"ovChangeBrief\">"
+            "Since you last opened the project on 10 Dec, 1 element was edited."
+            "</p></div>');\n",
+            """(() => {
+                const banner = document.getElementById("leaseBanner").getBoundingClientRect();
+                const page = document.getElementById("overview").getBoundingClientRect();
+                const brief = document.getElementById("ovChangeBrief").getBoundingClientRect();
+                return { bannerBottom: banner.bottom, pageTop: page.top,
+                         briefTop: brief.top,
+                         text: document.getElementById("ovChangeBrief").textContent };
+            })()""")
+        self.assertGreaterEqual(got["pageTop"], got["bannerBottom"] - 0.5)
+        self.assertGreaterEqual(got["briefTop"], got["bannerBottom"] - 0.5)
+        self.assertIn("Since you last opened", got["text"])
 
 
 if __name__ == "__main__":

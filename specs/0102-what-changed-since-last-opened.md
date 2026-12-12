@@ -1,13 +1,14 @@
-# Spec 0101: What changed, in one or two sentences
+# Spec 0102: What changed, in one or two sentences
 
 **Status:** Implemented
 **Date:** 2026-12-12
 
 Requirements: REQ-VIEW-060.
 
-REQ-VIEW-060 is the next free view requirement after spec 0100
-(REQ-VIEW-059). This spec adds no activity, parse, host, or project
-requirement.
+REQ-VIEW-060 stayed free after spec 0101 (the edit lease, REQ-HOST-023
+to REQ-HOST-025). This spec adds no activity, parse, host, or project
+requirement. Spec 0101 is the edit lease; this file was renumbered when
+that spec landed on main.
 
 ## Problem
 
@@ -25,9 +26,12 @@ A visit ends after 30 minutes away. The `people` list in `project.json`
 records a name and a time when a project link asks who is opening it
 (spec 0080). It does not record what the model looked like.
 
-The simplest marker that does not write the project (an edit lease is
-being added elsewhere, and a snapshot on every open would be another
-write):
+The marker does not write the project. The edit lease (spec 0101)
+refuses a write, including a baseline, from someone who does not hold
+it. `GET /api/overview` is not a write, so a view-only reader still
+receives the snapshot and the sentence is built in the browser. While
+the view-only banner is showing, the Overview starts below that banner
+so the sentence is not covered. The key:
 
 - When the open project records people (a workspace project; an example
   and a single-model folder do not) and this browser has a name
@@ -94,3 +98,5 @@ The list's references are still the last open and a baseline.
 - `OverviewProgressTests.test_the_change_brief_is_one_sentence`
 - `OverviewProgressPageTests.test_the_sentence_matches_and_uses_the_open_modes_names`
 - `OverviewProgressPageTests.test_sections_render_for_a_new_project` (the summary stays hidden on a first visit)
+- `EditLeaseTests.test_a_view_only_reader_can_read_the_overview`
+- `EditLeaseBannerTests.test_the_overview_starts_below_the_view_only_banner`

@@ -210,6 +210,12 @@
     background: #fff; color: #6a3b00; border: 1px solid #e0b878;
     border-radius: var(--r-sm); padding: 3px 10px; cursor: pointer; }
   #leaseBanner button:hover { background: #fff8ee; }
+  /* The banner is fixed over the Overview. Start that page below it so
+     the What changed sentence is not covered (spec 0102). */
+  body.view-only #overview,
+  body.view-only #reqTable {
+    top: calc(var(--bar) + 40px);
+  }
   body.view-only #activityBar,
   body.view-only #contextBar,
   body.view-only #stakeholderBar,
@@ -7212,7 +7218,7 @@ function changeSummary(diff) {
     + n("removed") + " removed";
 }
 
-// The plain sentence beside the list (spec 0101). overview.py
+// The plain sentence beside the list (spec 0102). overview.py
 // `change_brief` says the same words. No language model: the sentence
 // is this template, so it works with the assistant off.
 const BRIEF_KINDS = {
@@ -7407,7 +7413,7 @@ function changeBrief(diff, opts) {
 }
 
 // Per person when this browser knows a name and the project records
-// people; otherwise the one record for the browser (spec 0101).
+// people; otherwise the one record for the browser (spec 0102).
 function visitStorageKey(projectId, personName, hasPeople) {
   const id = projectId || "model";
   if (!hasPeople) return "sx-seen:" + id;
@@ -7721,7 +7727,7 @@ function renderOverview() {
 
 function visitKey() {
   // A workspace project lists people. With a name in this browser, the
-  // last open is that person's; otherwise the browser's (spec 0101).
+  // last open is that person's; otherwise the browser's (spec 0102).
   const hasPeople = !!(typeof currentProject !== "undefined" && currentProject
     && Array.isArray(currentProject.people));
   const name = typeof storedPersonName === "function" ? storedPersonName() : "";
