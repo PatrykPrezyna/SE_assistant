@@ -833,6 +833,9 @@
   .ov-step.open .ov-word, .ov-step.next .ov-word { color: var(--accent);
     font-weight: 600; }
   #ovChangeBar { margin-bottom: 10px; }
+  #ovChangeBrief { margin: 0 0 12px; max-width: 68ch; font-size: 15px;
+    line-height: 1.45; }
+  #ovChangeBrief[hidden] { display: none; }
   #overview .ov-select { font: inherit; font-size: 13px; min-height: 32px;
     padding: 4px 8px; border-radius: var(--r); border: 1px solid var(--line-strong);
     background: var(--surface); color: var(--ink); max-width: 320px; }
@@ -1067,6 +1070,7 @@
     <section id="ovChanges">
       <h2>What changed</h2>
       <div id="ovChangeBar" class="ov-actions"></div>
+      <p id="ovChangeBrief" class="ov-brief" hidden></p>
       <div id="ovChangeList" class="ov-card"></div>
     </section>
     <section id="ovConnections">
@@ -6584,6 +6588,21 @@ function agoText(iso, now) {
   return "on " + new Date(then).toISOString().slice(0, 10);
 }
 
+// "10 Dec", or "10 Dec 2025" when the year is not `now`'s. UTC.
+// overview.py `brief_day` says the same.
+function briefDay(at, now) {
+  const d = new Date(at);
+  if (isNaN(d.getTime())) return "";
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  let nowD = now == null ? new Date() : new Date(now);
+  if (isNaN(nowD.getTime())) nowD = new Date();
+  let text = d.getUTCDate() + " " + months[d.getUTCMonth()];
+  if (d.getUTCFullYear() !== nowD.getUTCFullYear())
+    text += " " + d.getUTCFullYear();
+  return text;
+}
+
 function countText(n, one, many) {
   return n + " " + (n === 1 ? one : many);
 }
@@ -6947,6 +6966,210 @@ function changeSummary(diff) {
     + n("removed") + " removed";
 }
 
+// The plain sentence beside the list (spec 0101). overview.py
+// `change_brief` says the same words. No language model: the sentence
+// is this template, so it works with the assistant off.
+const BRIEF_KINDS = {
+  "requirement": ["requirement", "requirements"],
+  "part def": ["part", "parts"],
+  "part": ["part", "parts"],
+  "actor def": ["actor", "actors"],
+  "actor": ["actor", "actors"],
+  "use case def": ["use case", "use cases"],
+  "use case": ["use case", "use cases"],
+  "port def": ["port", "ports"],
+  "item def": ["item", "items"],
+  "interface def": ["interface", "interfaces"],
+  "action def": ["action", "actions"],
+  "state def": ["state", "states"],
+  "verification def": ["verification", "verifications"],
+  "attribute def": ["attribute", "attributes"],
+  "enum def": ["enumeration", "enumerations"],
+  "package": ["package", "packages"],
+  "constraint def": ["constraint", "constraints"],
+};
+const BRIEF_SHORT_ID = /^[A-Z][A-Z0-9]*-\d+$/;
+
+function briefRows(diff, key) {
+  const rows = diff && diff[key];
+  return Array.isArray(rows) ? rows.filter(row => row && typeof row === "object") : [];
+}
+
+function briefShowName(nameOf, raw) {
+  const text = String(raw == null ? "" : raw).trim();
+  if (!text) return "";
+  let shown = text;
+  try { shown = nameOf(text); } catch (err) { shown = text; }
+  if (typeof shown !== "string") return text;
+  shown = shown.replace(/\s+/g, " ").trim();
+  return shown || text;
+}
+
+function briefLead(when, baseline) {
+  let text = baseline ? "Since the baseline " + baseline
+    : "Since you last opened the project";
+  if (when) text += " on " + when;
+  return text;
+}
+
+function briefKindRank(kind) {
+  if (kind === "requirement") return 0;
+  if (kind === "part def" || kind === "part") return 1;
+  return 2;
+}
+
+function briefPlainKind(kind) {
+  if (BRIEF_KINDS[kind]) return BRIEF_KINDS[kind];
+  let bare = kind.endsWith(" def") ? kind.slice(0, -4) : kind;
+  if (!bare) bare = "element";
+  const many = bare.endsWith("s") ? bare : bare + "s";
+  return [bare, many];
+}
+
+function briefQty(n, one, many) {
+  if (n === 1) {
+    const article = "aeio".includes(one.charAt(0).toLowerCase()) ? "an" : "a";
+    return article + " " + one;
+  }
+  return n + " " + many;
+}
+
+function briefJoin(parts) {
+  if (parts.length === 1) return parts[0];
+  if (parts.length === 2) return parts[0] + " and " + parts[1];
+  return parts.slice(0, -1).join(", ") + ", and " + parts[parts.length - 1];
+}
+
+function briefCount(rows, verb) {
+  const groups = [];
+  const seen = {};
+  for (const row of rows) {
+    let key = String(row.kind || "element").trim().toLowerCase() || "element";
+    if (!seen[key]) {
+      seen[key] = { key, n: 0 };
+      groups.push(seen[key]);
+    }
+    seen[key].n += 1;
+  }
+  groups.sort((a, b) => {
+    const d = briefKindRank(a.key) - briefKindRank(b.key);
+    if (d) return d;
+    return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+  });
+  const extra = groups.slice(2).reduce((sum, g) => sum + g.n, 0);
+  const bits = groups.slice(0, 2).map(g => {
+    const pair = briefPlainKind(g.key);
+    return briefQty(g.n, pair[0], pair[1]);
+  });
+  if (extra === 1) bits.push("1 other element");
+  else if (extra > 1) bits.push(extra + " other elements");
+  return briefJoin(bits) + " " + (rows.length === 1 ? "was" : "were") + " " + verb;
+}
+
+function briefPossessive(who) {
+  return who + (who.endsWith("s") ? "'" : "'s");
+}
+
+function briefWho(row, nameOf) {
+  const id = typeof row.id === "string" ? row.id : "";
+  if (BRIEF_SHORT_ID.test(id)) return id;
+  return briefShowName(nameOf, row.name || id);
+}
+
+function briefField(changed, nameOf) {
+  let best = null;
+  changed.forEach((row, index) => {
+    const details = Array.isArray(row.detail) ? row.detail : [];
+    const who = briefWho(row, nameOf);
+    if (!who) return;
+    const kind = String(row.kind || "");
+    for (const line of details) {
+      if (typeof line !== "string") continue;
+      const low = line.trim().toLowerCase();
+      let rank, text;
+      if (low.startsWith("verification method")) {
+        rank = 0; text = briefPossessive(who) + " verification changed";
+      } else if (low.startsWith("success criterion")) {
+        rank = 1; text = briefPossessive(who) + " success criterion changed";
+      } else if (low.startsWith("text:")) {
+        rank = 2; text = briefPossessive(who) + " text changed";
+      } else if (low.startsWith("renamed ")) {
+        rank = 3; text = who + " was renamed";
+      } else continue;
+      const short = BRIEF_SHORT_ID.test(String(row.id || "")) ? 0 : 1;
+      const req = kind === "requirement" ? 0 : 1;
+      const candidate = [rank, short, req, index, text];
+      if (!best || briefBefore(candidate, best)) best = candidate;
+    }
+  });
+  return best ? best[4] : "";
+}
+
+function briefBefore(a, b) {
+  for (let i = 0; i < 4; i++) {
+    if (a[i] !== b[i]) return a[i] < b[i];
+  }
+  return false;
+}
+
+function briefConnection(rows, nameOf) {
+  for (const row of rows) {
+    const context = typeof row.context === "string" ? row.context : "";
+    for (let part of context.split(",")) {
+      part = part.replace(/\s+/g, " ").trim();
+      if (!part || part.toLowerCase().startsWith("no longer")) continue;
+      if (part.toLowerCase().startsWith("now ")) part = part.slice(4);
+      if (!part.toLowerCase().startsWith("connected to ")) continue;
+      const other = briefShowName(nameOf, part.slice("connected to ".length));
+      const selfName = briefShowName(nameOf, row.name);
+      if (selfName && other) return selfName + " gained a connection to " + other;
+    }
+  }
+  return "";
+}
+
+// `opts.when` is a day ("10 Dec"). `opts.baseline` is set when the list
+// compares with a baseline. `opts.nameOf` is how the open mode spells a
+// name (shownName): words in Standard mode, the identifier in Expert.
+function changeBrief(diff, opts) {
+  opts = opts || {};
+  const nameOf = typeof opts.nameOf === "function" ? opts.nameOf
+    : function (name) { return name; };
+  const when = typeof opts.when === "string" ? opts.when.trim() : "";
+  const baseline = typeof opts.baseline === "string" ? opts.baseline.trim() : "";
+  const lead = briefLead(when, baseline);
+  const added = briefRows(diff, "added");
+  const removed = briefRows(diff, "removed");
+  const changed = briefRows(diff, "changed");
+  if (!added.length && !removed.length && !changed.length) {
+    return "Nothing has changed " + lead.charAt(0).toLowerCase() + lead.slice(1) + ".";
+  }
+  const primary = [];
+  if (added.length) primary.push(briefCount(added, "added"));
+  const field = briefField(changed, nameOf);
+  if (field) primary.push(field);
+  if (removed.length && primary.length < 2) primary.push(briefCount(removed, "removed"));
+  const link = briefConnection(changed.concat(added), nameOf);
+  const body = primary.length ? briefJoin(primary.slice(0, 2)) : "";
+  let edited = body;
+  if (!edited && !link) {
+    edited = changed.length === 1 ? "1 element was edited"
+      : changed.length + " elements were edited";
+  }
+  if (edited && link) return lead + ", " + edited + "; " + link + ".";
+  return lead + ", " + (edited || link) + ".";
+}
+
+// Per person when this browser knows a name and the project records
+// people; otherwise the one record for the browser (spec 0101).
+function visitStorageKey(projectId, personName, hasPeople) {
+  const id = projectId || "model";
+  if (!hasPeople) return "sx-seen:" + id;
+  let person = String(personName || "").replace(/\s+/g, " ").trim().toLowerCase();
+  if (!person) return "sx-seen:" + id;
+  return "sx-seen:" + id + ":" + encodeURIComponent(person.slice(0, 80));
+}
+
 // A connected model's reports, newest first: a short id, what was
 // exchanged, and how.
 function historyRows(card, now) {
@@ -7249,7 +7472,12 @@ function renderOverview() {
 // ---- the sections of spec 0049 ----
 
 function visitKey() {
-  return "sx-seen:" + (currentProjectId || "model");
+  // A workspace project lists people. With a name in this browser, the
+  // last open is that person's; otherwise the browser's (spec 0101).
+  const hasPeople = !!(typeof currentProject !== "undefined" && currentProject
+    && Array.isArray(currentProject.people));
+  const name = typeof storedPersonName === "function" ? storedPersonName() : "";
+  return visitStorageKey(currentProjectId, name, hasPeople);
 }
 
 // Remember what this browser saw, so the next visit can say what changed.
@@ -7349,6 +7577,7 @@ function overviewReference(data, now) {
     const diff = diffSnapshots(prev.snapshot, data.snapshot);
     diff.label = "your last visit";
     diff.when = agoText(new Date(prev.at).toISOString(), now);
+    diff.at = prev.at;
     diff.status = prev.status;
     return diff;
   }
@@ -7356,12 +7585,34 @@ function overviewReference(data, now) {
   if (!changes || !changes.since || changes.since.id !== overviewSince)
     return { loading: true };
   return Object.assign({}, changes, {
-    label: changes.since.name, when: agoText(changes.since.at, now) });
+    label: changes.since.name, when: agoText(changes.since.at, now),
+    at: changes.since.at });
+}
+
+function showChangeBrief(ref, now) {
+  const el = document.getElementById("ovChangeBrief");
+  if (!el) return;
+  // A first visit has no earlier open. The list already says so.
+  if (!ref || ref.first || ref.loading) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
+  const sentence = changeBrief(ref, {
+    when: briefDay(ref.at, now),
+    baseline: (typeof overviewSince !== "undefined" && overviewSince !== "visit")
+      ? (ref.label || "") : "",
+    nameOf: typeof shownName === "function" ? shownName
+      : function (name) { return name || ""; },
+  });
+  el.textContent = sentence;
+  el.hidden = !sentence;
 }
 
 function renderChanges(data, editable, now) {
   const baselines = data.baselines || [];
   const ref = overviewReference(data, now);
+  showChangeBrief(ref, now);
 
   const bar = document.getElementById("ovChangeBar");
   bar.replaceChildren();

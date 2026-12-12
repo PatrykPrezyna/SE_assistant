@@ -568,7 +568,8 @@ switches back.
   and a unit stays a unit (`km/h`). A name of one word, and a name that
   already has a space, is left as written. Expert mode shows the
   identifier. The words are used on the diagram, in the requirements
-  table, on the detail card and its links, and in What changed. The
+  table, on the detail card and its links, in What changed, and in the
+  one-sentence summary above that list. The
   element tree and the edit dialog keep the identifier, and the file
   stays UpperCamelCase (a quoted name with a space is dropped; see
   BUG-059). The published page still shows the identifier.
@@ -716,10 +717,27 @@ same product are.
   leaves it was added or removed. The name on a row is the same words
   as on the diagram (spec 0100).
   The reference is picked in a list. **Since my last visit** is kept by
-  the browser per project (`localStorage`, `sx-seen:<project id>`): a
-  visit ends after 30 minutes away, a reload keeps the list, the
-  reader's own edits count, and a first visit has nothing to compare
-  with. **Since <baseline>** compares with a baseline.
+  the browser (`localStorage`). A workspace project that records people,
+  opened in a browser that knows the person's name (`sx-person-name`),
+  keeps that person's snapshot at `sx-seen:<project id>:<name>`. An
+  example, a single-model folder, or a browser with no name keeps one
+  snapshot for the browser at `sx-seen:<project id>` (spec 0101). The
+  snapshot does not follow a person to another computer. A visit ends
+  after 30 minutes away, a reload keeps the list, the reader's own edits
+  count, and a first visit for that key has nothing to compare with.
+  **Since <baseline>** compares with a baseline.
+  **One sentence** (`#ovChangeBrief`, spec 0101) sits above the list and
+  describes the same comparison: "Since you last opened the project on
+  10 Dec, 2 requirements were added and REQ-3's verification changed;
+  Cleaning mechanism gained a connection to Frame." A baseline starts
+  "Since the baseline Kickoff on 10 Dec". The day is UTC. The sentence
+  names how many were added or removed (at most two kinds, then "N other
+  elements"), one field change (verification, then the success
+  criterion, the text, or a rename; a short id stays `REQ-3`), and one
+  new connection. Names follow the open mode (spec 0100). Nothing
+  changed: "Nothing has changed since you last opened the project on
+  10 Dec." A first visit hides the sentence. The assistant is not asked
+  to rephrase it.
 - **Baselines** (spec 0049): **Set a baseline** asks for a name (a
   meeting, a review) and writes
   `<folder>/baselines/<date>-<time>-<name>.json` with the status counts

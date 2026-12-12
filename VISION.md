@@ -76,7 +76,7 @@ integration as future work (Thesis Ch. 1, research approach, SO5).
 | AB4, R4 | Editable worked examples a team can copy. |
 | AB8, R6, R7 | Browser views. Expert mode off by default. |
 | AB9, R8 | Open source. Git-backed hosting. No commercial MBSE license to start. |
-| AB6, AB7 | Later: what changed since the project was last opened; compare the model with email or wiki notes; connect CAD through MCP and check that the model is used there. |
+| AB6, AB7 | What changed since the project was last opened is one sentence on the Overview (spec 0101). Later: compare the model with email or wiki notes; connect CAD through MCP and check that the model is used there. |
 
 The thesis does not claim that the tool, by itself, improves development
 outcomes in the field. That evaluation is future work (Thesis Ch. 1,

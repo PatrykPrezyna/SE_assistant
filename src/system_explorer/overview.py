@@ -852,6 +852,269 @@ def diff(old, new):
     }
 
 
+# ---- the plain-language summary (spec 0101) ----
+#
+# One sentence beside the What changed list, built from the diff the
+# list already shows. viewer.html `changeBrief` says the same words.
+# A language model is not asked to rephrase it.
+
+_BRIEF_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                 "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+# SysML kind → the words a non-SysML reader gets. The same map is in
+# viewer.html (`BRIEF_KINDS`).
+_BRIEF_KINDS = {
+    "requirement": ("requirement", "requirements"),
+    "part def": ("part", "parts"),
+    "part": ("part", "parts"),
+    "actor def": ("actor", "actors"),
+    "actor": ("actor", "actors"),
+    "use case def": ("use case", "use cases"),
+    "use case": ("use case", "use cases"),
+    "port def": ("port", "ports"),
+    "item def": ("item", "items"),
+    "interface def": ("interface", "interfaces"),
+    "action def": ("action", "actions"),
+    "state def": ("state", "states"),
+    "verification def": ("verification", "verifications"),
+    "attribute def": ("attribute", "attributes"),
+    "enum def": ("enumeration", "enumerations"),
+    "package": ("package", "packages"),
+    "constraint def": ("constraint", "constraints"),
+}
+
+_SHORT_ID = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
+
+
+def brief_day(at, now=None):
+    """A day for the summary: ``10 Dec``, or ``10 Dec 2025`` in another year.
+
+    ``at`` and ``now`` are ISO-8601 text or milliseconds since the epoch,
+    read as UTC. Empty when ``at`` cannot be read. viewer.html `briefDay`
+    matches.
+    """
+    when = _brief_instant(at)
+    if when is None:
+        return ""
+    current = _brief_instant(now) if now is not None else datetime.now(timezone.utc)
+    if current is None:
+        current = datetime.now(timezone.utc)
+    text = "%d %s" % (when.day, _BRIEF_MONTHS[when.month - 1])
+    if when.year != current.year:
+        text += " %d" % when.year
+    return text
+
+
+def _brief_instant(at):
+    if isinstance(at, datetime):
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=timezone.utc)
+        return at.astimezone(timezone.utc)
+    if isinstance(at, (int, float)) and not isinstance(at, bool):
+        try:
+            return datetime.fromtimestamp(float(at) / 1000.0, timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
+    if not isinstance(at, str):
+        return None
+    text = _time(at)
+    if not text:
+        return None
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def _brief_rows(diff, key):
+    if not isinstance(diff, dict):
+        return []
+    rows = diff.get(key)
+    if not isinstance(rows, list):
+        return []
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def _show_name(name_of, raw):
+    text = "" if raw is None else str(raw).strip()
+    if not text:
+        return ""
+    try:
+        shown = name_of(text)
+    except Exception:
+        return text
+    if not isinstance(shown, str):
+        return text
+    shown = " ".join(shown.split())
+    return shown or text
+
+
+def _brief_lead(when, baseline):
+    text = ("Since the baseline " + baseline) if baseline \
+        else "Since you last opened the project"
+    if when:
+        text += " on " + when
+    return text
+
+
+def _kind_rank(kind):
+    if kind == "requirement":
+        return 0
+    if kind in ("part def", "part"):
+        return 1
+    return 2
+
+
+def _plain_kind(kind):
+    pair = _BRIEF_KINDS.get(kind)
+    if pair:
+        return pair
+    bare = kind[:-4] if kind.endswith(" def") else kind
+    bare = bare or "element"
+    many = bare if bare.endswith("s") else bare + "s"
+    return bare, many
+
+
+def _qty(n, one, many):
+    if n == 1:
+        article = "an" if one[:1].lower() in "aeio" else "a"
+        return "%s %s" % (article, one)
+    return "%d %s" % (n, many)
+
+
+def _join_and(parts):
+    if len(parts) == 1:
+        return parts[0]
+    if len(parts) == 2:
+        return "%s and %s" % (parts[0], parts[1])
+    return "%s, and %s" % (", ".join(parts[:-1]), parts[-1])
+
+
+def _count_phrase(rows, verb):
+    groups = []
+    seen = {}
+    for row in rows:
+        key = str(row.get("kind") or "element").strip().lower() or "element"
+        if key not in seen:
+            seen[key] = {"key": key, "n": 0}
+            groups.append(seen[key])
+        seen[key]["n"] += 1
+    groups.sort(key=lambda g: (_kind_rank(g["key"]), g["key"]))
+    extra = sum(g["n"] for g in groups[2:])
+    bits = []
+    for g in groups[:2]:
+        one, many = _plain_kind(g["key"])
+        bits.append(_qty(g["n"], one, many))
+    if extra == 1:
+        bits.append("1 other element")
+    elif extra > 1:
+        bits.append("%d other elements" % extra)
+    verb_word = "was" if len(rows) == 1 else "were"
+    return _join_and(bits) + " " + verb_word + " " + verb
+
+
+def _possessive(who):
+    return who + ("'" if who.endswith("s") else "'s")
+
+
+def _who(row, name_of):
+    rid = row.get("id") if isinstance(row.get("id"), str) else ""
+    if _SHORT_ID.match(rid):
+        return rid
+    return _show_name(name_of, row.get("name") or rid)
+
+
+def _field_clause(changed, name_of):
+    """The one field change worth a sentence: verification first."""
+    best = None
+    for index, row in enumerate(changed):
+        details = row.get("detail") if isinstance(row.get("detail"), list) else []
+        who = _who(row, name_of)
+        if not who:
+            continue
+        kind = str(row.get("kind") or "")
+        for line in details:
+            if not isinstance(line, str):
+                continue
+            low = line.strip().lower()
+            if low.startswith("verification method"):
+                rank, text = 0, _possessive(who) + " verification changed"
+            elif low.startswith("success criterion"):
+                rank, text = 1, _possessive(who) + " success criterion changed"
+            elif low.startswith("text:"):
+                rank, text = 2, _possessive(who) + " text changed"
+            elif low.startswith("renamed "):
+                rank, text = 3, who + " was renamed"
+            else:
+                continue
+            # a short id, then a requirement, then the earlier row
+            short = 0 if _SHORT_ID.match(str(row.get("id") or "")) else 1
+            req = 0 if kind == "requirement" else 1
+            candidate = (rank, short, req, index, text)
+            if best is None or candidate < best:
+                best = candidate
+    return "" if best is None else best[-1]
+
+
+def _connection_clause(rows, name_of):
+    """The first new connection, as '<name> gained a connection to <other>'."""
+    for row in rows:
+        context = row.get("context") if isinstance(row.get("context"), str) else ""
+        for part in context.split(","):
+            part = " ".join(part.split())
+            if not part or part.lower().startswith("no longer"):
+                continue
+            if part.lower().startswith("now "):
+                part = part[4:]
+            if not part.lower().startswith("connected to "):
+                continue
+            other = _show_name(name_of, part[len("connected to "):])
+            self_name = _show_name(name_of, row.get("name"))
+            if self_name and other:
+                return "%s gained a connection to %s" % (self_name, other)
+    return ""
+
+
+def change_brief(diff, when="", baseline="", name_of=None):
+    """One sentence for the What changed list (spec 0101).
+
+    Built from the diff the list already shows, not a second comparison.
+    ``when`` is a day such as ``10 Dec``. ``baseline`` is that baseline's
+    name when the list compares with one; empty means the last open.
+    ``name_of`` turns an identifier into the words on screen. The default
+    leaves the identifier, which is what Expert mode shows.
+
+    Nothing moved: one short sentence that says so. The page hides the
+    sentence on a first visit, where there is no earlier open to describe.
+    At most two counts or a field change, then one new connection.
+    """
+    if name_of is None:
+        def name_of(name):
+            return name
+    when = when.strip() if isinstance(when, str) else ""
+    baseline = baseline.strip() if isinstance(baseline, str) else ""
+    lead = _brief_lead(when, baseline)
+    added = _brief_rows(diff, "added")
+    removed = _brief_rows(diff, "removed")
+    changed = _brief_rows(diff, "changed")
+    if not added and not removed and not changed:
+        rest = lead[0].lower() + lead[1:]
+        return "Nothing has changed " + rest + "."
+    primary = []
+    if added:
+        primary.append(_count_phrase(added, "added"))
+    field = _field_clause(changed, name_of)
+    if field:
+        primary.append(field)
+    if removed and len(primary) < 2:
+        primary.append(_count_phrase(removed, "removed"))
+    link = _connection_clause(changed + added, name_of)
+    body = _join_and(primary[:2]) if primary else ""
+    if not body and not link:
+        n = len(changed)
+        body = "1 element was edited" if n == 1 else "%d elements were edited" % n
+    if body and link:
+        return "%s, %s; %s." % (lead, body, link)
+    return "%s, %s." % (lead, body or link)
+
+
 # ---- baselines (spec 0049) ----
 
 def _baseline_id_ok(value):

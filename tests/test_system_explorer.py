@@ -6295,6 +6295,123 @@ class OverviewProgressTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, 400)
             caught.exception.close()
 
+    def test_the_change_brief_is_one_sentence(self):
+        """Spec 0101: one sentence from the diff, and a day in UTC."""
+        def words(name):
+            return {
+                "CleaningMechanism": "Cleaning mechanism",
+                "TorqueSensor": "Torque sensor",
+                "Frame": "Frame",
+            }.get(name, name)
+
+        example = {
+            "added": [
+                {"id": "REQ-4", "name": "StopOnSlope", "kind": "requirement"},
+                {"id": "REQ-5", "name": "HoldCharge", "kind": "requirement"},
+            ],
+            "removed": [],
+            "changed": [
+                {"id": "REQ-3", "name": "StopOnCommand", "kind": "requirement",
+                 "context": "",
+                 "detail": ["verification method removed (test)"]},
+                {"id": "P::CleaningMechanism", "name": "CleaningMechanism",
+                 "kind": "part def", "context": "now connected to Frame"},
+            ],
+        }
+        self.assertEqual(
+            overview_mod.change_brief(example, when="10 Dec", name_of=words),
+            "Since you last opened the project on 10 Dec, 2 requirements were "
+            "added and REQ-3's verification changed; Cleaning mechanism gained "
+            "a connection to Frame.")
+        # Expert mode leaves the identifier. A short id stays the id.
+        self.assertEqual(
+            overview_mod.change_brief(example, when="10 Dec"),
+            "Since you last opened the project on 10 Dec, 2 requirements were "
+            "added and REQ-3's verification changed; CleaningMechanism gained "
+            "a connection to Frame.")
+        self.assertEqual(
+            overview_mod.change_brief(
+                {"added": [], "changed": [], "removed": []}, when="10 Dec"),
+            "Nothing has changed since you last opened the project on 10 Dec.")
+        self.assertEqual(
+            overview_mod.change_brief(
+                {"added": [], "changed": [], "removed": []},
+                when="1 Dec", baseline="Review"),
+            "Nothing has changed since the baseline Review on 1 Dec.")
+        self.assertEqual(
+            overview_mod.change_brief(
+                {"added": [{"id": "a", "name": "Pump", "kind": "part def"}],
+                 "changed": [], "removed": []},
+                when="10 Dec", baseline="Kickoff"),
+            "Since the baseline Kickoff on 10 Dec, a part was added.")
+        # removals are named when no field change takes the second slot
+        self.assertEqual(
+            overview_mod.change_brief({
+                "added": [{"id": "REQ-1", "name": "A", "kind": "requirement"},
+                          {"id": "REQ-2", "name": "B", "kind": "requirement"}],
+                "removed": [{"id": "P::Old", "name": "OldPump", "kind": "part def"}],
+                "changed": [],
+            }, when="10 Dec"),
+            "Since you last opened the project on 10 Dec, 2 requirements were "
+            "added and a part was removed.")
+        self.assertEqual(
+            overview_mod.change_brief({
+                "added": [
+                    {"id": "REQ-1", "name": "A", "kind": "requirement"},
+                    {"id": "REQ-2", "name": "B", "kind": "requirement"},
+                    {"id": "P::P", "name": "Pump", "kind": "part def"},
+                    {"id": "P::N", "name": "Nurse", "kind": "actor def"},
+                ],
+                "removed": [], "changed": [],
+            }, when="10 Dec"),
+            "Since you last opened the project on 10 Dec, 2 requirements, "
+            "a part, and 1 other element were added.")
+        # verification outranks the text and a rename on the same row
+        self.assertEqual(
+            overview_mod.change_brief({
+                "added": [], "removed": [],
+                "changed": [{
+                    "id": "REQ-3", "name": "Stop", "kind": "requirement",
+                    "detail": ["success criterion removed (EN 15194)",
+                               "verification method removed (test)",
+                               "renamed Old → New"],
+                }],
+            }, when="10 Dec"),
+            "Since you last opened the project on 10 Dec, REQ-3's verification changed.")
+        self.assertEqual(
+            overview_mod.change_brief({
+                "added": [], "removed": [],
+                "changed": [{"id": "P::Fan", "name": "Fan", "kind": "part def",
+                             "context": "details edited"}],
+            }),
+            "Since you last opened the project, 1 element was edited.")
+        # a lost connection is not told as a gain
+        self.assertEqual(
+            overview_mod.change_brief({
+                "added": [], "removed": [],
+                "changed": [{"id": "P::Fan", "name": "Fan", "kind": "part def",
+                             "context": "no longer connected to Frame"}],
+            }, when="10 Dec"),
+            "Since you last opened the project on 10 Dec, 1 element was edited.")
+        self.assertEqual(
+            overview_mod.change_brief({
+                "added": [], "removed": [],
+                "changed": [{"id": "P::TorqueSensor", "name": "TorqueSensor",
+                             "kind": "part def",
+                             "context": "now connected to Frame"}],
+            }, when="10 Dec", name_of=words),
+            "Since you last opened the project on 10 Dec, Torque sensor gained "
+            "a connection to Frame.")
+        self.assertEqual(overview_mod.change_brief(None),
+                         "Nothing has changed since you last opened the project.")
+        # 2026-12-10T00:00:00Z, compared with a day in the same year
+        self.assertEqual(
+            overview_mod.brief_day(1796860800000, "2026-12-12T00:00:00Z"), "10 Dec")
+        self.assertEqual(
+            overview_mod.brief_day("2025-12-10T00:00:00Z", "2026-12-12T00:00:00Z"),
+            "10 Dec 2025")
+        self.assertEqual(overview_mod.brief_day("nope"), "")
+
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
 class OverviewProgressPageTests(unittest.TestCase):
@@ -6524,8 +6641,11 @@ class OverviewProgressPageTests(unittest.TestCase):
         self.assertLess(page.index("Optional additions"), page.index('id="ovFreeChat"'))
         self.assertIn(">Just chat</span>", page)
         self.assertIn('id="ovFreeChatBtn"', page)
-        # what changed: this browser has not been here before
+        # what changed: this browser has not been here before, so the
+        # sentence stays hidden (spec 0101)
         self.assertIn("This is the first visit from this browser.", page)
+        self.assertRegex(page, r'<p id="ovChangeBrief" class="ov-brief" hidden[^>]*></p>')
+        self.assertNotIn("Nothing has changed since you last opened", page)
         self.assertRegex(page, r'<select class="ov-select" id="ovSince"[^>]*>'
                                r'<option value="visit">Since my last visit</option>'
                                r'</select>')
@@ -6561,6 +6681,126 @@ class OverviewProgressPageTests(unittest.TestCase):
                          r'<span class="ov-msg">(.*?)</span>', card)
         self.assertEqual([m for _id, m in log],
                          ["Pulled &lt;dims&gt;", "Exported the envelope"])
+
+    def test_the_sentence_matches_and_uses_the_open_modes_names(self):
+        """Spec 0101: the page's sentence matches overview.change_brief,
+        and Standard mode spells the connection in words."""
+        example = {
+            "added": [
+                {"id": "REQ-4", "name": "StopOnSlope", "kind": "requirement"},
+                {"id": "REQ-5", "name": "HoldCharge", "kind": "requirement"},
+            ],
+            "removed": [],
+            "changed": [
+                {"id": "REQ-3", "name": "StopOnCommand", "kind": "requirement",
+                 "context": "",
+                 "detail": ["verification method removed (test)"]},
+                {"id": "P::CleaningMechanism", "name": "CleaningMechanism",
+                 "kind": "part def", "context": "now connected to Frame"},
+            ],
+        }
+        words = ("Since you last opened the project on 10 Dec, "
+                 "2 requirements were added and REQ-3's verification changed; "
+                 "Cleaning mechanism gained a connection to Frame.")
+        ident = words.replace("Cleaning mechanism", "CleaningMechanism")
+        code = (viewer_js("function shownName(name)", "function sheetTitle(n)")
+                + self.PURE_JS)
+        got = run_js(code, """(() => {
+            const example = %s;
+            const day = briefDay("2026-12-10T00:00:00Z", "2026-12-12T00:00:00Z");
+            const oldYear = briefDay(Date.parse("2025-12-10T00:00:00Z"),
+                                     Date.parse("2026-12-12T00:00:00Z"));
+            const epoch = briefDay(1796860800000, "2026-12-12T00:00:00Z");
+            expertMode = false;
+            const standard = changeBrief(example, {when: "10 Dec", nameOf: shownName});
+            expertMode = true;
+            const expert = changeBrief(example, {when: "10 Dec", nameOf: shownName});
+            const quiet = changeBrief({added: [], changed: [], removed: []},
+                                       {when: "10 Dec"});
+            const keys = [
+              visitStorageKey("proj", "", true),
+              visitStorageKey("proj", "Patryk", false),
+              visitStorageKey("proj", "  Patryk   Prezyna ", true),
+              visitStorageKey("", "Ann", true),
+            ];
+            return {day, oldYear, epoch, standard, expert, quiet, keys,
+                    bad: briefDay("nope", "2026-12-12T00:00:00Z")};
+        })()""" % json.dumps(example))
+        self.assertEqual(got["day"], overview_mod.brief_day(
+            "2026-12-10T00:00:00Z", "2026-12-12T00:00:00Z"))
+        self.assertEqual(got["oldYear"], "10 Dec 2025")
+        self.assertEqual(got["epoch"], "10 Dec")
+        self.assertEqual(got["bad"], "")
+        self.assertEqual(got["standard"], words)
+        self.assertEqual(got["expert"], ident)
+        self.assertEqual(got["quiet"], overview_mod.change_brief(
+            {"added": [], "changed": [], "removed": []}, when="10 Dec"))
+        self.assertEqual(got["standard"], overview_mod.change_brief(
+            example, when="10 Dec", name_of=lambda name: {
+                "CleaningMechanism": "Cleaning mechanism"}.get(name, name)))
+        self.assertEqual(got["keys"], [
+            "sx-seen:proj",
+            "sx-seen:proj",
+            "sx-seen:proj:" + "patryk%20prezyna",
+            "sx-seen:model:" + "ann",
+        ])
+
+        # The sentence on the page is that same text, in the open mode.
+        page = (viewer_js("function shownName(name)", "function sheetTitle(n)")
+                + viewer_js("function agoText(iso, now)", "function baselineGitNote"))
+        before = {
+            "REQ-3": ["StopOnCommand", "requirement", "aaa", [], {
+                "doc": "", "attrs": {"verificationMethod": "test"},
+                "qualified": "Pkg::StopOnCommand"}],
+            "P::CleaningMechanism": ["CleaningMechanism", "part def", "ccc",
+                                     ["satisfies Noise"],
+                                     {"doc": "", "attrs": {},
+                                      "qualified": "P::CleaningMechanism"}],
+        }
+        after = {
+            "REQ-3": ["StopOnCommand", "requirement", "bbb", [], {
+                "doc": "", "attrs": {}, "qualified": "Pkg::StopOnCommand"}],
+            "P::CleaningMechanism": ["CleaningMechanism", "part def", "ddd",
+                                     ["connected to Frame"],
+                                     {"doc": "", "attrs": {},
+                                      "qualified": "P::CleaningMechanism"}],
+            "REQ-4": ["StopOnSlope", "requirement", "eee", [],
+                      {"doc": "", "attrs": {}, "qualified": "Pkg::StopOnSlope"}],
+            "REQ-5": ["HoldCharge", "requirement", "fff", [],
+                      {"doc": "", "attrs": {}, "qualified": "Pkg::HoldCharge"}],
+        }
+        shown = run_js(
+            "let expertMode = false;\nlet overviewSince = 'visit';\n"
+            "let overviewChangesAll = false;\n"
+            "let overviewVisit = { prev: { at: Date.parse('2026-12-10T00:00:00Z'),"
+            " snapshot: %s, status: {} } };\n" % json.dumps(before)
+            + "document.body.insertAdjacentHTML('beforeend',"
+            "'<div id=\"ovChangeBar\"></div>"
+            "<p id=\"ovChangeBrief\" hidden></p>"
+            "<div id=\"ovChangeList\"></div>');\n"
+            + page
+            + """
+            const data = { snapshot: %s, baselines: [], status: {} };
+            const now = Date.parse("2026-12-12T00:00:00Z");
+            renderChanges(data, false, now);
+            const standard = document.getElementById("ovChangeBrief").textContent;
+            const hidden = document.getElementById("ovChangeBrief").hidden;
+            expertMode = true;
+            renderChanges(data, false, now);
+            const expert = document.getElementById("ovChangeBrief").textContent;
+            overviewVisit = null;
+            renderChanges(data, false, now);
+            const first = {
+              hidden: document.getElementById("ovChangeBrief").hidden,
+              text: document.getElementById("ovChangeBrief").textContent,
+            };
+            """ % json.dumps(after),
+            "({standard: standard, hidden: hidden, expert: expert, first: first})")
+        self.assertEqual(shown["standard"], words)
+        self.assertFalse(shown["hidden"])
+        self.assertEqual(shown["expert"], ident)
+        self.assertTrue(shown["first"]["hidden"])
+        self.assertEqual(shown["first"]["text"], "")
 
 
 # ----------------------------------------------------------------------
