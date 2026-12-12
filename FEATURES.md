@@ -688,10 +688,20 @@ same product are.
   (`need of Teacher`, `derived from QuickCleanup`, `satisfies Noise`,
   `part of CleaningMechanism`, `has part dustBin`, ...); a changed one
   shows the links it gained and lost (`now has part vacuumMotor`, `no
-  longer satisfies Noise`), or `details edited` when no link moved. A
-  snapshot entry is `[name, kind, hash, facts]`; a baseline from before
-  has no facts, and a changed element then shows where it sits now. An element is changed when its
-  parsed content changed or a link that leaves it was added or removed.
+  longer satisfies Noise`), or `details edited` when no link moved.
+  An element with a short id (`REQ-1`) is matched by that id, so a
+  rename that keeps the id is one changed row (spec 0099). Under the
+  row, the list names the old and new name, the old and new text, and
+  each attribute that was added, removed, or edited (`verification
+  method removed (test)`). An element with no short id is still matched
+  by its qualified name. A snapshot entry is `[name, kind, hash, facts,
+  fields]`; `fields` holds the text, the attributes, and the qualified
+  name. A baseline from before has no facts, or no fields, and still
+  loads: a changed element then shows where it sits now, or `details
+  edited`, and an element that was not renamed still lines up with the
+  qualified name. The progress report prints the same detail lines.
+  An element is changed when its parsed content changed or a link that
+  leaves it was added or removed.
   The reference is picked in a list. **Since my last visit** is kept by
   the browser per project (`localStorage`, `sx-seen:<project id>`): a
   visit ends after 30 minutes away, a reload keeps the list, the
@@ -801,7 +811,9 @@ not let you drop a member from a View, and the element tree is read-only
   name, the number of requirements under it, its text and who states
   it, then the requirements derived from it (also through a chain of
   derivations) with id, name and text, sorted by id. A need with nothing
-  derived from it says so, and members that trace to no need come last
+  derived from it says so. When that need was deferred, the row says
+  `Deferred:` and the reason (spec 0098) instead of the empty-need
+  line. Members that trace to no need come last
   under "Not derived from a need". **Satisfied by** and **Verified by**
   columns appear only when some row has one. A click on a need row folds
   or unfolds its requirements; **Needs only** in the table header folds
@@ -2114,10 +2126,15 @@ concepts (spec 0076) is carried (`constraint`) or in
 - a review per stakeholder who has a need (`reviews`, `agreed: true`).
 
 After agreement the assistant suggests a baseline on the Overview.
-Together, the three methods carry out all 18 tasks of CA06. The attributes
-stay in the register, the state and the report; the SysML is the same for
-every method. `system_requirements_apply` keeps a part of the register that
-the call omits.
+Together, the three methods carry out all 18 tasks of CA06. A requirement
+traces to one need. Apply writes the specification fields into the
+requirement as attributes (`verificationMethod`, `successCriterion`,
+`rationale`, and kind, metric, unit, marginal, ideal, criticality,
+constraint, scenario steps), so they are in the model text and a later
+diff can name them (spec 0098). A register that has none of those fields
+still applies. The analysis, the issues and the reviews stay in the
+register, the state and the report. `system_requirements_apply` keeps a
+part of the register that the call omits.
 
 **Hints.** Missing `shall`, a vague word, `and/or`, and a sentence that
 matches no EARS pattern are printed and do not change the exit code. The
@@ -2131,10 +2148,14 @@ answer** under SE assistant).
 
 - `system_requirements.sysml` — a `SystemRequirement` requirement
   definition, one requirement usage per requirement (`subject` is the
-  system, text in `doc`), and a book-form derivation connection from
-  that requirement to its need:
+  system, text in `doc`, and the specification fields as attributes
+  when the register has them), and a book-form derivation connection
+  from that requirement to its one need:
   `#derivation connection { end #original ::> need; end #derive ::> req; }`.
-  The explorer draws that as a derive edge (REQ-PARSE-015).
+  A deferred need is a comment about that need,
+  `comment DeferredNeed5 about <need> /* Deferred: <reason> */`.
+  The explorer draws the connection as a derive edge (REQ-PARSE-015)
+  and shows the reason in the requirements table (REQ-VIEW-056).
 - `views/system-requirements.json` — the needs and the requirements
   derived from them. The explorer shows it as a table grouped by need
   (spec 0087); the positions it saves (two columns, needs beside their

@@ -419,6 +419,20 @@ Filed from use, then fixed in spec 0015. They are not open bugs.
 - **Requirements:** REQ-VIEW-050, REQ-ACTV-016
 - **Source:** specs/0079
 
+### BUG-055 — A deferred need looked empty
+
+- **Status:** fixed
+- **Description:** Deferring a need stored the reason only in `process/system_requirements.yaml` and the state file. `system_requirements.sysml` never received it, so the requirements table could only say that no requirement was derived from the need. Apply now writes `comment … about <need> /* Deferred: <reason> */`, the parser records the reason on the need, and the table shows it. A requirement still traces to one need.
+- **Requirements:** REQ-SYSREQ-006, REQ-PARSE-021, REQ-VIEW-056
+- **Source:** specs/0098
+
+### BUG-056 — What changed treated a renamed requirement as added and removed
+
+- **Status:** fixed
+- **Description:** A snapshot was keyed by the qualified name and stored only a hash, so renaming `MotorCutOffAt25KmH` to `MotorCutOffAt45KmH` while keeping `REQ-1` was one added element and one removed element, and a dropped verification method could not be named. The verification method, success criterion and rationale also lived only in the register, so they were not in the model the diff reads. An element with a short id is now matched by that id, and the row names the old and new text, name, and attributes. Older baselines still load.
+- **Requirements:** REQ-SYSREQ-007, REQ-VIEW-057
+- **Source:** specs/0098, specs/0099
+
 ## Checked, and not current
 
 These TODO.md notes are already addressed. They are not open bugs.
