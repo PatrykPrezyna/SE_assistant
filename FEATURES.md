@@ -444,9 +444,10 @@ diagnostics use the validators listed under CLI above.
   opens the detail sheet, a card in the lower right corner at every
   window width (spec 0086): a click or press on it (the card stays up
   while it is dragged), the element tree, a search, a link, a new
-  element, or a rename. The card's title leads with the element's short id, as in
-  `REQ-1 StopOnCommand`, and shows no SysML keyword such as «part def»
-  (spec 0091); then its `doc`, its documentation link, **Stakeholders** (who states a
+  element, or a rename.   The card's title leads with the element's short id, as in
+  `REQ-1 Stop on command` in Standard mode and `REQ-1 StopOnCommand` in
+  Expert mode, and shows no SysML keyword such as «part def»
+  (specs 0091 and 0100); then its `doc`, its documentation link, **Stakeholders** (who states a
   need), **Needs stated** (on a stakeholder), **Derived from**, **Derived
   requirements**, **Requirements**, **Satisfied by**, and **Verified
   by**; a list with nothing in it is left out. A drag moves the element.
@@ -555,6 +556,16 @@ switches back.
   an older version wrote is ignored on load and dropped on the next
   save (`STALE_LAYOUT_KEYS`). The tree panel's own open/closed state
   (`treeOpen`) is still saved.
+- **Names a person can read** (spec 0100). In Standard mode a CamelCase
+  identifier is shown as words: `MotorCutOffAt25KmH` reads "Motor cut
+  off at 25 km/h". A short acronym stays (`Display HMI`, `USB port`)
+  and a unit stays a unit (`km/h`). A name of one word, and a name that
+  already has a space, is left as written. Expert mode shows the
+  identifier. The words are used on the diagram, in the requirements
+  table, on the detail card and its links, and in What changed. The
+  element tree and the edit dialog keep the identifier, and the file
+  stays UpperCamelCase (a quoted name with a space is dropped; see
+  BUG-059). The published page still shows the identifier.
 
 ## Views panel and header (`viewer.html`, spec 0050)
 
@@ -608,7 +619,8 @@ same product are.
   files, when the model text last changed). Where the project has a
   system part def (spec 0063), the description is that def's doc:
   **Add a description** / **Edit description** writes `doc /* … */`
-  into it in `NewProject.sysml` (one line, at most 400 characters, no
+  into it in the project's package file (`Project.sysml` for a new
+  project; one line, at most 400 characters, no
   `/*` or `*/`; empty removes it). Otherwise the description is stored
   in `overview.json`. The picture is 258 × 192 px. While the project
   can be edited, an empty picture place shows a **+**; clicking it (or
@@ -686,6 +698,7 @@ same product are.
   snapshot entry is `[name, kind, hash, facts]`; a baseline from before
   has no facts, and a changed element then shows where it sits now. An element is changed when its
   parsed content changed or a link that leaves it was added or removed.
+  The name on a row is the same words as on the diagram (spec 0100).
   The reference is picked in a list. **Since my last visit** is kept by
   the browser per project (`localStorage`, `sx-seen:<project id>`): a
   visit ends after 30 minutes away, a reload keeps the list, the
@@ -724,7 +737,11 @@ A project opens on its Overview page (above) unless the link names a
 view. The views panel on the left lists every View and
 switches to the one you pick (spec 0050). It stays
 available in both modes. **Copy link**, in the header, copies
-`/?project=<id>&view=<view-id>` for what is open. Changing the project or
+`/?project=<id>&view=<view-id>` for what is open. The address gains
+`?project=<id>` as soon as the open project's id is known: while the
+model is still loading, after a parse error, and right after **New
+project**, before the page reloads that project (spec 0100). A `view`
+the link already names stays. Changing the project or
 the view updates that query without reloading; Back and Forward follow
 it. **Save** drops a leftover `home` flag from older
 layout files; that overlay is gone. A View's optional `description` in
@@ -1226,14 +1243,15 @@ already has `.sysml` files still opens that folder as the one model.
 
 - **Name.** The toolbar and the Projects menu show the `name` field in
   `project.json`. The folder id stays put, and the SysML packages are not
-  rewritten: an empty project stays `package NewProject`, and the insulin
+  rewritten: a new project stays `package Project`, and the insulin
   pump stays `InsulinPump*`, because those names are imported across files
-  and stored in views. See [specs/0005-project-naming.md](specs/0005-project-naming.md).
+  and stored in views. See [specs/0005-project-naming.md](specs/0005-project-naming.md)
+  and spec 0100.
   A name must not be empty or only whitespace, and it is at most 80
   characters.
 - **The project is its system** (spec 0063). A new project's name is
   also a SysML part def: "Vaccum Cleaner" writes `part def VaccumCleaner`
-  into `NewProject.sysml`, and `project.json` records `"system":
+  into `Project.sysml`, and `project.json` records `"system":
   "VaccumCleaner"`. (A name a package or an activity's own def already
   uses gets `System` after it: the default "New project" is
   `NewProjectSystem`.) The stakeholder, context and architecture
@@ -1246,8 +1264,12 @@ already has `.sysml` files still opens that folder as the one model.
   such a rename. The chat can do the same with its `edit_system` tool,
   which also renames the project. A copied example, or a project made
   before spec 0063, has no `system` and keeps the old behavior.
-- **New project.** A package file `NewProject.sysml` and an empty context
-  file `NewProjectContext.sysml`, plus `project.json`. **Projects → New
+- **New project.** A package file `Project.sysml` (`package Project`) and
+  an empty context file `ProjectContext.sysml` (`package ProjectContext`),
+  plus `project.json` (spec 0100). The names do not follow the display
+  name. The context activity writes `context.sysml` later, a different
+  file. A project that already has `NewProject.sysml` keeps that file;
+  nothing renames it. **Projects → New
   project** opens a small dialog (the suggestion is "New Project") and
   creates the project with the name you enter. The tool never creates a
   project on its own: not on sign-in, not for a request that has no
@@ -1268,7 +1290,9 @@ already has `.sysml` files still opens that folder as the one model.
   repository (spec 0095); projects already in `projects/` stay there.
   See **A repository per project** under Hosted mode.
 - **Rename.** Click the project name, or choose **Projects → Rename**.
-  The same dialog saves the new display name. In hosted mode that write
+  The same dialog saves the new display name. The file names and the
+  package names stay; a project that has a system part def still renames
+  that part def (spec 0063). In hosted mode that write
   is committed with the other project saves. The page updates the toolbar
   and the menu without reloading, so undo steps for the open project stay.
   The packaged examples are read-only and cannot be renamed. Renaming a
@@ -1418,8 +1442,10 @@ e-mail.
   systems engineering: none, have used it, have introduced it); and
   **Other remarks**. The text is in `review.py`; keep it identical to the
   thesis. Question 6 is open in the thesis (alternative A or B); the form
-  shows alternative A. What the reviewer types is kept in the browser
-  (`localStorage`, `sx-review-draft`) as it is typed.
+  shows alternative A. The introduction says there are six questions,
+  and the dialog title shows `N of 6 answered` so a short window still
+  says how many there are (spec 0100). What the reviewer types is kept
+  in the browser (`localStorage`, `sx-review-draft`) as it is typed.
 - **Send by e-mail** opens a `mailto:` link: the reviewer's e-mail
   program opens a message to the review address, subject `Expert review:
   <project>`, with the project name and link, the name given on the link
@@ -2173,9 +2199,11 @@ component written like a subsystem (a `name`, a `description`, optional
 that lists it and is drawn below it; a component written as words only
 ("a thermostat") is noted in the subsystem's text. A name is listed
 once. Each interface has `from`, `to`, and `item`, an optional `kind`
-of `material`, `energy`, or `signal`, and an optional `incidental`
-boolean. `from` and `to` are subsystem or component names. One of them
-may be a name on the context.
+of `material`, `energy`, `signal`, or `mechanical` (mounting, support,
+or a force), and an optional `incidental`
+boolean (spec 0100). `from` and `to` are subsystem or component names. One of them
+may be a name on the context. A carrier such as a frame is not given
+one link to every part it holds.
 
 ```yaml
 subsystems:
@@ -2243,7 +2271,9 @@ components).
   and components that a connection inside the system touches, on a
   circle; while there is no such connection yet, all of them (spec 0074).
   The explorer draws each connection between them with its
-  label, and no composition line from a subsystem to its components (spec 0068).
+  label, which includes the kind (`Mounts the motor (mechanical).`),
+  and no composition line from a subsystem to its components (spec 0068).
+  The legend stays the legend of arrow styles.
 - `process/decomposition_state.yaml` or `process/interfaces_state.yaml`.
 
 When the register is missing, `apply` creates a commented template that
@@ -2445,6 +2475,12 @@ room is before any requirement is proposed.
 This is a prompt rule in `src/assistant/agent.py` (all activities) and
 `src/assistant/activities.py` (requirements and needs). Test:
 `test_prompt_tells_the_assistant_to_challenge_an_open_answer`.
+
+A name is UpperCamelCase that splits into plain words, such as
+`MotorCutOffAt25KilometresPerHour`, and the sentence a person would say
+goes in the element's doc (spec 0100). The assistant does not abbreviate
+(`KmH`, `Hmi`). On Define the interfaces it does not draw one link from
+a frame to every part the frame holds.
 
 **Tools.** Each activity has a check tool and an apply tool:
 `stakeholder_check` and `stakeholder_apply`, `context_`, `scenarios_`,

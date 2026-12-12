@@ -86,7 +86,7 @@ GreenhouseBox keeps a small home greenhouse watered and warm, so gardeners can l
 
 The assistant drafts one or two sentences from your answer and asks you
 to confirm them. After you confirm, it writes the description as the
-`doc` of the system part def `GreenhouseBox` in `NewProject.sysml`, and
+`doc` of the system part def `GreenhouseBox` in `Project.sysml`, and
 records `process/description_state.yaml` with `status: done`. The
 Overview shows the description under the project name.
 
@@ -169,7 +169,7 @@ whoever does it, and then records the activity:
 
 | File | What it is |
 | --- | --- |
-| `NewProject.sysml` | Gains `use case def GrowSeedlings` |
+| `Project.sysml` | Gains `use case def GrowSeedlings` |
 | `process/scenarios_state.yaml` | `status: done` |
 
 A use case is never written into a file that an activity generates

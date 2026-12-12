@@ -95,14 +95,23 @@ _ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}$")
 _PACKAGE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]*$")
 _RESERVED = frozenset({EXAMPLE_ID, INFUSION_ID, REPOSITORY_ID})
 
+# Spec 0100. A new project's files and packages do not follow the display
+# name. ``Project.sysml`` holds package Project; ``ProjectContext.sysml``
+# holds package ProjectContext. The context activity writes ``context.sysml``
+# (package Context), a different file, including on a case-insensitive disk.
+# Renaming the project does not rename these files or these packages.
+PACKAGE = "Project"
+CONTEXT_PACKAGE = "ProjectContext"
+
 
 def _model_sources(package, system=None):
     """A package file and an empty context file.
 
-    ``package`` is a SysML package name (``NewProject``),
-    not the display name and not the folder id. ``system`` is the part def
-    of the system of interest (spec 0063): the project's name as a SysML
-    name. Its doc is the description the overview shows.
+    ``package`` is a SysML package name (``Project`` for a new project),
+    not the display name and not the folder id. The context file is
+    ``<package>Context.sysml``. ``system`` is the part def of the system
+    of interest (spec 0063): the project's name as a SysML name. Its doc
+    is the description the overview shows.
     """
     if system:
         model = (
@@ -318,10 +327,11 @@ class ProjectLibrary:
         """Write a package plus an empty context file. Does not commit.
 
         ``name`` is the display name. Omit it for the sign-in default.
-        The SysML package stays ``NewProject``. The name, as a SysML name,
-        is the part def of the system (spec 0063), recorded in
-        ``project.json`` as ``system``. A rejected name raises before any
-        folder exists.
+        The files are ``Project.sysml`` and ``ProjectContext.sysml`` and
+        the packages stay ``Project`` and ``ProjectContext`` (spec 0100).
+        The name, as a SysML name, is the part def of the system
+        (spec 0063), recorded in ``project.json`` as ``system``. A rejected
+        name raises before any folder exists.
         """
         display = (
             DEFAULT_PROJECT_NAME if name is None
@@ -339,7 +349,7 @@ class ProjectLibrary:
             "system": system_element.identifier(display),
         }
         files = []
-        for filename, text in _model_sources("NewProject", meta["system"]).items():
+        for filename, text in _model_sources(PACKAGE, meta["system"]).items():
             path = dest / filename
             path.write_text(text, encoding="utf-8")
             files.append(self.assert_project_file(path))
@@ -412,11 +422,12 @@ class ProjectLibrary:
         """Set the display name. The folder id stays.
 
         A project with a system (spec 0063) renames that part def too, in
-        every model file, register and view of the project. A project
-        without one (a copied example) keeps its SysML files. Does not
-        commit. The caller passes the returned ``files`` to the same save
-        path as any other project write. Raises ProjectNameError when the
-        new SysML name is refused, before anything is written.
+        every model file, register and view of the project. The file names
+        and the package names stay (spec 0100). A project without a system
+        (a copied example) keeps its SysML files. Does not commit. The
+        caller passes the returned ``files`` to the same save path as any
+        other project write. Raises ProjectNameError when the new SysML
+        name is refused, before anything is written.
         """
         display = normalize_project_name(name)
         if not self._is_project(project_id):

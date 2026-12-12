@@ -603,7 +603,7 @@ activities:
         source: "Ulrich and Eppinger, Product Design and Development, 6th edition, p. 198 (establishing the product architecture, step 4); INCOSE Systems Engineering Handbook, 5th edition, pp. 121 and 126"
         steps:
           - id: internal
-            text: For each pair of subsystems or components that work together, write one line on what is exchanged. It is material, energy, or a signal.
+            text: For each pair of subsystems or components that work together, write one line on what is exchanged. It is material, energy, a signal, or mechanical (mounting, support, or a force). Do not give a carrier such as a frame one link to every part it holds.
           - id: external
             text: For each interaction in the context, name the subsystem or component that carries it.
           - id: incidental

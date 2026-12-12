@@ -3604,8 +3604,8 @@ class ActivityRenderingTests(unittest.TestCase):
 
     def test_activity_shows_action_and_control_boxes_not_the_owner(self):
         dom = self.render(self.ACTIVITY_LAYOUT)
-        self.assertIn(">stepOne</text>", dom)
-        self.assertIn(">stepTwo</text>", dom)
+        self.assertIn(">Step one</text>", dom)
+        self.assertIn(">Step two</text>", dom)
         self.assertIn('class="node start"', dom)
         self.assertIn('class="node end"', dom)
         self.assertNotIn(">▶ start</text>", dom)
@@ -4448,16 +4448,18 @@ class DetailSheetTests(unittest.TestCase):
         ])
         got = run_js(setup, "({ need, req, person })")
         # Spec 0091: the short id leads the name and no «kind» is shown.
-        self.assertEqual(got["need"]["name"], "NEED-2 QuickStop")
-        self.assertEqual(got["req"]["name"], "REQ-2 StopOnCommand")
+        # Standard mode (expertMode unset) spells the identifier as words
+        # (spec 0100). The short id stays in front.
+        self.assertEqual(got["need"]["name"], "NEED-2 Quick stop")
+        self.assertEqual(got["req"]["name"], "REQ-2 Stop on command")
         self.assertEqual(got["person"]["name"], "Nurse")
         self.assertEqual(got["need"]["kind"], "")
         self.assertEqual(got["need"]["stk"], ["Nurse"])
-        self.assertEqual(got["need"]["derived"], ["StopOnCommand"])
+        self.assertEqual(got["need"]["derived"], ["Stop on command"])
         self.assertEqual(got["need"]["from"], [])
         self.assertTrue(got["need"]["fromHidden"])
-        self.assertEqual(got["req"]["from"], ["QuickStop"])
-        self.assertEqual(got["person"]["stated"], ["QuickStop"])
+        self.assertEqual(got["req"]["from"], ["Quick stop"])
+        self.assertEqual(got["person"]["stated"], ["Quick stop"])
 
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
@@ -9291,9 +9293,9 @@ class ContextDiagramTests(unittest.TestCase):
             dom = dump_dom(srv.url + "/?view=context")
         finally:
             srv.close()
-        self.assertIn(">InfusionPump</text>", dom)
+        self.assertIn(">Infusion pump</text>", dom)
         self.assertIn(">Surgeon</text>", dom)
-        self.assertIn(">OperatingRoom</text>", dom)
+        self.assertIn(">Operating room</text>", dom)
         self.assertIn('class="edge connector"', dom)
         self.assertIn("sets temperature", dom)
 
@@ -10261,9 +10263,60 @@ class SystemArchitectureTests(unittest.TestCase):
             self.assertIn("chunks[2].name must be UpperCamelCase", result.report)
             self.assertIn("'Fan' is neither a subsystem, a component, nor a name on the context", result.report)
             self.assertIn("connects Heater to itself", result.report)
-            self.assertIn("kind 'sound' is not one of material, energy, signal", result.report)
+            self.assertIn(
+                "kind 'sound' is not one of material, energy, signal, mechanical",
+                result.report)
             self.assertFalse((folder / "architecture.sysml").exists())
             self.assertFalse((folder / "process" / "decomposition_state.yaml").exists())
+
+    def test_mechanical_kind_is_written_and_matches_the_tool_schema(self):
+        """Spec 0100 (REQ-ACTV-036): mechanical is a fourth kind, the same
+        list in the register and in the assistant's tool."""
+        from assistant.activities import ACTIVITIES
+        act = next(a for a in ACTIVITIES if a.id == "define-the-interfaces")
+        enum = (act.apply_schema["properties"]["interfaces"]["items"]
+                ["properties"]["kind"]["enum"])
+        self.assertEqual(tuple(enum), self.tool.KINDS)
+        self.assertEqual(self.tool.KINDS,
+                         ("material", "energy", "signal", "mechanical"))
+        self.assertIn("every part it holds", act.rules)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._register(folder, {
+                "system": "GreenhouseBox",
+                "subsystems": [
+                    {"name": "Frame", "description": "Holds the parts."},
+                    {"name": "Motor", "description": "Drives the wheel."},
+                ],
+                "interfaces": [{
+                    "from": "Frame", "to": "Motor",
+                    "item": "Mounts the motor", "kind": "Mechanical",
+                }],
+            })
+            result = self.tool.execute(
+                "apply", folder, self.methodology, self.INTERFACES)
+            self.assertIn("Mounts the motor (mechanical).", result.report)
+            text = (folder / "architecture.sysml").read_text(encoding="utf-8")
+            self.assertIn("doc /* Mounts the motor (mechanical). */", text)
+            self._register(folder, {
+                "system": "GreenhouseBox",
+                "subsystems": [
+                    {"name": "Frame", "description": "Holds the parts."},
+                    {"name": "Motor", "description": "Drives the wheel."},
+                ],
+                "interfaces": [{
+                    "from": "Frame", "to": "Motor",
+                    "item": "Mounts the motor", "kind": "foo",
+                }],
+            })
+            refused = self.tool.execute(
+                "apply", folder, self.methodology, self.INTERFACES)
+            self.assertEqual(refused.code, 1)
+            self.assertIn(
+                "kind 'foo' is not one of material, energy, signal, mechanical",
+                refused.report)
+            self.assertNotIn("foo", (folder / "architecture.sysml").read_text(
+                encoding="utf-8"))
 
     def test_interconnections_view_lists_only_connected_chunks(self):
         """Spec 0074 (REQ-ACTV-029): a subsystem or component no connection
@@ -10354,6 +10407,7 @@ class SystemArchitectureTests(unittest.TestCase):
             template = (folder / "process" / "architecture.yaml").read_text(encoding="utf-8")
             self.assertIn("system: GreenhouseBox", template)
             self.assertIn("# Names on the context: Gardener", template)
+            self.assertIn("mechanical", template)
             self.assertIn("subsystems: []", template)
             self.assertFalse((folder / "architecture.sysml").exists())
 
@@ -13453,6 +13507,11 @@ class ReviewTests(unittest.TestCase):
     def test_compose_lists_every_question_and_answer(self):
         from system_explorer import review as review_mod
         self.assertEqual(len(review_mod.QUESTIONS), 6)
+        # spec 0100: the intro says there are six, and question 6 stays
+        # alternative A until the author decides
+        self.assertTrue(review_mod.INTRO.startswith("There are six questions."))
+        self.assertTrue(review_mod.QUESTIONS[5][1].startswith(
+            "Could a colleague with less experience than you"))
         mail = review_mod.compose({
             "q1": {"answer": "yes", "reason": "The service technician."},
             "q2": {"answer": "maybe", "reason": "x" * 5000},
@@ -13593,12 +13652,16 @@ class ReviewDomTests(unittest.TestCase):
             "document.querySelector('input[name=rv-about-se][value=none]').checked = true;\n"
             "const read = readReviewForm();\n"
             "const before = document.getElementById('rvSaved').textContent;\n"
+            "const progressBefore = document.getElementById('rvProgress').textContent;\n"
             "saveReviewProgress();\n"
             "const draft = JSON.parse(localStorage.getItem(REVIEW_DRAFT_KEY));\n"
         )
         result = run_js(setup, "{questions: document.querySelectorAll('.rv-q').length,"
                         " save: !!document.getElementById('reviewSave'),"
                         " before: before,"
+                        " progressBefore: progressBefore,"
+                        " progress: document.getElementById('rvProgress').textContent,"
+                        " intro: document.querySelector('#modalBody p').textContent,"
                         " saved: document.getElementById('rvSaved').textContent,"
                         " draft: draft.q2,"
                         " radios: document.querySelectorAll('.rv-q input[type=radio]').length,"
@@ -13617,11 +13680,204 @@ class ReviewDomTests(unittest.TestCase):
         # spec 0084: progress is saved, and the form says so
         self.assertTrue(result["save"])
         self.assertEqual(result["before"], "0 of 6 questions answered.")
+        # spec 0100: the count is in the title, so a short window still
+        # shows that there are six questions
+        self.assertEqual(result["progressBefore"], "0 of 6 answered")
+        self.assertEqual(result["progress"], "1 of 6 answered")
+        self.assertTrue(result["intro"].startswith("There are six questions."))
         self.assertTrue(result["saved"].startswith("Saved in this browser at "),
                         result["saved"])
         self.assertTrue(result["saved"].endswith("1 of 6 questions answered."),
                         result["saved"])
         self.assertEqual(result["draft"], {"answer": "in part", "reason": "Noise."})
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ReadableNameTests(unittest.TestCase):
+    """Spec 0100: Standard mode shows a CamelCase name as words."""
+
+    def test_words_keep_acronyms_and_units_and_expert_keeps_the_identifier(self):
+        names = viewer_js("function shownName(name)", "function sheetTitle(n)")
+        nodes = viewer_js("function buildNodeContent(d)", "function fontFor(item)")
+        got = run_js(
+            "function displayOpts() { return {}; }\nlet expertMode = false;\n"
+            + names + nodes,
+            """(() => {
+                const words = name => readableWords(name);
+                const header = () => buildNodeContent({
+                    name: "MotorCutOffAt25KmH", kind: "part def", shortName: "REQ-1",
+                    abstract: false, attributes: [], parts: [],
+                }).header.find(h => h.cls === "name").text;
+                const standard = header();
+                expertMode = true;
+                const expert = header();
+                return {
+                    motor: words("MotorCutOffAt25KmH"),
+                    hub: words("HubMotor"),
+                    hmi: words("DisplayHMI"),
+                    hmiCamel: words("DisplayHmi"),
+                    usb: words("USBPort"),
+                    heater: words("Heater"),
+                    drive: words("drive"),
+                    spaced: words("Motor cut off"),
+                    speed: words("Speed25KmH"),
+                    gps: words("GPSReceiver"),
+                    standard, expert,
+                    expertName: shownName("MotorCutOffAt25KmH"),
+                };
+            })()""")
+        self.assertEqual(got["motor"], "Motor cut off at 25 km/h")
+        self.assertEqual(got["hub"], "Hub motor")
+        self.assertEqual(got["hmi"], "Display HMI")
+        self.assertEqual(got["hmiCamel"], "Display HMI")
+        self.assertEqual(got["usb"], "USB port")
+        self.assertEqual(got["heater"], "Heater")
+        self.assertEqual(got["drive"], "drive")
+        self.assertEqual(got["spaced"], "Motor cut off")
+        self.assertEqual(got["speed"], "Speed 25 km/h")
+        self.assertEqual(got["gps"], "GPS receiver")
+        self.assertEqual(got["standard"], "REQ-1 Motor cut off at 25 km/h")
+        self.assertEqual(got["expert"], "REQ-1 MotorCutOffAt25KmH")
+        self.assertEqual(got["expertName"], "MotorCutOffAt25KmH")
+
+    def test_a_view_shows_the_words_on_the_diagram_and_in_the_table(self):
+        text = (
+            "package Bike {\n"
+            "    part def HubMotor;\n"
+            "    requirement <'REQ-1'> MotorCutOffAt25KmH {\n"
+            "        doc /* The motor stops. */\n"
+            "    }\n"
+            "}\n"
+        )
+        elements = ["Bike::HubMotor", "Bike::MotorCutOffAt25KmH"]
+        views = {
+            "default": {"name": "Parts", "elements": ["Bike::HubMotor"],
+                        "nodes": {}, "hiddenEdges": [], "view": None, "options": {}},
+            "system-requirements": {
+                "name": "System requirements",
+                "elements": ["Bike::MotorCutOffAt25KmH"],
+                "nodes": {}, "hiddenEdges": [], "view": None, "options": {},
+            },
+        }
+        srv = ServerFixture(text=text, views=views)
+        try:
+            srv.layout_path.write_text(
+                json.dumps({"activeView": "default"}), encoding="utf-8")
+            diagram = dump_dom(srv.url + "/?view=default")
+            self.assertIn(">Hub motor</text>", diagram)
+            self.assertNotIn(">HubMotor</text>", diagram)
+            table = dump_dom(srv.url + "/?view=system-requirements")
+            self.assertIn('class="rt-name">Motor cut off at 25 km/h<', table)
+            self.assertIn('class="rt-id">REQ-1<', table)
+            self.assertNotIn('class="rt-name">MotorCutOffAt25KmH<', table)
+        finally:
+            srv.close()
+
+    def test_what_changed_uses_the_words_until_expert_mode(self):
+        code = (viewer_js("function shownName(name)", "function sheetTitle(n)")
+                + viewer_js("function agoText(iso, now)", "function baselineGitNote"))
+        got = run_js(
+            "let expertMode = false;\nlet overviewSince = 'b1';\n"
+            "let overviewChangesAll = false;\nlet overviewVisit = null;\n"
+            "document.body.insertAdjacentHTML('beforeend',"
+            "'<div id=\"ovChangeBar\"></div><div id=\"ovChangeList\"></div>');\n"
+            + code
+            + """
+            const data = {
+              baselines: [{id: "b1", name: "Review", at: "2026-12-01T00:00:00Z"}],
+              changes: {
+                since: {id: "b1", name: "Review", at: "2026-12-01T00:00:00Z"},
+                added: [{id: "a", name: "MotorCutOffAt25KmH", kind: "requirement",
+                         context: ""}],
+                changed: [], removed: [],
+              },
+              status: {},
+            };
+            renderChanges(data, false, Date.parse("2026-12-12T00:00:00Z"));
+            const standard = document.querySelector("#ovChangeList .ov-name").textContent;
+            expertMode = true;
+            renderChanges(data, false, Date.parse("2026-12-12T00:00:00Z"));
+            const expert = document.querySelector("#ovChangeList .ov-name").textContent;
+            """,
+            "({standard: standard, expert: expert})")
+        self.assertEqual(got["standard"], "Motor cut off at 25 km/h")
+        self.assertEqual(got["expert"], "MotorCutOffAt25KmH")
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ProjectUrlTests(unittest.TestCase):
+    """Spec 0100: the address bar names the project as soon as it is known."""
+
+    def test_the_project_is_in_the_url_before_the_model_and_after_an_error(self):
+        links = viewer_js("function linkQuery()", "function showLinkNotice")
+        init = viewer_js("function noteOpenProject()",
+                         'document.getElementById("overviewBtn")')
+        setup = "\n".join([
+            "document.body.insertAdjacentHTML('beforeend', '<div id=\"error\"></div>');",
+            "let currentProjectId = null, ignoreLinkView = false, expertMode = false;",
+            "let layout = {}, overviewOpen = false, activeViewId = null, model = null;",
+            "const LAYOUT_VERSION = 1;",
+            "async function loadProjectChrome() {",
+            "  currentProjectId = 'p-bike';",
+            "  return { current: { id: 'p-bike', name: 'Bike' } };",
+            "}",
+            "function showLinkNotice() {}",
+            "function hideLinkNotice() {}",
+            "function setOverviewOpen() {}",
+            "function showProjectPicker() {}",
+            "function hideProjectPicker() {}",
+            "function showLockScreen() {}",
+            "function needsName() { return false; }",
+            "function showNameScreen() {}",
+            "function setExpertMode() {}",
+            "function setTreeOpen() {}",
+            "function showWarnings() {}",
+            "let atModel = '';",
+            "async function fetchModel() {",
+            "  atModel = location.search;",
+            "  return { error: 'bad file' };",
+            "}",
+            "window.fetch = async () => ({ ok: true, json: async () => ({}) });",
+            links,
+            init,
+            "history.replaceState(null, '', location.pathname + '?view=beta');",
+            "init().then(() => {",
+            "  document.getElementById('out').textContent = JSON.stringify({",
+            "    atModel: atModel, atEnd: location.search,",
+            "    error: document.getElementById('error').textContent,",
+            "  });",
+            "});",
+        ])
+        got = run_js(setup, "null")
+        self.assertIn("project=p-bike", got["atModel"])
+        self.assertIn("view=beta", got["atModel"])
+        self.assertIn("project=p-bike", got["atEnd"])
+        self.assertIn("view=beta", got["atEnd"])
+        self.assertTrue(got["error"].startswith("Parse error:"), got["error"])
+
+    def test_creating_a_project_sets_the_url_before_the_page_reloads_it(self):
+        links = viewer_js("function linkQuery()", "function showLinkNotice")
+        create = viewer_js("async function createProject(name)", "let followingLink")
+        setup = "\n".join([
+            "let left = '';",
+            "async function saveBeforeLeave() { return true; }",
+            "function setSaveStatus() {}",
+            "function showLinkNotice() {}",
+            "function hideLinkNotice() {}",
+            "async function leaveProject() { left = location.search; }",
+            "window.fetch = async () => ({ ok: true,",
+            "  json: async () => ({ id: 'p-created', name: 'Bike' }) });",
+            links,
+            create,
+            "createProject('Bike').then(() => {",
+            "  document.getElementById('out').textContent = JSON.stringify({",
+            "    left: left, now: location.search,",
+            "  });",
+            "});",
+        ])
+        got = run_js(setup, "null")
+        self.assertIn("project=p-created", got["left"])
+        self.assertIn("project=p-created", got["now"])
 
 
 # ----------------------------------------------------------------------
@@ -13707,19 +13963,52 @@ class ProjectLibraryTests(unittest.TestCase):
             info = library.create_empty(owner="ada")
             model, paths = app_mod.load_folder(info["dir"])
             self.assertEqual(model["warnings"], [])
-            # the one element is the system (spec 0063): the default name
-            # "New project" is taken by the package, so it gets "System"
+            # the one element is the system (spec 0063). "New project" is
+            # still a reserved name, so the part def is NewProjectSystem.
+            # The package is Project (spec 0100), not the display name.
             self.assertEqual(
                 [(n["id"], n["kind"]) for n in model["nodes"]],
-                [("NewProject::NewProjectSystem", "part def")],
+                [("Project::NewProjectSystem", "part def")],
             )
             self.assertEqual(
                 {p.name for p in paths},
-                {"NewProject.sysml", "NewProjectContext.sysml"},
+                {"Project.sysml", "ProjectContext.sysml"},
             )
-            context = (info["dir"] / "NewProjectContext.sysml").read_text(encoding="utf-8")
-            self.assertIn("package NewProjectContext", context)
-            self.assertIn("private import NewProject::*;", context)
+            context = (info["dir"] / "ProjectContext.sysml").read_text(encoding="utf-8")
+            self.assertIn("package ProjectContext", context)
+            self.assertIn("private import Project::*;", context)
+
+    def test_an_older_project_keeps_its_file_names(self):
+        """Spec 0100: a project written as NewProject.sysml still opens,
+        and a rename does not rename that file or its package."""
+        with tempfile.TemporaryDirectory() as tmp:
+            library = projects_mod.ProjectLibrary(Path(tmp))
+            folder = library.projects_dir / "p-old"
+            folder.mkdir(parents=True)
+            (folder / "NewProject.sysml").write_text(
+                "package NewProject {\n    part def Widget {\n    }\n}\n",
+                encoding="utf-8")
+            (folder / "NewProjectContext.sysml").write_text(
+                "package NewProjectContext {\n    private import NewProject::*;\n}\n",
+                encoding="utf-8")
+            (folder / "project.json").write_text(json.dumps({
+                "id": "p-old", "name": "Widget", "kind": "empty",
+                "system": "Widget", "created": "2020-01-01T00:00:00Z",
+            }), encoding="utf-8")
+            model, _paths = app_mod.load_folder(folder)
+            self.assertEqual(model["warnings"], [])
+            self.assertIn("NewProject::Widget", [n["id"] for n in model["nodes"]])
+            renamed = library.rename("p-old", "Gadget")
+            self.assertEqual(renamed["name"], "Gadget")
+            self.assertEqual(renamed["system"], "Gadget")
+            self.assertTrue((folder / "NewProject.sysml").is_file())
+            self.assertTrue((folder / "NewProjectContext.sysml").is_file())
+            self.assertFalse((folder / "Project.sysml").exists())
+            text = (folder / "NewProject.sysml").read_text(encoding="utf-8")
+            self.assertIn("package NewProject {", text)
+            self.assertIn("part def Gadget {", text)
+            meta = json.loads((folder / "project.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["name"], "Gadget")
 
     def test_create_stores_a_display_name_and_refuses_a_blank_one(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -13728,8 +14017,8 @@ class ProjectLibraryTests(unittest.TestCase):
             info = library.create_empty(name="  Cooling Study  ")
             self.assertEqual(info["name"], "Cooling Study")
             self.assertEqual(info["id"], info["dir"].name)
-            package = (info["dir"] / "NewProject.sysml").read_text(encoding="utf-8")
-            self.assertIn("package NewProject", package)
+            package = (info["dir"] / "Project.sysml").read_text(encoding="utf-8")
+            self.assertIn("package Project {", package)
             # the name, as a SysML name, is the system part def (spec 0063)
             self.assertIn("    part def CoolingStudy {", package)
             self.assertNotIn("Cooling Study", package)
@@ -13811,7 +14100,7 @@ class ProjectLibraryTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 library.assert_project_file(sentinel)
             with self.assertRaises(PermissionError):
-                library.assert_repository_file(older["dir"] / "NewProject.sysml")
+                library.assert_repository_file(older["dir"] / "Project.sysml")
             outside = root.parent / "outside.sysml"
             with self.assertRaises(PermissionError):
                 library.assert_repository_file(outside)
@@ -14103,8 +14392,8 @@ class ProjectServerTests(unittest.TestCase):
         model = json.loads(body)
         self.assertEqual(model["warnings"], [])
         self.assertNotIn("DoNotTouch", [n["name"] for n in model["nodes"]])
-        self.assertIn("NewProject", model["package"])
-        self.assertIn("NewProjectContext", model["package"])
+        self.assertIn("Project", model["package"])
+        self.assertIn("ProjectContext", model["package"])
         pinned = headers["Set-Cookie"]
         self.assertTrue(pinned.startswith(projects_mod.PROJECT_COOKIE + "="))
         status, _, listed = self.request("GET", "/api/projects", cookie=_cookie_pair(pinned))
@@ -14210,8 +14499,8 @@ class ProjectServerTests(unittest.TestCase):
         meta = json.loads((folder / "project.json").read_text(encoding="utf-8"))
         self.assertEqual(meta["name"], "Cooling Study")
         self.assertEqual(meta["id"], created["id"])
-        package = (folder / "NewProject.sysml").read_text(encoding="utf-8")
-        self.assertIn("package NewProject", package)
+        package = (folder / "Project.sysml").read_text(encoding="utf-8")
+        self.assertIn("package Project {", package)
         self.assertIn("part def CoolingStudy", package)
         self.assertNotIn("Cooling Study", package)
         self.assertEqual(payload["current"]["system"], "CoolingStudy")
@@ -14245,10 +14534,10 @@ class ProjectServerTests(unittest.TestCase):
         self.assertTrue(renamed["modelChanged"])
         after = {p.name: p.read_text(encoding="utf-8") for p in folder.glob("*.sysml")}
         self.assertEqual(set(after), set(before_sysml))
-        self.assertIn("package NewProject {", after["NewProject.sysml"])
-        self.assertIn("part def WardCooling {", after["NewProject.sysml"])
-        self.assertEqual((folder / "NewProjectContext.sysml").read_bytes(),
-                         before_sysml["NewProjectContext.sysml"])
+        self.assertIn("package Project {", after["Project.sysml"])
+        self.assertIn("part def WardCooling {", after["Project.sysml"])
+        self.assertEqual((folder / "ProjectContext.sysml").read_bytes(),
+                         before_sysml["ProjectContext.sysml"])
         kept = (folder / "project.json").read_bytes()
         for bad in ("", "   ", "\n\t", "z" * (projects_mod.NAME_MAX + 1)):
             status, _, err = self.request(
@@ -14565,7 +14854,7 @@ class ProjectCloudTests(unittest.TestCase):
         status, _, body = self.request("GET", "/api/model", cookie=cookie)
         self.assertEqual(status, 200)
         model = json.loads(body)
-        self.assertIn("NewProject", model["package"])
+        self.assertIn("Project", model["package"])
         self.assertNotIn("DoNotTouch", [n["name"] for n in model["nodes"]])
         committed = _git(self.work, "log", "-1", "--name-only", "--pretty=format:")
         self.assertTrue(any(line.startswith("projects/") for line in committed.split()))
@@ -14644,7 +14933,7 @@ class ProjectCloudTests(unittest.TestCase):
         self.assertIn("Nurse", texts)
         self.assertNotIn("Nurse", self.sentinel.read_text(encoding="utf-8"))
         committed = _git(self.work, "log", "-1", "--name-only", "--pretty=format:")
-        self.assertIn(f"projects/{project_id}/NewProjectContext.sysml", committed.split())
+        self.assertIn(f"projects/{project_id}/ProjectContext.sysml", committed.split())
         self.assertEqual(self.sentinel.read_bytes(), self.before)
 
     def test_presence_is_committed(self):
@@ -14688,9 +14977,9 @@ class ProjectCloudTests(unittest.TestCase):
         )
         self.assertIn('"name": "Cooling Study"', shown)
         package = _git(
-            self.bare, "show", f"main:projects/{created['id']}/NewProject.sysml"
+            self.bare, "show", f"main:projects/{created['id']}/Project.sysml"
         )
-        self.assertIn("package NewProject", package)
+        self.assertIn("package Project {", package)
         self.assertNotIn("Cooling Study", package)
 
         before = _git(self.bare, "rev-parse", "HEAD")
@@ -14727,11 +15016,11 @@ class ProjectCloudTests(unittest.TestCase):
         # the system part def is renamed in the same commit (spec 0063)
         self.assertEqual(
             sorted(line for line in committed.splitlines() if line.strip()),
-            [f"projects/{created['id']}/NewProject.sysml",
+            [f"projects/{created['id']}/Project.sysml",
              f"projects/{created['id']}/project.json"],
         )
         package = _git(
-            self.bare, "show", f"main:projects/{created['id']}/NewProject.sysml"
+            self.bare, "show", f"main:projects/{created['id']}/Project.sysml"
         )
         self.assertIn("part def WardCooling", package)
 
@@ -15183,7 +15472,7 @@ class DescribeProjectTests(unittest.TestCase):
                 "apply", folder, text="A robot that  vacuums day care floors.")
             self.assertEqual(done.code, 0, done.report)
             self.assertIn("Status: done", done.report)
-            text = (folder / "NewProject.sysml").read_text(encoding="utf-8")
+            text = (folder / "Project.sysml").read_text(encoding="utf-8")
             self.assertIn("doc /* A robot that vacuums day care floors. */", text)
             self.assertFalse((folder / "overview.json").exists())
             state = (folder / "process" / "description_state.yaml").read_text(
@@ -15680,7 +15969,7 @@ class ProjectRepoTests(unittest.TestCase):
         self.assertEqual(meta["git"]["owner"], "patryk")
         self.assertEqual(meta["git"]["name"], repo_name)
         self.assertEqual(meta["git"]["dir"], "model")
-        text = _git(self.hub.repos[repo_name], "show", "main:model/NewProject.sysml")
+        text = _git(self.hub.repos[repo_name], "show", "main:model/Project.sysml")
         self.assertIn("part def WardCooling", text)
         readme = _git(self.hub.repos[repo_name], "show", "main:README.md")
         self.assertIn("System Explorer", readme)
@@ -15779,10 +16068,10 @@ class ProjectRepoTests(unittest.TestCase):
         self.assertEqual(status, 200)
         cookie = self._cookie_after(headers)
         status, _, body = _http(
-            self.port, "GET", "/api/doc?path=" + urllib.parse.quote("NewProject.sysml"),
+            self.port, "GET", "/api/doc?path=" + urllib.parse.quote("Project.sysml"),
             cookie=cookie)
         self.assertEqual(status, 200, body)
-        self.assertIn("package NewProject", body)
+        self.assertIn("package Project {", body)
         for blocked in ("../README.md", "../.git/config", "../src/app.py"):
             status, _, blocked_body = _http(
                 self.port, "GET",
@@ -15794,11 +16083,11 @@ class ProjectRepoTests(unittest.TestCase):
         os.environ[env] = "secret"
         try:
             status, _, locked_body = _http(
-                self.port, "GET", "/api/doc?path=" + urllib.parse.quote(
-                    "NewProject.sysml"),
+                self.port, "GET",                 "/api/doc?path=" + urllib.parse.quote(
+                    "Project.sysml"),
                 cookie=cookie)
             self.assertEqual(status, 403)
-            self.assertNotIn("package NewProject", locked_body)
+            self.assertNotIn("package Project {", locked_body)
         finally:
             os.environ.pop(env, None)
 
@@ -15867,7 +16156,7 @@ class ProjectRepoTests(unittest.TestCase):
         readme = clone / "README.md"
         readme.write_text(readme.read_text(encoding="utf-8") + "\nEdited.\n",
                           encoding="utf-8")
-        model = clone / "model" / "NewProject.sysml"
+        model = clone / "model" / "Project.sysml"
         model.write_text(model.read_text(encoding="utf-8") + "\n// edited\n",
                          encoding="utf-8")
         sync = store.sync_for(info["id"])
@@ -15876,10 +16165,10 @@ class ProjectRepoTests(unittest.TestCase):
         committed = _git(bare, "log", "-1", "--name-only", "--pretty=format:")
         self.assertEqual(
             [line for line in committed.splitlines() if line.strip()],
-            ["model/NewProject.sysml"],
+            ["model/Project.sysml"],
         )
         self.assertIn("print(1)", _git(bare, "show", "main:src/app.py"))
-        self.assertIn("// edited", _git(bare, "show", "main:model/NewProject.sysml"))
+        self.assertIn("// edited", _git(bare, "show", "main:model/Project.sysml"))
         self.assertIn("software", _git(bare, "log", "--format=%s", "main"))
         with self.assertRaises(subprocess.CalledProcessError):
             _git(bare, "show", "main:src/notes.py")
@@ -16022,7 +16311,7 @@ class ProjectCliTests(unittest.TestCase):
                     model = json.loads(urllib.request.urlopen(
                         f"http://127.0.0.1:{port}/api/model", timeout=5
                     ).read().decode("utf-8"))
-                    self.assertIn("NewProject", model["package"])
+                    self.assertIn("Project", model["package"])
                 finally:
                     self._stop(proc)
                 self.assertEqual(
@@ -16956,10 +17245,10 @@ class EndToEndFlowTests(unittest.TestCase):
         if EDGE:
             base = f"http://127.0.0.1:{port}/?project={created['id']}"
             context_dom = dump_dom(base + "&view=context")
-            self.assertIn(">GreenhouseBox</text>", context_dom)
+            self.assertIn(">Greenhouse box</text>", context_dom)
             self.assertIn(">Gardener</text>", context_dom)
-            self.assertIn(">WeatherStation</text>", context_dom)
-            self.assertIn(">PottingBench</text>", context_dom)
+            self.assertIn(">Weather station</text>", context_dom)
+            self.assertIn(">Potting bench</text>", context_dom)
             self.assertIn("sets the target temperature", context_dom)
             needs_dom = dump_dom(base + "&view=stakeholders")
             self.assertIn(">Gardener</text>", needs_dom)
@@ -17034,10 +17323,10 @@ class EndToEndFlowTests(unittest.TestCase):
         # the system is the project's own part def (spec 0063): the
         # stakeholders import it and do not define a second one
         self.assertNotIn("part def GreenhouseBox", text)
-        self.assertIn("private import NewProject::*;", text)
+        self.assertIn("private import Project::*;", text)
         self.assertIn("part greenhouseBox : GreenhouseBox;", text)
         self.assertIn("part def GreenhouseBox",
-                      (folder / "NewProject.sysml").read_text(encoding="utf-8"))
+                      (folder / "Project.sysml").read_text(encoding="utf-8"))
         view = self._view(port, cookie, "stakeholders")
         # The classification first, then the stakeholders (spec 0039).
         self.assertEqual(
@@ -17062,12 +17351,12 @@ class EndToEndFlowTests(unittest.TestCase):
         # the project's own package (spec 0063).
         text = (folder / "context.sysml").read_text(encoding="utf-8")
         self.assertIn("private import Stakeholders::*;", text)
-        self.assertIn("private import NewProject::*;", text)
+        self.assertIn("private import Project::*;", text)
         self.assertNotIn("part def Gardener", text)
         self.assertNotIn("part def GreenhouseBox", text)
         view = self._view(port, cookie, "context")
         for element in (
-            "NewProject::GreenhouseBox",
+            "Project::GreenhouseBox",
             "Stakeholders::Gardener",
             "Context::WeatherStation",
             "Context::PottingBench",
@@ -17078,7 +17367,7 @@ class EndToEndFlowTests(unittest.TestCase):
         model = self._model(port, cookie)
         connectors = edges_of(model, "connector")
         pairs = {(e["from"], e["to"]) for e in connectors}
-        self.assertIn(("Stakeholders::Gardener", "NewProject::GreenhouseBox"), pairs)
+        self.assertIn(("Stakeholders::Gardener", "Project::GreenhouseBox"), pairs)
         self.assertTrue(any("sets the target temperature" in (e.get("label") or "")
                             for e in connectors))
 
@@ -18502,6 +18791,11 @@ class WriteAsYouGoTests(unittest.TestCase):
         self.assertIn("in that same turn\n  with every entry confirmed so far", general)
         self.assertIn("Do not\n  wait for the whole list", general)
         self.assertIn("When the team says the list is complete", general)
+        # spec 0100: names a person can read, and no link from a frame to every part
+        self.assertIn("MotorCutOffAt25KilometresPerHour", content)
+        self.assertIn("not KmH, not Hmi", content)
+        self.assertIn("every part it holds", content)
+        self.assertIn("mechanical", content)
         # Challenge first, then write: the order of the general rules.
         self.assertLess(general.index("Challenge before you record."),
                         general.index("Write as you go."))
@@ -18892,6 +19186,7 @@ class ProjectSystemTests(unittest.TestCase):
         self.assertEqual(system_mod.identifier("  !! "), "SystemOfInterest")
         # a package or a name the activities write is not taken over
         self.assertEqual(system_mod.identifier("New project"), "NewProjectSystem")
+        self.assertEqual(system_mod.identifier("Project"), "ProjectSystem")
         self.assertEqual(system_mod.identifier("context"), "ContextSystem")
         self.assertEqual(system_mod.identifier("Robot", taken={"robot"}), "RobotSystem")
 
@@ -18900,7 +19195,7 @@ class ProjectSystemTests(unittest.TestCase):
             _library, _info, folder = self._project(Path(tmp))
             path = system_mod.write_doc(folder, "VaccumCleaner",
                                         "  A robot that {cleans}\n day care rooms. ")
-            self.assertEqual(path.name, "NewProject.sysml")
+            self.assertEqual(path.name, "Project.sysml")
             model, _ = app_mod.load_folder(folder)
             self.assertEqual(model["warnings"], [])
             self.assertEqual(system_mod.read_doc(model, "VaccumCleaner"),
@@ -18935,7 +19230,7 @@ class ProjectSystemTests(unittest.TestCase):
             (folder / "stakeholders.sysml").write_text(
                 "// Generated for VaccumCleaner\n"
                 "package Stakeholders {\n"
-                "    private import NewProject::*;\n"
+                "    private import Project::*;\n"
                 "    part def OperationalContext {\n"
                 "        doc /* VaccumCleaner and the people around it. */\n"
                 "        part vaccumCleaner : VaccumCleaner;\n"
@@ -18946,14 +19241,14 @@ class ProjectSystemTests(unittest.TestCase):
                 "    description: Uses the VaccumCleaner daily\n", encoding="utf-8")
             (folder / "views").mkdir()
             (folder / "views" / "stakeholders.json").write_text(json.dumps({
-                "elements": ["NewProject::VaccumCleaner"],
+                "elements": ["Project::VaccumCleaner"],
                 "nodes": {"Stakeholders::OperationalContext::vaccumCleaner": {"x": 1}},
             }), encoding="utf-8")
             renamed = library.rename(info["id"], "Robo Vac")
             self.assertEqual(renamed["name"], "Robo Vac")
             self.assertEqual(
                 sorted(p.name for p in renamed["files"]),
-                ["NewProject.sysml", "project.json", "stakeholders.json",
+                ["Project.sysml", "project.json", "stakeholders.json",
                  "stakeholders.sysml", "stakeholders.yaml"])
             text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
             self.assertIn("part roboVac : RoboVac;", text)
@@ -18963,7 +19258,7 @@ class ProjectSystemTests(unittest.TestCase):
             self.assertIn("system: RoboVac\n", register)
             self.assertIn("Uses the VaccumCleaner daily", register)
             view = json.loads((folder / "views" / "stakeholders.json").read_text(encoding="utf-8"))
-            self.assertEqual(view["elements"], ["NewProject::RoboVac"])
+            self.assertEqual(view["elements"], ["Project::RoboVac"])
             self.assertIn("Stakeholders::OperationalContext::roboVac", view["nodes"])
             model, _ = app_mod.load_folder(folder)
             self.assertEqual(model["warnings"], [])
@@ -18972,7 +19267,9 @@ class ProjectSystemTests(unittest.TestCase):
             with self.assertRaises(system_mod.SystemError_):
                 system_mod.rename(folder, "RoboVac", "OperationalContext")
             self.assertIn("part def RoboVac",
-                          (folder / "NewProject.sysml").read_text(encoding="utf-8"))
+                          (folder / "Project.sysml").read_text(encoding="utf-8"))
+            self.assertIn("package Project {",
+                          (folder / "Project.sysml").read_text(encoding="utf-8"))
             # the project's name follows to one the model has not taken
             again = library.rename(info["id"], "Operational Context")
             self.assertEqual(again["system"], "OperationalContextSystem")
@@ -19010,7 +19307,7 @@ class ProjectSystemTests(unittest.TestCase):
             self.assertEqual(status, 200, body)
             self.assertEqual(json.loads(body)["summary"], "Cleans day care rooms.")
             self.assertIn("doc /* Cleans day care rooms. */",
-                          (folder / "NewProject.sysml").read_text(encoding="utf-8"))
+                          (folder / "Project.sysml").read_text(encoding="utf-8"))
             self.assertFalse((folder / "overview.json").exists())
             status, _, body = _http(port, "POST", "/api/overview",
                                     {"op": "describe", "summary": "bad */ text"}, cookie)
@@ -19066,7 +19363,8 @@ class ProjectSystemTests(unittest.TestCase):
             self.assertIn("Renamed the system VaccumCleaner to RoboVac", out)
             meta = json.loads((folder / "project.json").read_text(encoding="utf-8"))
             self.assertEqual((meta["name"], meta["system"]), ("Robo Vac", "RoboVac"))
-            text = (folder / "NewProject.sysml").read_text(encoding="utf-8")
+            text = (folder / "Project.sysml").read_text(encoding="utf-8")
+            self.assertIn("package Project {", text)
             self.assertIn("part def RoboVac {", text)
             self.assertIn("doc /* Cleans rooms. */", text)
             out = run_tool("edit_system", {"name": "not a name"}, settings)

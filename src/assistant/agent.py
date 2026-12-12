@@ -719,6 +719,10 @@ Rules for all activities:
   complete. The explorer names the optional additions still open.
 - The team may go back to an earlier activity at any time. Use that
   activity's tools.
+- Names. Give an element an UpperCamelCase name that splits into plain
+  words, such as MotorCutOffAt25KilometresPerHour or DisplayScreen. Do not
+  abbreviate (not KmH, not Hmi). Put the sentence a person would say in
+  the element's doc.
 - Each activity in the methodology file has methods, and each method has a
   source. Say which method you follow when the team asks where a step comes
   from. Do not claim a source the methodology file does not give.
