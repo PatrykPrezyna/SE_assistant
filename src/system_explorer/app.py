@@ -38,6 +38,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from .edit_lease import leases as edit_leases, model_revision
 from .projects import (
     EXAMPLE_ID,
     ProjectLibrary,
@@ -1392,6 +1393,11 @@ def load_folder(folder: Path):
 
 
 RE_VIEW_ID = re.compile(r"^[a-z0-9-]+$")
+RE_LEASE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$")
+# A packaged example, the folder itself, and a read-only checkout are not
+# a team's project. Real projects are empty, copy, or project (spec 0101).
+_LEASE_SKIP_KINDS = {"example", "repository", "model"}
+_LEASE_SKIP_IDS = {"example", "infusion", "model", "repository"}
 
 
 def view_order(view_id, data):
@@ -1658,6 +1664,8 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             except BadRequestBody as exc:
                 self._reject_body(exc, "/api/save-version")
                 return
+            if not self._prepare_write(body):
+                return
             message = " ".join(str(body.get("message") or "").split())[:200]
             if not message:
                 self._send(json.dumps({"ok": False,
@@ -1672,7 +1680,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 return
             result = self._save_status()
             result.update({"ok": True, "committed": bool(made)})
-            self._send(json.dumps(result))
+            self._send(json.dumps(self._note_switch(result)))
 
         def _view_path(self, view_id):
             if not view_id or not RE_VIEW_ID.match(view_id):
@@ -1744,6 +1752,158 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 "id": project.get("id"),
                 "error": f"{name} is locked" if name else "This project is locked",
             }), status=403)
+
+        def _editor(self):
+            """(login, display name) of the signed-in person, or None.
+
+            A guest's login is ``guest:<name>``. The banner uses the
+            display name. No session means there is nobody to name, so
+            the lease is not enforced.
+            """
+            user = getattr(self, "user", None)
+            if not isinstance(user, dict):
+                return None
+            login = user.get("login")
+            if not isinstance(login, str) or not login:
+                return None
+            name = user.get("name")
+            if not isinstance(name, str) or not name.strip():
+                name = login
+            return login, name.strip()
+
+        def _lease_project_id(self):
+            """The open project a lease applies to, or None.
+
+            Local mode, a folder with no signed-in user, a locked
+            project, an example, and the read-only repository model are
+            not leased (spec 0101).
+            """
+            if cloud is None or self._editor() is None:
+                return None
+            project = getattr(self, "project", None) or {}
+            if project.get("locked") or project.get("readOnly"):
+                return None
+            kind = project.get("kind")
+            project_id = project.get("id")
+            if not isinstance(project_id, str) or not project_id:
+                return None
+            if kind in _LEASE_SKIP_KINDS or project_id in _LEASE_SKIP_IDS:
+                return None
+            if kind not in ("empty", "copy", "project", None):
+                return None
+            return project_id
+
+        def _lease_open_payload(self):
+            revision = model_revision(self.model_folder) if self.model_folder else ""
+            return {
+                "enforced": False,
+                "editing": True,
+                "available": True,
+                "holder": None,
+                "holderName": "",
+                "lost": False,
+                "notice": "",
+                "modelRevision": revision,
+            }
+
+        def _lease_payload(self, result):
+            payload = dict(result)
+            payload["modelRevision"] = (
+                model_revision(self.model_folder) if self.model_folder else ""
+            )
+            return payload
+
+        def _lease_post(self, body):
+            """POST /api/projects/lease. Password first, then the lease."""
+            if not isinstance(body, dict):
+                body = {}
+            action = body.get("action") or "status"
+            if action == "release":
+                editor = self._editor()
+                if editor is None:
+                    self._send(json.dumps(self._lease_open_payload()))
+                    return
+                project_id = body.get("project")
+                if not isinstance(project_id, str) or not RE_LEASE_ID.match(project_id):
+                    project_id = (self.project or {}).get("id")
+                if not isinstance(project_id, str) or not project_id:
+                    self._send(json.dumps(self._lease_open_payload()))
+                    return
+                result = edit_leases.release(project_id, editor[0])
+                self._send(json.dumps(self._lease_payload(result)))
+                return
+            if self._project_is_locked():
+                self._send_locked()
+                return
+            project_id = self._lease_project_id()
+            editor = self._editor()
+            if not project_id or not editor:
+                self._send(json.dumps(self._lease_open_payload()))
+                return
+            key, name = editor
+            if action == "acquire":
+                result = edit_leases.acquire(project_id, key, name)
+            elif action == "heartbeat":
+                result = edit_leases.heartbeat(project_id, key, name)
+            elif action == "takeover":
+                result = edit_leases.takeover(project_id, key, name)
+            else:
+                result = edit_leases.status(project_id, key)
+            self._send(json.dumps(self._lease_payload(result)))
+
+        def _conflict(self, message, chat=False, **extra):
+            payload = {
+                "error": message,
+                "modelRevision": (
+                    model_revision(self.model_folder) if self.model_folder else ""
+                ),
+            }
+            payload.update(extra)
+            if chat:
+                payload.setdefault("messages", [])
+                payload.setdefault("notes", [])
+            self._send(json.dumps(payload), status=409)
+
+        def _claimed_revision(self, body):
+            if not isinstance(body, dict) or "modelRevision" not in body:
+                return None
+            claimed = body.pop("modelRevision")
+            if isinstance(claimed, str) and claimed:
+                return claimed
+            return None
+
+        def _prepare_write(self, body, claimed=None, chat=False):
+            """True when this write may change the model (spec 0101).
+
+            A lease, when one applies, must be this person's. A
+            ``modelRevision`` that is older than the folder is refused
+            and the files are left as they are. Omitting it skips that
+            check. The field is removed so it is not stored in the file.
+            """
+            if claimed is None:
+                claimed = self._claimed_revision(body)
+            project_id = self._lease_project_id()
+            editor = self._editor()
+            if project_id and editor:
+                result = edit_leases.authorize(project_id, editor[0], editor[1])
+                if not result["editing"]:
+                    name = result.get("holderName") or "Someone"
+                    self._conflict(
+                        f"{name} is editing this project. You can view it, "
+                        "not change it.",
+                        chat=chat, lease=True, holderName=name,
+                    )
+                    return False
+            if claimed is not None and self.model_folder is not None:
+                current = model_revision(self.model_folder)
+                if claimed != current:
+                    self._conflict(
+                        "This page has an older copy of the model. "
+                        "Reload it before saving.",
+                        chat=chat, stale=True,
+                    )
+                    return False
+            return True
 
         def _apply_binding(self, binding, pin=False):
             self.model_folder = binding["folder"]
@@ -1895,6 +2055,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 # continues in the copy, and the client must drop the
                 # example's undo stack before it records anything else.
                 self._switched_project = True
+                editor = self._editor()
+                if editor is not None and cloud is not None:
+                    edit_leases.authorize(info["id"], editor[0], editor[1])
                 return True
             if kind == "repository":
                 self.send_error(403, "repository model is read-only")
@@ -1907,13 +2070,18 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
 
             The example is copied on the first write. Undo steps recorded
             against that read-only model must not be replayed in the copy.
+            A successful write also returns the model revision the next
+            save must name (spec 0101).
             """
-            if not getattr(self, "_switched_project", False):
-                return payload
             if not isinstance(payload, dict):
                 return payload
+            if not getattr(self, "_switched_project", False) and self.model_folder is None:
+                return payload
             payload = dict(payload)
-            payload["switchedProject"] = (self.project or {}).get("id")
+            if getattr(self, "_switched_project", False):
+                payload["switchedProject"] = (self.project or {}).get("id")
+            if self.model_folder is not None:
+                payload["modelRevision"] = model_revision(self.model_folder)
             return payload
 
         def _examples_payload(self):
@@ -2005,6 +2173,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     "readOnly": False,
                 }))
                 return
+            if path == "/api/projects/lease":
+                self._lease_post(body)
+                return
             if path == "/api/projects/presence":
                 self._record_presence(body)
                 return
@@ -2023,6 +2194,8 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 ):
                     self.send_error(403, "this project cannot be renamed")
                     return
+                if not self._prepare_write(body):
+                    return
                 try:
                     info = library.rename(project["id"], body.get("name"))
                 except ProjectNameError as exc:
@@ -2037,7 +2210,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 self.project = self._lock_state(
                     library.resolve(info["id"])["project"]
                 )
-                self._send(json.dumps({
+                self._send(json.dumps(self._note_switch({
                     "id": info["id"],
                     "name": info["name"],
                     "system": info.get("system") or "",
@@ -2045,7 +2218,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     # too (spec 0063): the page reloads them
                     "modelChanged": len(info["files"]) > 1,
                     "readOnly": False,
-                }))
+                })))
                 return
             if path == "/api/projects/unlock":
                 self._unlock_project(body)
@@ -2510,6 +2683,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                         return
                     model["file"] = ", ".join(p.name for p in model_paths)
                     model["explorerVersion"] = __version__
+                    model["modelRevision"] = model_revision(self.model_folder)
                     self._send(json.dumps(model))
                 except Exception as exc:  # surface parse errors in the UI
                     self._send(json.dumps(
@@ -2753,8 +2927,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             if path == "/api/save-version":
                 self._save_version()
                 return
-            chatting = bool(path == "/api/chat" and assistant_settings)
-            writing = chatting or path in (
+            is_chat = path == "/api/chat"
+            chatting = bool(is_chat and assistant_settings)
+            writing = is_chat or path in (
                 "/api/layout", "/api/views", "/api/model/edit", "/api/activity",
                 "/api/stakeholders", "/api/context", "/api/overview",
             )
@@ -2766,6 +2941,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 # The body is checked before anything is written. A first
                 # write to a packaged example copies it into a project,
                 # and a request that will be refused must not do that.
+                # The lease is checked first, so a reader does not copy
+                # the example and a chat turn is refused before the
+                # assistant is asked (spec 0101).
                 try:
                     body = self._read_json_body(
                         want_object=path in ("/api/layout", "/api/views",
@@ -2776,8 +2954,13 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     return
                 if chatting and self._chat_for_another_project(body):
                     return
+                if not self._prepare_write(body, chat=is_chat):
+                    return
                 if not self._ensure_writable():
                     return
+            if is_chat and not assistant_settings:
+                self.send_error(503, "Assistant not available")
+                return
             if chatting:
                 try:
                     from assistant.server import chat_payload
@@ -3071,6 +3254,8 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             except BadRequestBody as exc:
                 self._reject_body(exc, path)
                 return
+            if not self._prepare_write(data):
+                return
             if not self._ensure_writable():
                 return
             # _ensure_writable may have moved the request into a copy of
@@ -3111,6 +3296,10 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 return
             if not path.startswith("/api/views/"):
                 self.send_error(404)
+                return
+            query = parse_qs(urlsplit(self.path).query)
+            claimed = (query.get("modelRevision") or [""])[0]
+            if not self._prepare_write(None, claimed=claimed or None):
                 return
             if not self._ensure_writable():
                 return

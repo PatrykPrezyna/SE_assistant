@@ -201,6 +201,20 @@
     background: #eaf3fc; color: #14375c; border-bottom: 1px solid #b9d4ee;
     padding: 6px 12px; font-size: 13px; }
   #linkNotice.hidden { display: none; }
+  #leaseBanner { position: fixed; top: var(--bar); left: 0; right: 0; z-index: 12;
+    background: #fff4e5; color: #6a3b00; border-bottom: 1px solid #f0d3a4;
+    padding: 6px 12px; font-size: 13px; display: flex; gap: 12px;
+    align-items: center; }
+  #leaseBanner.hidden { display: none; }
+  #leaseBanner button { font: inherit; font-size: 13px; font-weight: 650;
+    background: #fff; color: #6a3b00; border: 1px solid #e0b878;
+    border-radius: var(--r-sm); padding: 3px 10px; cursor: pointer; }
+  #leaseBanner button:hover { background: #fff8ee; }
+  body.view-only #activityBar,
+  body.view-only #contextBar,
+  body.view-only #stakeholderBar,
+  body.view-only #quickAdd,
+  body.view-only #editSheet { display: none !important; }
   #toolbar #warnBtn { color: #8a5300; background: #fff8e1; border-color: #ecd596;
     font-weight: 600; }
   #toolbar #warnBtn:hover { background: #fdf0c4; border-color: #dfc26c; }
@@ -624,7 +638,7 @@
   /* everything on the canvas starts to the right of the panel */
   #canvas { margin-left: var(--nav); width: calc(100% - var(--nav)); }
   #tree, #legend, #quickAdd, #warnings, #error,
-  #linkNotice { margin-left: var(--nav); }
+  #linkNotice, #leaseBanner { margin-left: var(--nav); }
   #activityBar, #contextBar, #stakeholderBar, #emptyHint { margin-left: calc(var(--nav) / 2); }
   body.has-nav #quickAdd { max-width: min(680px, calc(100vw - 88px - var(--nav))); }
   body.has-nav .editbar {
@@ -952,6 +966,11 @@
   <div id="navViews"></div>
 </nav>
 <div id="linkNotice" class="hidden" role="status"></div>
+<div id="leaseBanner" class="hidden" role="status">
+  <span id="leaseText"></span>
+  <button type="button" id="leaseStart" hidden>Start editing</button>
+  <button type="button" id="leaseTake" hidden>Take over</button>
+</div>
 <div id="lockScreen" hidden>
   <form id="unlockForm">
     <p class="lock-mark" aria-hidden="true">&#128274;</p>
@@ -1407,6 +1426,7 @@ function setSaveStatus(state) {
 }
 
 function setDirty(d) {
+  if (d && typeof viewOnly === "function" && viewOnly()) return;
   dirty = d;
   // Kept inline (not via setSaveStatus) so the revert-button test can run
   // this function on its own.
@@ -1487,6 +1507,7 @@ function stashCamera() {
 function applyStashedCamera() {
   if (typeof currentProject !== "undefined" && currentProject && currentProject.readOnly)
     return;
+  if (typeof viewOnly === "function" && viewOnly()) return;
   let cam = null;
   try {
     cam = JSON.parse(localStorage.getItem(cameraKey()) || "null");
@@ -1507,6 +1528,7 @@ function applyStashedCamera() {
 function rememberCamera() {
   if (typeof currentProject !== "undefined" && currentProject && currentProject.readOnly)
     return;
+  if (typeof viewOnly === "function" && viewOnly()) return;
   viewportDirty = true;
   viewportGen += 1;
   stashCamera();
@@ -2579,14 +2601,15 @@ async function ensureActivityView(ownerId) {
   const res = await fetch("/api/views", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+    body: JSON.stringify(withRevision({
       name: activityViewName(ownerId),
       kind: "activity",
       activityOwner: ownerId,
       description: "Swimlane activity diagram.",
-    }),
+    })),
   });
   v = await res.json();
+  if (res.ok && typeof noteRevision === "function") noteRevision(v);
   // the server returns the view already on disk for this activity (spec
   // 0079): list it once
   if (!views.some(x => x.id === v.id)) views.push(v);
@@ -2893,6 +2916,12 @@ function selectedStep() {
 function syncActivityBar() {
   const bar = document.getElementById("activityBar");
   if (!bar) return;
+  if (typeof viewOnly === "function" && viewOnly()) {
+    bar.classList.add("hidden");
+    const ctxBar = document.getElementById("contextBar");
+    if (ctxBar) ctxBar.classList.add("hidden");
+    return;
+  }
   bar.classList.toggle("hidden", mode !== "activity");
   const ctxBar = document.getElementById("contextBar");
   if (ctxBar) {
@@ -2955,9 +2984,10 @@ async function activityEdit(body) {
     res = await fetch("/api/activity", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify(typeof withRevision === "function" ? withRevision(body) : body),
     });
     data = await res.json();
+    if (res.ok && typeof noteRevision === "function") noteRevision(data);
   } catch (err) {
     setSaveStatus("error");
     const hint = document.getElementById("activityHint");
@@ -3987,6 +4017,7 @@ svg.addEventListener("pointerdown", evt => {
     // A press selects the element and opens its detail card (spec 0086);
     // a drag then moves it and the card stays.
     selectNode(nodeEl.dataset.id);
+    if (typeof viewOnly === "function" && viewOnly()) return;
     const n = nodes[nodeEl.dataset.id];
     const p = toWorld(evt);
     const direct = mode === "activity" && n && n.data.kind === "action";
@@ -4697,6 +4728,7 @@ svg.addEventListener("wheel", evt => {
 
 async function save(opts) {
   opts = opts || {};
+  if (typeof viewOnly === "function" && viewOnly()) return;
   // One save at a time. A second call (page hide during a write, or an
   // edit that landed while the first request was out) runs after it.
   if (save.running) {
@@ -4746,15 +4778,38 @@ async function save(opts) {
       if (activeViewId) posts.push([`/api/views/${activeViewId}`, activeView]);
       let ok = true;
       for (const [url, body] of posts) {
+        // Kept inline so the layout-save harness, which runs this
+        // function alone, posts the same keys it always did. A model
+        // revision is added only when this page has one (spec 0101).
+        let payload = body;
+        if (typeof modelRevision === "string" && modelRevision)
+          payload = Object.assign({}, body, { modelRevision: modelRevision });
         const res = await fetch(url, {
           method: url === "/api/layout" ? "POST" : "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify(payload),
           keepalive: !!save.keepalive,
         });
         let data = {};
         try { data = await res.json(); } catch (err) { data = {}; }
-        if (!res.ok) { ok = false; break; }
+        if (res.ok && data && typeof data.modelRevision === "string" && data.modelRevision)
+          modelRevision = data.modelRevision;
+        if (!res.ok) {
+          ok = false;
+          if (data && (data.lease || data.stale)) {
+            if (typeof dirty !== "undefined") dirty = false;
+            if (data.lease && typeof adoptLease === "function") {
+              adoptLease({
+                enforced: true, editing: false, available: false,
+                holderName: data.holderName || "Someone",
+                notice: data.error || "", lost: true,
+              }, false);
+            } else if (data.error && typeof flash === "function") {
+              flash(data.error);
+            }
+          }
+          break;
+        }
         if (switchedAway(data)) { switched = true; return; }
         if (url !== "/api/layout") {
           // the file as it is now: the next save is measured against it
@@ -4895,10 +4950,11 @@ async function createNamedView(name) {
   const res = await fetch("/api/views", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(typeof withRevision === "function" ? withRevision({ name }) : { name }),
   });
   if (!res.ok) { flash("Could not create the view"); return; }
   const created = await res.json();
+  if (typeof noteRevision === "function") noteRevision(created);
   views.push(created);
   sortViews();
   await switchToView(created.id);
@@ -4928,7 +4984,14 @@ async function deleteActiveView() {
     return;
   if (!activeView) return;
   const deletedId = activeViewId;
-  await fetch(`/api/views/${deletedId}`, { method: "DELETE" });
+  let deleteUrl = `/api/views/${deletedId}`;
+  if (typeof modelRevision === "string" && modelRevision)
+    deleteUrl += "?modelRevision=" + encodeURIComponent(modelRevision);
+  const deleted = await fetch(deleteUrl, { method: "DELETE" });
+  try {
+    const data = await deleted.json();
+    if (deleted.ok && typeof noteRevision === "function") noteRevision(data);
+  } catch (err) { /* the view is already gone */ }
   // don't try to resave the view we just deleted
   dirty = false;
   setDirty(false);
@@ -5512,7 +5575,11 @@ async function fetchModel() {
     } catch (e) { /* not the lock response */ }
     return { error: "This project is locked", locked: true };
   }
-  return await res.json();
+  const data = await res.json();
+  if (data && typeof data.modelRevision === "string" && data.modelRevision
+      && typeof modelRevision !== "undefined")
+    modelRevision = data.modelRevision;
+  return data;
 }
 
 async function loadModel() {
@@ -5727,9 +5794,13 @@ async function createTraceabilityView() {
   const res = await fetch("/api/views", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "Traceability", kind: "traceability" }),
+    body: JSON.stringify(typeof withRevision === "function"
+      ? withRevision({ name: "Traceability", kind: "traceability" })
+      : { name: "Traceability", kind: "traceability" }),
   });
-  return await res.json();
+  const created = await res.json();
+  if (res.ok && typeof noteRevision === "function") noteRevision(created);
+  return created;
 }
 
 // ensures `views` is non-empty and activeView/activeViewId point at a real
@@ -5925,6 +5996,7 @@ async function openProject(id) {
   if (!id || id === currentProjectId) return;
   closeMenus();
   if (!await saveBeforeLeave()) return;
+  if (typeof releaseLease === "function") releaseLease(currentProjectId);
   const opened = await postOpen(id);
   if (!opened) {
     showLinkNotice("That project is not available.");
@@ -5937,6 +6009,7 @@ async function openProject(id) {
 
 async function createProject(name) {
   if (!await saveBeforeLeave()) return;
+  if (typeof releaseLease === "function") releaseLease(currentProjectId);
   const res = await fetch("/api/projects", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -5967,6 +6040,7 @@ async function followDeepLink() {
     const link = linkQuery();
     if (link.project && link.project !== currentProjectId) {
       if (!await saveBeforeLeave()) return;
+      if (typeof releaseLease === "function") releaseLease(currentProjectId);
       const opened = await postOpen(link.project);
       if (!opened) {
         showLinkNotice("That project is not available.");
@@ -6002,7 +6076,8 @@ async function renameProject(name) {
   const res = await fetch("/api/projects/rename", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: name }),
+    body: JSON.stringify(typeof withRevision === "function"
+      ? withRevision({ name: name }) : { name: name }),
   });
   if (!res.ok) {
     setSaveStatus("error");
@@ -6013,6 +6088,7 @@ async function renameProject(name) {
   setSaveStatus("saved");
   let data = {};
   try { data = await res.json(); } catch (err) { data = {}; }
+  if (res.ok && typeof noteRevision === "function") noteRevision(data);
   // the system part def was renamed in the model and the views
   // (spec 0063): load them again
   if (data.modelChanged) { location.reload(); return; }
@@ -6020,6 +6096,7 @@ async function renameProject(name) {
 }
 
 function openRenameDialog() {
+  if (typeof viewOnly === "function" && viewOnly()) return;
   if (!currentProject || currentProject.readOnly || currentProject.locked) return;
   if (currentProject.kind === "repository") return;
   askProjectName("Rename project", currentProject.name, renameProject);
@@ -6330,7 +6407,170 @@ function noteOpenProject() {
   window.history.replaceState(null, "", location.pathname + (qs ? "?" + qs : ""));
 }
 
+// One editor at a time (spec 0101). The server keeps the lease. This
+// page heartbeats, and shows a banner when someone else holds it.
+var modelRevision = "";
+let leaseTimer = null;
+let leaseProject = null;
+let leaseState = { enforced: false, editing: true };
+
+function withRevision(body) {
+  if (typeof modelRevision !== "string" || !modelRevision) return body;
+  if (!body || typeof body !== "object") return body;
+  return Object.assign({}, body, { modelRevision: modelRevision });
+}
+
+function noteRevision(data) {
+  if (data && typeof data.modelRevision === "string" && data.modelRevision)
+    modelRevision = data.modelRevision;
+}
+
+// LEASE BANNER
+function viewOnly() {
+  return !!(leaseState && leaseState.enforced && !leaseState.editing);
+}
+
+function renderLeaseBanner(state) {
+  const banner = document.getElementById("leaseBanner");
+  if (!banner) return;
+  const text = document.getElementById("leaseText");
+  const start = document.getElementById("leaseStart");
+  const take = document.getElementById("leaseTake");
+  const show = !!(state && state.enforced && !state.editing);
+  banner.classList.toggle("hidden", !show);
+  if (!show) return;
+  if (state.available) {
+    if (text) text.textContent = "No one is editing this project.";
+    if (start) start.hidden = false;
+    if (take) take.hidden = true;
+  } else {
+    const name = state.holderName || "Someone";
+    if (text) text.textContent = name + " is editing — view only";
+    if (start) start.hidden = true;
+    if (take) take.hidden = false;
+  }
+}
+// LEASE BANNER END
+
+function applyLeaseChrome() {
+  const on = viewOnly();
+  document.body.classList.toggle("view-only", on);
+  if (typeof assistantSetViewOnly === "function") assistantSetViewOnly(on);
+  renderLeaseBanner(leaseState);
+  for (const id of ["newViewBtn", "saveBtn", "renameViewBtn", "deleteViewBtn", "saveVersionBtn"]) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if (on) {
+      if (!el.dataset.leaseDisabled) {
+        el.dataset.leaseWasDisabled = el.disabled ? "1" : "";
+        el.dataset.leaseDisabled = "1";
+      }
+      el.disabled = true;
+    } else if (el.dataset.leaseDisabled) {
+      el.disabled = el.dataset.leaseWasDisabled === "1";
+      delete el.dataset.leaseDisabled;
+      delete el.dataset.leaseWasDisabled;
+    }
+  }
+  if (typeof syncActivityBar === "function") syncActivityBar();
+  if (typeof updateQuickAdd === "function") updateQuickAdd();
+  if (typeof syncStakeholderBar === "function") syncStakeholderBar();
+}
+
+function adoptLease(state, reload) {
+  const wasEditing = !!(leaseState && leaseState.enforced && leaseState.editing);
+  const nowEditing = !!(state && state.enforced && state.editing);
+  const revision = state && typeof state.modelRevision === "string" ? state.modelRevision : "";
+  // A different hash belongs to a newer model. Keep the one this page
+  // loaded, so a retry of a stale save cannot overwrite it.
+  if (revision && (!modelRevision || revision === modelRevision))
+    modelRevision = revision;
+  leaseState = state || { enforced: false, editing: true };
+  leaseProject = (typeof currentProjectId !== "undefined" && currentProjectId) || null;
+  applyLeaseChrome();
+  if (state && state.notice && typeof flash === "function") flash(state.notice);
+  else if (wasEditing && !nowEditing && state && state.holderName && typeof flash === "function")
+    flash(state.holderName + " is editing — view only");
+  if (reload && wasEditing !== nowEditing && typeof loadModel === "function")
+    loadModel();
+}
+
+async function postLease(action, projectId) {
+  const res = await fetch("/api/projects/lease", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: action,
+      project: projectId || (typeof currentProjectId !== "undefined" ? currentProjectId : "") || "",
+    }),
+  });
+  let data = {};
+  try { data = await res.json(); } catch (err) { data = {}; }
+  data.ok = res.ok;
+  data.status = res.status;
+  return data;
+}
+
+async function beginLease() {
+  if (leaseTimer) { clearInterval(leaseTimer); leaseTimer = null; }
+  const id = typeof currentProjectId !== "undefined" ? currentProjectId : null;
+  leaseProject = id;
+  let state = { enforced: false, editing: true };
+  try { state = await postLease("acquire", id); }
+  catch (err) { state = { enforced: false, editing: true }; }
+  if ((typeof currentProjectId !== "undefined" ? currentProjectId : null) !== id) return;
+  adoptLease(state, false);
+  if (state && state.enforced)
+    leaseTimer = setInterval(() => { heartbeatLease(); }, 12000);
+}
+
+async function heartbeatLease() {
+  const id = leaseProject;
+  if (!id || !leaseState || !leaseState.enforced) return;
+  let state;
+  try { state = await postLease("heartbeat", id); }
+  catch (err) { return; }
+  if (leaseProject !== id) return;
+  const was = !!(leaseState && leaseState.editing);
+  adoptLease(state, was && state && !state.editing);
+}
+
+function releaseLease(projectId) {
+  if (leaseTimer) { clearInterval(leaseTimer); leaseTimer = null; }
+  const editing = leaseState && leaseState.enforced && leaseState.editing;
+  const id = projectId || leaseProject;
+  if (editing && id && navigator.sendBeacon) {
+    const payload = JSON.stringify({ action: "release", project: id });
+    try {
+      navigator.sendBeacon("/api/projects/lease",
+        new Blob([payload], { type: "application/json" }));
+    } catch (err) { /* the lease expires on its own */ }
+  }
+  leaseProject = null;
+  leaseState = { enforced: false, editing: true };
+  applyLeaseChrome();
+}
+
+const leaseStartBtn = document.getElementById("leaseStart");
+if (leaseStartBtn) leaseStartBtn.addEventListener("click", async () => {
+  const state = await postLease("acquire", currentProjectId);
+  adoptLease(state, true);
+});
+const leaseTakeBtn = document.getElementById("leaseTake");
+if (leaseTakeBtn) leaseTakeBtn.addEventListener("click", async () => {
+  const name = (leaseState && leaseState.holderName) || "Someone";
+  if (!await askConfirm(
+      name + " is editing this project. Take over? Their page becomes view only.",
+      { title: "Take over editing", ok: "Take over" })) return;
+  const state = await postLease("takeover", currentProjectId);
+  adoptLease(state, true);
+});
+
 async function init() {
+  if (typeof leaseTimer !== "undefined" && leaseTimer) {
+    clearInterval(leaseTimer);
+    leaseTimer = null;
+  }
   const listed = await loadProjectChrome();
   const link = linkQuery();
   const projectOk = !link.project || !currentProjectId
@@ -6410,6 +6650,7 @@ async function init() {
   overviewChangesAll = false;
   setOverviewOpen(!(linkQuery().view && !ignoreLinkView), { keepUrl: true });
   syncDeepLink(false);
+  if (typeof beginLease === "function") beginLease();
 }
 
 document.getElementById("overviewBtn").addEventListener("click", () => {
@@ -6542,9 +6783,14 @@ window.addEventListener("beforeunload", evt => {
 function flushOnLeave() {
   if (typeof flushPendingSave === "function") flushPendingSave(true);
 }
-window.addEventListener("pagehide", flushOnLeave);
+window.addEventListener("pagehide", () => {
+  flushOnLeave();
+  if (typeof releaseLease === "function")
+    releaseLease(typeof currentProjectId !== "undefined" ? currentProjectId : "");
+});
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") flushOnLeave();
+  else if (typeof heartbeatLease === "function") heartbeatLease();
 });
 // ---------------------------------------------------------------- overview (spec 0048)
 // The first page of a project: its views, what the product is, how far
@@ -6996,6 +7242,7 @@ function ovEl(tag, cls, text) {
 
 // An example is copied into a project on the first write, like any edit.
 function overviewEditable() {
+  if (typeof viewOnly === "function" && viewOnly()) return false;
   if (typeof currentProject === "undefined" || !currentProject) return true;
   if (currentProject.locked) return false;
   return !currentProject.readOnly || currentProject.kind === "example";
@@ -7043,9 +7290,10 @@ async function postOverview(op) {
     const res = await fetch(overviewUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(op),
+      body: JSON.stringify(typeof withRevision === "function" ? withRevision(op) : op),
     });
     data = await res.json();
+    if (res.ok && typeof noteRevision === "function") noteRevision(data);
   } catch (err) { data = null; }
   if (!data || !data.ok) {
     flash((data && data.error) || "The overview could not be saved");
@@ -7730,6 +7978,10 @@ function fillSelect(sel, items, placeholder) {
 function updateQuickAdd() {
   const bar = document.getElementById("quickAdd");
   if (!bar) return;
+  if (typeof viewOnly === "function" && viewOnly()) {
+    bar.classList.add("hidden");
+    return;
+  }
   const show = !!(model && isInterviewView(activeView) && mode === "bdd");
   bar.classList.toggle("hidden", !show);
   if (!show || !model) return;
@@ -7809,9 +8061,12 @@ async function applyHistory(entry, which) {
       const res = await fetch("/api/model/edit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "restore_files", files }),
+        body: JSON.stringify(typeof withRevision === "function"
+          ? withRevision({ action: "restore_files", files })
+          : { action: "restore_files", files }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.ok && typeof noteRevision === "function") noteRevision(data);
       if (!res.ok || !data.ok) {
         setSaveStatus("error");
         return;
@@ -7852,11 +8107,12 @@ async function postModelEdit(body) {
   const res = await fetch("/api/model/edit", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(typeof withRevision === "function" ? withRevision(body) : body),
   });
   let data = {};
   try { data = await res.json(); }
   catch (err) { data = {}; }
+  if (res.ok && typeof noteRevision === "function") noteRevision(data);
   if (!res.ok || !data.ok)
     throw new Error(data.error || "Could not update the model.");
   if (switchedAway(data)) return null;
@@ -7977,6 +8233,10 @@ function syncConnecting() {
 function syncStakeholderBar() {
   const bar = document.getElementById("stakeholderBar");
   if (!bar) return;
+  if (typeof viewOnly === "function" && viewOnly()) {
+    bar.classList.add("hidden");
+    return;
+  }
   const onView = !!(model && mode === "bdd" && isStakeholderView(activeView));
   if (onView && stakeholderInfoKey !== activeViewId) refreshStakeholderInfo();
   const show = onView && !!stakeholderInfo;
@@ -8059,11 +8319,12 @@ async function stakeholderEdit(body, ownerName) {
     const res = await fetch("/api/stakeholders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify(typeof withRevision === "function" ? withRevision(body) : body),
     });
     let data = {};
     try { data = await res.json(); }
     catch (err) { data = {}; }
+    if (res.ok && typeof noteRevision === "function") noteRevision(data);
     if (switchedAway(data)) return;
     if (!res.ok || !data.ok)
       throw new Error(data.error || "Could not update the stakeholders.");
@@ -8206,10 +8467,13 @@ async function submitExternalEntity(values, at) {
     const res = await fetch("/api/context", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "add_entity", ...values }),
+      body: JSON.stringify(typeof withRevision === "function"
+        ? withRevision({ action: "add_entity", ...values })
+        : { action: "add_entity", ...values }),
     });
     let data = {};
     try { data = await res.json(); } catch (err) { data = {}; }
+    if (res.ok && typeof noteRevision === "function") noteRevision(data);
     if (switchedAway(data)) return;
     if (!res.ok || !data.ok) throw new Error(data.error || "Could not update the context.");
     await loadModel();
@@ -8555,9 +8819,12 @@ function openSaveVersion(reminder) {
       const res = await fetch("/api/save-version", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: values.message }),
+        body: JSON.stringify(typeof withRevision === "function"
+          ? withRevision({ message: values.message })
+          : { message: values.message }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.ok && typeof noteRevision === "function") noteRevision(data);
       if (!res.ok || !data.ok) {
         flash((data && data.error) || "The version could not be saved.");
         return;

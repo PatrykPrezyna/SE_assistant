@@ -52,6 +52,14 @@ services:
         value: "5"
       - key: REMIND_MINUTES
         value: "5"
+      # One editor at a time (spec 0101). The lease is kept in this
+      # process. LEASE_TTL_SECONDS is how long a quiet browser may go
+      # without a heartbeat. LEASE_IDLE_SECONDS is how long an editor
+      # may go without changing the model.
+      - key: LEASE_TTL_SECONDS
+        value: "60"
+      - key: LEASE_IDLE_SECONDS
+        value: "900"
       - key: PUBLIC_URL
         sync: false
       - key: GITHUB_TOKEN

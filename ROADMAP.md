@@ -244,6 +244,14 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 - **Requirements:** none yet. Spec 0095 already keeps the app's files in `model/` and rebases before it pushes, so other commits in that repository are kept.
 - **Rationale:** A project repository may also hold a large software tree. Two follow-ups, neither required for the layout: an optional sparse checkout of only `model/`, so the server does not clone the software; and path-filtered CI on that repository, so a model autosave does not start the software build.
 
+### FEAT-052 — One editor at a time
+
+- **Status:** shipped (spec 0101)
+- **Priority:** P1
+- **Traces:** AB8. R6. REQ-STK-006.
+- **Requirements:** REQ-HOST-023, REQ-HOST-024, REQ-HOST-025.
+- **Rationale:** Two people saving the same hosted project overwrote each other. One in-memory lease per project, on the single server, plus a model revision on each save, is enough. A CRDT or a database is not. The lease is not shared across instances (BUG-061).
+
 ## Tool foundations
 
 From a code review on 2026-12-01. These do not add a method for the

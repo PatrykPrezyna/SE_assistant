@@ -86,6 +86,7 @@ Container Apps, Cloud Run) with the same environment variables.
    `SESSION_SECRET` is generated for you. `GITHUB_REPO` (this repo,
    `PatrykPrezyna/SE_assistant`), `MODEL_PATH` (`.`, the repo root),
    `GITHUB_BRANCH`, `AUTOSAVE_MINUTES`, `REMIND_MINUTES`,
+   `LEASE_TTL_SECONDS` (`60`), `LEASE_IDLE_SECONDS` (`900`),
    `PROJECTS_STORAGE` (`github`), `PROJECTS_REPO_PREFIX` (`se-project-`),
    `PROJECTS_REPO_PRIVATE` (`true`) and `PROJECTS_MODEL_DIR` (`model`)
    are set in `render.yaml`.
@@ -124,8 +125,14 @@ Living with it:
 - **Changing the model needs no redeploy.** The hosted explorer picks up
   a push to a project repository on the next refresh. Only changes to the
   explorer itself (`src/`, `Dockerfile`, `pyproject.toml`) trigger a rebuild.
-- **Concurrent edits.** If two people edit the same View at the same time,
-  the last save wins.
+- **One editor at a time.** On a hosted project, the first person to open
+  it holds the edit lease. Everyone else sees `Name is editing — view only`
+  until they choose **Start editing** or **Take over**. The lease expires
+  about a minute after the browser stops heartbeating (`LEASE_TTL_SECONDS`,
+  default 60) and after 15 minutes without a change (`LEASE_IDLE_SECONDS`,
+  default 900). It is kept in the memory of this one process: a restart
+  drops it, and a second instance would grant its own. A save from an
+  older copy of the model is refused. A project password is asked first.
 - **Free plan.** The service sleeps after 15 min idle, and the next visitor
   waits about a minute for it to wake. Render's *Starter* plan keeps it
   awake. Before it sleeps, Render stops the server, which autosaves and
