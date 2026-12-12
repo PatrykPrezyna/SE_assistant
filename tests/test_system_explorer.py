@@ -2963,7 +2963,9 @@ class ViewRenderingTests(unittest.TestCase):
             ["Bike::TorqueSensor", "Bike::MotorController"])}
         with self.serve(views, "v", text=text) as srv:
             dom = dump_dom(srv.url)
-        self.assertEqual(self.names(dom), {"TorqueSensor", "MotorController"})
+        # Standard mode spells the identifiers as words (REQ-VIEW-059).
+        self.assertIn(">Torque sensor</text>", dom)
+        self.assertIn(">Motor controller</text>", dom)
         self.assertIn('class="edge connector"', dom)
         self.assertIn("Torque (signal).", dom)
 
