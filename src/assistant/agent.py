@@ -693,12 +693,16 @@ Rules for all activities:
 - Not every message is about an activity. When the team just wants to talk
   (a question, an idea, an explanation, a discussion), answer it directly
   and do not steer back to an activity unless they ask.
-- When an apply reports Status: done and your reply does not end with a
-  question, the explorer adds a closing line to your reply: it asks the
-  team to read the diagram, check it, and rearrange it if needed, and it
-  names the next activity. Do not write that line yourself. Status: done
-  means the exit rules are met, not that the team has finished the list:
-  while the team is still giving entries, keep asking for the next one. Start the next activity only after the team confirms the result
+- When an apply reports Status: done, that means its exit rules are met,
+  not that the team has finished the list. While the team is still giving
+  entries, keep asking for the next one, and pass complete as false or
+  omit it.
+- Pass complete as true only when the team has just said the list is
+  complete, or clicked a reply such as "That list is complete". The
+  explorer then adds a closing line to a reply that does not end with a
+  question: it asks the team to read the diagram, check it, and rearrange
+  it if needed, and it names the next activity. Do not write that line
+  yourself. Start the next activity only after the team confirms the result
   or asks to move on. Then offer it with its question and its methods.
 - Replies to click. When your reply asks the team something, end it with
   one line of short replies, written as the team would say them, in this
@@ -774,7 +778,8 @@ Rules for all activities:
   apply that reports the activity still open is expected while the list
   grows; do not read out its open exit rules after each entry.
 - When the team says the list is complete, call the apply tool once more
-  with the whole list, and end that reply without a question.
+  with the whole list and with complete set to true, and end that reply
+  without a question.
 - An apply replaces the whole list it is given. Put in every entry, and for
   each entry every detail the team gave anywhere in this conversation, not
   only in the last message (a direction, a category, a description, an
@@ -818,12 +823,42 @@ Rules for all activities:
     return {"role": "system", "content": content}
 
 
-def _focus_and_handoff(name, output, settings):
+# Words the team uses to finish a list ("That list is complete", "move on",
+# "that's all", "… are done for now"). A write-as-you-go apply can already
+# report Status: done after the first entry (spec 0097).
+_TEAM_DONE = re.compile(
+    r"\b(?:complete|that'?s all|move on|done)\b",
+    re.IGNORECASE,
+)
+
+
+def team_confirmed_complete(arguments, user_text):
+    """True when this apply, or the team's last message, finishes the list.
+
+    The apply argument is the signal. The words are a fallback for a turn
+    where the team said they were finished and the call left the argument out.
+    """
+    if isinstance(arguments, dict) and arguments.get("complete") is True:
+        return True
+    return bool(_TEAM_DONE.search(user_text or ""))
+
+
+def _last_user_text(messages):
+    for item in reversed(messages or []):
+        if isinstance(item, dict) and item.get("role") == "user":
+            return item.get("content") or ""
+    return ""
+
+
+def _focus_and_handoff(name, output, settings, team_confirmed=False):
     """View to open, and the next-activity sentence, from one tool result.
 
     A refused or still-open apply does not offer the next activity. An
     apply that wrote its view does name that view, even while the
-    activity is still open, so the diagram can update.
+    activity is still open, so the diagram can update. The closing line
+    is added only when the team has confirmed the list is complete
+    (spec 0097): Status: done alone is the exit rules, which a growing
+    list can meet after its first entry.
     """
     focus = ""
     view_id = _VIEW_BY_TOOL.get(name)
@@ -840,6 +875,8 @@ def _focus_and_handoff(name, output, settings):
         return focus, None
     lowered = output.lower()
     if "was not written" in lowered or "was not applied" in lowered:
+        return focus, None
+    if not team_confirmed:
         return focus, None
     marker, sentence, nxt = _handoff_for(
         activity, settings.methodology, settings.model_folder)
@@ -1004,7 +1041,10 @@ def run_turn(messages, settings, complete_fn=None):
             output = run_tool(call["name"], call["arguments"], settings)
             if _wrote(call["name"], output):
                 wrote = True
-            view_id, offer = _focus_and_handoff(call["name"], output, settings)
+            confirmed = team_confirmed_complete(
+                call.get("arguments"), _last_user_text(messages))
+            view_id, offer = _focus_and_handoff(
+                call["name"], output, settings, confirmed)
             if view_id:
                 focus = view_id
             if offer:

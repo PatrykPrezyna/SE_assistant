@@ -189,7 +189,20 @@ variable; the value is never written into the repo.
 
 ## Fixed
 
-Found by the exploratory test of spec 0041, and fixed there.
+### BUG-053 — Interconnections showed the parts and none of the connections
+
+- **Status:** fixed
+- **Description:** A `connect` path such as `driveSubsystem.torqueSensor` was resolved only at the first segment, so every connection ended on the subsystem. The interconnections view lists the nested parts, not those subsystems, and drew no lines. The path is now followed through each nested part usage. A port name after the last part stays on the label.
+- **Requirements:** REQ-PARSE-020, REQ-ACTV-029
+- **Source:** specs/0096
+
+### BUG-054 — An activity said it was complete while the team was still adding entries
+
+- **Status:** fixed
+- **Description:** Define the interfaces was done with an empty system context, because the context rule passed when nothing was left unassigned. Identify stakeholders announced "complete … Next is …" after the first stakeholder: one stakeholder meets the exit rule, and the closing line was added whenever the reply did not end with a question mark. An empty context now keeps the activity open unless the register says `context: none`. The closing line is added only when the apply reports Status: done and the team confirmed the list (`complete: true` on the apply, or their last message).
+- **Requirements:** REQ-ACTV-036, REQ-ASSIST-029
+- **Source:** specs/0097
+
 Spec 0100 fixed BUG-057, BUG-058, and BUG-060.
 
 ### BUG-057 — A short window hid the later review questions
@@ -212,6 +225,8 @@ Spec 0100 fixed BUG-057, BUG-058, and BUG-060.
 - **Description:** A view showed an element's identifier (`MotorCutOffAt25KmH`) in Standard mode. Standard mode now shows that name as words. Expert mode still shows the identifier.
 - **Requirements:** REQ-VIEW-059
 - **Source:** spec 0100
+
+Found by the exploratory test of spec 0041, and fixed there.
 
 ### BUG-043 — Deleting a lane's only step left a perform of it in the file
 
@@ -434,6 +449,20 @@ Filed from use, then fixed in spec 0015. They are not open bugs.
 - **Description:** Define operational scenarios wrote `views/activity-<use case>.json` while the page held an older list of views. Opening the activity then posted a new view, and the server saved it as `activity-<use case>-2.json`: two views of one activity, each with its own positions. The server now answers with the view already on disk.
 - **Requirements:** REQ-VIEW-050, REQ-ACTV-016
 - **Source:** specs/0079
+
+### BUG-055 — A deferred need looked empty
+
+- **Status:** fixed
+- **Description:** Deferring a need stored the reason only in `process/system_requirements.yaml` and the state file. `system_requirements.sysml` never received it, so the requirements table could only say that no requirement was derived from the need. Apply now writes `comment … about <need> /* Deferred: <reason> */`, the parser records the reason on the need, and the table shows it. A requirement still traces to one need.
+- **Requirements:** REQ-SYSREQ-006, REQ-PARSE-021, REQ-VIEW-056
+- **Source:** specs/0098
+
+### BUG-056 — What changed treated a renamed requirement as added and removed
+
+- **Status:** fixed
+- **Description:** A snapshot was keyed by the qualified name and stored only a hash, so renaming `MotorCutOffAt25KmH` to `MotorCutOffAt45KmH` while keeping `REQ-1` was one added element and one removed element, and a dropped verification method could not be named. The verification method, success criterion and rationale also lived only in the register, so they were not in the model the diff reads. An element with a short id is now matched by that id, and the row names the old and new text, name, and attributes. Older baselines still load.
+- **Requirements:** REQ-SYSREQ-007, REQ-VIEW-057
+- **Source:** specs/0098, specs/0099
 
 ## Checked, and not current
 

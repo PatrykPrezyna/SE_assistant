@@ -19,8 +19,10 @@ unit and marginal and ideal value, criticality, verification method and
 success criterion, rationale, the scenario steps it covers and the
 constraint it carries. `agreed` (spec 0078) adds the analysis of the two
 sets, the issues with their resolutions, and a review per stakeholder.
-These stay in the register, the state and the report; the SysML written
-is the same for every method.
+Apply writes those attributes into the requirement, and writes a deferred
+need as a comment about that need (spec 0098). The analysis, the issues
+and the reviews stay in the register, the state and the report. A
+requirement still traces to one need.
 """
 
 import argparse
@@ -330,7 +332,8 @@ def _analyse(model_folder, methodology_id, activity, command):
     need_names = {need["id"]: need["name"] for need in needs}
     needs_package = needs[0]["package"] if needs else NEEDS_PACKAGE_DEFAULT
     files = [
-        (sysml_rel, _requirements_sysml(system, requirements, need_names, needs_package)),
+        (sysml_rel, _requirements_sysml(
+            system, requirements, need_names, needs_package, deferred)),
         (view_rel, _view_text(model_folder / view_rel, needs, requirements)),
         (state_rel, _state_text(_state(
             methodology_id, activity, status, system, needs,
@@ -880,7 +883,56 @@ def _hints(requirements, needs, deferred):
     return hints
 
 
-def _requirements_sysml(system, requirements, need_names, needs_package=NEEDS_PACKAGE_DEFAULT):
+# Register field → attribute name written into the requirement (spec 0098).
+_MODEL_ATTRS = (
+    ("kind", "kind"),
+    ("metric", "metric"),
+    ("unit", "unit"),
+    ("marginal", "marginal"),
+    ("ideal", "ideal"),
+    ("critical", "criticality"),
+    ("verification", "verificationMethod"),
+    ("criterion", "successCriterion"),
+    ("rationale", "rationale"),
+    ("constraint", "constraint"),
+)
+
+
+def _escape_sysml(value):
+    """A double-quoted SysML string. The parser keeps `;`, `{` and `}` inside it."""
+    return str(value).replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _deferred_comment_name(need_id):
+    """NEED-5 → DeferredNeed5, the comment that carries the reason."""
+    body = re.sub(r"[^A-Za-z0-9]", "", need_id or "")
+    if body.upper().startswith("NEED"):
+        body = "Need" + body[4:]
+    if not body or not body[0].isalpha():
+        body = "Need" + body
+    return "Deferred" + body
+
+
+def _attribute_lines(item):
+    lines = []
+    for key, attr in _MODEL_ATTRS:
+        if key not in item:
+            continue
+        value = item[key]
+        if value is None or not str(value).strip():
+            continue
+        lines.append(f'        attribute {attr} = "{_escape_sysml(value)}";')
+    steps = item.get("scenario_steps") or []
+    if steps:
+        lines.append(
+            '        attribute scenarioSteps = "%s";'
+            % _escape_sysml(" | ".join(steps))
+        )
+    return lines
+
+
+def _requirements_sysml(system, requirements, need_names, needs_package=NEEDS_PACKAGE_DEFAULT,
+                        deferred=None):
     subject = system or SYSTEM_DEFAULT
     lines = [
         f"// {GENERATED_NOTE}",
@@ -900,12 +952,22 @@ def _requirements_sysml(system, requirements, need_names, needs_package=NEEDS_PA
         )
         lines.append(f"        subject system : {subject};")
         lines.append(f"        doc /* {item['text']} */")
+        lines.extend(_attribute_lines(item))
         lines.append("    }")
         lines.append("")
         lines.append("    #derivation connection {")
         lines.append(f"        end #original ::> {need_names[item['need']]};")
         lines.append(f"        end #derive ::> {item['name']};")
         lines.append("    }")
+        lines.append("")
+    for need_id in sorted(deferred or {}):
+        target = need_names.get(need_id)
+        if not target:
+            continue
+        lines.append(
+            f"    comment {_deferred_comment_name(need_id)} about {target} "
+            f"/* Deferred: {deferred[need_id]} */"
+        )
         lines.append("")
     if lines[-1] == "":
         lines.pop()

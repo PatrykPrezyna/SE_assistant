@@ -241,6 +241,45 @@ class ParserTests(unittest.TestCase):
         text = json.dumps(self.model)
         self.assertNotIn("stall torque", text)
 
+    def test_deferred_comment_about_a_need_is_kept(self):
+        # Spec 0098: `comment Name about X /* Deferred: reason */` is the
+        # reason a need has no requirement, not a comment that is thrown away.
+        model = parse_sysml("""
+        package P {
+            requirement <'NEED-5'> Fits;
+            comment DeferredNeed5 about Fits /* Deferred: Already covered by REQ-1. */
+            comment Note1 about Fits /* Just a note. */
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        need = next(n for n in model["nodes"] if n["name"] == "Fits")
+        self.assertEqual(need["deferred"], "Already covered by REQ-1.")
+        missing = parse_sysml("""
+        package P {
+            requirement <'NEED-1'> Warm;
+            comment DeferredNeed9 about Missing /* Deferred: No such need. */
+        }
+        """)
+        self.assertTrue(any("unresolved comment target 'Missing'" in w
+                            for w in missing["warnings"]))
+
+    def test_quoted_attribute_on_a_requirement_keeps_punctuation(self):
+        # A `;` or a brace inside the quotes is part of the value.
+        model = parse_sysml("""
+        package P {
+            requirement <'REQ-1'> Limit {
+                attribute verificationMethod = "test";
+                attribute rationale = "Stop; keep {the} brace.";
+            }
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        node = next(n for n in model["nodes"] if n["name"] == "Limit")
+        self.assertEqual(node["attributes"], [
+            'verificationMethod = "test"',
+            'rationale = "Stop; keep {the} brace."',
+        ])
+
     def test_satisfy_edge_resolves_requirement_short_name(self):
         sats = edges_of(self.model, "satisfy")
         self.assertEqual(
@@ -388,6 +427,83 @@ class ConnectionParserTests(unittest.TestCase):
         self.assertEqual(model["connections"][0]["doc"], "supplies flow (in).")
         labels = {edge["label"] for edge in edges_of(model, "connector")}
         self.assertEqual(labels, {"supplies flow (in)."})
+
+    def test_nested_connect_path_is_an_edge_between_the_parts(self):
+        # Spec 0096: driveSubsystem.torqueSensor ends on the sensor, not on
+        # the subsystem. A port after the last part stays on the label.
+        model = parse_sysml("""
+        package Bike {
+            part def TorqueSensor;
+            part def MotorController;
+            part def DriveSubsystem {
+                part torqueSensor : TorqueSensor;
+                part motorController : MotorController;
+            }
+            part def BatteryPack;
+            part def PowerSubsystem {
+                part batteryPack : BatteryPack;
+            }
+            part def BikeArchitecture {
+                part driveSubsystem : DriveSubsystem;
+                part powerSubsystem : PowerSubsystem;
+                connection torque connect driveSubsystem.torqueSensor
+                    to driveSubsystem.motorController {
+                    doc /* Torque (signal). */
+                }
+                connection current connect powerSubsystem.batteryPack.out
+                    to driveSubsystem.motorController.in;
+            }
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        conns = edges_of(model, "connector")
+        pairs = {(c["from"], c["to"], c["label"]) for c in conns}
+        self.assertIn(
+            ("Bike::TorqueSensor", "Bike::MotorController", "Torque (signal)."),
+            pairs,
+        )
+        self.assertIn(
+            ("Bike::DriveSubsystem::torqueSensor",
+             "Bike::DriveSubsystem::motorController", "Torque (signal)."),
+            pairs,
+        )
+        self.assertIn(
+            ("Bike::BatteryPack", "Bike::MotorController", "current · out · in"),
+            pairs,
+        )
+        ends = {end for edge in conns for end in (edge["from"], edge["to"])}
+        self.assertNotIn("Bike::DriveSubsystem", ends)
+        self.assertNotIn("Bike::PowerSubsystem", ends)
+        typed = next(c for c in conns if c["from"] == "Bike::TorqueSensor")
+        self.assertEqual(typed["fromUsage"], "Bike::DriveSubsystem::torqueSensor")
+        self.assertEqual(typed["toUsage"], "Bike::DriveSubsystem::motorController")
+
+    def test_three_level_connect_path_ends_on_the_innermost_part(self):
+        model = parse_sysml("""
+        package Bike {
+            part def Sensor;
+            part def Board {
+                part sensor : Sensor;
+            }
+            part def Drive {
+                part board : Board;
+            }
+            part def Pack;
+            part def Power {
+                part pack : Pack;
+            }
+            part def Whole {
+                part drive : Drive;
+                part power : Power;
+                connect drive.board.sensor to power.pack;
+            }
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        pairs = {(c["from"], c["to"]) for c in edges_of(model, "connector")}
+        self.assertIn(("Bike::Sensor", "Bike::Pack"), pairs)
+        self.assertIn(("Bike::Board::sensor", "Bike::Power::pack"), pairs)
+        self.assertNotIn(("Bike::Drive", "Bike::Power"), pairs)
 
 
 class UsageNodeTests(unittest.TestCase):
@@ -2822,6 +2938,34 @@ class ViewRenderingTests(unittest.TestCase):
         views = {"v": self.make_view("V", ["TestPkg::BigMotor", "TestPkg::Chassis"])}
         with self.serve(views, "v") as srv:
             self.assertIn('class="edge connector"', dump_dom(srv.url))
+
+    def test_nested_connector_renders_between_the_parts_on_the_view(self):
+        # Spec 0096: the interconnections view lists the nested parts, not
+        # the subsystems the old resolver stopped on.
+        text = """
+        package Bike {
+            part def TorqueSensor;
+            part def MotorController;
+            part def DriveSubsystem {
+                part torqueSensor : TorqueSensor;
+                part motorController : MotorController;
+            }
+            part def BikeArchitecture {
+                part driveSubsystem : DriveSubsystem;
+                connect driveSubsystem.torqueSensor to driveSubsystem.motorController {
+                    doc /* Torque (signal). */
+                }
+            }
+        }
+        """
+        views = {"v": self.make_view(
+            "Interconnections",
+            ["Bike::TorqueSensor", "Bike::MotorController"])}
+        with self.serve(views, "v", text=text) as srv:
+            dom = dump_dom(srv.url)
+        self.assertEqual(self.names(dom), {"TorqueSensor", "MotorController"})
+        self.assertIn('class="edge connector"', dom)
+        self.assertIn("Torque (signal).", dom)
 
     def test_connector_edge_label_shown_even_though_other_labels_are_not(self):
         # unlike composition/typing/satisfy, a connector's label is its only
@@ -5815,7 +5959,12 @@ class OverviewProgressTests(unittest.TestCase):
                          {"Motor": "part of Fan", "Calm": "need of Owner"})
         self.assertEqual({r["name"]: r["context"] for r in result["changed"]}, {
             "Fan": "now has part motor, no longer satisfies Noise",
-            "NoiseTest": "details edited"})
+            "NoiseTest": ""})
+        # the text itself is the detail; "details edited" is only the
+        # fallback when the snapshot has no fields (spec 0099)
+        noise = next(r for r in result["changed"] if r["name"] == "NoiseTest")
+        self.assertEqual(noise["detail"],
+                         ['text: "" → "Measured at one metre."'])
         # many links moved: two, then a count
         self.assertEqual(overview_mod.change_context(
             ["a", "b"], ["c", "d", "e"]),
@@ -5828,6 +5977,102 @@ class OverviewProgressTests(unittest.TestCase):
                          {"Fan": "has part motor", "NoiseTest": "verifies Noise"})
         self.assertEqual({r["name"]: r["context"] for r in result["added"]},
                          {"Motor": "part of Fan", "Calm": "need of Owner"})
+
+    def _requirement(self, name, short, doc, attrs=None):
+        node = {
+            "id": "SystemRequirements::" + name,
+            "name": name,
+            "kind": "requirement",
+            "shortName": short,
+            "doc": doc,
+            "attributes": ["%s = \"%s\"" % (key, value)
+                           for key, value in (attrs or {}).items()],
+        }
+        return {"nodes": [node], "edges": []}
+
+    def test_a_renamed_requirement_is_one_change_with_field_detail(self):
+        # Spec 0099: REQ-1 stays, so a rename plus a dropped test method
+        # is one changed row, not one added and one removed.
+        before = overview_mod.snapshot(self._requirement(
+            "MotorCutOffAt25KmH", "REQ-1",
+            "The motor shall cut off at 25 km/h.",
+            {"verificationMethod": "test", "successCriterion": "EN 15194"}))
+        after_model = self._requirement(
+            "MotorCutOffAt45KmH", "REQ-1",
+            "The motor shall cut off at 45 km/h.",
+            {})
+        after = overview_mod.snapshot(after_model)
+        self.assertIn("REQ-1", before)
+        self.assertNotIn("SystemRequirements::MotorCutOffAt25KmH", before)
+        result = overview_mod.diff(before, after)
+        self.assertEqual(result["added"], [])
+        self.assertEqual(result["removed"], [])
+        self.assertEqual(len(result["changed"]), 1)
+        row = result["changed"][0]
+        self.assertEqual(row["id"], "REQ-1")
+        self.assertEqual(row["name"], "MotorCutOffAt45KmH")
+        self.assertEqual(row["detail"], [
+            "renamed MotorCutOffAt25KmH → MotorCutOffAt45KmH",
+            'text: "The motor shall cut off at 25 km/h." → '
+            '"The motor shall cut off at 45 km/h."',
+            "verification method removed (test)",
+            "success criterion removed (EN 15194)",
+        ])
+        # an element with no short id is still matched by its qualified name
+        plain = {"nodes": [{"id": "P::Fan", "name": "Fan", "kind": "part def"}],
+                 "edges": []}
+        renamed = {"nodes": [{"id": "P::Blower", "name": "Blower", "kind": "part def"}],
+                   "edges": []}
+        fallen = overview_mod.diff(overview_mod.snapshot(plain),
+                                   overview_mod.snapshot(renamed))
+        self.assertEqual([r["name"] for r in fallen["added"]], ["Blower"])
+        self.assertEqual([r["name"] for r in fallen["removed"]], ["Fan"])
+        from system_explorer import report_pptx
+        slide = report_pptx._changes_slide({
+            "changes": result,
+            "since": {"name": "Review", "at": "2026-12-01T00:00:00Z"},
+        })
+        deck = slide.xml()
+        self.assertIn("renamed MotorCutOffAt25KmH", deck)
+        self.assertIn("verification method removed (test)", deck)
+
+    def test_an_old_baseline_still_loads_and_lines_up(self):
+        # A snapshot from before spec 0099 is keyed by qualified name and
+        # has no fields. An unchanged element is not added and removed.
+        # A text edit with no stored fields falls back to "details edited".
+        current = self._requirement(
+            "MotorCutOffAt25KmH", "REQ-1",
+            "The motor shall cut off at 25 km/h.",
+            {"verificationMethod": "test"})
+        fresh = overview_mod.snapshot(current)
+        legacy = {}
+        for entry in fresh.values():
+            legacy[entry[4]["qualified"]] = entry[:4]
+        self.assertEqual(
+            overview_mod.diff(legacy, fresh),
+            {"added": [], "removed": [], "changed": []})
+        edited = overview_mod.snapshot(self._requirement(
+            "MotorCutOffAt25KmH", "REQ-1",
+            "The motor shall cut off at 45 km/h.",
+            {"verificationMethod": "test"}))
+        result = overview_mod.diff(legacy, edited)
+        self.assertEqual(result["added"], [])
+        self.assertEqual(result["removed"], [])
+        self.assertEqual(result["changed"][0]["context"], "details edited")
+        self.assertNotIn("detail", result["changed"][0])
+        # three items, from before the facts were stored, still compare
+        older = {key: value[:3] for key, value in legacy.items()}
+        result = overview_mod.diff(older, fresh)
+        self.assertEqual(result["added"], [])
+        self.assertEqual(result["removed"], [])
+        self.assertEqual(result["changed"], [])
+        # a real replacement, with a new short id, stays add and remove
+        replaced = overview_mod.snapshot(self._requirement(
+            "MotorCutOffAt45KmH", "REQ-2",
+            "The motor shall cut off at 45 km/h."))
+        result = overview_mod.diff(fresh, replaced)
+        self.assertEqual([r["id"] for r in result["added"]], ["REQ-2"])
+        self.assertEqual([r["id"] for r in result["removed"]], ["REQ-1"])
 
     def test_baseline_keeps_the_state_and_changes_are_told_against_it(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -6134,6 +6379,80 @@ class OverviewProgressPageTests(unittest.TestCase):
             "Needs with a requirement: 4 of 5 (was 0 of 5)",
             "Model warnings: 0 (was 2)"])
         self.assertEqual(got["noDeltas"], [])
+
+    def test_the_javascript_diff_matches_the_python_diff(self):
+        """Spec 0099: the page's diffSnapshots and overview.diff agree."""
+        def requirement(name, short, doc, attrs=None):
+            return {"nodes": [{
+                "id": "SystemRequirements::" + name,
+                "name": name,
+                "kind": "requirement",
+                "shortName": short,
+                "doc": doc,
+                "attributes": ['%s = "%s"' % (key, value)
+                               for key, value in (attrs or {}).items()],
+            }], "edges": []}
+
+        before = overview_mod.snapshot(requirement(
+            "MotorCutOffAt25KmH", "REQ-1",
+            "The motor shall cut off at 25 km/h.",
+            {"verificationMethod": "test", "successCriterion": "EN 15194"}))
+        after = overview_mod.snapshot(requirement(
+            "MotorCutOffAt45KmH", "REQ-1",
+            "The motor shall cut off at 45 km/h."))
+        py = overview_mod.diff(before, after)
+        got = run_js(
+            self.PURE_JS,
+            "diffSnapshots(%s, %s)" % (json.dumps(before), json.dumps(after)),
+        )
+        self.assertEqual(got, py)
+        # an older baseline, keyed by the qualified name and without fields
+        legacy = {entry[4]["qualified"]: entry[:4] for entry in before.values()}
+        same = overview_mod.diff(legacy, before)
+        got = run_js(
+            self.PURE_JS,
+            "diffSnapshots(%s, %s)" % (json.dumps(legacy), json.dumps(before)),
+        )
+        self.assertEqual(same, {"added": [], "removed": [], "changed": []})
+        self.assertEqual(got, same)
+
+    def test_a_change_shows_its_detail_lines(self):
+        """Spec 0099: the What changed list prints the field lines."""
+        code = viewer_js("function snapshotFacts(entry)", "function setBaseline")
+        before = {
+            "REQ-1": ["MotorCutOffAt25KmH", "requirement", "aaa", [], {
+                "doc": "The motor shall cut off at 25 km/h.",
+                "attrs": {"verificationMethod": "test"},
+                "qualified": "SystemRequirements::MotorCutOffAt25KmH",
+            }],
+        }
+        after = {
+            "REQ-1": ["MotorCutOffAt45KmH", "requirement", "bbb", [], {
+                "doc": "The motor shall cut off at 45 km/h.",
+                "attrs": {},
+                "qualified": "SystemRequirements::MotorCutOffAt45KmH",
+            }],
+        }
+        setup = "\n".join([
+            "let overviewSince = 'visit';",
+            "let overviewChangesAll = false;",
+            "let overviewVisit = { prev: { at: Date.parse('2026-12-01T00:00:00Z'),"
+            " snapshot: %s, status: {} } };" % json.dumps(before),
+            "function agoText() { return '2 days ago'; }",
+            "function overviewTiles() { return []; }",
+            code,
+            "document.body.insertAdjacentHTML('beforeend',"
+            " '<div id=\"ovChangeBar\"></div><div id=\"ovChangeList\"></div>');",
+            "renderChanges({ snapshot: %s, baselines: [], status: {} }, false,"
+            " Date.parse('2026-12-12T12:00:00Z'));" % json.dumps(after),
+        ])
+        text = run_js(setup, "document.getElementById('ovChangeList').textContent")
+        self.assertIn("MotorCutOffAt45KmH", text)
+        self.assertIn("renamed MotorCutOffAt25KmH → MotorCutOffAt45KmH", text)
+        self.assertIn("25 km/h", text)
+        self.assertIn("45 km/h", text)
+        self.assertIn("verification method removed (test)", text)
+        self.assertNotIn("1 added", text)
 
     def test_history_rows_and_method_rows(self):
         got = run_js(self.PURE_JS, """(() => {
@@ -8501,6 +8820,13 @@ class SystemRequirementsTests(unittest.TestCase):
         by_short = {node["shortName"]: node for node in model["nodes"] if node.get("shortName")}
         self.assertEqual(by_short["REQ-1"]["id"], "SystemRequirements::SetTemperatureInTheField")
         self.assertIn("shall store that temperature", by_short["REQ-1"]["doc"])
+        needs = {node["shortName"]: node for node in model["nodes"]
+                 if (node.get("shortName") or "").startswith("NEED")}
+        self.assertEqual(
+            needs["NEED-7"]["deferred"],
+            "Access for maintenance is settled with the mechanical design.",
+        )
+        self.assertNotIn("deferred", needs["NEED-1"])
         self.assertEqual(
             [(edge["from"], edge["to"], edge["label"]) for edge in edges_of(model, "derive")],
             [
@@ -8584,9 +8910,84 @@ class SystemRequirementsTests(unittest.TestCase):
             self.assertEqual(result.code, 0)
             text = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
             self.assertNotIn("requirement <'REQ-2'>", text)
+            self.assertIn(
+                "comment DeferredNeed2 about Steady "
+                "/* Deferred: The team has not agreed a threshold. */",
+                text,
+            )
             state = (folder / "process" / "system_requirements_state.yaml").read_text(encoding="utf-8")
             self.assertIn("The team has not agreed a threshold.", state)
             self.assertIn("status: done", state)
+            model = parse_models(
+                [(folder / name).read_text(encoding="utf-8")
+                 for name in ("stakeholder_needs.sysml", "system_requirements.sysml")],
+                ["stakeholder_needs.sysml", "system_requirements.sysml"],
+            )
+            self.assertEqual(model["warnings"], [])
+            need = next(n for n in model["nodes"] if n.get("shortName") == "NEED-2")
+            self.assertEqual(need["deferred"], "The team has not agreed a threshold.")
+
+    def test_specification_fields_are_written_into_the_requirement(self):
+        # Spec 0098: verification, the success criterion and the rationale
+        # are in the SysML, and an older register with only need/text still applies.
+        # A requirement still traces to one need.
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._needs(Path(tmp))
+            self._register(folder, [{
+                "id": "REQ-1",
+                "name": "MotorCutOffAt45KmH",
+                "need": "NEED-1",
+                "text": "When speed exceeds 45 km/h, the bike shall cut motor power.",
+                "kind": "performance",
+                "verification": "test",
+                "criterion": "A bench run crosses 45 km/h.",
+                "rationale": 'The EN 15194 test no longer applies; keep the limit.',
+                "metric": "Speed",
+                "unit": "km/h",
+                "marginal": "45",
+                "ideal": "45",
+            }])
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0, result.report)
+            text = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
+            self.assertIn('attribute verificationMethod = "test";', text)
+            self.assertIn('attribute successCriterion = "A bench run crosses 45 km/h.";', text)
+            self.assertIn(
+                'attribute rationale = "The EN 15194 test no longer applies; keep the limit.";',
+                text,
+            )
+            self.assertIn('attribute kind = "performance";', text)
+            self.assertEqual(text.count("#derivation connection"), 1)
+            model = parse_models(
+                [(folder / name).read_text(encoding="utf-8")
+                 for name in ("stakeholder_needs.sysml", "system_requirements.sysml")],
+                ["stakeholder_needs.sysml", "system_requirements.sysml"],
+            )
+            self.assertEqual(model["warnings"], [])
+            req = next(n for n in model["nodes"] if n.get("shortName") == "REQ-1")
+            self.assertIn('verificationMethod = "test"', req["attributes"])
+            self.assertIn(
+                'rationale = "The EN 15194 test no longer applies; keep the limit."',
+                req["attributes"],
+            )
+            # the same folder with the fields omitted writes no attributes
+            self._register(folder, [{
+                "id": "REQ-1",
+                "name": "MotorCutOffAt45KmH",
+                "need": "NEED-1",
+                "text": "When speed exceeds 45 km/h, the bike shall cut motor power.",
+            }])
+            again = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(again.code, 0, again.report)
+            plain = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
+            self.assertNotIn("attribute ", plain)
+            self.assertIn("requirement <'REQ-1'> MotorCutOffAt45KmH", plain)
+
+    def test_prompt_keeps_one_need_and_names_the_model_fields(self):
+        text = (self.root / "src" / "assistant" / "activities.py").read_text(encoding="utf-8")
+        self.assertIn("A requirement traces to one need.", text)
+        self.assertIn("comment about that", text)
+        self.assertIn("verification method, success criterion, rationale", text)
 
     def test_bad_need_does_not_write(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -10391,6 +10792,107 @@ class SystemArchitectureTests(unittest.TestCase):
             state = self.tool.load_yaml_file(folder / "process" / "interfaces_state.yaml")
             self.assertEqual(state["status"], "done")
             self.assertTrue(state["interfaces"][2]["external"])
+
+    def test_empty_context_does_not_finish_the_interfaces(self):
+        """Spec 0097: no external entities does not meet the context rule.
+        context: none does, when the team says the system has none. A
+        context that names someone still has to be carried."""
+        payload = {
+            "system": "GreenhouseBox",
+            "subsystems": [
+                {"name": "Heater", "description": "Warms the air."},
+                {"name": "Controller", "description": "Switches the heater."},
+            ],
+            "interfaces": [
+                {"from": "Controller", "to": "Heater", "item": "Switching signal"},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._register(folder, payload)
+            missing = self.tool.execute(
+                "apply", folder, self.methodology, self.INTERFACES)
+            self.assertEqual(missing.code, 2)
+            self.assertIn("no external entities", missing.report)
+            state = self.tool.load_yaml_file(
+                folder / "process" / "interfaces_state.yaml")
+            self.assertEqual(state["status"], "open")
+            self._context(folder, [])
+            empty = self.tool.execute(
+                "apply", folder, self.methodology, self.INTERFACES)
+            self.assertEqual(empty.code, 2)
+            self.assertIn("no external entities", empty.report)
+            self._context(folder, [
+                {"name": "Gardener", "kind": "person",
+                 "interaction": "sets the temperature"},
+            ])
+            payload["context"] = "none"
+            self._register(folder, payload)
+            blocked = self.tool.execute(
+                "apply", folder, self.methodology, self.INTERFACES)
+            self.assertEqual(blocked.code, 2)
+            self.assertIn("interaction with Gardener", blocked.report)
+            self._context(folder, [])
+            done = self.tool.execute(
+                "apply", folder, self.methodology, self.INTERFACES)
+            self.assertEqual(done.code, 0, done.report)
+            state = self.tool.load_yaml_file(
+                folder / "process" / "interfaces_state.yaml")
+            self.assertEqual(state["status"], "done")
+
+    def test_nested_interfaces_are_edges_between_the_components(self):
+        """Spec 0096: apply writes a path through the subsystem, and the
+        parser draws that connection between the components on the view."""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._register(folder, {
+                "system": "GreenhouseBox",
+                "context": "none",
+                "subsystems": [
+                    {"name": "Drive", "description": "Turns the wheel.",
+                     "components": [
+                         {"name": "TorqueSensor", "description": "Reads torque."},
+                         {"name": "MotorController",
+                          "description": "Drives the motor."},
+                     ]},
+                    {"name": "Power", "description": "Stores energy.",
+                     "components": [
+                         {"name": "BatteryPack", "description": "Holds the cells."},
+                     ]},
+                ],
+                "interfaces": [
+                    {"from": "TorqueSensor", "to": "MotorController",
+                     "item": "Torque"},
+                    {"from": "BatteryPack", "to": "MotorController",
+                     "item": "Current"},
+                ],
+            })
+            result = self.tool.execute(
+                "apply", folder, self.methodology, self.INTERFACES)
+            self.assertEqual(result.code, 0, result.report)
+            text = (folder / "architecture.sysml").read_text(encoding="utf-8")
+            self.assertIn(
+                "connect drive.torqueSensor to drive.motorController", text)
+            self.assertIn(
+                "connect power.batteryPack to drive.motorController", text)
+            model, _paths = app_mod.load_folder(folder)
+            self.assertEqual(model["warnings"], [])
+            type_edges = sorted(
+                (e["from"], e["to"]) for e in edges_of(model, "connector")
+                if e["from"].count("::") == 1 and e["to"].count("::") == 1
+            )
+            self.assertEqual(type_edges, [
+                ("Architecture::BatteryPack", "Architecture::MotorController"),
+                ("Architecture::TorqueSensor", "Architecture::MotorController"),
+            ])
+            view = json.loads(
+                (folder / "views" / "interconnections.json").read_text(
+                    encoding="utf-8"))
+            self.assertEqual(set(view["elements"]), {
+                "Architecture::TorqueSensor",
+                "Architecture::MotorController",
+                "Architecture::BatteryPack",
+            })
 
     def test_missing_register_check_writes_nothing_and_apply_creates_a_template(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -13411,6 +13913,41 @@ class RequirementsTableTests(unittest.TestCase):
         ])
         got = run_js(setup, "[onTable, document.body.classList.contains('sheet')]")
         self.assertEqual(got, [False, True])
+
+    def test_a_deferred_need_shows_its_reason(self):
+        # Spec 0098: the empty row says why the need was deferred.
+        model = parse_sysml("""
+        package Req {
+            part def Cyclist;
+            requirement <'NEED-5'> Fits {
+                doc /* Fits with other cyclists. */
+                stakeholder cyclist : Cyclist;
+            }
+            comment DeferredNeed5 about Fits /* Deferred: Already covered by the speed limit. */
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        need = next(n for n in model["nodes"] if n["shortName"] == "NEED-5")
+        self.assertEqual(need["deferred"], "Already covered by the speed limit.")
+        code = viewer_js("function reqSortKey(n)",
+                         "// validation warnings from the parser")
+        setup = "\n".join([
+            'document.body.insertAdjacentHTML("beforeend", \'<div id="reqTable"></div>\');',
+            "let model = %s;" % json.dumps(model),
+            "let mode = 'bdd', selection = null;",
+            "let activeView = { id: 'system-requirements', name: 'System requirements',"
+            " elements: ['Req::Fits'] };",
+            "function isRequirementsTableView() { return true; }",
+            "function applySelection() {}",
+            "function hideSheet() {}",
+            "function clearSelection() {}",
+            "function selectNode() {}",
+            code,
+            "renderReqTable();",
+        ])
+        text = run_js(setup, "document.getElementById('reqTable').textContent")
+        self.assertIn("Deferred: Already covered by the speed limit.", text)
+        self.assertNotIn("No requirement is derived from this need yet.", text)
 
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
@@ -17039,13 +17576,14 @@ def _e2e_scripted(messages, bound, tools=None, timeout=90, urlopen=None):
         return {"id": identifier, "name": name, "arguments": arguments}
 
     script = {
-        _E2E_ABOUT: [call("dsc", "description_apply", _E2E_DESCRIPTION)],
+        _E2E_ABOUT: [call("dsc", "description_apply",
+                          {**_E2E_DESCRIPTION, "complete": True})],
         _E2E_PEOPLE: [call("stk", "stakeholder_apply", _E2E_STAKEHOLDERS)],
         _E2E_BOUNDARY: [call("ctx", "context_apply", _E2E_CONTEXT)],
         _E2E_USE: [
             call(f"use{index}", "edit_activity", step)
             for index, step in enumerate(_E2E_SCENARIO)
-        ] + [call("scn", "scenarios_apply", {})],
+        ] + [call("scn", "scenarios_apply", {"complete": True})],
         _E2E_NEEDS: [call("nds", "needs_apply", _E2E_NEED_LIST)],
         _E2E_BENCH: [call("bch", "benchmark_apply", _E2E_PRODUCTS)],
         _E2E_SHALL: [call("req", "system_requirements_apply", _E2E_REQUIREMENTS)],
@@ -18766,6 +19304,119 @@ class LiveRunFindingTests(unittest.TestCase):
     def test_edge_probe_needs_a_rendered_page(self):
         self.assertFalse(edge_renders(None))
         self.assertFalse(edge_renders(str(Path(self.tmp.name) / "no-such-browser.exe")))
+
+
+class ActivityCompletionTests(unittest.TestCase):
+    """Spec 0097: the closing line waits until the team says the list is done."""
+
+    def settings(self, folder):
+        from assistant.config import load_settings
+        return load_settings(environ={
+            "ASSISTANT_BASE_URL": "https://example.test/v1",
+            "ASSISTANT_MODEL": "test-model",
+            "MODEL_FOLDER": str(folder),
+        }, files={})
+
+    def _reply(self, user, arguments, reply):
+        from assistant.server import chat_payload
+
+        def fake(messages, tools):
+            if not any(item["role"] == "tool" for item in messages):
+                return {"content": "", "tool_calls": [{
+                    "id": "1", "name": "stakeholder_apply",
+                    "arguments": arguments,
+                }]}
+            return {"content": reply, "tool_calls": []}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            _describe(tmp)
+            payload = chat_payload(
+                {"messages": [{"role": "user", "content": user}]},
+                self.settings(Path(tmp)), fake)
+        self.assertEqual(payload["error"], "", payload)
+        return payload["messages"][-1]["content"]
+
+    def test_closing_line_only_when_the_team_confirms(self):
+        # One stakeholder already meets the exit rules. That is not the end
+        # of the list, and a question mark that is not the last character
+        # is not the assistant still asking.
+        people = {"system": "GreenhouseBox", "stakeholders": [
+            {"name": "Gardener", "category": "customer"}]}
+        quiet = self._reply(
+            "The gardener uses it.", people,
+            "Gardener is on the diagram. Tell me who else has a stake.")
+        self.assertNotIn("is complete", quiet)
+        mid = self._reply(
+            "The gardener uses it.", people,
+            "Is there anyone else? Tell me.")
+        self.assertNotIn("is complete", mid)
+        finished = self._reply(
+            "The gardener uses it.", {**people, "complete": True},
+            "Gardener is on the diagram. That is the whole list.")
+        self.assertIn("Identify stakeholders is complete", finished)
+        self.assertIn("Next is Define the system context", finished)
+        said = self._reply(
+            "That list is complete.", people,
+            "Gardener is on the diagram.")
+        self.assertIn("Identify stakeholders is complete", said)
+
+    def test_prompt_and_every_apply_name_complete(self):
+        from assistant.agent import system_message, tools_for
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.settings(Path(tmp))
+            content = system_message(settings)["content"]
+            tools = tools_for(settings.methodology)
+        self.assertIn("complete set to true", content)
+        self.assertIn("Pass complete as true only when the team", content)
+        applies = [
+            tool for tool in tools if tool["function"]["name"].endswith("_apply")
+        ]
+        self.assertGreaterEqual(len(applies), 8)
+        for tool in applies:
+            name = tool["function"]["name"]
+            prop = tool["function"]["parameters"]["properties"]["complete"]
+            self.assertEqual(prop["type"], "boolean", name)
+        interfaces = next(
+            tool for tool in applies
+            if tool["function"]["name"] == "interfaces_apply")
+        self.assertEqual(
+            interfaces["function"]["parameters"]["properties"]["context"]["enum"],
+            ["none"])
+
+    def test_context_none_through_the_apply_tool(self):
+        from assistant.tools import run_tool
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            settings = self.settings(folder)
+            run_tool("decomposition_apply", {"subsystems": [
+                {"name": "Heater", "description": "Warms the air."},
+                {"name": "Controller", "description": "Switches the heater."},
+            ]}, settings)
+            open_report = run_tool("interfaces_apply", {"interfaces": [
+                {"from": "Controller", "to": "Heater", "item": "Switching signal"},
+            ]}, settings)
+            self.assertIn("Status: open", open_report)
+            self.assertIn("no external entities", open_report)
+            done = run_tool("interfaces_apply", {
+                "interfaces": [
+                    {"from": "Controller", "to": "Heater", "item": "Switching signal"},
+                ],
+                "context": "none",
+                "complete": True,
+            }, settings)
+            self.assertIn("Status: done", done)
+            self.assertNotIn("Rejected", done)
+            saved = (folder / "process" / "architecture.yaml").read_text(
+                encoding="utf-8")
+            self.assertIn("context: none", saved)
+            self.assertNotIn("complete:", saved)
+            run_tool("decomposition_apply", {"subsystems": [
+                {"name": "Heater", "description": "Warms the air."},
+                {"name": "Controller", "description": "Switches the heater."},
+            ]}, settings)
+            kept = (folder / "process" / "architecture.yaml").read_text(
+                encoding="utf-8")
+            self.assertIn("context: none", kept)
 
 
 @unittest.skipUnless(shutil.which("git"), "git not found; skipping cloud tests")

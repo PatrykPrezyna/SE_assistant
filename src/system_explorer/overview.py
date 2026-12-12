@@ -453,6 +453,24 @@ FACTS_MAX = 8        # link facts kept per element in a snapshot
 FACT_CHARS = 80
 CONTEXT_FACTS = 2    # facts shown beside an added or removed element
 CONTEXT_CHANGES = 3  # links gained or lost shown beside a changed element
+DOC_CAP = 300        # requirement text kept in a snapshot for field detail
+TEXT_SHOW = 80       # how much of a changed text a detail line shows
+
+# Attribute name → the words a detail line uses (spec 0099). The same
+# map is in viewer.html (`ATTR_LABELS`); keep the two together.
+ATTR_LABELS = {
+    "kind": "kind",
+    "metric": "metric",
+    "unit": "unit",
+    "marginal": "marginal",
+    "ideal": "ideal",
+    "criticality": "criticality",
+    "verificationMethod": "verification method",
+    "successCriterion": "success criterion",
+    "rationale": "rationale",
+    "constraint": "constraint",
+    "scenarioSteps": "scenario steps",
+}
 
 
 def _facts(model):
@@ -504,13 +522,89 @@ def _facts(model):
             for nid, items in found.items()}
 
 
-def snapshot(model):
-    """A fingerprint of every element: `{id: [name, kind, hash, facts]}`.
+def _cap_doc(text):
+    text = " ".join(str(text).split())
+    if len(text) <= DOC_CAP:
+        return text
+    return text[:DOC_CAP - 1] + "…"
 
+
+def _unquote_attr(value):
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        inner = value[1:-1]
+        inner = (inner.replace("\\\\", "\x00").replace('\\"', '"')
+                 .replace("\\'", "'").replace("\x00", "\\"))
+        return inner
+    return value
+
+
+def _attr_values(node):
+    """`{attribute name: value}` from the parsed attribute lines."""
+    found = {}
+    for line in node.get("attributes") or []:
+        if not isinstance(line, str) or " = " not in line:
+            continue
+        left, _, raw = line.partition(" = ")
+        parts = left.split(":")[0].strip().split()
+        if not parts:
+            continue
+        found[parts[-1]] = _unquote_attr(raw)
+    return found
+
+
+def _fields_of(node):
+    doc = node.get("doc") if isinstance(node.get("doc"), str) else ""
+    qualified = node.get("id") if isinstance(node.get("id"), str) else ""
+    return {"doc": _cap_doc(doc), "attrs": _attr_values(node),
+            "qualified": qualified}
+
+
+def _fields_ok(value):
+    """A stored fields dict, or None when the baseline has none."""
+    if not isinstance(value, dict):
+        return None
+    doc = value.get("doc") if isinstance(value.get("doc"), str) else ""
+    qualified = value.get("qualified") if isinstance(value.get("qualified"), str) else ""
+    raw = value.get("attrs") if isinstance(value.get("attrs"), dict) else {}
+    attrs = {}
+    for key, item in raw.items():
+        if not isinstance(key, str):
+            continue
+        if isinstance(item, str):
+            attrs[key] = item
+        elif isinstance(item, (int, float)) and not isinstance(item, bool):
+            attrs[key] = str(item)
+    out = {"doc": doc, "attrs": attrs}
+    if qualified:
+        out["qualified"] = qualified
+    return out
+
+
+def _snapshot_key(node, counts, ids):
+    """Short id when the element has one nobody else uses, else its qualified name.
+
+    A rename keeps the short id (`REQ-1`), so What changed can call it
+    one change (spec 0099). An element with no short id stays under its
+    qualified name, as every snapshot did before.
+    """
+    short = node.get("shortName")
+    if isinstance(short, str) and counts.get(short) == 1 and short not in ids:
+        return short
+    return node["id"]
+
+
+def snapshot(model):
+    """A fingerprint of every element.
+
+    `{key: [name, kind, hash, facts, fields]}`. The key is the short id
+    when the element has one (`REQ-1`), otherwise the qualified name.
     The hash covers the element as parsed and the links that leave it,
     so a new satisfy or derive line marks the element as changed. The
     facts are short phrases that place the element ("part of Pump",
     "need of Nurse"); the list of changes shows them (spec 0070).
+    `fields` holds the text, the attributes and the qualified name, so
+    a change can name what moved (spec 0099).
     """
     if not isinstance(model, dict):
         return {}
@@ -519,31 +613,50 @@ def snapshot(model):
         links.setdefault(e.get("from"), []).append(
             [e.get("kind"), e.get("to"), e.get("label")])
     facts = _facts(model)
-    out = {}
+    nodes = []
     for n in model.get("nodes") or []:
+        if not isinstance(n, dict):
+            continue
         nid = n.get("id")
         if not isinstance(nid, str) or n.get("usageOwner"):
             continue
+        nodes.append(n)
+    ids = {n["id"] for n in nodes}
+    counts = {}
+    for n in nodes:
+        short = n.get("shortName")
+        if isinstance(short, str) and short:
+            counts[short] = counts.get(short, 0) + 1
+    out = {}
+    for n in nodes:
+        nid = n["id"]
         text = json.dumps([n, sorted(links.get(nid, []), key=json.dumps)],
                           sort_keys=True, default=str)
-        out[nid] = [n.get("name") or nid, n.get("kind") or "",
-                    hashlib.sha1(text.encode("utf-8")).hexdigest()[:10],
-                    facts.get(nid, [])]
+        out[_snapshot_key(n, counts, ids)] = [
+            n.get("name") or nid, n.get("kind") or "",
+            hashlib.sha1(text.encode("utf-8")).hexdigest()[:10],
+            facts.get(nid, []),
+            _fields_of(n)]
     return out
 
 
 def _snapshot_ok(value):
-    """Entries of three (before spec 0070) or four; facts None when unknown."""
+    """Entries of three (before spec 0070), four, or five (spec 0099).
+
+    Facts are None when the baseline predates them. Fields are None when
+    it predates field detail. Either still loads.
+    """
     if not isinstance(value, dict):
         return {}
     out = {}
     for k, v in value.items():
-        if not isinstance(k, str) or not isinstance(v, list) or len(v) not in (3, 4):
+        if not isinstance(k, str) or not isinstance(v, list) or len(v) not in (3, 4, 5):
             continue
         facts = None
-        if len(v) == 4 and isinstance(v[3], list):
+        if len(v) >= 4 and isinstance(v[3], list):
             facts = [f for f in v[3] if isinstance(f, str)]
-        out[k] = [v[0], v[1], v[2], facts]
+        fields = _fields_ok(v[4]) if len(v) == 5 else None
+        out[k] = [v[0], v[1], v[2], facts, fields]
     return out
 
 
@@ -561,17 +674,161 @@ def change_context(old_facts, new_facts):
     return ", ".join(parts)
 
 
+def _show(text, limit=TEXT_SHOW):
+    text = " ".join(str(text).split())
+    if len(text) <= limit:
+        return text
+    return text[:limit - 1] + "…"
+
+
+def _text_change(old, new):
+    """`text: "old" → "new"`, or the changed span when either side is long.
+
+    viewer.html `textChange` is the same comparison.
+    """
+    old = " ".join((old or "").split())
+    new = " ".join((new or "").split())
+    if old == new:
+        return None
+    if len(old) <= TEXT_SHOW and len(new) <= TEXT_SHOW:
+        return 'text: "%s" → "%s"' % (old, new)
+    i = 0
+    limit = min(len(old), len(new))
+    while i < limit and old[i] == new[i]:
+        i += 1
+    j = 0
+    while (j < len(old) - i and j < len(new) - i
+           and old[-1 - j] == new[-1 - j]):
+        j += 1
+
+    def window(text):
+        start = max(0, i - 24)
+        end = min(len(text), (len(text) - j) + 24)
+        if end <= start:
+            end = min(len(text), start + TEXT_SHOW)
+        body = text[start:end]
+        if start:
+            body = "…" + body
+        if end < len(text):
+            body = body + "…"
+        if len(body) > TEXT_SHOW:
+            body = body[:TEXT_SHOW - 1] + "…"
+        return body
+
+    return 'text: "%s" → "%s"' % (window(old), window(new))
+
+
+def field_detail(old_entry, new_entry):
+    """Lines naming a rename, a text edit, and each attribute that moved.
+
+    Empty when either snapshot has no fields (a baseline from before
+    spec 0099). viewer.html `fieldDetail` says the same.
+    """
+    old_f = old_entry[4] if len(old_entry) > 4 else None
+    new_f = new_entry[4] if len(new_entry) > 4 else None
+    if not isinstance(old_f, dict) or not isinstance(new_f, dict):
+        return []
+    lines = []
+    if old_entry[0] != new_entry[0]:
+        lines.append("renamed %s → %s" % (old_entry[0], new_entry[0]))
+    text = _text_change(old_f.get("doc") or "", new_f.get("doc") or "")
+    if text:
+        lines.append(text)
+    old_attrs = old_f.get("attrs") if isinstance(old_f.get("attrs"), dict) else {}
+    new_attrs = new_f.get("attrs") if isinstance(new_f.get("attrs"), dict) else {}
+    names = list(old_attrs.keys())
+    for name in new_attrs:
+        if name not in old_attrs:
+            names.append(name)
+    for name in names:
+        label = ATTR_LABELS.get(name, name)
+        old_v = old_attrs.get(name)
+        new_v = new_attrs.get(name)
+        if old_v == new_v:
+            continue
+        if old_v is None:
+            lines.append("%s added (%s)" % (label, new_v))
+        elif new_v is None:
+            lines.append("%s removed (%s)" % (label, old_v))
+        else:
+            lines.append('%s: "%s" → "%s"' % (label, _show(old_v, 60), _show(new_v, 60)))
+    return lines
+
+
+def _qualified_of(key, entry):
+    fields = entry[4] if len(entry) > 4 and isinstance(entry[4], dict) else None
+    if fields and isinstance(fields.get("qualified"), str) and fields["qualified"]:
+        return fields["qualified"]
+    if isinstance(key, str) and "::" in key:
+        return key
+    return ""
+
+
+def _match_pairs(old, new):
+    """`(new key, old key)` for the same element, then the leftovers.
+
+    Same key first (a short id on both sides, or a qualified name).
+    Then a short id on one side and the qualified name it records on the
+    other, so a baseline from before spec 0099 still lines up with an
+    element that was not renamed. viewer.html `matchPairs` is the same.
+    """
+    pairs = {}
+    used_old = set()
+
+    def take(new_key, old_key):
+        if new_key in pairs or old_key in used_old:
+            return False
+        if new_key not in new or old_key not in old:
+            return False
+        pairs[new_key] = old_key
+        used_old.add(old_key)
+        return True
+
+    for key in new:
+        if key in old:
+            take(key, key)
+
+    def hits_for(qualified):
+        found = []
+        for old_key, entry in old.items():
+            if old_key in used_old:
+                continue
+            if old_key == qualified or _qualified_of(old_key, entry) == qualified:
+                found.append(old_key)
+        return found
+
+    for new_key, entry in new.items():
+        if new_key in pairs:
+            continue
+        qualified = _qualified_of(new_key, entry)
+        if not qualified:
+            continue
+        hits = hits_for(qualified)
+        if len(hits) == 1:
+            take(new_key, hits[0])
+    added = [key for key in new if key not in pairs]
+    removed = [key for key in old if key not in used_old]
+    return pairs, added, removed
+
+
 def diff(old, new):
     """Elements added, removed and changed between two snapshots.
 
     Each row has a `context`: where an added or removed element sits,
-    or what links a changed one gained and lost (spec 0070).
+    or what links a changed one gained and lost (spec 0070). A changed
+    row also has `detail` when both snapshots stored fields: the rename,
+    the text, and each attribute that was added, removed or edited
+    (spec 0099).
     """
     old, new = _snapshot_ok(old), _snapshot_ok(new)
+    pairs, added_ids, removed_ids = _match_pairs(old, new)
 
-    def row(i, source, context):
-        return {"id": i, "name": source[i][0], "kind": source[i][1],
+    def row(i, source, context, detail=None):
+        item = {"id": i, "name": source[i][0], "kind": source[i][1],
                 "context": context}
+        if detail:
+            item["detail"] = detail
+        return item
 
     def placed(i, source):
         return ", ".join((source[i][3] or [])[:CONTEXT_FACTS])
@@ -579,11 +836,19 @@ def diff(old, new):
     def ordered(items):
         return sorted(items, key=lambda r: (r["kind"], r["name"].lower(), r["id"]))
 
+    changed = []
+    for new_key, old_key in pairs.items():
+        if new[new_key][2] == old[old_key][2]:
+            continue
+        context = change_context(old[old_key][3], new[new_key][3])
+        detail = field_detail(old[old_key], new[new_key])
+        if detail and context == "details edited":
+            context = ""
+        changed.append(row(new_key, new, context, detail))
     return {
-        "added": ordered([row(i, new, placed(i, new)) for i in new if i not in old]),
-        "removed": ordered([row(i, old, placed(i, old)) for i in old if i not in new]),
-        "changed": ordered([row(i, new, change_context(old[i][3], new[i][3]))
-                            for i in new if i in old and new[i][2] != old[i][2]]),
+        "added": ordered([row(i, new, placed(i, new)) for i in added_ids]),
+        "removed": ordered([row(i, old, placed(i, old)) for i in removed_ids]),
+        "changed": ordered(changed),
     }
 
 

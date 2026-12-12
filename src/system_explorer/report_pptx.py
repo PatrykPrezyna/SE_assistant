@@ -189,6 +189,15 @@ def _trace_slide(report):
     return slide
 
 
+def _change_line(row):
+    """One element, and the field lines under a change (spec 0099)."""
+    label = "%s (%s)" % (row["name"], row["kind"]) if row.get("kind") else row["name"]
+    detail = row.get("detail") or []
+    if detail:
+        return label + " — " + "; ".join(detail)
+    return label
+
+
 def _changes_slide(report):
     slide = _Slide()
     changes = report.get("changes")
@@ -213,8 +222,7 @@ def _changes_slide(report):
         ])
         slide.text(x, int(2.85 * EMU), column - int(0.3 * EMU), int(0.4 * EMU),
                    label, size=14, color=MUTED)
-        names = _capped("%s (%s)" % (r["name"], r["kind"]) if r.get("kind")
-                        else r["name"] for r in rows)
+        names = _capped(_change_line(r) for r in rows)
         if names:
             slide.text(x, int(3.4 * EMU), column - int(0.3 * EMU), int(3.2 * EMU),
                        names, size=13)

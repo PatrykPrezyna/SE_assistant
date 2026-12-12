@@ -851,6 +851,8 @@
   .ov-diff .ov-what { min-width: 0; display: flex; flex-wrap: wrap;
     column-gap: 8px; align-items: baseline; }
   .ov-diff .ov-context { font-size: 12.5px; color: var(--muted); }
+  .ov-diff .ov-detail { flex-basis: 100%; font-size: 12.5px; color: var(--muted); }
+  .ov-diff .ov-detail div { margin-top: 1px; }
   .ov-diff .ov-kind { margin-left: auto; font-size: 12px; color: var(--muted);
     white-space: nowrap; }
   .ov-diff.more { color: var(--muted); }
@@ -5401,7 +5403,9 @@ function renderReqTable() {
   for (const g of t.groups) {
     table.append(group(g.need.id,
       headRow(g.need.id, g.need, g.statedBy, null, g.rows.length),
-      g.rows, "No requirement is derived from this need yet."));
+      g.rows, g.need.deferred
+        ? "Deferred: " + g.need.deferred
+        : "No requirement is derived from this need yet."));
   }
   if (t.loose.length) {
     table.append(group(REQ_LOOSE, t.groups.length
@@ -6703,6 +6707,25 @@ function snapshotFacts(entry) {
     ? entry[3].filter(f => typeof f === "string") : null;
 }
 
+// Text, attributes and qualified name, or null before spec 0099.
+// overview.py `_fields_ok` keeps the same shape.
+function snapshotFields(entry) {
+  if (!Array.isArray(entry) || entry.length < 5 || !entry[4]
+      || typeof entry[4] !== "object") return null;
+  const raw = entry[4];
+  const attrs = {};
+  const src = raw.attrs && typeof raw.attrs === "object" ? raw.attrs : {};
+  for (const key of Object.keys(src)) {
+    const value = src[key];
+    if (typeof value === "string") attrs[key] = value;
+    else if (typeof value === "number") attrs[key] = String(value);
+  }
+  const fields = { doc: typeof raw.doc === "string" ? raw.doc : "", attrs };
+  if (typeof raw.qualified === "string" && raw.qualified)
+    fields.qualified = raw.qualified;
+  return fields;
+}
+
 // What a changed element gained and lost, in words. overview.py's
 // change_context says the same.
 function changeContext(oldFacts, newFacts) {
@@ -6716,28 +6739,147 @@ function changeContext(oldFacts, newFacts) {
   return parts.join(", ");
 }
 
+const DOC_SHOW = 80;
+// Same words as overview.py ATTR_LABELS.
+const ATTR_LABELS = {
+  kind: "kind", metric: "metric", unit: "unit", marginal: "marginal",
+  ideal: "ideal", criticality: "criticality",
+  verificationMethod: "verification method",
+  successCriterion: "success criterion", rationale: "rationale",
+  constraint: "constraint", scenarioSteps: "scenario steps",
+};
+
+function showField(text, limit) {
+  const flat = String(text == null ? "" : text).split(/\s+/).filter(s => s.length).join(" ");
+  if (flat.length <= limit) return flat;
+  return flat.slice(0, limit - 1) + "…";
+}
+
+// overview.py `_text_change`. Short texts are shown whole; a long one
+// shows the changed span with a little context.
+function textChange(oldText, newText) {
+  const flat = value => String(value || "").split(/\s+/).filter(s => s.length).join(" ");
+  const old = flat(oldText), neu = flat(newText);
+  if (old === neu) return null;
+  if (old.length <= DOC_SHOW && neu.length <= DOC_SHOW)
+    return 'text: "' + old + '" → "' + neu + '"';
+  let i = 0;
+  const limit = Math.min(old.length, neu.length);
+  while (i < limit && old[i] === neu[i]) i += 1;
+  let j = 0;
+  while (j < old.length - i && j < neu.length - i
+         && old[old.length - 1 - j] === neu[neu.length - 1 - j]) j += 1;
+  const window = text => {
+    let start = Math.max(0, i - 24);
+    let end = Math.min(text.length, (text.length - j) + 24);
+    if (end <= start) end = Math.min(text.length, start + DOC_SHOW);
+    let body = text.slice(start, end);
+    if (start) body = "…" + body;
+    if (end < text.length) body = body + "…";
+    if (body.length > DOC_SHOW) body = body.slice(0, DOC_SHOW - 1) + "…";
+    return body;
+  };
+  return 'text: "' + window(old) + '" → "' + window(neu) + '"';
+}
+
+// overview.py `field_detail`.
+function fieldDetail(oldEntry, newEntry) {
+  const oldF = snapshotFields(oldEntry), newF = snapshotFields(newEntry);
+  if (!oldF || !newF) return [];
+  const lines = [];
+  if (oldEntry[0] !== newEntry[0])
+    lines.push("renamed " + oldEntry[0] + " → " + newEntry[0]);
+  const text = textChange(oldF.doc || "", newF.doc || "");
+  if (text) lines.push(text);
+  const oldAttrs = oldF.attrs || {}, newAttrs = newF.attrs || {};
+  const names = Object.keys(oldAttrs);
+  for (const name of Object.keys(newAttrs))
+    if (!(name in oldAttrs)) names.push(name);
+  for (const name of names) {
+    const label = ATTR_LABELS[name] || name;
+    const oldV = Object.prototype.hasOwnProperty.call(oldAttrs, name) ? oldAttrs[name] : undefined;
+    const newV = Object.prototype.hasOwnProperty.call(newAttrs, name) ? newAttrs[name] : undefined;
+    if (oldV === newV) continue;
+    if (oldV === undefined) lines.push(label + " added (" + newV + ")");
+    else if (newV === undefined) lines.push(label + " removed (" + oldV + ")");
+    else lines.push(label + ': "' + showField(oldV, 60) + '" → "' + showField(newV, 60) + '"');
+  }
+  return lines;
+}
+
+function qualifiedOf(key, entry) {
+  const fields = snapshotFields(entry);
+  if (fields && fields.qualified) return fields.qualified;
+  if (typeof key === "string" && key.includes("::")) return key;
+  return "";
+}
+
+// overview.py `_match_pairs`: same key, else the qualified name a short
+// id records, so an older baseline still lines up.
+function matchPairs(old, cur) {
+  const pairs = {};
+  const used = new Set();
+  const take = (nk, ok) => {
+    if (nk in pairs || used.has(ok) || !(nk in cur) || !(ok in old)) return false;
+    pairs[nk] = ok;
+    used.add(ok);
+    return true;
+  };
+  for (const key of Object.keys(cur)) if (key in old) take(key, key);
+  const hitsFor = qualified => {
+    const found = [];
+    for (const ok of Object.keys(old)) {
+      if (used.has(ok)) continue;
+      if (ok === qualified || qualifiedOf(ok, old[ok]) === qualified) found.push(ok);
+    }
+    return found;
+  };
+  for (const nk of Object.keys(cur)) {
+    if (nk in pairs) continue;
+    const qualified = qualifiedOf(nk, cur[nk]);
+    if (!qualified) continue;
+    const hits = hitsFor(qualified);
+    if (hits.length === 1) take(nk, hits[0]);
+  }
+  return {
+    pairs,
+    added: Object.keys(cur).filter(key => !(key in pairs)),
+    removed: Object.keys(old).filter(key => !used.has(key)),
+  };
+}
+
 // Elements added, removed and changed between two snapshots
-// (`{id: [name, kind, hash, facts]}` from /api/overview), each with a
-// `context` (spec 0070). overview.py has the same comparison for a
-// baseline and for the report.
+// (`{key: [name, kind, hash, facts, fields]}` from /api/overview). The
+// key is a short id such as REQ-1 when the element has one. Each row
+// has a `context` (spec 0070) and, when both sides stored fields, a
+// `detail` (spec 0099). overview.py `diff` is the same comparison.
 function diffSnapshots(old, cur) {
   old = old || {};
   cur = cur || {};
   const placed = entry => (snapshotFacts(entry) || []).slice(0, CONTEXT_FACTS).join(", ");
-  const rows = (ids, source, context) => ids
-    .map(id => ({ id, name: source[id][0], kind: source[id][1],
-                  context: context(id) }))
+  const rows = (ids, source, make) => ids
+    .map(id => make(id, source))
     .sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1
       : a.name.toLowerCase() < b.name.toLowerCase() ? -1
       : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : 0));
+  const plain = (id, source, context) => {
+    const row = { id, name: source[id][0], kind: source[id][1], context };
+    return row;
+  };
+  const matched = matchPairs(old, cur);
   return {
-    added: rows(Object.keys(cur).filter(id => !(id in old)), cur,
-                id => placed(cur[id])),
-    removed: rows(Object.keys(old).filter(id => !(id in cur)), old,
-                  id => placed(old[id])),
-    changed: rows(Object.keys(cur).filter(
-      id => id in old && cur[id][2] !== old[id][2]), cur,
-      id => changeContext(snapshotFacts(old[id]), snapshotFacts(cur[id]))),
+    added: rows(matched.added, cur, (id, source) => plain(id, source, placed(cur[id]))),
+    removed: rows(matched.removed, old, (id, source) => plain(id, source, placed(old[id]))),
+    changed: rows(Object.keys(matched.pairs).filter(
+      id => cur[id][2] !== old[matched.pairs[id]][2]), cur, (id, source) => {
+      const oldId = matched.pairs[id];
+      let context = changeContext(snapshotFacts(old[oldId]), snapshotFacts(cur[id]));
+      const detail = fieldDetail(old[oldId], cur[id]);
+      if (detail.length && context === "details edited") context = "";
+      const row = plain(id, source, context);
+      if (detail.length) row.detail = detail;
+      return row;
+    }),
   };
 }
 
@@ -6784,7 +6926,7 @@ function changeRows(diff, expanded) {
   for (const [key, sign] of [["added", "+"], ["changed", "~"], ["removed", "−"]]) {
     for (const item of (diff && diff[key]) || [])
       all.push({ tone: key, sign, name: item.name, kind: item.kind, id: item.id,
-                 context: item.context || "" });
+                 context: item.context || "", detail: item.detail || [] });
   }
   if (all.length <= OVERVIEW_DIFF_ROWS) return all;
   if (expanded) {
@@ -6957,7 +7099,8 @@ function renderOverview() {
   const files = data.files || {};
   const facts = [];
   if (data.system && data.system.name)
-    facts.push("system " + shownName(data.system.name));
+    facts.push("system " + (typeof shownName === "function"
+      ? shownName(data.system.name) : data.system.name));
   if (typeof status.elements === "number")
     facts.push(countText(status.elements, "element", "elements"));
   facts.push(countText(views.length, "view", "views"));
@@ -7304,8 +7447,14 @@ function renderChanges(data, editable, now) {
     const line = ovEl("div", "ov-diff " + row.tone);
     line.appendChild(ovEl("span", "ov-sign", row.sign));
     const what = ovEl("span", "ov-what");
-    what.appendChild(ovEl("span", "ov-name", shownName(row.name)));
+    what.appendChild(ovEl("span", "ov-name",
+      typeof shownName === "function" ? shownName(row.name) : row.name));
     if (row.context) what.appendChild(ovEl("span", "ov-context", row.context));
+    if (row.detail && row.detail.length) {
+      const box = ovEl("div", "ov-detail");
+      for (const detail of row.detail) box.appendChild(ovEl("div", "", detail));
+      what.appendChild(box);
+    }
     line.appendChild(what);
     if (row.kind) line.appendChild(ovEl("span", "ov-kind", row.kind));
     list.appendChild(line);

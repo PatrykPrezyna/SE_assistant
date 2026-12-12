@@ -392,6 +392,7 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 
 ## Already shipped
 
+- **Nested connections and activity completion.** Specs 0096 and 0097. A connection through nested parts is drawn between those parts (REQ-PARSE-020, BUG-053). Define the interfaces stays open when the system context is empty, and the assistant's "activity complete / next" line waits until the team says the list is complete (REQ-ACTV-036, REQ-ASSIST-029, BUG-054).
 - **Legend.** REQ-VIEW-006.
 - **Activity diagram and direct editing.** Specs 0002 and 0006. The reason for a decision is FEAT-007.
 - **Dialect list.** NOTATION.md and FEATURES.md. Conformance work left is FEAT-018.
@@ -421,6 +422,7 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Chat open by default.** Spec 0052. The chat panel is open when the page opens (wider than a phone), and **Fit** fits the diagram to the canvas beside it (REQ-VIEW-041).
 - **Examples in the Projects menu.** Spec 0053. The **Example** button is gone; the **Projects** menu lists the examples under their own heading and is placed inside the window each time it opens (REQ-PROJ-009).
 - **What changed, in context and in full.** Spec 0070. Each row of the Overview's "What changed" list says where the element sits or which links it gained and lost, and "and N more" opens the whole list (REQ-VIEW-036).
+- **The model keeps what the team agreed.** Specs 0098 and 0099. A deferred need's reason is a comment in the SysML and the requirements table shows it (REQ-SYSREQ-006, REQ-VIEW-056). Verification, the success criterion, the rationale and the other specification fields are attributes on the requirement (REQ-SYSREQ-007). What changed matches an element with a short id by that id and names the fields that moved (REQ-VIEW-057). A requirement still traces to one need.
 - **No relationships in the doc text.** Spec 0071. A generated stakeholder or need description no longer repeats the category, the stakeholder, or the primary need that the model holds as relationships (REQ-ASSIST-026).
 - **Exploratory test fixes.** Spec 0041. Activity deletes keep the lane and a new lane defines its person once (REQ-ACT-006); the bars and the warnings banner stay clear of the tree (REQ-VIEW-021); dialogs keep what was typed and show why a value is refused (REQ-VIEW-022); views open in sight and new elements land on screen (REQ-VIEW-023, REQ-CTX-009); the detail sheet follows the stakeholder-to-requirement thread (REQ-VIEW-024). Still open from that test: the example no longer matches its tests (BUG-041), a regenerated view is saved over by the explorer's copy (BUG-042), the tree crowds a phone with Edit on, a context name is made an identifier without saying so, and Delete view removes a view a method owns.
 
