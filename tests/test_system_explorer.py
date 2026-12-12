@@ -389,6 +389,83 @@ class ConnectionParserTests(unittest.TestCase):
         labels = {edge["label"] for edge in edges_of(model, "connector")}
         self.assertEqual(labels, {"supplies flow (in)."})
 
+    def test_nested_connect_path_is_an_edge_between_the_parts(self):
+        # Spec 0096: driveSubsystem.torqueSensor ends on the sensor, not on
+        # the subsystem. A port after the last part stays on the label.
+        model = parse_sysml("""
+        package Bike {
+            part def TorqueSensor;
+            part def MotorController;
+            part def DriveSubsystem {
+                part torqueSensor : TorqueSensor;
+                part motorController : MotorController;
+            }
+            part def BatteryPack;
+            part def PowerSubsystem {
+                part batteryPack : BatteryPack;
+            }
+            part def BikeArchitecture {
+                part driveSubsystem : DriveSubsystem;
+                part powerSubsystem : PowerSubsystem;
+                connection torque connect driveSubsystem.torqueSensor
+                    to driveSubsystem.motorController {
+                    doc /* Torque (signal). */
+                }
+                connection current connect powerSubsystem.batteryPack.out
+                    to driveSubsystem.motorController.in;
+            }
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        conns = edges_of(model, "connector")
+        pairs = {(c["from"], c["to"], c["label"]) for c in conns}
+        self.assertIn(
+            ("Bike::TorqueSensor", "Bike::MotorController", "Torque (signal)."),
+            pairs,
+        )
+        self.assertIn(
+            ("Bike::DriveSubsystem::torqueSensor",
+             "Bike::DriveSubsystem::motorController", "Torque (signal)."),
+            pairs,
+        )
+        self.assertIn(
+            ("Bike::BatteryPack", "Bike::MotorController", "current · out · in"),
+            pairs,
+        )
+        ends = {end for edge in conns for end in (edge["from"], edge["to"])}
+        self.assertNotIn("Bike::DriveSubsystem", ends)
+        self.assertNotIn("Bike::PowerSubsystem", ends)
+        typed = next(c for c in conns if c["from"] == "Bike::TorqueSensor")
+        self.assertEqual(typed["fromUsage"], "Bike::DriveSubsystem::torqueSensor")
+        self.assertEqual(typed["toUsage"], "Bike::DriveSubsystem::motorController")
+
+    def test_three_level_connect_path_ends_on_the_innermost_part(self):
+        model = parse_sysml("""
+        package Bike {
+            part def Sensor;
+            part def Board {
+                part sensor : Sensor;
+            }
+            part def Drive {
+                part board : Board;
+            }
+            part def Pack;
+            part def Power {
+                part pack : Pack;
+            }
+            part def Whole {
+                part drive : Drive;
+                part power : Power;
+                connect drive.board.sensor to power.pack;
+            }
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        pairs = {(c["from"], c["to"]) for c in edges_of(model, "connector")}
+        self.assertIn(("Bike::Sensor", "Bike::Pack"), pairs)
+        self.assertIn(("Bike::Board::sensor", "Bike::Power::pack"), pairs)
+        self.assertNotIn(("Bike::Drive", "Bike::Power"), pairs)
+
 
 class UsageNodeTests(unittest.TestCase):
     """Every part usage is an element of its own (`Owner::role`), so two
@@ -2822,6 +2899,34 @@ class ViewRenderingTests(unittest.TestCase):
         views = {"v": self.make_view("V", ["TestPkg::BigMotor", "TestPkg::Chassis"])}
         with self.serve(views, "v") as srv:
             self.assertIn('class="edge connector"', dump_dom(srv.url))
+
+    def test_nested_connector_renders_between_the_parts_on_the_view(self):
+        # Spec 0096: the interconnections view lists the nested parts, not
+        # the subsystems the old resolver stopped on.
+        text = """
+        package Bike {
+            part def TorqueSensor;
+            part def MotorController;
+            part def DriveSubsystem {
+                part torqueSensor : TorqueSensor;
+                part motorController : MotorController;
+            }
+            part def BikeArchitecture {
+                part driveSubsystem : DriveSubsystem;
+                connect driveSubsystem.torqueSensor to driveSubsystem.motorController {
+                    doc /* Torque (signal). */
+                }
+            }
+        }
+        """
+        views = {"v": self.make_view(
+            "Interconnections",
+            ["Bike::TorqueSensor", "Bike::MotorController"])}
+        with self.serve(views, "v", text=text) as srv:
+            dom = dump_dom(srv.url)
+        self.assertEqual(self.names(dom), {"TorqueSensor", "MotorController"})
+        self.assertIn('class="edge connector"', dom)
+        self.assertIn("Torque (signal).", dom)
 
     def test_connector_edge_label_shown_even_though_other_labels_are_not(self):
         # unlike composition/typing/satisfy, a connector's label is its only
@@ -10339,6 +10444,107 @@ class SystemArchitectureTests(unittest.TestCase):
             self.assertEqual(state["status"], "done")
             self.assertTrue(state["interfaces"][2]["external"])
 
+    def test_empty_context_does_not_finish_the_interfaces(self):
+        """Spec 0097: no external entities does not meet the context rule.
+        context: none does, when the team says the system has none. A
+        context that names someone still has to be carried."""
+        payload = {
+            "system": "GreenhouseBox",
+            "subsystems": [
+                {"name": "Heater", "description": "Warms the air."},
+                {"name": "Controller", "description": "Switches the heater."},
+            ],
+            "interfaces": [
+                {"from": "Controller", "to": "Heater", "item": "Switching signal"},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._register(folder, payload)
+            missing = self.tool.execute(
+                "apply", folder, self.methodology, self.INTERFACES)
+            self.assertEqual(missing.code, 2)
+            self.assertIn("no external entities", missing.report)
+            state = self.tool.load_yaml_file(
+                folder / "process" / "interfaces_state.yaml")
+            self.assertEqual(state["status"], "open")
+            self._context(folder, [])
+            empty = self.tool.execute(
+                "apply", folder, self.methodology, self.INTERFACES)
+            self.assertEqual(empty.code, 2)
+            self.assertIn("no external entities", empty.report)
+            self._context(folder, [
+                {"name": "Gardener", "kind": "person",
+                 "interaction": "sets the temperature"},
+            ])
+            payload["context"] = "none"
+            self._register(folder, payload)
+            blocked = self.tool.execute(
+                "apply", folder, self.methodology, self.INTERFACES)
+            self.assertEqual(blocked.code, 2)
+            self.assertIn("interaction with Gardener", blocked.report)
+            self._context(folder, [])
+            done = self.tool.execute(
+                "apply", folder, self.methodology, self.INTERFACES)
+            self.assertEqual(done.code, 0, done.report)
+            state = self.tool.load_yaml_file(
+                folder / "process" / "interfaces_state.yaml")
+            self.assertEqual(state["status"], "done")
+
+    def test_nested_interfaces_are_edges_between_the_components(self):
+        """Spec 0096: apply writes a path through the subsystem, and the
+        parser draws that connection between the components on the view."""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._register(folder, {
+                "system": "GreenhouseBox",
+                "context": "none",
+                "subsystems": [
+                    {"name": "Drive", "description": "Turns the wheel.",
+                     "components": [
+                         {"name": "TorqueSensor", "description": "Reads torque."},
+                         {"name": "MotorController",
+                          "description": "Drives the motor."},
+                     ]},
+                    {"name": "Power", "description": "Stores energy.",
+                     "components": [
+                         {"name": "BatteryPack", "description": "Holds the cells."},
+                     ]},
+                ],
+                "interfaces": [
+                    {"from": "TorqueSensor", "to": "MotorController",
+                     "item": "Torque"},
+                    {"from": "BatteryPack", "to": "MotorController",
+                     "item": "Current"},
+                ],
+            })
+            result = self.tool.execute(
+                "apply", folder, self.methodology, self.INTERFACES)
+            self.assertEqual(result.code, 0, result.report)
+            text = (folder / "architecture.sysml").read_text(encoding="utf-8")
+            self.assertIn(
+                "connect drive.torqueSensor to drive.motorController", text)
+            self.assertIn(
+                "connect power.batteryPack to drive.motorController", text)
+            model, _paths = app_mod.load_folder(folder)
+            self.assertEqual(model["warnings"], [])
+            type_edges = sorted(
+                (e["from"], e["to"]) for e in edges_of(model, "connector")
+                if e["from"].count("::") == 1 and e["to"].count("::") == 1
+            )
+            self.assertEqual(type_edges, [
+                ("Architecture::BatteryPack", "Architecture::MotorController"),
+                ("Architecture::TorqueSensor", "Architecture::MotorController"),
+            ])
+            view = json.loads(
+                (folder / "views" / "interconnections.json").read_text(
+                    encoding="utf-8"))
+            self.assertEqual(set(view["elements"]), {
+                "Architecture::TorqueSensor",
+                "Architecture::MotorController",
+                "Architecture::BatteryPack",
+            })
+
     def test_missing_register_check_writes_nothing_and_apply_creates_a_template(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -16750,13 +16956,14 @@ def _e2e_scripted(messages, bound, tools=None, timeout=90, urlopen=None):
         return {"id": identifier, "name": name, "arguments": arguments}
 
     script = {
-        _E2E_ABOUT: [call("dsc", "description_apply", _E2E_DESCRIPTION)],
+        _E2E_ABOUT: [call("dsc", "description_apply",
+                          {**_E2E_DESCRIPTION, "complete": True})],
         _E2E_PEOPLE: [call("stk", "stakeholder_apply", _E2E_STAKEHOLDERS)],
         _E2E_BOUNDARY: [call("ctx", "context_apply", _E2E_CONTEXT)],
         _E2E_USE: [
             call(f"use{index}", "edit_activity", step)
             for index, step in enumerate(_E2E_SCENARIO)
-        ] + [call("scn", "scenarios_apply", {})],
+        ] + [call("scn", "scenarios_apply", {"complete": True})],
         _E2E_NEEDS: [call("nds", "needs_apply", _E2E_NEED_LIST)],
         _E2E_BENCH: [call("bch", "benchmark_apply", _E2E_PRODUCTS)],
         _E2E_SHALL: [call("req", "system_requirements_apply", _E2E_REQUIREMENTS)],
@@ -18477,6 +18684,119 @@ class LiveRunFindingTests(unittest.TestCase):
     def test_edge_probe_needs_a_rendered_page(self):
         self.assertFalse(edge_renders(None))
         self.assertFalse(edge_renders(str(Path(self.tmp.name) / "no-such-browser.exe")))
+
+
+class ActivityCompletionTests(unittest.TestCase):
+    """Spec 0097: the closing line waits until the team says the list is done."""
+
+    def settings(self, folder):
+        from assistant.config import load_settings
+        return load_settings(environ={
+            "ASSISTANT_BASE_URL": "https://example.test/v1",
+            "ASSISTANT_MODEL": "test-model",
+            "MODEL_FOLDER": str(folder),
+        }, files={})
+
+    def _reply(self, user, arguments, reply):
+        from assistant.server import chat_payload
+
+        def fake(messages, tools):
+            if not any(item["role"] == "tool" for item in messages):
+                return {"content": "", "tool_calls": [{
+                    "id": "1", "name": "stakeholder_apply",
+                    "arguments": arguments,
+                }]}
+            return {"content": reply, "tool_calls": []}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            _describe(tmp)
+            payload = chat_payload(
+                {"messages": [{"role": "user", "content": user}]},
+                self.settings(Path(tmp)), fake)
+        self.assertEqual(payload["error"], "", payload)
+        return payload["messages"][-1]["content"]
+
+    def test_closing_line_only_when_the_team_confirms(self):
+        # One stakeholder already meets the exit rules. That is not the end
+        # of the list, and a question mark that is not the last character
+        # is not the assistant still asking.
+        people = {"system": "GreenhouseBox", "stakeholders": [
+            {"name": "Gardener", "category": "customer"}]}
+        quiet = self._reply(
+            "The gardener uses it.", people,
+            "Gardener is on the diagram. Tell me who else has a stake.")
+        self.assertNotIn("is complete", quiet)
+        mid = self._reply(
+            "The gardener uses it.", people,
+            "Is there anyone else? Tell me.")
+        self.assertNotIn("is complete", mid)
+        finished = self._reply(
+            "The gardener uses it.", {**people, "complete": True},
+            "Gardener is on the diagram. That is the whole list.")
+        self.assertIn("Identify stakeholders is complete", finished)
+        self.assertIn("Next is Define the system context", finished)
+        said = self._reply(
+            "That list is complete.", people,
+            "Gardener is on the diagram.")
+        self.assertIn("Identify stakeholders is complete", said)
+
+    def test_prompt_and_every_apply_name_complete(self):
+        from assistant.agent import system_message, tools_for
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self.settings(Path(tmp))
+            content = system_message(settings)["content"]
+            tools = tools_for(settings.methodology)
+        self.assertIn("complete set to true", content)
+        self.assertIn("Pass complete as true only when the team", content)
+        applies = [
+            tool for tool in tools if tool["function"]["name"].endswith("_apply")
+        ]
+        self.assertGreaterEqual(len(applies), 8)
+        for tool in applies:
+            name = tool["function"]["name"]
+            prop = tool["function"]["parameters"]["properties"]["complete"]
+            self.assertEqual(prop["type"], "boolean", name)
+        interfaces = next(
+            tool for tool in applies
+            if tool["function"]["name"] == "interfaces_apply")
+        self.assertEqual(
+            interfaces["function"]["parameters"]["properties"]["context"]["enum"],
+            ["none"])
+
+    def test_context_none_through_the_apply_tool(self):
+        from assistant.tools import run_tool
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            settings = self.settings(folder)
+            run_tool("decomposition_apply", {"subsystems": [
+                {"name": "Heater", "description": "Warms the air."},
+                {"name": "Controller", "description": "Switches the heater."},
+            ]}, settings)
+            open_report = run_tool("interfaces_apply", {"interfaces": [
+                {"from": "Controller", "to": "Heater", "item": "Switching signal"},
+            ]}, settings)
+            self.assertIn("Status: open", open_report)
+            self.assertIn("no external entities", open_report)
+            done = run_tool("interfaces_apply", {
+                "interfaces": [
+                    {"from": "Controller", "to": "Heater", "item": "Switching signal"},
+                ],
+                "context": "none",
+                "complete": True,
+            }, settings)
+            self.assertIn("Status: done", done)
+            self.assertNotIn("Rejected", done)
+            saved = (folder / "process" / "architecture.yaml").read_text(
+                encoding="utf-8")
+            self.assertIn("context: none", saved)
+            self.assertNotIn("complete:", saved)
+            run_tool("decomposition_apply", {"subsystems": [
+                {"name": "Heater", "description": "Warms the air."},
+                {"name": "Controller", "description": "Switches the heater."},
+            ]}, settings)
+            kept = (folder / "process" / "architecture.yaml").read_text(
+                encoding="utf-8")
+            self.assertIn("context: none", kept)
 
 
 @unittest.skipUnless(shutil.which("git"), "git not found; skipping cloud tests")

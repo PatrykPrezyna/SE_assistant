@@ -392,6 +392,7 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 
 ## Already shipped
 
+- **Nested connections and activity completion.** Specs 0096 and 0097. A connection through nested parts is drawn between those parts (REQ-PARSE-020, BUG-053). Define the interfaces stays open when the system context is empty, and the assistant's "activity complete / next" line waits until the team says the list is complete (REQ-ACTV-036, REQ-ASSIST-029, BUG-054).
 - **Legend.** REQ-VIEW-006.
 - **Activity diagram and direct editing.** Specs 0002 and 0006. The reason for a decision is FEAT-007.
 - **Dialect list.** NOTATION.md and FEATURES.md. Conformance work left is FEAT-018.

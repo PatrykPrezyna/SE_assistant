@@ -96,6 +96,10 @@ def _run_tool(name, arguments, settings):
         # that passes only a method switches and regenerates from the
         # register already saved.
         arguments = dict(arguments)
+        # complete is the team's "the list is finished" signal (spec 0097).
+        # It is not register data, and a call that passes only complete
+        # regenerates from the register already saved.
+        arguments.pop("complete", None)
         method = arguments.pop("method", None)
         if method is not None and not isinstance(method, str):
             return "Rejected: method must be the id of one of the activity's methods."
@@ -476,6 +480,8 @@ def _write_subsystems(arguments, settings):
             interfaces.append(interface)
     register = {"subsystems": subsystems if subsystems is not None else [],
                 "interfaces": interfaces}
+    if _context_note(existing):
+        register["context"] = "none"
     system = arguments.get("system") or existing.get("system")
     if isinstance(system, str) and system.strip():
         register = {"system": system.strip(), **register}
@@ -509,7 +515,17 @@ def _write_interfaces(arguments, settings):
         interfaces = raw
     register = dict(existing)
     register["interfaces"] = interfaces if interfaces is not None else []
+    if _context_note(arguments):
+        register["context"] = "none"
     return _validate_architecture(module, register, settings)
+
+
+def _context_note(arguments):
+    """True when a call or a saved register says the system has no context."""
+    if not isinstance(arguments, dict):
+        return False
+    note = arguments.get("context")
+    return isinstance(note, str) and note.strip().lower() == "none"
 
 
 def _validate_architecture(module, register, settings):

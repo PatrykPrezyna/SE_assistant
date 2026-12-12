@@ -139,6 +139,11 @@ Relationships extracted as edges:
   in the block definition diagram whenever both defs are members of the
   active View, same as any other edge — build a View containing the
   connected part defs to see them; no separate diagram type is needed.
+  A dotted path is followed through every nested part usage
+  (`driveSubsystem.torqueSensor` ends on the sensor, not on the subsystem
+  the first segment names). A segment after the last part stays the port
+  name on the label (`powerSubsystem.batteryPack.out`). Spec 0096,
+  REQ-PARSE-020.
 
 ### Usage nodes — one element per part usage
 
@@ -156,10 +161,11 @@ besides the owner→def composition edge, every part usage also gets:
   Canvas fill and tree-dot color match `part def` (no usage tint).
 - a **composition** edge owner → usage node (unlabeled — the node itself
   carries the role name) and a **typing** edge usage node → def.
-- for a `connect`/`connection` between two roles of the same owner, a
-  second **connector** edge between the two usage nodes, alongside the
-  def-level one. This is the only way to tell the ends apart when both
-  roles have the same type (a def-level self-loop otherwise).
+- for a `connect`/`connection`, a second **connector** edge between the
+  two usage nodes at the ends of the path, alongside the def-level one.
+  A nested path uses the innermost usages (`DriveSubsystem::torqueSensor`),
+  not the first segment. This is the only way to tell the ends apart when
+  both roles have the same type (a def-level self-loop otherwise).
 
 Both levels coexist, and a View picks whichever it wants:
 
@@ -2199,7 +2205,11 @@ interfaces: `each-subsystem-connected` (every subsystem has at least one
 interface, its own or one of its components') and
 `each-context-interaction-assigned` (every entity of the context that
 has an interaction line appears in an interface with a subsystem or
-component). A folder without a context register has nothing to assign.
+component). A folder with no system context, or a context with no
+external entities, does not meet this rule (spec 0097, REQ-ACTV-036).
+The team records `context: none` on the architecture register when the
+system really has none; `interfaces_apply` takes that as `context`. A
+context that does name entities is still checked, note or not.
 A gap leaves the activity open and still writes the model. A name that
 is already a part def in another file, or the name of a requirement, a
 need, or any other definition there (spec 0067; the report suggests
@@ -2360,9 +2370,14 @@ whole list once more and ends without a question. For a scenario,
 `scenarios_apply` runs right after the use case is added, so its
 activity view exists, and each confirmed step appears on it. The
 explorer's closing line ("… is complete. Please read the diagram …
-Next is …") is left out of a reply that ends with a question, because
-a list can meet its exit rules after its first entry while the
-assistant still asks for more; the move-on chip is still offered first.
+Next is …") is added only when that apply reports Status: done and the
+team has confirmed the list is complete: the apply's `complete`
+argument is true, or the team's last message says so (complete, that's
+all, move on, done). A reply that ends with a question does not get the
+line. Status: done by itself is the exit rules, which a list can meet
+after its first entry while the assistant is still asking (spec 0097,
+REQ-ASSIST-029). The move-on chip is still offered when the activity's
+state becomes done.
 
 **Transcript.** The conversation is stored in the browser's
 `localStorage`, not in the model folder. The key is

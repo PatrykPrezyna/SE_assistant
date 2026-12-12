@@ -1184,13 +1184,32 @@ def parse_models(texts, names=None):
                 role_usages_by_owner.setdefault(e["from"], {})[e["label"]] = (
                     e["usageId"]
                 )
+    def _end(owner, path):
+        """(type id, usage id, port rest) for one end of a connect path.
+
+        Walk every segment that names a part usage of the current type
+        (`driveSubsystem.torqueSensor` ends on the sensor, not on the
+        subsystem). A segment that is not a part is the port name
+        (`pump.out`, or `drive.sensor.out`). The first segment must be a
+        part of the owner, or the end does not resolve.
+        """
+        type_id, usage_id = owner, None
+        segments = [segment for segment in (path or "").split(".") if segment]
+        if not segments:
+            return None, None, ""
+        for index, role in enumerate(segments):
+            types = role_types_by_owner.get(type_id, {})
+            if role not in types:
+                if index == 0:
+                    return None, None, ""
+                return type_id, usage_id, ".".join(segments[index:])
+            usage_id = role_usages_by_owner.get(type_id, {}).get(role)
+            type_id = types[role]
+        return type_id, usage_id, ""
+
     for c in connections:
-        role_types = role_types_by_owner.get(c["owner"], {})
-        role_usages = role_usages_by_owner.get(c["owner"], {})
-        from_role, _, from_rest = c["from"].partition(".")
-        to_role, _, to_rest = c["to"].partition(".")
-        from_id = role_types.get(from_role)
-        to_id = role_types.get(to_role)
+        from_id, from_usage, from_rest = _end(c["owner"], c["from"])
+        to_id, to_usage, to_rest = _end(c["owner"], c["to"])
         if not (from_id and to_id):
             continue
         doc = (c.get("doc") or "").strip()
@@ -1202,8 +1221,6 @@ def parse_models(texts, names=None):
         # usage nodes — each only renders when both of its endpoints are in
         # the View, and the viewer drops the type-level one when the
         # usage-level one is also on the diagram
-        from_usage = role_usages.get(from_role)
-        to_usage = role_usages.get(to_role)
         edge = {"kind": "connector", "from": from_id, "to": to_id, "label": label}
         if from_usage and to_usage:
             edge["fromUsage"] = from_usage

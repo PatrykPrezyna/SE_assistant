@@ -181,6 +181,20 @@ variable; the value is never written into the repo.
 
 ## Fixed
 
+### BUG-053 — Interconnections showed the parts and none of the connections
+
+- **Status:** fixed
+- **Description:** A `connect` path such as `driveSubsystem.torqueSensor` was resolved only at the first segment, so every connection ended on the subsystem. The interconnections view lists the nested parts, not those subsystems, and drew no lines. The path is now followed through each nested part usage. A port name after the last part stays on the label.
+- **Requirements:** REQ-PARSE-020, REQ-ACTV-029
+- **Source:** specs/0096
+
+### BUG-054 — An activity said it was complete while the team was still adding entries
+
+- **Status:** fixed
+- **Description:** Define the interfaces was done with an empty system context, because the context rule passed when nothing was left unassigned. Identify stakeholders announced "complete … Next is …" after the first stakeholder: one stakeholder meets the exit rule, and the closing line was added whenever the reply did not end with a question mark. An empty context now keeps the activity open unless the register says `context: none`. The closing line is added only when the apply reports Status: done and the team confirmed the list (`complete: true` on the apply, or their last message).
+- **Requirements:** REQ-ACTV-036, REQ-ASSIST-029
+- **Source:** specs/0097
+
 Found by the exploratory test of spec 0041, and fixed there.
 
 ### BUG-043 — Deleting a lane's only step left a perform of it in the file
