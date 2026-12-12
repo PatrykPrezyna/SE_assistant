@@ -773,6 +773,11 @@ ACTIVITIES = [
   in one line that it cannot be verified yet, and why.
 - A need that is not a system requirement yet needs an explicit deferred
   reason. Do not leave it untraced, and do not invent the reason.
+- A requirement traces to one need. When its text or its name changes,
+  keep the same requirement id.
+- Apply writes a deferred reason into the model as a comment about that
+  need, and writes the verification method, success criterion, rationale
+  and the other specification fields into the requirement.
 - Call system_requirements_apply as soon as the team confirms a
   requirement, with every requirement confirmed so far.
 - Use system_requirements_check to see open exit rules and hints. A hint

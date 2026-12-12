@@ -241,6 +241,45 @@ class ParserTests(unittest.TestCase):
         text = json.dumps(self.model)
         self.assertNotIn("stall torque", text)
 
+    def test_deferred_comment_about_a_need_is_kept(self):
+        # Spec 0098: `comment Name about X /* Deferred: reason */` is the
+        # reason a need has no requirement, not a comment that is thrown away.
+        model = parse_sysml("""
+        package P {
+            requirement <'NEED-5'> Fits;
+            comment DeferredNeed5 about Fits /* Deferred: Already covered by REQ-1. */
+            comment Note1 about Fits /* Just a note. */
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        need = next(n for n in model["nodes"] if n["name"] == "Fits")
+        self.assertEqual(need["deferred"], "Already covered by REQ-1.")
+        missing = parse_sysml("""
+        package P {
+            requirement <'NEED-1'> Warm;
+            comment DeferredNeed9 about Missing /* Deferred: No such need. */
+        }
+        """)
+        self.assertTrue(any("unresolved comment target 'Missing'" in w
+                            for w in missing["warnings"]))
+
+    def test_quoted_attribute_on_a_requirement_keeps_punctuation(self):
+        # A `;` or a brace inside the quotes is part of the value.
+        model = parse_sysml("""
+        package P {
+            requirement <'REQ-1'> Limit {
+                attribute verificationMethod = "test";
+                attribute rationale = "Stop; keep {the} brace.";
+            }
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        node = next(n for n in model["nodes"] if n["name"] == "Limit")
+        self.assertEqual(node["attributes"], [
+            'verificationMethod = "test"',
+            'rationale = "Stop; keep {the} brace."',
+        ])
+
     def test_satisfy_edge_resolves_requirement_short_name(self):
         sats = edges_of(self.model, "satisfy")
         self.assertEqual(
@@ -5918,7 +5957,12 @@ class OverviewProgressTests(unittest.TestCase):
                          {"Motor": "part of Fan", "Calm": "need of Owner"})
         self.assertEqual({r["name"]: r["context"] for r in result["changed"]}, {
             "Fan": "now has part motor, no longer satisfies Noise",
-            "NoiseTest": "details edited"})
+            "NoiseTest": ""})
+        # the text itself is the detail; "details edited" is only the
+        # fallback when the snapshot has no fields (spec 0099)
+        noise = next(r for r in result["changed"] if r["name"] == "NoiseTest")
+        self.assertEqual(noise["detail"],
+                         ['text: "" → "Measured at one metre."'])
         # many links moved: two, then a count
         self.assertEqual(overview_mod.change_context(
             ["a", "b"], ["c", "d", "e"]),
@@ -5931,6 +5975,102 @@ class OverviewProgressTests(unittest.TestCase):
                          {"Fan": "has part motor", "NoiseTest": "verifies Noise"})
         self.assertEqual({r["name"]: r["context"] for r in result["added"]},
                          {"Motor": "part of Fan", "Calm": "need of Owner"})
+
+    def _requirement(self, name, short, doc, attrs=None):
+        node = {
+            "id": "SystemRequirements::" + name,
+            "name": name,
+            "kind": "requirement",
+            "shortName": short,
+            "doc": doc,
+            "attributes": ["%s = \"%s\"" % (key, value)
+                           for key, value in (attrs or {}).items()],
+        }
+        return {"nodes": [node], "edges": []}
+
+    def test_a_renamed_requirement_is_one_change_with_field_detail(self):
+        # Spec 0099: REQ-1 stays, so a rename plus a dropped test method
+        # is one changed row, not one added and one removed.
+        before = overview_mod.snapshot(self._requirement(
+            "MotorCutOffAt25KmH", "REQ-1",
+            "The motor shall cut off at 25 km/h.",
+            {"verificationMethod": "test", "successCriterion": "EN 15194"}))
+        after_model = self._requirement(
+            "MotorCutOffAt45KmH", "REQ-1",
+            "The motor shall cut off at 45 km/h.",
+            {})
+        after = overview_mod.snapshot(after_model)
+        self.assertIn("REQ-1", before)
+        self.assertNotIn("SystemRequirements::MotorCutOffAt25KmH", before)
+        result = overview_mod.diff(before, after)
+        self.assertEqual(result["added"], [])
+        self.assertEqual(result["removed"], [])
+        self.assertEqual(len(result["changed"]), 1)
+        row = result["changed"][0]
+        self.assertEqual(row["id"], "REQ-1")
+        self.assertEqual(row["name"], "MotorCutOffAt45KmH")
+        self.assertEqual(row["detail"], [
+            "renamed MotorCutOffAt25KmH → MotorCutOffAt45KmH",
+            'text: "The motor shall cut off at 25 km/h." → '
+            '"The motor shall cut off at 45 km/h."',
+            "verification method removed (test)",
+            "success criterion removed (EN 15194)",
+        ])
+        # an element with no short id is still matched by its qualified name
+        plain = {"nodes": [{"id": "P::Fan", "name": "Fan", "kind": "part def"}],
+                 "edges": []}
+        renamed = {"nodes": [{"id": "P::Blower", "name": "Blower", "kind": "part def"}],
+                   "edges": []}
+        fallen = overview_mod.diff(overview_mod.snapshot(plain),
+                                   overview_mod.snapshot(renamed))
+        self.assertEqual([r["name"] for r in fallen["added"]], ["Blower"])
+        self.assertEqual([r["name"] for r in fallen["removed"]], ["Fan"])
+        from system_explorer import report_pptx
+        slide = report_pptx._changes_slide({
+            "changes": result,
+            "since": {"name": "Review", "at": "2026-12-01T00:00:00Z"},
+        })
+        deck = slide.xml()
+        self.assertIn("renamed MotorCutOffAt25KmH", deck)
+        self.assertIn("verification method removed (test)", deck)
+
+    def test_an_old_baseline_still_loads_and_lines_up(self):
+        # A snapshot from before spec 0099 is keyed by qualified name and
+        # has no fields. An unchanged element is not added and removed.
+        # A text edit with no stored fields falls back to "details edited".
+        current = self._requirement(
+            "MotorCutOffAt25KmH", "REQ-1",
+            "The motor shall cut off at 25 km/h.",
+            {"verificationMethod": "test"})
+        fresh = overview_mod.snapshot(current)
+        legacy = {}
+        for entry in fresh.values():
+            legacy[entry[4]["qualified"]] = entry[:4]
+        self.assertEqual(
+            overview_mod.diff(legacy, fresh),
+            {"added": [], "removed": [], "changed": []})
+        edited = overview_mod.snapshot(self._requirement(
+            "MotorCutOffAt25KmH", "REQ-1",
+            "The motor shall cut off at 45 km/h.",
+            {"verificationMethod": "test"}))
+        result = overview_mod.diff(legacy, edited)
+        self.assertEqual(result["added"], [])
+        self.assertEqual(result["removed"], [])
+        self.assertEqual(result["changed"][0]["context"], "details edited")
+        self.assertNotIn("detail", result["changed"][0])
+        # three items, from before the facts were stored, still compare
+        older = {key: value[:3] for key, value in legacy.items()}
+        result = overview_mod.diff(older, fresh)
+        self.assertEqual(result["added"], [])
+        self.assertEqual(result["removed"], [])
+        self.assertEqual(result["changed"], [])
+        # a real replacement, with a new short id, stays add and remove
+        replaced = overview_mod.snapshot(self._requirement(
+            "MotorCutOffAt45KmH", "REQ-2",
+            "The motor shall cut off at 45 km/h."))
+        result = overview_mod.diff(fresh, replaced)
+        self.assertEqual([r["id"] for r in result["added"]], ["REQ-2"])
+        self.assertEqual([r["id"] for r in result["removed"]], ["REQ-1"])
 
     def test_baseline_keeps_the_state_and_changes_are_told_against_it(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -6237,6 +6377,80 @@ class OverviewProgressPageTests(unittest.TestCase):
             "Needs with a requirement: 4 of 5 (was 0 of 5)",
             "Model warnings: 0 (was 2)"])
         self.assertEqual(got["noDeltas"], [])
+
+    def test_the_javascript_diff_matches_the_python_diff(self):
+        """Spec 0099: the page's diffSnapshots and overview.diff agree."""
+        def requirement(name, short, doc, attrs=None):
+            return {"nodes": [{
+                "id": "SystemRequirements::" + name,
+                "name": name,
+                "kind": "requirement",
+                "shortName": short,
+                "doc": doc,
+                "attributes": ['%s = "%s"' % (key, value)
+                               for key, value in (attrs or {}).items()],
+            }], "edges": []}
+
+        before = overview_mod.snapshot(requirement(
+            "MotorCutOffAt25KmH", "REQ-1",
+            "The motor shall cut off at 25 km/h.",
+            {"verificationMethod": "test", "successCriterion": "EN 15194"}))
+        after = overview_mod.snapshot(requirement(
+            "MotorCutOffAt45KmH", "REQ-1",
+            "The motor shall cut off at 45 km/h."))
+        py = overview_mod.diff(before, after)
+        got = run_js(
+            self.PURE_JS,
+            "diffSnapshots(%s, %s)" % (json.dumps(before), json.dumps(after)),
+        )
+        self.assertEqual(got, py)
+        # an older baseline, keyed by the qualified name and without fields
+        legacy = {entry[4]["qualified"]: entry[:4] for entry in before.values()}
+        same = overview_mod.diff(legacy, before)
+        got = run_js(
+            self.PURE_JS,
+            "diffSnapshots(%s, %s)" % (json.dumps(legacy), json.dumps(before)),
+        )
+        self.assertEqual(same, {"added": [], "removed": [], "changed": []})
+        self.assertEqual(got, same)
+
+    def test_a_change_shows_its_detail_lines(self):
+        """Spec 0099: the What changed list prints the field lines."""
+        code = viewer_js("function snapshotFacts(entry)", "function setBaseline")
+        before = {
+            "REQ-1": ["MotorCutOffAt25KmH", "requirement", "aaa", [], {
+                "doc": "The motor shall cut off at 25 km/h.",
+                "attrs": {"verificationMethod": "test"},
+                "qualified": "SystemRequirements::MotorCutOffAt25KmH",
+            }],
+        }
+        after = {
+            "REQ-1": ["MotorCutOffAt45KmH", "requirement", "bbb", [], {
+                "doc": "The motor shall cut off at 45 km/h.",
+                "attrs": {},
+                "qualified": "SystemRequirements::MotorCutOffAt45KmH",
+            }],
+        }
+        setup = "\n".join([
+            "let overviewSince = 'visit';",
+            "let overviewChangesAll = false;",
+            "let overviewVisit = { prev: { at: Date.parse('2026-12-01T00:00:00Z'),"
+            " snapshot: %s, status: {} } };" % json.dumps(before),
+            "function agoText() { return '2 days ago'; }",
+            "function overviewTiles() { return []; }",
+            code,
+            "document.body.insertAdjacentHTML('beforeend',"
+            " '<div id=\"ovChangeBar\"></div><div id=\"ovChangeList\"></div>');",
+            "renderChanges({ snapshot: %s, baselines: [], status: {} }, false,"
+            " Date.parse('2026-12-12T12:00:00Z'));" % json.dumps(after),
+        ])
+        text = run_js(setup, "document.getElementById('ovChangeList').textContent")
+        self.assertIn("MotorCutOffAt45KmH", text)
+        self.assertIn("renamed MotorCutOffAt25KmH → MotorCutOffAt45KmH", text)
+        self.assertIn("25 km/h", text)
+        self.assertIn("45 km/h", text)
+        self.assertIn("verification method removed (test)", text)
+        self.assertNotIn("1 added", text)
 
     def test_history_rows_and_method_rows(self):
         got = run_js(self.PURE_JS, """(() => {
@@ -8604,6 +8818,13 @@ class SystemRequirementsTests(unittest.TestCase):
         by_short = {node["shortName"]: node for node in model["nodes"] if node.get("shortName")}
         self.assertEqual(by_short["REQ-1"]["id"], "SystemRequirements::SetTemperatureInTheField")
         self.assertIn("shall store that temperature", by_short["REQ-1"]["doc"])
+        needs = {node["shortName"]: node for node in model["nodes"]
+                 if (node.get("shortName") or "").startswith("NEED")}
+        self.assertEqual(
+            needs["NEED-7"]["deferred"],
+            "Access for maintenance is settled with the mechanical design.",
+        )
+        self.assertNotIn("deferred", needs["NEED-1"])
         self.assertEqual(
             [(edge["from"], edge["to"], edge["label"]) for edge in edges_of(model, "derive")],
             [
@@ -8687,9 +8908,84 @@ class SystemRequirementsTests(unittest.TestCase):
             self.assertEqual(result.code, 0)
             text = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
             self.assertNotIn("requirement <'REQ-2'>", text)
+            self.assertIn(
+                "comment DeferredNeed2 about Steady "
+                "/* Deferred: The team has not agreed a threshold. */",
+                text,
+            )
             state = (folder / "process" / "system_requirements_state.yaml").read_text(encoding="utf-8")
             self.assertIn("The team has not agreed a threshold.", state)
             self.assertIn("status: done", state)
+            model = parse_models(
+                [(folder / name).read_text(encoding="utf-8")
+                 for name in ("stakeholder_needs.sysml", "system_requirements.sysml")],
+                ["stakeholder_needs.sysml", "system_requirements.sysml"],
+            )
+            self.assertEqual(model["warnings"], [])
+            need = next(n for n in model["nodes"] if n.get("shortName") == "NEED-2")
+            self.assertEqual(need["deferred"], "The team has not agreed a threshold.")
+
+    def test_specification_fields_are_written_into_the_requirement(self):
+        # Spec 0098: verification, the success criterion and the rationale
+        # are in the SysML, and an older register with only need/text still applies.
+        # A requirement still traces to one need.
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._needs(Path(tmp))
+            self._register(folder, [{
+                "id": "REQ-1",
+                "name": "MotorCutOffAt45KmH",
+                "need": "NEED-1",
+                "text": "When speed exceeds 45 km/h, the bike shall cut motor power.",
+                "kind": "performance",
+                "verification": "test",
+                "criterion": "A bench run crosses 45 km/h.",
+                "rationale": 'The EN 15194 test no longer applies; keep the limit.',
+                "metric": "Speed",
+                "unit": "km/h",
+                "marginal": "45",
+                "ideal": "45",
+            }])
+            result = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(result.code, 0, result.report)
+            text = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
+            self.assertIn('attribute verificationMethod = "test";', text)
+            self.assertIn('attribute successCriterion = "A bench run crosses 45 km/h.";', text)
+            self.assertIn(
+                'attribute rationale = "The EN 15194 test no longer applies; keep the limit.";',
+                text,
+            )
+            self.assertIn('attribute kind = "performance";', text)
+            self.assertEqual(text.count("#derivation connection"), 1)
+            model = parse_models(
+                [(folder / name).read_text(encoding="utf-8")
+                 for name in ("stakeholder_needs.sysml", "system_requirements.sysml")],
+                ["stakeholder_needs.sysml", "system_requirements.sysml"],
+            )
+            self.assertEqual(model["warnings"], [])
+            req = next(n for n in model["nodes"] if n.get("shortName") == "REQ-1")
+            self.assertIn('verificationMethod = "test"', req["attributes"])
+            self.assertIn(
+                'rationale = "The EN 15194 test no longer applies; keep the limit."',
+                req["attributes"],
+            )
+            # the same folder with the fields omitted writes no attributes
+            self._register(folder, [{
+                "id": "REQ-1",
+                "name": "MotorCutOffAt45KmH",
+                "need": "NEED-1",
+                "text": "When speed exceeds 45 km/h, the bike shall cut motor power.",
+            }])
+            again = self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual(again.code, 0, again.report)
+            plain = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
+            self.assertNotIn("attribute ", plain)
+            self.assertIn("requirement <'REQ-1'> MotorCutOffAt45KmH", plain)
+
+    def test_prompt_keeps_one_need_and_names_the_model_fields(self):
+        text = (self.root / "src" / "assistant" / "activities.py").read_text(encoding="utf-8")
+        self.assertIn("A requirement traces to one need.", text)
+        self.assertIn("comment about that", text)
+        self.assertIn("verification method, success criterion, rationale", text)
 
     def test_bad_need_does_not_write(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -13563,6 +13859,41 @@ class RequirementsTableTests(unittest.TestCase):
         ])
         got = run_js(setup, "[onTable, document.body.classList.contains('sheet')]")
         self.assertEqual(got, [False, True])
+
+    def test_a_deferred_need_shows_its_reason(self):
+        # Spec 0098: the empty row says why the need was deferred.
+        model = parse_sysml("""
+        package Req {
+            part def Cyclist;
+            requirement <'NEED-5'> Fits {
+                doc /* Fits with other cyclists. */
+                stakeholder cyclist : Cyclist;
+            }
+            comment DeferredNeed5 about Fits /* Deferred: Already covered by the speed limit. */
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        need = next(n for n in model["nodes"] if n["shortName"] == "NEED-5")
+        self.assertEqual(need["deferred"], "Already covered by the speed limit.")
+        code = viewer_js("function reqSortKey(n)",
+                         "// validation warnings from the parser")
+        setup = "\n".join([
+            'document.body.insertAdjacentHTML("beforeend", \'<div id="reqTable"></div>\');',
+            "let model = %s;" % json.dumps(model),
+            "let mode = 'bdd', selection = null;",
+            "let activeView = { id: 'system-requirements', name: 'System requirements',"
+            " elements: ['Req::Fits'] };",
+            "function isRequirementsTableView() { return true; }",
+            "function applySelection() {}",
+            "function hideSheet() {}",
+            "function clearSelection() {}",
+            "function selectNode() {}",
+            code,
+            "renderReqTable();",
+        ])
+        text = run_js(setup, "document.getElementById('reqTable').textContent")
+        self.assertIn("Deferred: Already covered by the speed limit.", text)
+        self.assertNotIn("No requirement is derived from this need yet.", text)
 
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")

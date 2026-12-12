@@ -67,4 +67,6 @@ package SystemRequirements {
         end #original ::> StopWithoutDelay;
         end #derive ::> StopOnCommand;
     }
+
+    comment DeferredNeed7 about ReachWearParts /* Deferred: Access for maintenance is settled with the mechanical design. */
 }

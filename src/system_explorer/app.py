@@ -71,6 +71,68 @@ def _extract_docs(text, docs):
     return re.sub(r"\bdoc\s*/\*(.*?)\*/", repl, text, flags=re.S)
 
 
+# `comment Name about Target /* body */` — the body would otherwise be
+# stripped with every other block comment. Spec 0098 keeps a deferred
+# need's reason this way.
+_ABOUT_COMMENT = re.compile(
+    r"\bcomment\s+(\w+)\s+about\s+(?:'([^']+)'|([A-Za-z_][\w:.]*))\s*"
+    r"/\*(.*?)\*/\s*;?",
+    re.S,
+)
+# A double-quoted string, with backslash escapes. Hidden from the block
+# scanner so a `;`, `{`, or `}` inside an attribute value stays part of
+# the value (the quoted case of BUG-002).
+_QUOTED_STRING = re.compile(r'"((?:\\.|[^"\\])*)"', re.S)
+
+
+def _extract_about_comments(text, bodies):
+    """Replace `comment Name about Target /* body */` with a statement.
+
+    The body is kept in `bodies` and the statement points at it with
+    `§N§`, the same trick `_extract_docs` uses, so `_strip_comments`
+    does not drop the reason.
+    """
+
+    def repl(match):
+        body = re.sub(r"\s+", " ", match.group(4)).strip()
+        bodies.append(body)
+        target = match.group(2) or match.group(3)
+        return (
+            f"comment {match.group(1)} about {target} §{len(bodies) - 1}§;"
+        )
+
+    return _ABOUT_COMMENT.sub(repl, text)
+
+
+def _protect_strings(text, strings):
+    """Replace each double-quoted string with a placeholder of the same role."""
+
+    def repl(match):
+        strings.append(match.group(1))
+        return f'"§{len(strings) - 1}§"'
+
+    return _QUOTED_STRING.sub(repl, text)
+
+
+def _restore_strings(text, strings):
+    def repl(match):
+        index = int(match.group(1))
+        if index >= len(strings):
+            return match.group(0)
+        return '"' + strings[index] + '"'
+
+    return re.sub(r'"§(\d+)§"', repl, text)
+
+
+def _restore_tree(blocks, strings):
+    if not strings:
+        return
+    for block in blocks or []:
+        block["header"] = _restore_strings(block.get("header") or "", strings)
+        if block.get("children"):
+            _restore_tree(block["children"], strings)
+
+
 def _strip_comments(text):
     # newlines inside block comments are kept so brace warnings report the
     # line numbers of the original source
@@ -78,6 +140,15 @@ def _strip_comments(text):
         r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S
     )
     return re.sub(r"//[^\n]*", "", text)
+
+
+def _deferred_reason(body):
+    """The reason from a comment body `Deferred: …`, or None."""
+    text = (body or "").strip()
+    if not text.lower().startswith("deferred:"):
+        return None
+    reason = text.split(":", 1)[1].strip()
+    return reason or None
 
 
 def _parse_blocks(text, warn=None):
@@ -168,6 +239,10 @@ RE_ATTR = re.compile(
     r"(?:\s+default\s+(.+?)|\s*=\s*(.+?))?$"
 )
 RE_DOC = re.compile(r"^doc\s+§(\d+)§$")
+# The statement `_extract_about_comments` leaves behind.
+RE_ABOUT_COMMENT = re.compile(
+    r"^comment\s+(\w+)\s+about\s+(?:'([^']+)'|([A-Za-z_][\w:.]*))\s+§(\d+)§$"
+)
 # the reference may be plain (REQ-123) or quoted ('REQ-123') — the quoted
 # form is the spec-compliant spelling for names with hyphens, and the only
 # one the official SysML v2 parser accepts
@@ -371,6 +446,8 @@ class Model:
         self.connections = []  # {owner_id, name, from, to}
         self.activities = []  # {owner, name, actions, decisions, flow, edges, lanes}
         self.docs = []
+        self.about_bodies = []  # bodies of `comment Name about Target`
+        self.about_comments = []  # (target name, index into about_bodies)
         self.warnings = []  # human-readable validation messages
         self._by_name = {}  # simple name -> [ids], in parse order
         self._by_short = {}  # short name -> [ids], in parse order
@@ -992,9 +1069,15 @@ def _interpret_usage(header, children, model, pkg_path, warn):
             {"kind": "typing", "from": node["id"], "to_name": typ, "label": ""}
         )
     for child in children or []:
-        sh = RE_STAKEHOLDER.match(child["header"])
+        header = child["header"]
+        sh = RE_STAKEHOLDER.match(header)
         if sh:
             _add_stakeholder_edge(model, node["id"], sh.group(1), sh.group(2))
+            continue
+        am = RE_ATTR.match(header)
+        if am:
+            node["attributes"].append(_attr_line(am))
+            continue
     return node
 
 
@@ -1098,6 +1181,13 @@ def _walk(children, model, pkg_path, deferred_supers, warn):
                 "label": "«derive»",
             })
             continue
+        about = RE_ABOUT_COMMENT.match(flat)
+        if about:
+            model.about_comments.append((
+                _ref_name(about.group(2), about.group(3)),
+                int(about.group(4)),
+            ))
+            continue
         _warn_if_unknown(header, warn)
 
 
@@ -1116,8 +1206,13 @@ def parse_models(texts, names=None):
         def warn(msg, _label=label):
             model.warnings.append(f"{_label}: {msg}" if _label else msg)
         text = _extract_docs(text, model.docs)
+        text = _extract_about_comments(text, model.about_bodies)
         text = _strip_comments(text)
-        _walk(_parse_blocks(text, warn), model, [], deferred, warn)
+        strings = []
+        text = _protect_strings(text, strings)
+        blocks = _parse_blocks(text, warn)
+        _restore_tree(blocks, strings)
+        _walk(blocks, model, [], deferred, warn)
 
     # references are resolved by simple/short name, so a name defined in
     # more than one place is ambiguous — resolution keeps the first
@@ -1129,6 +1224,23 @@ def parse_models(texts, names=None):
                     f"ambiguous {what} '{name}' defined in {len(ids)} places "
                     f"({', '.join(ids)}) — references resolve to the first"
                 )
+
+    # A `comment Name about X /* Deferred: reason */` records why a need
+    # has no requirement yet (spec 0098). Other comments about an element
+    # are recognized and not shown as a deferral.
+    by_id = {node["id"]: node for node in model.nodes}
+    for target, index in model.about_comments:
+        if index >= len(model.about_bodies):
+            continue
+        reason = _deferred_reason(model.about_bodies[index])
+        if reason is None:
+            continue
+        node_id = model.resolve(target)
+        node = by_id.get(node_id) if node_id else None
+        if node is None:
+            model.warnings.append(f"unresolved comment target '{target}'")
+            continue
+        node["deferred"] = reason
 
     edges = []
     for child_id, super_name in deferred:
