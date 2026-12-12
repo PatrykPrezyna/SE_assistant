@@ -1,6 +1,9 @@
 # Spec 0011: Editable Cool Spine, and a password per project
 
-**Status:** Implemented
+**Status:** Superseded by spec 0095 for the workspace-root project and
+for PeritasAI. The root is no longer listed, hosted startup creates no
+project, and the only lock is `PROJECT_PASSWORD_<ID>`. This text is the
+record of what shipped before that.
 **Date:** 2026-11-30
 
 Depends on spec 0004 (projects), spec 0007 (the Cool Spine lock), and

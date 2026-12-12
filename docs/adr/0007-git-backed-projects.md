@@ -5,7 +5,10 @@ ADRs 0001–0006 are the spec-driven setup on PR #2
 `docs/adr/0006-spec-driven-workflow.md`). This decision is the next free
 number so the two branches can merge without renaming each other.
 
-**Status:** Accepted
+**Status:** Accepted. Spec 0095 keeps this layout for projects already in
+the checkout, and for `PROJECTS_STORAGE=legacy`. A new hosted project is
+its own repository, and the app's files in that repository live in
+`model/`. The workspace root is not a project.
 **Date:** 2026-11-28
 
 ## Context
@@ -41,8 +44,8 @@ The cloned repo is a **workspace**. Each project is a directory:
 `<id>` is a lowercase token (`p` + time + a short random suffix). The
 server commits project files under `projects/<id>/`, with the same
 `commit_and_push` path used for View saves, authored as the signed-in
-user when there is one. Spec 0011 also commits a Cool Spine save, which
-writes files in the workspace root and not under `projects/`.
+user when there is one. Spec 0095 no longer opens the workspace root as
+a project, so a save does not write those root files.
 
 The active project is not stored in git. It is the `sx_project` cookie,
 so two people can work on two projects without one login overwriting the
@@ -54,9 +57,7 @@ an empty project to the repo.
 Files that already live in the workspace root, including every
 spine-cooling `.sysml` file, `views/`, and `layout.json`, are outside
 `projects/`. A save of a project under `projects/<id>/` still cannot
-write them. Spec 0011 opens that root model as Cool Spine and, while
-it is the open model, allows a save to write those root files and
-commit them. That save cannot write under `projects/`.
+write them. Spec 0095 does not list those root files as a project.
 
 The insulin-pump example is not stored in the model repo. It is package
 data inside `system-explorer`. Opening it does not copy anything until
