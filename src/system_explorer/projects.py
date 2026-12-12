@@ -1,11 +1,14 @@
 """Projects inside one workspace folder.
 
 Hosted mode has no durable disk (see docs/adr/0007-git-backed-projects.md).
-Each project is a directory under ``<workspace>/projects/<id>/`` and is
-committed with the git sync the server already uses. The workspace-root
-model (Cool Spine, in the deployment) is editable too: a save while it
-is open may write files in that root, and may not write under
-``projects/``. A save while a project is open may not write the root.
+A project that already lives in the code checkout is a directory under
+``<workspace>/projects/<id>/`` and is committed with that checkout's git
+sync. A project created while storage is ``github`` (spec 0095) lives in
+its own clone, attached here with ``attach``, and is committed to that
+repository instead. The workspace-root model (Cool Spine, in the
+deployment) is editable too: a save while it is open may write files in
+that root, and may not write under ``projects/``. A save while a project
+is open may not write the root.
 
 The insulin-pump example and the Masterclass infusion-pump example ship
 in this package. Neither is copied into the workspace until someone edits it.
@@ -227,11 +230,44 @@ class ProjectLibrary:
     def __init__(self, root: Path):
         self.root = Path(root).resolve()
         self.projects_dir = self.root / "projects"
+        # Project ids whose files live outside projects/ (their own git
+        # repository, spec 0095). The folder name is the project id.
+        self._external = {}
         # Local workspace: the newest project when the process started,
         # opened for a browser that has no project cookie yet. Hosted mode
         # leaves this empty: a person with no cookie picks a project.
         # Nothing here creates a project (spec 0022).
         self.default_id = None
+
+    def attach(self, project_id, folder: Path):
+        """Register a project whose files are not under ``projects/``."""
+        if project_id in _RESERVED or not _ID_RE.match(project_id or ""):
+            raise ValueError(f"refusing project id {project_id}")
+        self._external[project_id] = Path(folder).resolve()
+
+    def detach(self, project_id):
+        self._external.pop(project_id, None)
+
+    def external_ids(self):
+        return set(self._external)
+
+    def external_id(self, path):
+        """The attached project that contains ``path``, or None."""
+        resolved = Path(path).resolve()
+        for project_id, folder in self._external.items():
+            try:
+                rel = resolved.relative_to(folder)
+            except ValueError:
+                continue
+            if any(part in ("", ".", "..") for part in rel.parts):
+                continue
+            return project_id
+        return None
+
+    def _project_folder(self, project_id):
+        if project_id in self._external:
+            return self._external[project_id]
+        return self.projects_dir / project_id
 
     def _inside(self, path: Path, folder: Path):
         """Resolved ``path`` when it stays inside ``folder``."""
@@ -249,11 +285,16 @@ class ProjectLibrary:
         return resolved
 
     def assert_project_file(self, path: Path):
-        """Refuse any write that is not inside ``projects/<id>/``.
+        """Refuse any write that is not inside a project folder.
 
-        A project save must not rewrite Cool Spine at the workspace root.
+        That is ``projects/<id>/``, or a folder attached as its own
+        repository (spec 0095). A project save must not rewrite Cool
+        Spine at the workspace root.
         """
         resolved = Path(path).resolve()
+        ext = self.external_id(resolved)
+        if ext:
+            return resolved
         try:
             rel = resolved.relative_to(self.projects_dir.resolve())
         except ValueError:
@@ -388,7 +429,7 @@ class ProjectLibrary:
         display = normalize_project_name(name)
         if not self._is_project(project_id):
             raise FileNotFoundError(project_id)
-        folder = self.projects_dir / project_id
+        folder = self._project_folder(project_id)
         meta = self._read_meta(folder)
         files = []
         old = system_element.name_of(folder)
@@ -424,7 +465,7 @@ class ProjectLibrary:
             raise ProjectNameError("name is empty")
         if not self._is_project(project_id):
             raise FileNotFoundError(project_id)
-        folder = self.projects_dir / project_id
+        folder = self._project_folder(project_id)
         meta = self._read_meta(folder)
         now = _now()
         people = _people(meta)
@@ -447,9 +488,12 @@ class ProjectLibrary:
             for child in self.projects_dir.iterdir():
                 if not child.is_dir() or not _ID_RE.match(child.name):
                     continue
-                if child.name in _RESERVED:
+                if child.name in _RESERVED or child.name in self._external:
                     continue
                 items.append(self._describe(child))
+        for project_id in self._external:
+            if self._is_project(project_id):
+                items.append(self._describe(self._external[project_id]))
         items.sort(key=lambda item: item.get("created") or "", reverse=True)
         repo = self.repository_entry()
         if repo:
@@ -485,7 +529,7 @@ class ProjectLibrary:
                 return None
             return {"folder": self.root, "readOnly": False, "project": entry}
         if project_id and self._is_project(project_id):
-            folder = self.projects_dir / project_id
+            folder = self._project_folder(project_id)
             return {
                 "folder": folder,
                 "readOnly": False,
@@ -526,10 +570,45 @@ class ProjectLibrary:
     def _is_project(self, project_id):
         if not project_id or project_id in _RESERVED or not _ID_RE.match(project_id):
             return False
-        folder = self.projects_dir / project_id
+        folder = self._project_folder(project_id)
         return folder.is_dir() and (
             (folder / "project.json").is_file() or bool(_sysml_files(folder))
         )
+
+    def write_project_at(self, folder: Path, meta, sources=None, copy_from=None):
+        """Write ``meta`` and files into ``folder``, which may sit outside
+        ``projects/``. The folder is attached so later saves are allowed.
+        """
+        folder = Path(folder)
+        project_id = meta.get("id")
+        if project_id in _RESERVED or not _ID_RE.match(project_id or ""):
+            raise ValueError(f"refusing project id {project_id}")
+        folder.mkdir(parents=True, exist_ok=True)
+        outside = True
+        try:
+            folder.resolve().relative_to(self.projects_dir.resolve())
+        except ValueError:
+            outside = True
+        else:
+            outside = False
+        if outside:
+            self.attach(project_id, folder)
+        if copy_from is not None:
+            for item in Path(copy_from).iterdir():
+                dest = folder / item.name
+                if item.is_dir():
+                    shutil.copytree(item, dest)
+                else:
+                    shutil.copy2(item, dest)
+        for filename, text in (sources or {}).items():
+            (folder / filename).write_text(text, encoding="utf-8")
+        self._store_meta(folder, meta)
+        files = [
+            self.assert_project_file(path)
+            for path in folder.rglob("*")
+            if path.is_file() and ".git" not in path.resolve().parts
+        ]
+        return {**meta, "dir": folder, "files": files, "readOnly": False}
 
     def _new_id(self):
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")

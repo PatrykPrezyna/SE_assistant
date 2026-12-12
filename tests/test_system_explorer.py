@@ -15701,6 +15701,465 @@ class DeferredCommitTests(unittest.TestCase):
                 os.environ["AUTOSAVE_MINUTES"] = old
 
 
+from system_explorer import project_store as store_mod  # noqa: E402
+
+
+class _FakeHub:
+    """GitHub's repository API, backed by local bare repositories. No network."""
+
+    def __init__(self, root, login="patryk"):
+        self.root = Path(root)
+        self.login_name = login
+        self.token = "ghp_TESTTOKEN_should_not_leak"
+        self.repos = {}  # name -> bare path
+        self.deleted = []
+        self.calls = []
+        self.fail_create = None  # (status, body) or None
+        self.fail_push = False
+        self.fail_delete = False
+
+    def transport(self, method, url, payload, token):
+        self.calls.append((method, url, payload))
+        if token != self.token:
+            raise AssertionError("transport saw a different token")
+        if method == "GET" and url.rstrip("/").endswith("/user"):
+            return 200, {"login": self.login_name, "type": "User"}, {}
+        if method == "GET" and "/users/" in url:
+            owner = url.rstrip("/").split("/")[-1]
+            if owner == "acme":
+                return 200, {"login": "acme", "type": "Organization"}, {}
+            return 200, {"login": owner, "type": "User"}, {}
+        if method == "POST" and (url.endswith("/user/repos") or "/orgs/" in url):
+            if self.fail_create:
+                return self.fail_create[0], self.fail_create[1], {}
+            name = payload["name"]
+            if self.fail_push:
+                missing = self.root / "not-a-git-remote"
+                return 201, {
+                    "name": name, "clone_url": str(missing),
+                    "default_branch": "main", "private": payload.get("private"),
+                }, {}
+            bare = self.root / f"{name}.git"
+            _git(self.root, "init", "-q", "--bare", "-b", "main", str(bare))
+            self.repos[name] = bare
+            return 201, {
+                "name": name, "clone_url": str(bare),
+                "default_branch": "main", "private": payload.get("private"),
+            }, {}
+        if method == "GET" and "/repos" in url:
+            body = [
+                {"name": name, "clone_url": str(bare), "default_branch": "main"}
+                for name, bare in self.repos.items()
+            ]
+            return 200, body, {}
+        if method == "DELETE" and "/repos/" in url:
+            name = url.rstrip("/").split("/")[-1]
+            self.deleted.append(name)
+            if self.fail_delete:
+                return 500, {"message": "no"}, {}
+            return 204, {}, {}
+        return 404, {"message": "not found " + self.token}, {}
+
+    def seed(self, name, files):
+        """A repository that already has `files` on main."""
+        bare = self.root / f"{name}.git"
+        _git(self.root, "init", "-q", "--bare", "-b", "main", str(bare))
+        seed = self.root / f"seed-{name}"
+        _git(self.root, "clone", "-q", str(bare), str(seed))
+        for rel, text in files.items():
+            path = seed / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        _git(seed, "add", "-A")
+        _git(seed, "commit", "-q", "-m", "seed " + name)
+        _git(seed, "push", "-q", "origin", "HEAD:main")
+        self.repos[name] = bare
+        return bare
+
+
+@unittest.skipUnless(shutil.which("git"), "git not found; skipping project repo tests")
+class ProjectRepoTests(unittest.TestCase):
+    """Spec 0095: a new hosted project is its own Git repository."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.hub = _FakeHub(self.root)
+        self.bare = self.root / "code.git"
+        _git(self.root, "init", "-q", "--bare", "-b", "main", str(self.bare))
+        seed = self.root / "code-seed"
+        _git(self.root, "clone", "-q", str(self.bare), str(seed))
+        (seed / "CoolSpineSystemContext.sysml").write_text(
+            "package CoolSpineSystemContext {}\n", encoding="utf-8")
+        _git(seed, "add", "-A")
+        _git(seed, "commit", "-q", "-m", "seed code")
+        _git(seed, "push", "-q", "origin", "HEAD:main")
+        self.work = self.root / "work"
+        self.sync = cloud_mod.GitSync(
+            str(self.bare), self.work, "main", pull_interval=0, async_push=False)
+        self.sync.clone_or_update()
+        self.library = projects_mod.ProjectLibrary(self.work)
+        self.projects_root = self.root / "project-repos"
+        self.server = None
+
+    def tearDown(self):
+        if self.server is not None:
+            self.server.shutdown()
+            self.server.server_close()
+        store = getattr(self, "store", None)
+        if store is not None:
+            for sync in list(store._syncs.values()):
+                sync.stop_autosave()
+        self.tmp.cleanup()
+
+    def _store(self, **kwargs):
+        github = store_mod.GitHubRepos(self.hub.token, self.hub.transport)
+        settings = dict(
+            owner="patryk", prefix="se-project-", private=True, branch="main",
+            autosave_seconds=0, remind_seconds=300, pull_interval=0,
+            async_push=False,
+        )
+        settings.update(kwargs)
+        self.store = store_mod.ProjectStore(
+            self.library, github, self.projects_root, **settings)
+        return self.store
+
+    def _serve(self, store):
+        auth = _stub_auth()
+        ctx = cloud_mod.CloudContext(self.sync, auth, self.work, store)
+        self.server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            make_handler(self.work, self.work / "layout.json", ctx,
+                         library=self.library),
+        )
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.session = f"{cloud_mod.SESSION_COOKIE}=" + auth.make_session(
+            {"login": "alice", "name": "Alice", "id": 42})
+
+    def _cookie_after(self, headers, extra=""):
+        jar = self.session
+        if extra:
+            jar = extra
+        for raw in headers.get_all("Set-Cookie") or []:
+            pair = _cookie_pair(raw)
+            if pair.startswith("sx_project="):
+                return jar + "; " + pair
+        return jar
+
+    def test_a_403_names_the_permissions_and_hides_the_token(self):
+        token = self.hub.token
+
+        def transport(method, url, payload, got):
+            self.assertEqual(got, token)
+            if method == "POST":
+                return 403, {"message": "nope " + token}, {}
+            if url.rstrip("/").endswith("/user"):
+                return 200, {"login": "patryk"}, {}
+            return 200, {"login": "patryk", "type": "User"}, {}
+
+        repos = store_mod.GitHubRepos(token, transport)
+        with self.assertRaises(store_mod.GitHubError) as caught:
+            repos.create_repo("patryk", "se-project-x", private=True,
+                              description="d", kind="user")
+        text = str(caught.exception)
+        self.assertEqual(caught.exception.status, 403)
+        self.assertIn("Administration", text)
+        self.assertIn("Contents", text)
+        self.assertIn("repo scope", text)
+        self.assertNotIn(token, text)
+
+        def transport_422(method, url, payload, got):
+            return 422, {"message": "name taken " + token}, {}
+
+        repos = store_mod.GitHubRepos(token, transport_422)
+        with self.assertRaises(store_mod.GitHubError) as caught:
+            repos.create_repo("patryk", "se-project-x", private=True,
+                              description="d", kind="user")
+        self.assertEqual(caught.exception.status, 409)
+        self.assertIn("[token]", str(caught.exception))
+        self.assertNotIn(token, str(caught.exception))
+
+    def test_user_and_org_endpoints_and_a_bad_owner(self):
+        repos = store_mod.GitHubRepos(self.hub.token, self.hub.transport)
+        self.assertEqual(repos.account_kind("patryk"), "user")
+        self.assertEqual(repos.account_kind("Patryk"), "user")
+        self.assertEqual(repos.account_kind("acme"), "org")
+        store = self._store(owner="Patryk")
+        store._ready()
+        self.assertEqual(store.owner, "patryk")
+        self.assertEqual(store._kind, "user")
+        with self.assertRaises(store_mod.GitHubError) as caught:
+            repos.account_kind("someone-else")
+        self.assertIn("not an organization", str(caught.exception))
+        self.assertNotIn(self.hub.token, str(caught.exception))
+        repos.create_repo("patryk", "se-project-a", private=True,
+                          description="one", kind="user")
+        repos.create_repo("acme", "se-project-b", private=False,
+                          description="two", kind="org")
+        posts = [url for method, url, _payload in self.hub.calls if method == "POST"]
+        self.assertTrue(any(url.endswith("/user/repos") for url in posts), posts)
+        self.assertTrue(any("/orgs/acme/repos" in url for url in posts), posts)
+        created = [payload for method, _url, payload in self.hub.calls
+                   if method == "POST"]
+        self.assertEqual(created[0]["private"], True)
+        self.assertEqual(created[1]["private"], False)
+        self.assertEqual(created[0]["auto_init"], False)
+
+        def page(method, url, payload, token):
+            if "page=2" in url:
+                return 200, [{"name": "b"}], {}
+            return 200, [{"name": "a"}], {
+                "Link": '<https://api.github.com/user/repos?page=2>; rel="next"',
+            }
+
+        listed = store_mod.GitHubRepos("t", page).list_repos("patryk", "user")
+        self.assertEqual([item["name"] for item in listed], ["a", "b"])
+
+    def test_startup_clones_prefix_matches_only(self):
+        kept = "p20260101120000-ab12"
+        self.hub.seed("se-project-" + kept, {
+            "project.json": json.dumps({
+                "id": kept, "name": "Kept", "kind": "empty",
+            }) + "\n",
+            "NewProject.sysml": "package NewProject {}\n",
+        })
+        empty_id = "p20260101120000-ffff"
+        self.hub.seed("se-project-" + empty_id, {"README.md": "not a project\n"})
+        self.hub.seed("notes", {"readme.md": "nope\n"})
+        self.hub.repos["se-project-BAD"] = self.hub.repos["notes"]
+        legacy_id = "p20260101120000-cccc"
+        self.hub.seed("se-project-" + legacy_id, {
+            "project.json": json.dumps({
+                "id": legacy_id, "name": "Remote copy", "kind": "empty",
+            }) + "\n",
+            "NewProject.sysml": "package NewProject {}\n",
+        })
+        legacy = self.library.projects_dir / legacy_id
+        legacy.mkdir(parents=True)
+        (legacy / "project.json").write_text(json.dumps({
+            "id": legacy_id, "name": "Local copy", "kind": "empty",
+        }) + "\n", encoding="utf-8")
+        (legacy / "NewProject.sysml").write_text(
+            "package NewProject {}\n", encoding="utf-8")
+        count = self._store().adopt()
+        self.assertEqual(count, 1)
+        listed = {item["id"]: item["name"] for item in self.library.list_projects()
+                  if item["id"] != "repository"}
+        self.assertEqual(listed[kept], "Kept")
+        self.assertNotIn(empty_id, listed)
+        self.assertEqual(listed[legacy_id], "Local copy")
+        self.assertFalse((self.projects_root / legacy_id).exists())
+        # a second boot pulls the same clone instead of failing
+        self.assertEqual(self.store.adopt(), 1)
+
+    def test_a_failed_push_removes_the_new_repository(self):
+        self.hub.fail_push = True
+        store = self._store()
+        with self.assertRaises(store_mod.GitHubError) as caught:
+            store.create_project(name="Ward Cooling", user={"login": "alice",
+                                                           "name": "Alice", "id": 42})
+        self.assertNotIn(self.hub.token, str(caught.exception))
+        self.assertEqual(len(self.hub.deleted), 1)
+        self.assertTrue(self.hub.deleted[0].startswith("se-project-p"))
+        self.assertFalse(self.projects_root.exists() and any(self.projects_root.iterdir()))
+        self.assertEqual(
+            [item["id"] for item in self.library.list_projects()
+             if item["id"] != "repository"],
+            [],
+        )
+
+    def test_new_project_commits_to_its_repo_not_the_code_repo(self):
+        store = self._store()
+        self._serve(store)
+        status, headers, body = _http(
+            self.port, "POST", "/api/projects", {"name": "Ward Cooling"},
+            self.session)
+        self.assertEqual(status, 200, body)
+        created = json.loads(body)
+        self.assertEqual(created["name"], "Ward Cooling")
+        code_log = _git(self.bare, "log", "--format=%s", "main")
+        self.assertEqual(code_log.strip(), "seed code")
+        repo_name = "se-project-" + created["id"]
+        project_log = _git(self.hub.repos[repo_name], "log", "--format=%s", "main")
+        self.assertIn("Create project 'Ward Cooling'", project_log)
+        meta = json.loads(_git(
+            self.hub.repos[repo_name], "show", "main:project.json"))
+        self.assertEqual(meta["id"], created["id"])
+        self.assertEqual(meta["git"]["owner"], "patryk")
+        self.assertEqual(meta["git"]["name"], repo_name)
+        text = _git(self.hub.repos[repo_name], "show", "main:NewProject.sysml")
+        self.assertIn("part def WardCooling", text)
+        author = _git(self.hub.repos[repo_name], "log", "--format=%an", "main")
+        self.assertIn("Alice", author.splitlines()[0])
+        # a blank name never calls GitHub
+        before = len(self.hub.calls)
+        status, _, _ = _http(
+            self.port, "POST", "/api/projects", {"name": "  "}, self.session)
+        self.assertEqual(status, 400)
+        self.assertEqual(len(self.hub.calls), before)
+
+    def test_baseline_and_named_save_push_the_project_repo(self):
+        store = self._store(autosave_seconds=3600)
+        self._serve(store)
+        status, headers, body = _http(
+            self.port, "POST", "/api/projects", {"name": "Ward Cooling"},
+            self.session)
+        self.assertEqual(status, 200, body)
+        created = json.loads(body)
+        cookie = self._cookie_after(headers)
+        repo = self.hub.repos["se-project-" + created["id"]]
+        status, _, body = _http(
+            self.port, "POST", "/api/views", {"name": "Power"}, cookie)
+        self.assertEqual(status, 200, body)
+        self.assertNotIn("Create view", _git(repo, "log", "--format=%s", "main"))
+        status, _, body = _http(
+            self.port, "POST", "/api/overview",
+            {"op": "baseline", "name": "First"}, cookie)
+        self.assertEqual(status, 200, body)
+        log = _git(repo, "log", "--format=%s", "main")
+        self.assertIn("Set baseline First", log)
+        self.assertNotIn("Create view", _git(self.bare, "log", "--format=%s", "main"))
+        self.assertNotIn("Set baseline", _git(self.bare, "log", "--format=%s", "main"))
+        status, _, body = _http(
+            self.port, "POST", "/api/save-version",
+            {"message": "Named the rest"}, cookie)
+        # the baseline already committed the pending view, so this names
+        # an empty commit when the scope still has an autosave mark, or
+        # reports that nothing is waiting. Either way it must not touch
+        # the code repository.
+        self.assertIn(status, (200, 409), body)
+        self.assertEqual(
+            _git(self.bare, "log", "--format=%s", "main").strip(), "seed code")
+
+    def test_a_legacy_project_still_commits_to_the_code_repo(self):
+        info = self.library.create_empty(name="Already Here")
+        self.sync.commit_and_push(
+            info["files"], f"Create project '{info['name']}'",
+            {"login": "alice", "name": "Alice", "id": 42}, push_now=True)
+        store = self._store()
+        self._serve(store)
+        status, headers, body = _http(
+            self.port, "POST", "/api/projects/open", {"id": info["id"]},
+            self.session)
+        self.assertEqual(status, 200, body)
+        cookie = self._cookie_after(headers)
+        status, _, body = _http(
+            self.port, "POST", "/api/views", {"name": "Legacy"}, cookie)
+        self.assertEqual(status, 200, body)
+        code_log = _git(self.bare, "log", "--format=%s", "main")
+        self.assertIn("Create view 'Legacy'", code_log)
+        self.assertEqual(self.hub.repos, {})
+
+    def test_create_permission_error_is_shown_as_json(self):
+        self.hub.fail_create = (403, {"message": "forbidden " + self.hub.token})
+        store = self._store()
+        self._serve(store)
+        status, _, body = _http(
+            self.port, "POST", "/api/projects", {"name": "Ward Cooling"},
+            self.session)
+        self.assertEqual(status, 403, body)
+        payload = json.loads(body)
+        self.assertIn("Administration", payload["error"])
+        self.assertIn("Contents", payload["error"])
+        self.assertNotIn(self.hub.token, body)
+        self.assertNotIn(self.hub.token, payload["error"])
+        self.assertEqual(
+            _git(self.bare, "log", "--format=%s", "main").strip(), "seed code")
+        listed = [item["id"] for item in self.library.list_projects()
+                  if item["id"] != "repository"]
+        self.assertEqual(listed, [])
+
+    def test_a_project_file_is_served_until_the_project_is_locked(self):
+        store = self._store()
+        self._serve(store)
+        status, headers, body = _http(
+            self.port, "POST", "/api/projects", {"name": "Ward Cooling"},
+            self.session)
+        self.assertEqual(status, 200, body)
+        created = json.loads(body)
+        status, headers, _ = _http(
+            self.port, "POST", "/api/projects/open", {"id": "repository"},
+            self.session)
+        self.assertEqual(status, 200)
+        cookie = self._cookie_after(headers)
+        rel = f"../project-repos/{created['id']}/NewProject.sysml"
+        status, _, body = _http(
+            self.port, "GET", "/api/doc?path=" + urllib.parse.quote(rel),
+            cookie=cookie)
+        self.assertEqual(status, 200, body)
+        self.assertIn("package NewProject", body)
+        git_rel = f"../project-repos/{created['id']}/.git/config"
+        status, _, _ = _http(
+            self.port, "GET", "/api/doc?path=" + urllib.parse.quote(git_rel),
+            cookie=cookie)
+        self.assertEqual(status, 404)
+        env = "PROJECT_PASSWORD_" + created["id"].upper().replace("-", "_")
+        os.environ[env] = "secret"
+        try:
+            status, _, _ = _http(
+                self.port, "GET", "/api/doc?path=" + urllib.parse.quote(rel),
+                cookie=cookie)
+            self.assertEqual(status, 404)
+        finally:
+            os.environ.pop(env, None)
+
+    def test_copying_an_example_is_its_own_repository(self):
+        store = self._store()
+        info = store.copy_example(owner="alice", example_id="example",
+                                  user={"login": "alice", "name": "Alice", "id": 42})
+        repo_name = "se-project-" + info["id"]
+        log = _git(self.hub.repos[repo_name], "log", "--format=%s", "main")
+        self.assertIn("Copy ", log)
+        self.assertEqual(
+            _git(self.bare, "log", "--format=%s", "main").strip(), "seed code")
+        self.assertFalse((self.work / "projects" / info["id"]).exists())
+
+    def test_the_page_shows_the_create_error(self):
+        src = Path(__file__).resolve().parents[1].joinpath(
+            "src", "system_explorer", "viewer.html").read_text(encoding="utf-8")
+        start = src.index("async function createProject")
+        chunk = src[start:src.index("async function followDeepLink")]
+        self.assertIn("data.error", chunk)
+        self.assertIn("showLinkNotice", chunk)
+
+    def test_render_blueprint_sets_project_repository_vars(self):
+        text = Path(__file__).resolve().parents[1].joinpath(
+            "render.yaml").read_text(encoding="utf-8")
+        lines = [line.strip() for line in text.splitlines()]
+
+        def value_of(key):
+            idx = lines.index(f"- key: {key}")
+            return lines[idx + 1]
+
+        self.assertEqual(value_of("PROJECTS_STORAGE"), "value: github")
+        self.assertEqual(value_of("PROJECTS_REPO_PREFIX"), "value: se-project-")
+        self.assertEqual(value_of("PROJECTS_REPO_PRIVATE"), 'value: "true"')
+        self.assertEqual(value_of("PROJECTS_REPO_OWNER"), "sync: false")
+
+    def test_legacy_storage_and_a_bad_prefix_are_refused_up_front(self):
+        saved = {name: os.environ.get(name) for name in (
+            "PROJECTS_STORAGE", "PROJECTS_REPO_PREFIX", "PROJECTS_WORK_DIR")}
+        try:
+            os.environ["PROJECTS_STORAGE"] = "legacy"
+            self.assertIsNone(store_mod.open_store(
+                self.library, self.hub.token, self.work))
+            os.environ["PROJECTS_STORAGE"] = "github"
+            os.environ["PROJECTS_REPO_PREFIX"] = "has space"
+            with self.assertRaises(ValueError):
+                store_mod.open_store(self.library, self.hub.token, self.work)
+            os.environ["PROJECTS_REPO_PREFIX"] = "se-project-"
+            os.environ["PROJECTS_WORK_DIR"] = str(self.work / "inside")
+            with self.assertRaises(ValueError):
+                store_mod.open_store(self.library, self.hub.token, self.work)
+        finally:
+            for name, value in saved.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+
+
 class ProjectCliTests(unittest.TestCase):
     def _serve(self, folder, *extra):
         import socket

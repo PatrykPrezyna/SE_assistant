@@ -68,10 +68,13 @@ GUEST_FORM_MAX_BYTES = 4096
 class CloudContext:
     """What make_handler needs to know when hosted."""
 
-    def __init__(self, sync, auth, repo_root: Path):
-        self.sync = sync          # GitSync
+    def __init__(self, sync, auth, repo_root: Path, store=None):
+        self.sync = sync          # GitSync of the code checkout
         self.auth = auth          # GitHubAuth, or None for anonymous access
         self.repo_root = repo_root
+        # ProjectStore when new projects have their own repositories
+        # (spec 0095). None keeps every project in this checkout.
+        self.store = store
 
 
 # ----------------------------------------------------------------------
@@ -154,6 +157,19 @@ class GitSync:
             self._git("clone", "--branch", self.branch, "--single-branch",
                       self.remote, str(self.repo_dir))
             self._last_pull = time.monotonic()
+
+    def ensure_origin(self):
+        """Make this folder a repository with ``origin``, when it is not one yet.
+
+        Used for a project repository GitHub just created empty: the files
+        are already in the folder, and the first commit pushes them.
+        """
+        with self._lock:
+            if (self.repo_dir / ".git").is_dir():
+                return
+            self.repo_dir.mkdir(parents=True, exist_ok=True)
+            self._git("init", "-q", "-b", self.branch)
+            self._git("remote", "add", "origin", self.remote)
 
     def pull(self, force=False):
         """Fetch teammates' commits; at most once per pull_interval."""
@@ -761,12 +777,13 @@ def _minutes(name, default):
     return max(value, 0.0) * 60
 
 
-def serve_until_stopped(server, sync):
+def serve_until_stopped(server, sync, also=()):
     """Serve until the process is asked to stop, then flush a waiting push.
 
     SIGTERM is what Render sends on restart. The handler only asks the
     server to leave `serve_forever`; `flush` runs after that returns so
-    it is not called from inside the signal handler.
+    it is not called from inside the signal handler. ``also`` is flushed
+    after ``sync`` (each project repository, spec 0095).
     """
     installed = []
     if threading.current_thread() is threading.main_thread():
@@ -781,6 +798,8 @@ def serve_until_stopped(server, sync):
         for sig, handler in installed:
             signal.signal(sig, handler)
         sync.flush()
+        for item in also:
+            item.flush()
 
 
 def ensure_hosted_projects(library, sync):
@@ -893,8 +912,37 @@ def cloud_main():
         print(f"Review form on: answers are e-mailed to {review_email}",
               flush=True)
 
+    # New projects get their own repositories (spec 0095) unless
+    # PROJECTS_STORAGE=legacy. Projects already under projects/, and
+    # Cool Spine, stay in this checkout.
+    from .project_store import GitHubError, open_store
+    try:
+        store = open_store(library, token, work_dir)
+    except ValueError as exc:
+        sys.exit(str(exc))
+    if store is not None:
+        store.autosave_seconds = sync.autosave_seconds
+        store.remind_seconds = sync.remind_seconds
+        store.pull_interval = sync.pull_interval
+        store.async_push = sync.async_push
+        try:
+            count = store.adopt()
+        except GitHubError as exc:
+            print(f"warning: could not list project repositories: {exc}",
+                  flush=True)
+            count = 0
+        owner = store.owner or "the token's account"
+        visibility = "private" if store.private else "public"
+        print(f"New projects: {visibility} repositories {owner}/{store.prefix}* "
+              f"({count} already cloned)", flush=True)
+        if sync.deferred:
+            store.start_autosave()
+    else:
+        print("Project storage: legacy (new projects stay in this "
+              "repository)", flush=True)
+
     handler = make_handler(folder, folder / "layout.json",
-                           CloudContext(sync, auth, work_dir),
+                           CloudContext(sync, auth, work_dir, store),
                            assistant_settings, library=library,
                            review_email=review_email)
     server = ThreadingHTTPServer(("0.0.0.0", port), handler)
@@ -902,9 +950,11 @@ def cloud_main():
     print("Sign-in opens the project that browser last had open, or the "
           "project list.", flush=True)
     try:
-        serve_until_stopped(server, sync)
+        serve_until_stopped(server, sync, (store,) if store is not None else ())
     except KeyboardInterrupt:
         sync.flush()
+        if store is not None:
+            store.flush()
 
 
 if __name__ == "__main__":

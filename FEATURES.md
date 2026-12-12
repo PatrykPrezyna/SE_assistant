@@ -1263,6 +1263,9 @@ already has `.sysml` files still opens that folder as the one model.
 - **Where they live.** `<workspace>/projects/<id>/`. `<id>` is a lowercase
   token. The decision to keep them in the git repo, and not on the
   container disk, is [docs/adr/0007-git-backed-projects.md](docs/adr/0007-git-backed-projects.md).
+  On the hosted site, a **new** project is instead its own GitHub
+  repository (spec 0095); projects already in `projects/` stay there.
+  See **A repository per project** under Hosted mode.
 - **Rename.** Click the project name, or choose **Projects → Rename**.
   The same dialog saves the new display name. In hosted mode that write
   is committed with the other project saves. The page updates the toolbar
@@ -1540,6 +1543,33 @@ truth — the container holds only a disposable clone:
   (REQ-HOST-010, spec 0017).
 - **Token hygiene** — `GITHUB_TOKEN` goes into each git command as an HTTP
   header, so it never ends up in `.git/config`, the remote URL, or error output.
+  It is also removed from any GitHub error the page shows.
+- **A repository per project** (spec 0095, REQ-HOST-018..021) — with
+  `PROJECTS_STORAGE=github` (the default), **New project** and the first
+  write that copies an example create a repository named
+  `{PROJECTS_REPO_PREFIX}{id}` (default prefix `se-project-`) on
+  `PROJECTS_REPO_OWNER`, or on the account that owns `GITHUB_TOKEN` when
+  the owner is unset. The repository is private unless
+  `PROJECTS_REPO_PRIVATE` is `false`. The starter files are committed and
+  pushed there before the page opens the project, even when autosave is
+  on, and the code repository is not touched. Later saves, autosaves,
+  baselines, and Save version push that repository. The clones live
+  outside the code checkout (`PROJECTS_WORK_DIR`). On startup the server
+  lists the owner's repositories and clones each one whose name starts
+  with the prefix and whose `project.json` id is the rest of the name.
+  That list is the registry: there is no index file to drift out of date.
+  A list that fails is a warning; the code checkout still serves, and the
+  next New project shows GitHub's reason. `PROJECTS_STORAGE=legacy` keeps
+  creating projects under `projects/` in the code repository. Projects
+  already there, Cool Spine, and PeritasAI (still created in the code
+  repository when missing) keep committing there. A 401 or 403 from
+  GitHub becomes a sentence the page shows, naming the permissions below,
+  and the token is not in it. The permissions are a fine-grained token
+  with **All repositories**, **Administration: Read and write**, and
+  **Contents: Read and write**, or a classic token with the **`repo`**
+  scope. A GitHub App is the later option (FEAT-049, FEAT-050). Moving a
+  project that is already in this repository is described in
+  [docs/hosting.md](docs/hosting.md).
 
 Environment variables:
 
@@ -1563,6 +1593,12 @@ Environment variables:
 | `COOL_SPINE_PASSWORD` | no | locks Cool Spine until this password is entered. Unset or blank leaves it readable and, in hosted mode, writable |
 | `PERITASAI_PASSWORD` | no | locks the PeritasAI project the same way. Unset or blank leaves it unlocked |
 | `PROJECT_PASSWORD_<ID>` | no | locks any other project id. `<ID>` is the id in uppercase with hyphens as underscores. Not used when that id has a row in `PROJECT_PASSWORD_ENV` |
+| `PROJECTS_STORAGE` | no | `github` (default) gives each new project its own repository; `legacy` keeps creating folders under `projects/` in `GITHUB_REPO` |
+| `PROJECTS_REPO_OWNER` | no | account or organization that owns new project repositories. Unset means the account `GITHUB_TOKEN` belongs to |
+| `PROJECTS_REPO_PREFIX` | no | start of each project repository's name, default `se-project-`. The project id is the rest. Empty means legacy |
+| `PROJECTS_REPO_PRIVATE` | no | `true` (default) or `false`. `false` creates public repositories |
+| `PROJECTS_REPO_BRANCH` | no | branch of each project repository, default `main` |
+| `PROJECTS_WORK_DIR` | no | where those clones live. Default is a sibling of `WORK_DIR`. Must be outside the code checkout |
 
 ## Guided activities (`methodology/`, REQ-ACTV)
 

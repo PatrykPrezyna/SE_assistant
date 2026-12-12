@@ -221,6 +221,22 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 - **Spec:** specs/0018 (proposed) covers the suite and the packaged-model checks. The linter half stays FEAT-025.
 - **Rationale:** The unittest suite, and later the pilot parser plus the linter, never run on a pull request. On 2026-12-01 `main` had a test that failed only on Windows (BUG-023, fixed). The code review recommends doing this before the items under Tool foundations.
 
+## Hosting the models
+
+### FEAT-049 — Guided GitHub setup for someone hosting the tool
+
+- **Priority:** P2
+- **Traces:** AB9. R8. REQ-STK-008.
+- **Requirements:** none yet. The manual steps are docs/hosting.md (spec 0095).
+- **Rationale:** Standing the hosted explorer up means a token, an OAuth app, and the repository settings, copied from a document. A person doing it for the first time should be walked through that, including the permissions a project repository needs, instead of reading the hosting note and the GitHub settings screens side by side.
+
+### FEAT-050 — Each user's projects live on their own GitHub account
+
+- **Priority:** P2
+- **Traces:** AB9. R8. REQ-STK-008.
+- **Requirements:** none yet. Spec 0095 creates every project repository with the server's token, on one owner.
+- **Rationale:** The app can be hosted by someone else. A user connects their own GitHub account by installing a GitHub App on that account, and their project repositories are created there, private to them. The host's token is not the owner of their models. FEAT-049 is the setup guide; this is the App that replaces the shared personal access token.
+
 ## Tool foundations
 
 From a code review on 2026-12-01. These do not add a method for the

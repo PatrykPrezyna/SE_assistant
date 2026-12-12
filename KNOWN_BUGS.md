@@ -172,6 +172,14 @@ never written into the repo.
 - **Requirements:** REQ-VIEW-019, REQ-CTX-008
 - **Source:** specs/0041, Found, not changed. Tests: none.
 
+### BUG-052 — Projects already in the code repository still commit there
+
+- **Severity:** low
+- **Description:** A new hosted project is its own GitHub repository (spec 0095), so a save of that project does not push the code repository. Cool Spine, PeritasAI, and any project already under `projects/` still commit the code repository. A save of one of those can still be rejected because the owner's laptop pushed the same branch, and the other way around.
+- **Workaround:** For new work, create a project (it gets its own repository). To move an existing project, follow the note in [docs/hosting.md](docs/hosting.md).
+- **Requirements:** REQ-HOST-019, REQ-HOST-020
+- **Source:** spec 0095. Not moved automatically.
+
 ## Fixed
 
 Found by the exploratory test of spec 0041, and fixed there.

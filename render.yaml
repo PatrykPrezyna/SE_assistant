@@ -9,9 +9,10 @@ services:
     dockerContext: .
     plan: free
     healthCheckPath: /healthz
-    # The container clones this repository at startup and serves its
-    # projects/ folder (spec 0082), so only changes to the explorer
-    # trigger a redeploy, never project edits or the server's own commits.
+    # The container clones this repository at startup. Legacy projects
+    # still live in its projects/ folder (spec 0082). A new project is its
+    # own repository (spec 0095), so a save of one does not push this
+    # branch. Only changes to the explorer trigger a redeploy.
     buildFilter:
       paths:
         - src/**
@@ -23,9 +24,21 @@ services:
         value: PatrykPrezyna/SE_assistant
       - key: GITHUB_BRANCH
         value: main
-      # the repository root is the workspace: projects live in projects/
+      # the repository root is the workspace: legacy projects live in projects/
       - key: MODEL_PATH
         value: "."
+      # New projects are their own private GitHub repositories (spec 0095),
+      # so a save does not push this repository. PROJECTS_STORAGE=legacy
+      # keeps creating folders under projects/ here. PROJECTS_REPO_OWNER
+      # unset means the account that owns GITHUB_TOKEN.
+      - key: PROJECTS_STORAGE
+        value: github
+      - key: PROJECTS_REPO_PREFIX
+        value: se-project-
+      - key: PROJECTS_REPO_PRIVATE
+        value: "true"
+      - key: PROJECTS_REPO_OWNER
+        sync: false
       # Deferred commits (spec 0082): saves are committed as "Autosave"
       # every AUTOSAVE_MINUTES; Set baseline and Save version commit at
       # once with a name. After REMIND_MINUTES of changes without a name

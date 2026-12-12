@@ -5,7 +5,9 @@ ADRs 0001–0006 are the spec-driven setup on PR #2
 `docs/adr/0006-spec-driven-workflow.md`). This decision is the next free
 number so the two branches can merge without renaming each other.
 
-**Status:** Accepted
+**Status:** Accepted. Spec 0095 keeps this layout for projects already in
+the checkout, and for `PROJECTS_STORAGE=legacy`. A new hosted project is
+its own repository.
 **Date:** 2026-11-28
 
 ## Context

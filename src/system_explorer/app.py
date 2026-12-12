@@ -1421,6 +1421,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     return True
             if self.command in ("GET", "HEAD"):
                 cloud.sync.pull()  # throttled: picks up teammates' pushes
+                store = getattr(cloud, "store", None)
+                if store is not None:
+                    store.pull_for_cookie(self.headers.get("Cookie"))
             return False
 
         def _saved(self, paths, message, named=False):
@@ -1442,7 +1445,44 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     self._local_git = local_git.commit_and_push(
                         self._local_scope(paths), message)
                 return
-            sync = cloud.sync
+            # A project with its own repository commits there (spec 0095).
+            # A legacy project and Cool Spine stay on the code checkout.
+            buckets = []
+            index = {}
+            for path in paths:
+                sync = self._sync_for_path(path)
+                key = id(sync)
+                if key not in index:
+                    index[key] = len(buckets)
+                    buckets.append((sync, []))
+                buckets[index[key]][1].append(path)
+            for sync, group in buckets:
+                self._commit_group(sync, group, message, named)
+
+        def _project_store(self):
+            if cloud is None:
+                return None
+            return getattr(cloud, "store", None)
+
+        def _sync_for_path(self, path):
+            store = self._project_store()
+            if store is not None and library is not None:
+                ext = library.external_id(path)
+                if ext:
+                    sync = store.sync_for(ext)
+                    if sync is None:
+                        raise RuntimeError(f"no repository for project {ext}")
+                    return sync
+            return cloud.sync
+
+        def _current_sync(self):
+            if cloud is None:
+                return None
+            if self.model_folder is None:
+                return cloud.sync
+            return self._sync_for_path(Path(self.model_folder) / "_")
+
+        def _commit_group(self, sync, paths, message, named):
             if not getattr(sync, "deferred", False):
                 sync.commit_and_push(paths, message, self.user)
                 return
@@ -1466,8 +1506,12 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             return list(paths)
 
         def _scope_of(self, path):
-            """`projects/<id>` for a project file, "" for anything else."""
+            """`projects/<id>` for a legacy project file, the id for a
+            project that has its own repository, "" for anything else."""
             if library is not None:
+                ext = library.external_id(path)
+                if ext:
+                    return ext
                 try:
                     rel = Path(path).resolve().relative_to(
                         library.projects_dir.resolve())
@@ -1483,7 +1527,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             return self._scope_of(Path(self.model_folder) / "_")
 
         def _save_status(self):
-            sync = cloud.sync if cloud is not None else None
+            sync = self._current_sync()
             if sync is None or not getattr(sync, "deferred", False):
                 return {"deferred": False, "pending": False,
                         "unnamedSeconds": None, "remindSeconds": None}
@@ -1496,7 +1540,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
 
         def _save_version(self):
             """POST /api/save-version: commit the open project with a message."""
-            sync = cloud.sync if cloud is not None else None
+            sync = self._current_sync()
             scope = self._current_scope()
             if sync is None or not getattr(sync, "deferred", False) or scope is None:
                 self.send_error(409, "saves are not deferred here")
@@ -1721,11 +1765,28 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             kind = (self.project or {}).get("kind")
             if kind == "example" and library is not None:
                 spec = example_by_id((self.project or {}).get("id"))
-                info = library.copy_example(
-                    owner=self._owner_login(),
-                    example_id=None if spec is None else spec["id"],
-                )
-                self._saved(info["files"], f"Copy {info['name']}")
+                example_id = None if spec is None else spec["id"]
+                store = self._project_store()
+                try:
+                    if store is not None and store.enabled:
+                        info = store.copy_example(
+                            owner=self._owner_login(),
+                            example_id=example_id,
+                            user=self.user,
+                        )
+                    else:
+                        info = library.copy_example(
+                            owner=self._owner_login(),
+                            example_id=example_id,
+                        )
+                        self._saved(info["files"], f"Copy {info['name']}")
+                except Exception as exc:
+                    from .project_store import GitHubError
+                    if isinstance(exc, GitHubError):
+                        self._send(json.dumps({"error": str(exc)}),
+                                   status=exc.status)
+                        return False
+                    raise
                 self._apply_binding(library.resolve(info["id"]), pin=True)
                 # The page was showing the packaged example. The write
                 # continues in the copy, and the client must drop the
@@ -1808,14 +1869,32 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     chosen = body.get("name")
                     if chosen is None:
                         chosen = ""
+                store = self._project_store()
                 try:
-                    info = library.create_empty(
-                        owner=self._owner_login(), name=chosen
-                    )
+                    if store is not None and store.enabled:
+                        # Committed to the new repository before the
+                        # response, including while autosave is on.
+                        info = store.create_project(
+                            owner=self._owner_login(), name=chosen,
+                            user=self.user,
+                        )
+                    else:
+                        info = library.create_empty(
+                            owner=self._owner_login(), name=chosen
+                        )
+                        self._saved(
+                            info["files"], f"Create project '{info['name']}'"
+                        )
                 except ProjectNameError as exc:
                     self.send_error(400, str(exc))
                     return
-                self._saved(info["files"], f"Create project '{info['name']}'")
+                except Exception as exc:
+                    from .project_store import GitHubError
+                    if isinstance(exc, GitHubError):
+                        self._send(json.dumps({"error": str(exc)}),
+                                   status=exc.status)
+                        return
+                    raise
                 self._remember(info["id"])
                 self._send(json.dumps({
                     "id": info["id"],
@@ -2125,6 +2204,9 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             """
             if library is None:
                 return None
+            ext = library.external_id(resolved)
+            if ext:
+                return ext
             try:
                 rel = resolved.relative_to(library.projects_dir.resolve())
             except ValueError:
@@ -2153,11 +2235,20 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             check is on the file and not on the open project. Otherwise
             a request from an unlocked project could read a locked one.
             """
-            try:
-                rel = resolved.relative_to(cloud.repo_root.resolve())
-            except ValueError:
-                return False
-            if any(part.lower() == ".git" for part in rel.parts):
+            roots = [cloud.repo_root.resolve()]
+            if library is not None:
+                roots.extend(library._external.values())
+            inside = False
+            for root in roots:
+                try:
+                    rel = resolved.relative_to(root)
+                except ValueError:
+                    continue
+                if any(part.lower() == ".git" for part in rel.parts):
+                    return False
+                inside = True
+                break
+            if not inside:
                 return False
             return not self._path_locked(resolved)
 

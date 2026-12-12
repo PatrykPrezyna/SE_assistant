@@ -108,6 +108,12 @@ To update the tool later, run the install command again with `--upgrade`.
 |---|---|
 | Use the AI assistant (Chat) | [docs/assistant.md](docs/assistant.md) |
 | Run it online for my team, with GitHub sign-in | [docs/hosting.md](docs/hosting.md) |
+
+On the hosted site, a **new project is its own private GitHub repository**.
+Projects already in this repository (Cool Spine, PeritasAI, and anything
+under `projects/`) stay where they are and keep their history. The token
+permissions, the environment variables, and how to move an existing
+project are in [docs/hosting.md](docs/hosting.md).
 | Publish read-only diagrams for phones | [docs/publishing.md](docs/publishing.md) |
 | Check the model with the official SysML v2 parser | [docs/validation.md](docs/validation.md) |
 | Follow the guided systems-engineering activities | [docs/guided-activities.md](docs/guided-activities.md) |

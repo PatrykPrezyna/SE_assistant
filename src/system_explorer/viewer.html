@@ -5885,7 +5885,16 @@ async function createProject(name) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: name }),
   });
-  if (!res.ok) { setSaveStatus("error"); return; }
+  if (!res.ok) {
+    setSaveStatus("error");
+    let message = "The project could not be created.";
+    try {
+      const data = await res.json();
+      if (data && data.error) message = String(data.error);
+    } catch (err) { /* the short message stays */ }
+    showLinkNotice(message);
+    return;
+  }
   let data = {};
   try { data = await res.json(); } catch (err) { data = {}; }
   hideLinkNotice();
