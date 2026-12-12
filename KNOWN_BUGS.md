@@ -187,6 +187,14 @@ variable; the value is never written into the repo.
 - **Requirements:** REQ-HOST-019, REQ-HOST-020
 - **Source:** spec 0095. Not moved automatically.
 
+### BUG-061 — The edit lease lives in one process
+
+- **Severity:** low
+- **Description:** The one-editor lease (spec 0101) is held in the memory of the server process. A restart drops it, and a second instance would grant its own lease for the same project. A browser that freezes timers in a background tab can also drop it after `LEASE_TTL_SECONDS` without a heartbeat. A save still in flight as the page closes can take a just-released lease again until that timeout.
+- **Workaround:** Run a single instance, as the Render service does. After a restart, the next person to open the project becomes the editor.
+- **Requirements:** REQ-HOST-023
+- **Source:** spec 0101. Accepted for a single instance. Not a CRDT and not stored.
+
 ## Fixed
 
 ### BUG-053 — Interconnections showed the parts and none of the connections

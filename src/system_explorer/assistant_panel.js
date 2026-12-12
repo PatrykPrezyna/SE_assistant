@@ -393,26 +393,35 @@
     $messages.scrollTop = $messages.scrollHeight;
   }
 
+  // View only (spec 0100): a reader can look, and the chat cannot write.
+  let viewOnlyChat = false;
+  window.assistantSetViewOnly = function (on) {
+    viewOnlyChat = !!on;
+    updateInputState();
+  };
+
   // Something to write only once the team has said something.
   function updateSyncState() {
     if (!$sync) return;
-    $sync.disabled = isLoading || !isConfigured ||
+    $sync.disabled = viewOnlyChat || isLoading || !isConfigured ||
       !messages.some(msg => msg.role === "user");
   }
 
   function updateInputState() {
-    const locked = isLoading || !isConfigured;
+    const locked = viewOnlyChat || isLoading || !isConfigured;
     if ($send) $send.disabled = locked;
     updateSyncState();
     if ($input) {
       $input.disabled = locked;
-      $input.placeholder = isLoading ? "Assistant is thinking…" : "Ask about the model";
+      $input.placeholder = viewOnlyChat
+        ? "View only — the chat cannot change the model"
+        : (isLoading ? "Assistant is thinking…" : "Ask about the model");
     }
   }
 
   async function sendMessage(textOverride, opts) {
     opts = opts || {};
-    if (isLoading || !isConfigured) return;
+    if (viewOnlyChat || isLoading || !isConfigured) return;
     const text = (textOverride != null ? String(textOverride) : $input.value).trim();
     if (!text) return;
 
@@ -431,15 +440,18 @@
     let replied = false;
     let focusView = "";
     try {
+      const chatBody = {
+        messages: transcriptForServer(),
+        project: projectId || ""
+      };
+      if (typeof modelRevision === "string" && modelRevision)
+        chatBody.modelRevision = modelRevision;
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // The project this panel shows. The server refuses the turn if
         // another tab has opened a different project since.
-        body: JSON.stringify({
-          messages: transcriptForServer(),
-          project: projectId || ""
-        })
+        body: JSON.stringify(chatBody)
       });
       const raw = await res.text();
       let data = null;
@@ -449,6 +461,9 @@
         leaveProject();
         return;
       }
+      if (res.ok && data && typeof data.modelRevision === "string" && data.modelRevision
+          && typeof modelRevision !== "undefined")
+        modelRevision = data.modelRevision;
       if (!res.ok || !data) {
         const message = (data && data.error) ||
           ("The assistant could not reply (" + res.status + ").");
