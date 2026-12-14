@@ -15,7 +15,7 @@
       "y": 141
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::CheckAvailableBreadTypes": {
-      "x": 40,
+      "x": 36,
       "y": 216
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::shoiw type": {
@@ -23,7 +23,7 @@
       "y": 291
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::LearnAboutBreadTypes": {
-      "x": 48,
+      "x": 46,
       "y": 366
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::SelectBreadType": {
@@ -35,7 +35,7 @@
       "y": 516
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::TakeIngredientsInOrder": {
-      "x": 268,
+      "x": 265,
       "y": 591
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::MixIngredients": {
@@ -65,9 +65,9 @@
   },
   "hiddenEdges": [],
   "view": {
-    "tx": 460.53420768078047,
-    "ty": 182.07826055067204,
-    "s": 0.571797813717078
+    "tx": 413.3584679828325,
+    "ty": 139.71995289005105,
+    "s": 0.6663302752293574
   },
   "options": {
     "attrs": true,
