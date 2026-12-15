@@ -7,9 +7,13 @@ sessions. See `ROADMAP.md` for the backlog (`TODO.md` points there).
 ## Principles
 
 1. **The SysML v2 textual model in git is the single source of truth.**
-   Model files stay 100% standard SysML v2 — no custom dialect. Anything
-   extra (views, layouts, links to docs/pictures, rationale) lives in
-   sidecar files next to the model.
+   Model files stay 100% standard SysML v2 — no custom dialect. Every fact
+   the team confirms about the system is there, the rationale of a
+   requirement included, and the activities read and change it in place
+   (spec 0113). How the model is shown (views, layouts, links to
+   docs/pictures) and how far the work is (`process/`: the state of each
+   activity, the review of the requirements) live in sidecar files next to
+   the model.
 2. **`system_explorer` shows the model and can edit it.** It simplifies
    the graphical notation — curated views, manual placement — so
    non-modelers can read the model. Interview quick-add and the activity
@@ -222,12 +226,12 @@ write `.sysml` itself. A turn runs like this:
    tools of the guided activities (`check` and `apply` for each of the
    eight, listed in `src/assistant/activities.py`). The model receives
    the tool's text report.
-4. `apply` writes the register, the SysML, and the state. The embedded
+4. `apply` changes the SysML in place and writes the state. The embedded
    panel reloads the diagram. The standalone assistant still links to
    the explorer.
 
 Documents the team wants to share go in the model folder. The assistant
-may read them and propose register rows. `apply` runs after the team
+may read them and propose entries. `apply` runs after the team
 confirms the proposal.
 
 ### Implementation plan
@@ -261,8 +265,8 @@ speaks OpenAI chat completions, including tool calls.
 token. Step 5 reads `.txt`, `.md`, and `.csv` files already in the model
 folder; PDFs are listed and not parsed. The model may call
 `stakeholder_check`, `stakeholder_apply`, `system_requirements_check`,
-and `system_requirements_apply`. `apply` writes the register the team
-confirmed, then the SysML. System requirements is the second activity
+and `system_requirements_apply`. `apply` changes what the team
+confirmed in the SysML (spec 0113). System requirements is the second activity
 (spec 0013).
 
 ## Next steps (in order)
@@ -294,8 +298,8 @@ confirmed, then the SysML. System requirements is the second activity
    with process state in the model folder. Eight activities exist, in
    the order of the INCOSE handbook (`methodology/product-development.yaml`;
    FEATURES.md, *Guided activities*). The first identifies the
-   stakeholders (`methodology/stakeholder_analysis.py`): a register of
-   stakeholders with optional tags, written out as standard SysML v2.
+   stakeholders (`methodology/stakeholder_analysis.py`): a list of
+   stakeholders with optional tags, kept as standard SysML v2.
    The context, one operational scenario, and the stakeholder needs
    follow, then a benchmark of competitive products
    (`methodology/competitive_benchmarking.py`). System requirements

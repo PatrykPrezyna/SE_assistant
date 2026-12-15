@@ -118,14 +118,18 @@ def _run_tool(name, arguments, settings):
         return "Rejected: tool arguments must be an object."
     activity, command = activities.for_tool(name)
     if activity is not None:
-        # The method is a choice, not register data (spec 0027). An apply
-        # that passes only a method switches and regenerates from the
-        # register already saved.
+        # The method is a choice, not a part of the list (spec 0027). An
+        # apply that passes only a method switches and keeps the list that
+        # is in the model.
         arguments = dict(arguments)
         # complete is the team's "the list is finished" signal (spec 0097).
-        # It is not register data, and a call that passes only complete
-        # regenerates from the register already saved.
         arguments.pop("complete", None)
+        # keep says which one is right when a project from before spec 0113
+        # has a register that disagrees with the model.
+        keep = arguments.pop("keep", None)
+        if keep not in (None, "", "register", "model"):
+            return "Rejected: keep must be register or model."
+        keep = keep or None
         method = arguments.pop("method", None)
         if method is not None and not isinstance(method, str):
             return "Rejected: method must be the id of one of the activity's methods."
@@ -139,10 +143,11 @@ def _run_tool(name, arguments, settings):
             refusal = _check_system(arguments, settings)
             if refusal:
                 return refusal
-            refusal = writer(arguments, settings)
+            register, refusal = writer(arguments, settings, keep)
             if refusal:
                 return refusal
-        return _report(_execute(activity, command, settings, method))
+            return _report(_execute(activity, command, settings, method, register, keep))
+        return _report(_execute(activity, command, settings, method, keep=keep))
     if name == "add_model_element":
         return _add_model_element(arguments, settings)
     if name == "edit_activity":
@@ -152,16 +157,18 @@ def _run_tool(name, arguments, settings):
     return f"Rejected unknown tool '{name}'."
 
 
-def _execute(activity, command, settings, method=None):
+def _execute(activity, command, settings, method=None, register=None, keep=None):
     module = methodology_module(activity.script)
+    if activity.script == "project_description.py":
+        return module.execute(
+            command, settings.model_folder, settings.methodology, method=method)
+    more = {"method": method, "register": register, "keep": keep}
     if activity.script_activity:
         return module.execute(
             command, settings.model_folder, settings.methodology,
-            activity.script_activity, method,
+            activity.script_activity, **more,
         )
-    return module.execute(
-        command, settings.model_folder, settings.methodology, method=method
-    )
+    return module.execute(command, settings.model_folder, settings.methodology, **more)
 
 
 def methods_of(activity_id, methodology_path):
@@ -200,64 +207,113 @@ def _check_method(activity, method, settings):
     ids = method_ids(activity.id, settings.methodology)
     if ids and method not in ids:
         return (
-            f"Register was not written.\n- {activity.name} has no method "
+            f"Not written.\n- {activity.name} has no method "
             f"'{method}'. Its methods are: {', '.join(ids)}."
         )
     return ""
 
 
-def _load_register(settings, relative):
-    """A register the team already confirmed, as a mapping, or None."""
-    module = stakeholder_module()
-    path = Path(settings.model_folder) / relative
-    if not path.is_file():
-        return None
+# The lists a call changes entry by entry, and what identifies an entry
+_ENTRY_KEYS = {"stakeholders": "name", "entities": "name", "subsystems": "name",
+               "requirements": "id", "products": "name"}
+
+
+def _load(module, settings, keep=None):
+    """(the list the model has or None, a refusal or '')."""
     try:
-        data = module.load_yaml_file(path)
-    except module.YamlError:
-        return None
-    return data if isinstance(data, dict) else None
+        found = module.load(settings.model_folder, settings.methodology, keep=keep)
+    except Exception as exc:
+        if not _is_our_error(exc):
+            raise
+        return None, f"Not written.\n{exc}"
+    # Only a list written by hand before spec 0113 can have such an entry.
+    # Going on without it would lose it.
+    errors = [
+        f"The recorded {part} has an entry without {'an id' if key == 'id' else 'a name'}: "
+        f"{entry!r}. Correct it first."
+        for part, key in _ENTRY_KEYS.items() for entry in (found or {}).get(part) or []
+        if not isinstance(entry, dict) or not isinstance(entry.get(key), str)]
+    return (None, _refusal(errors)) if errors else (found, "")
 
 
-def _save_register(settings, relative, register):
-    text = (
-        "# Written by the SE assistant after the team confirmed the list.\n"
-        + stakeholder_module().dump_yaml(register)
-    )
-    path = Path(settings.model_folder) / relative
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
+def _is_our_error(exc):
+    """An error a methodology script raises about the list, the model or its file."""
+    return isinstance(exc, ValueError) or type(exc).__name__ in (
+        "MethodologyError", "YamlError", "SysmlTextError")
+
+
+def _checked(register, validate):
+    """(the list, '') when it can be applied, else (None, the refusal)."""
+    try:
+        errors = validate(register)
+    except Exception as exc:
+        if not _is_our_error(exc):
+            raise
+        return None, f"Not written.\n{exc}"
+    return (None, _refusal(errors)) if errors else (register, "")
 
 
 def _refusal(errors):
-    return "Register was not written.\n" + "\n".join(f"- {error}" for error in errors)
+    return "Not written.\n" + "\n".join(f"- {error}" for error in errors)
 
 
-def _write_context_register(arguments, settings):
-    """Validate and write process/context.yaml. Return an error string, or ''."""
+def _names(raw):
+    """`remove` as a list of names, whatever shape it came in."""
+    if isinstance(raw, str):
+        raw = raw.split(",")
+    return [item.strip() for item in raw or [] if isinstance(item, str) and item.strip()]
+
+
+def _changed(existing, sent, key, remove=(), join=None):
+    """(the list with what was sent in it, errors). Spec 0113.
+
+    An entry that is there is changed, a new one goes to the end, and one
+    that was not sent stays. `remove` takes one out. The order of the call
+    counts when it names every entry. `join` combines an entry with what
+    was recorded for it; the default keeps each field the call leaves out.
+    """
+    if not isinstance(sent, list):
+        return sent, []
+    join = join or (lambda before, item: {**before, **item})
+    old = {item.get(key): item for item in existing if isinstance(item, dict)}
+    errors = [f"{name!r} is not on the list, so it cannot be removed."
+              for name in remove if name not in old]
+    entries, named, odd = {}, [], []
+    for item in sent:
+        name = item.get(key) if isinstance(item, dict) else None
+        if not isinstance(name, str) or name in entries:
+            odd.append(item)  # the check of the list says what is wrong with it
+            continue
+        entries[name] = join(old.get(name) or {}, item)
+        named.append(name)
+    stay = [name for name in old if name not in remove]
+    if all(name in entries for name in stay):
+        order = named
+    else:
+        order = stay + [name for name in named if name not in stay]
+    return [entries.get(name) or old[name] for name in order] + odd, errors
+
+
+def _write_context_register(arguments, settings, keep=None):
+    """(the context with what the call changes, a refusal or '')."""
     module = context_module()
-    register = {
-        "system": (arguments.get("system") or project_system(settings.model_folder)
-                   or "SystemOfInterest"),
-        "purpose": arguments.get("purpose") or "",
-        "entities": _clean_entities(arguments.get("entities")),
-    }
-    try:
-        errors = module.validate_register(register, settings.methodology)
-    except module._sa().MethodologyError as exc:
-        return f"Register was not written.\n{exc}"
+    existing, refusal = _load(module, settings, keep)
+    if refusal:
+        return None, refusal
+    existing = existing or {}
+    purpose = arguments.get("purpose")
+    entities, errors = _changed(
+        existing.get("entities") or [], _clean_entities(arguments.get("entities")),
+        "name", _names(arguments.get("remove")))
     if errors:
-        return "Register was not written.\n" + "\n".join(f"- {error}" for error in errors)
-    text = (
-        "# Written by the SE assistant after the team confirmed the list.\n"
-        + module.dump_yaml(register)
-    )
-    path = Path(settings.model_folder) / "process" / "context.yaml"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
-    return ""
+        return None, _refusal(errors)
+    register = {
+        "system": (arguments.get("system") or existing.get("system")
+                   or project_system(settings.model_folder) or "SystemOfInterest"),
+        "purpose": existing.get("purpose") or "" if purpose is None else purpose,
+        "entities": entities,
+    }
+    return _checked(register, lambda r: module.validate_register(r, settings.methodology))
 
 
 def _clean_entities(raw):
@@ -270,11 +326,13 @@ def _clean_entities(raw):
         if not isinstance(item, dict):
             entities.append(item)
             continue
-        entity = {
-            "name": item.get("name"),
-            "kind": _clean_kind(item.get("kind")),
-            "interaction": item.get("interaction") or "",
-        }
+        entity = {"name": item.get("name")}
+        kind = _clean_kind(item.get("kind"))
+        if kind is not None:
+            entity["kind"] = kind
+        for field in ("interaction", "description"):
+            if item.get(field) is not None:
+                entity[field] = item[field]
         direction = _clean_direction(item.get("direction"))
         if direction:
             entity["direction"] = direction
@@ -322,281 +380,344 @@ def _clean_direction(direction):
     return aliases.get(key, key)
 
 
-STAKEHOLDER_REGISTER = "process/stakeholders.yaml"
-ARCHITECTURE_REGISTER = "process/architecture.yaml"
-
-
-def _write_register(arguments, settings):
-    """Validate and write the stakeholder list. Return an error string, or ''.
+def _write_register(arguments, settings, keep=None):
+    """(the stakeholder list with what the call changes, a refusal or '').
 
     Needs belong to the needs activity. A stakeholder passed without
-    needs keeps the needs already in the register.
+    needs keeps the needs already recorded.
     """
     module = stakeholder_module()
-    existing = _load_register(settings, STAKEHOLDER_REGISTER) or {}
-    kept = {}
-    for person in existing.get("stakeholders") or []:
-        if isinstance(person, dict) and isinstance(person.get("name"), str):
-            kept[person["name"]] = person
+    existing, refusal = _load(module, settings, keep)
+    if refusal:
+        return None, refusal
+    existing = existing or {}
+    recorded = existing.get("stakeholders") or []
+    kept = {person["name"]: person for person in recorded}
+    people, errors = _changed(
+        recorded, _clean_stakeholders(arguments.get("stakeholders"), kept), "name",
+        _names(arguments.get("remove")), join=lambda _before, person: person)
+    if errors:
+        return None, _refusal(errors)
     register = {
         "system": (arguments.get("system") or existing.get("system")
                    or project_system(settings.model_folder) or "SystemOfInterest"),
-        "stakeholders": _clean_stakeholders(arguments.get("stakeholders"), kept),
+        "stakeholders": _prune_shared(people) if isinstance(people, list) else people,
     }
-    try:
-        errors = module.validate_register(register, settings.methodology)
-    except module.MethodologyError as exc:
-        return f"Register was not written.\n{exc}"
-    if errors:
-        return _refusal(errors)
-    _save_register(settings, STAKEHOLDER_REGISTER, register)
-    return ""
+    return _checked(register, lambda r: module.validate_register(r, settings.methodology))
 
 
-def _write_needs_register(arguments, settings):
-    """Validate and write the stakeholder needs. Return an error string, or ''.
+def _write_needs_register(arguments, settings, keep=None):
+    """(the stakeholder list with the changed needs, a refusal or '').
 
-    The stakeholder list is not changed here. A need for someone who is
-    not on the list, or a new need for an internal stakeholder (spec 0058),
-    is refused. A need already recorded for one is kept.
+    The people are not changed here. A need for someone who is not on the
+    list, or a new need for an internal stakeholder (spec 0058), is
+    refused. A need already recorded for one is kept.
     """
     module = stakeholder_module()
-    existing = _load_register(settings, STAKEHOLDER_REGISTER)
-    people = [
-        person for person in (existing or {}).get("stakeholders") or []
-        if isinstance(person, dict) and isinstance(person.get("name"), str)
-    ]
+    existing, refusal = _load(module, settings, keep)
+    if refusal:
+        return None, refusal
+    people = (existing or {}).get("stakeholders") or []
     if not people:
-        return _refusal([
+        return None, _refusal([
             "There is no stakeholder list yet. Finish Identify stakeholders first."
         ])
-    raw = arguments.get("needs")
+    raw = arguments.get("needs", [] if arguments.get("remove") else None)
     if not isinstance(raw, list):
-        return _refusal(["needs must be a list"])
-    by_name = {person["name"]: [] for person in people}
+        return None, _refusal(["needs must be a list"])
+    names = [person["name"] for person in people]
     internal = {
         person["name"] for person in people
         if isinstance(person.get("category"), str)
         and person["category"].strip().lower() == "internal"
     }
-    # Fields of the five-step method already recorded, by need id. A need
-    # sent again without them keeps them, so a later apply under either
-    # method does not drop what the team confirmed (spec 0027).
-    recorded = {}
+    recorded, owners = [], {}
     for person in people:
         for need in person.get("needs") or []:
-            if isinstance(need, dict) and isinstance(need.get("id"), str):
-                recorded[need["id"]] = need
+            recorded.append({**need, "stakeholder": person["name"]})
+            owners[need.get("id")] = person["name"]
     errors = []
     for index, item in enumerate(raw):
         if not isinstance(item, dict):
             errors.append(f"needs[{index}] must be a mapping")
             continue
-        owner = item.get("stakeholder")
-        if not isinstance(owner, str) or owner not in by_name:
+        owner = item.get("stakeholder") or owners.get(item.get("id"))
+        if not isinstance(owner, str) or owner not in names:
             errors.append(
                 f"needs[{index}].stakeholder {owner!r} is not on the stakeholder list. "
                 "Add them in Identify stakeholders first."
             )
-            continue
-        already = any(
-            isinstance(need, dict) and need.get("id") == item.get("id")
-            for person in people if person["name"] == owner
-            for need in person.get("needs") or []
-        )
-        if owner in internal and not already:
+        elif owner in internal and owners.get(item.get("id")) != owner:
             errors.append(
                 f"needs[{index}].stakeholder {owner!r} is an internal stakeholder. "
                 "Internal stakeholders are not asked for needs: leave this need out."
             )
-            continue
-        need = {
-            "id": item.get("id"),
-            "name": item.get("name"),
-            "text": item.get("text"),
-        }
-        before = recorded.get(item.get("id")) or {}
-        for key in ("primary", "importance", "statement"):
-            value = item.get(key)
-            if value in (None, ""):
-                value = before.get(key)
-            if value not in (None, ""):
-                need[key] = value
-        # Stakeholders who share the need, linked on the diagram (spec 0037).
-        if before.get("also_stated_by"):
-            need["also_stated_by"] = before["also_stated_by"]
-        by_name[owner].append(need)
     if errors:
-        return _refusal(errors)
+        return None, _refusal(errors)
+
+    def join(before, item):
+        # A field the call leaves out or empty keeps what is recorded, so a
+        # later apply under either method does not drop it (spec 0027).
+        # Who shares the need is set on the diagram (spec 0037).
+        fields = ("stakeholder", "id", "name", "text", "primary", "importance", "statement")
+        said = {name: item[name] for name in fields if item.get(name) not in (None, "")}
+        return {**before, **said}
+
+    needs, errors = _changed(recorded, raw, "id", _names(arguments.get("remove")), join)
+    if errors:
+        return None, _refusal(errors)
+    by_name = {name: [] for name in names}
+    for need in needs:
+        need = dict(need)
+        by_name[need.pop("stakeholder")].append(need)
     register = dict(existing)
     register["stakeholders"] = _prune_shared([
         {**person, "needs": by_name[person["name"]]} for person in people
     ])
-    try:
-        errors = module.validate_register(register, settings.methodology)
-    except module.MethodologyError as exc:
-        return f"Register was not written.\n{exc}"
-    if errors:
-        return _refusal(errors)
-    _save_register(settings, STAKEHOLDER_REGISTER, register)
-    return ""
+    return _checked(register, lambda r: module.validate_register(r, settings.methodology))
 
 
-def _architecture_names(register):
-    """Every subsystem and component name in a register, old or new form."""
+def _part_names(parts):
+    """Every subsystem and component name in a list of subsystems."""
     names = set()
-
-    def walk(items, key):
-        for item in items or []:
-            if isinstance(item, dict):
-                names.add(item.get("name"))
-                walk([c for c in item.get(key) or [] if isinstance(c, dict)], key)
-
-    if isinstance(register, dict):
-        walk(register.get("subsystems"), "components")
-        walk(register.get("chunks"), "elements")
+    for part in parts or []:
+        if isinstance(part, dict):
+            names.add(part.get("name"))
+            names |= _part_names(part.get("components"))
     names.discard(None)
     return names
+
+
+def _without_parts(parts, gone):
+    """The parts without the ones named in `gone`, at any depth."""
+    kept = []
+    for part in parts or []:
+        if isinstance(part, dict):
+            if part.get("name") in gone:
+                continue
+            if part.get("components"):
+                part = {**part, "components": _without_parts(part["components"], gone)}
+        kept.append(part)
+    return kept
 
 
 def _clean_part(item, depth):
     """One subsystem or component from the tool's arguments, in register form."""
     if not isinstance(item, dict):
         return item  # refused by the register check, with its position
-    part = {"name": item.get("name"), "description": item.get("description") or ""}
-    if item.get("requirements"):
-        part["requirements"] = item.get("requirements")
-    components = []
-    if depth == 0:
-        for component in item.get("components") or []:
-            components.append(_clean_part(component, depth + 1))
+    part = {"name": item.get("name")}
+    for field in ("description", "requirements"):
+        if item.get(field) is not None:
+            part[field] = item[field]
+    if depth == 0 and item.get("components") is not None:
+        part["parts"] = [_clean_part(component, depth + 1)
+                         for component in item["components"] or []]
     # words: grouped here, not a component of their own yet
-    for word in item.get("unmodeled") or []:
-        components.append(word)
-    if components:
-        part["components"] = components
+    if item.get("unmodeled") is not None:
+        part["words"] = list(item["unmodeled"])
     return part
 
 
-def _write_subsystems(arguments, settings):
-    """Validate and write the subsystems and their components (spec 0069).
+def _join_part(before, part):
+    """A subsystem or component with what the call changes in it.
+
+    Components that were not sent stay. The words of `unmodeled` are one
+    field: sent, they replace the ones recorded.
+    """
+    recorded = before.get("components") or []
+    parts = [item for item in recorded if isinstance(item, dict)]
+    words = [item for item in recorded if not isinstance(item, dict)]
+    joined = {**before, **{k: v for k, v in part.items() if k not in ("parts", "words")}}
+    if "parts" in part:
+        parts, _errors = _changed(parts, part["parts"], "name", join=_join_part)
+    components = parts + part.get("words", words)
+    joined.pop("components", None)
+    if components:
+        joined["components"] = components
+    return joined
+
+
+def _write_subsystems(arguments, settings, keep=None):
+    """(the architecture with the changed parts, a refusal or ''). Spec 0069.
 
     Interfaces whose ends still exist are kept.
     """
     if "chunks" in arguments and "subsystems" not in arguments:
-        return ("Rejected: pass subsystems, each with its components. "
-                "chunks is the old name and is not read.")
+        return None, ("Rejected: pass subsystems, each with its components. "
+                      "chunks is the old name and is not read.")
     module = architecture_module()
-    existing = _load_register(settings, ARCHITECTURE_REGISTER) or {}
-    raw = arguments.get("subsystems")
-    subsystems = ([_clean_part(item, 0) for item in raw]
-                  if isinstance(raw, list) else raw)
-    names = _architecture_names({"subsystems": subsystems}) if isinstance(subsystems, list) else set()
-    before = _architecture_names(existing)
-    interfaces = []
-    for interface in existing.get("interfaces") or []:
-        if not isinstance(interface, dict):
-            continue
+    existing, refusal = _load(module, settings, keep)
+    if refusal:
+        return None, refusal
+    existing = existing or {}
+    recorded = existing.get("subsystems") or []
+    before = _part_names(recorded)
+    gone = _names(arguments.get("remove"))
+    unknown = [name for name in gone if name not in before]
+    if unknown:
+        return None, _refusal([f"{name!r} is not a subsystem or component, so it cannot be "
+                               "removed." for name in unknown])
+    recorded = _without_parts(recorded, gone)
+    raw = arguments.get("subsystems", [])
+    subsystems = raw
+    if isinstance(raw, list):
+        sent = [_clean_part(item, 0) for item in raw]
+        # a part that now belongs somewhere else leaves the place it had
+        placed = {}
+        for part in sent:
+            if isinstance(part, dict):
+                for child in part.get("parts") or []:
+                    if isinstance(child, dict):
+                        placed[child.get("name")] = part.get("name")
+        top = {part.get("name") for part in sent if isinstance(part, dict)}
+        moved = {}
+
+        def leave(parts, owner):
+            rest = []
+            for part in parts:
+                if isinstance(part, dict):
+                    name = part.get("name")
+                    wanted = placed.get(name, None if name in top else owner)
+                    if (name in placed or name in top) and wanted != owner:
+                        moved[name] = part
+                        continue
+                    part = {**part, "components": leave(part.get("components") or [], name)}
+                rest.append(part)
+            return rest
+
+        recorded = leave(recorded, None)
+
+        def arrive(part):
+            if not isinstance(part, dict):
+                return part
+            if part.get("name") in moved:
+                old = moved[part["name"]]
+                old = {k: v for k, v in old.items() if k != "name" and k not in part}
+                components = old.pop("components", None) or []
+                part = {**old, **part}
+                if components:
+                    part.setdefault("parts", [c for c in components if isinstance(c, dict)])
+                    part.setdefault("words", [c for c in components if not isinstance(c, dict)])
+            if "parts" in part:
+                part = {**part, "parts": [arrive(child) for child in part["parts"]]}
+            return part
+
+        subsystems, _errors = _changed(recorded, [arrive(part) for part in sent], "name",
+                                       join=_join_part)
+    names = _part_names(subsystems) if isinstance(subsystems, list) else set()
+    register = {
+        "subsystems": subsystems if subsystems is not None else [],
         # An end that was a part of the system and is gone takes its interfaces with it.
-        gone = [
-            end for end in (interface.get("from"), interface.get("to"))
-            if end in before and end not in names
-        ]
-        if not gone:
-            interfaces.append(interface)
-    register = {"subsystems": subsystems if subsystems is not None else [],
-                "interfaces": interfaces}
+        "interfaces": [
+            interface for interface in existing.get("interfaces") or []
+            if not any(end in before and end not in names
+                       for end in (interface.get("from"), interface.get("to")))],
+    }
     if _context_note(existing):
         register["context"] = "none"
     system = arguments.get("system") or existing.get("system")
     if isinstance(system, str) and system.strip():
         register = {"system": system.strip(), **register}
-    return _validate_architecture(module, register, settings)
+    return _checked_architecture(module, register, settings)
 
 
-def _write_interfaces(arguments, settings):
-    """Validate and write the interfaces. The subsystems are kept as they are."""
+def _write_interfaces(arguments, settings, keep=None):
+    """(the architecture with the changed interfaces, a refusal or '')."""
     module = architecture_module()
-    existing = _load_register(settings, ARCHITECTURE_REGISTER)
-    if not existing or not (existing.get("subsystems") or existing.get("chunks")):
-        return _refusal(["There are no subsystems yet. Finish Decompose the system first."])
-    raw = arguments.get("interfaces")
-    interfaces = []
+    existing, refusal = _load(module, settings, keep)
+    if refusal:
+        return None, refusal
+    if not existing or not existing.get("subsystems"):
+        return None, _refusal(["There are no subsystems yet. Finish Decompose the system first."])
+    raw = arguments.get("interfaces", [])
+    interfaces = raw
     if isinstance(raw, list):
+        interfaces = list(existing.get("interfaces") or [])
+        errors = []
+        for gone in arguments.get("remove") or []:
+            named = {key: gone.get(key) for key in ("from", "to", "item")
+                     if gone.get(key)} if isinstance(gone, dict) else {}
+            left = [i for i in interfaces
+                    if not named or any(i.get(key) != value for key, value in named.items())]
+            if "from" not in named or "to" not in named or len(left) == len(interfaces):
+                errors.append(f"There is no interface {gone!r} to remove. Give its from, to and "
+                              "item.")
+            else:
+                interfaces = left
+        if errors:
+            return None, _refusal(errors)
+        sent, places = [], {}
         for item in raw:
             if not isinstance(item, dict):
-                interfaces.append(item)
+                sent.append(item)
                 continue
-            interface = {
-                "from": item.get("from"),
-                "to": item.get("to"),
-                "item": item.get("item") or "",
-            }
-            if item.get("kind"):
-                interface["kind"] = item.get("kind")
-            if item.get("incidental") is True:
+            key = tuple(" ".join(str(item.get(name) or "").split())
+                        for name in ("from", "to", "item"))
+            before = next((i for i in interfaces if isinstance(i, dict) and
+                           (i.get("from"), i.get("to"), i.get("item")) == key), {})
+            interface = {"from": item.get("from"), "to": item.get("to"),
+                         "item": item.get("item") or ""}
+            kind = item.get("kind") if item.get("kind") is not None else before.get("kind")
+            if kind:
+                interface["kind"] = kind
+            if item.get("incidental", before.get("incidental")) is True:
                 interface["incidental"] = True
-            interfaces.append(interface)
-    else:
-        interfaces = raw
+            if key not in places:
+                places[key] = len(sent)
+            sent.append(interface)
+        if all((i.get("from"), i.get("to"), i.get("item")) in places for i in interfaces):
+            interfaces = sent
+        else:
+            done = set()
+            for index, interface in enumerate(interfaces):
+                key = (interface.get("from"), interface.get("to"), interface.get("item"))
+                if key in places:
+                    interfaces[index] = sent[places[key]]
+                    done.add(places[key])
+            interfaces += [item for index, item in enumerate(sent) if index not in done]
     register = dict(existing)
     register["interfaces"] = interfaces if interfaces is not None else []
     if _context_note(arguments):
         register["context"] = "none"
-    return _validate_architecture(module, register, settings)
+    return _checked_architecture(module, register, settings)
 
 
 def _context_note(arguments):
-    """True when a call or a saved register says the system has no context."""
+    """True when a call or the recorded architecture says the system has no context."""
     if not isinstance(arguments, dict):
         return False
     note = arguments.get("context")
     return isinstance(note, str) and note.strip().lower() == "none"
 
 
-def _validate_architecture(module, register, settings):
-    try:
-        errors = module.validate_register(
-            register, settings.model_folder, settings.methodology
-        )
-    except Exception as exc:
-        if type(exc).__name__ not in ("MethodologyError", "YamlError"):
-            raise
-        return f"Register was not written.\n{exc}"
-    if errors:
-        return _refusal(errors)
-    if "system" not in register:
-        register = {
-            "system": (project_system(settings.model_folder)
-                   or module._system_fallback(Path(settings.model_folder))),
-            **register,
-        }
-    _save_register(settings, ARCHITECTURE_REGISTER, register)
-    return ""
+def _checked_architecture(module, register, settings):
+    own = project_system(settings.model_folder)
+    if "system" not in register and own:
+        register = {"system": own, **register}
+    return _checked(register, lambda r: module.validate_register(
+        r, settings.model_folder, settings.methodology))
 
 
-def _write_requirements_register(arguments, settings):
-    """Validate and write the system-requirements register. Error string, or ''."""
+def _write_requirements_register(arguments, settings, keep=None):
+    """(the requirements with what the call changes, a refusal or '').
+
+    The requirements are changed one by one. Another part of the list (the
+    deferred needs, the issues, the reviews) is replaced when it is sent and
+    stays when it is not (specs 0077 and 0078).
+    """
     module = requirements_module()
-    system = arguments.get("system")
-    if not isinstance(system, str) or not system.strip():
-        system = None
-    # Specs 0077 and 0078: a part of the register the call omits is kept as
-    # saved, so recording a review does not drop the requirements.
-    saved = {}
-    path = Path(settings.model_folder) / module.register_path(settings.methodology)
-    if path.is_file():
-        try:
-            loaded = module.load_yaml_file(path)
-        except Exception as exc:
-            if type(exc).__name__ != "YamlError":
-                raise
-            loaded = None
-        if isinstance(loaded, dict):
-            saved = loaded
+    saved, refusal = _load(module, settings, keep)
+    if refusal:
+        return None, refusal
+    saved = saved or {}
+    remove = _names(arguments.get("remove"))
+    requirements, errors = _changed(
+        saved.get("requirements") or [], _clean_requirements(arguments.get("requirements", [])),
+        "id", remove)
+    if errors:
+        return None, _refusal(errors)
     register = {
-        "requirements": (_clean_requirements(arguments.get("requirements"))
-                         if "requirements" in arguments else saved.get("requirements") or []),
+        "requirements": requirements,
         "deferred": (_clean_deferred(arguments.get("deferred"))
                      if "deferred" in arguments else saved.get("deferred") or []),
     }
@@ -605,32 +726,13 @@ def _write_requirements_register(arguments, settings):
             register[key] = arguments[key]
         elif key in saved:
             register[key] = saved[key]
-    if system:
-        register["system"] = system.strip()
-    elif isinstance(saved.get("system"), str) and saved["system"]:
-        register["system"] = saved["system"]
-    try:
-        errors = module.validate_register(
-            register, settings.model_folder, settings.methodology
-        )
-    except Exception as exc:
-        if type(exc).__name__ not in ("MethodologyError", "YamlError"):
-            raise
-        return f"Register was not written.\n{exc}"
-    if errors:
-        return "Register was not written.\n" + "\n".join(f"- {error}" for error in errors)
-    if "system" not in register:
-        register["system"] = (project_system(settings.model_folder)
-                   or module._system_fallback(Path(settings.model_folder)))
-    text = (
-        "# Written by the SE assistant after the team confirmed the list.\n"
-        + module.dump_yaml(register)
-    )
-    path = Path(settings.model_folder) / module.register_path(settings.methodology)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
-    return ""
+    system = arguments.get("system")
+    for name in (system, saved.get("system"), project_system(settings.model_folder)):
+        if isinstance(name, str) and name.strip():
+            register["system"] = name.strip()
+            break
+    return _checked(register, lambda r: module.validate_register(
+        r, settings.model_folder, settings.methodology))
 
 
 _REQUIREMENT_PARTS = ("deferred_steps", "deferred_constraints", "analysis", "issues", "reviews")
@@ -646,15 +748,13 @@ def _clean_requirements(raw):
         if not isinstance(item, dict):
             rows.append(item)
             continue
-        row = {
-            "id": item.get("id"),
-            "name": item.get("name"),
-            "need": item.get("need"),
-            "text": item.get("text"),
-        }
+        # An attribute that is left out stays as recorded; an empty text
+        # takes it away.
+        row = {key: item[key] for key in ("id", "name", "need", "text")
+               if item.get(key) is not None}
         for key in _REQUIREMENT_ATTRIBUTES:
-            if item.get(key) not in (None, "", []):
-                row[key] = item[key]
+            if item.get(key) is not None:
+                row[key] = item[key] if item[key] not in ("", []) else None
         rows.append(row)
     return rows
 
@@ -676,12 +776,13 @@ def _clean_deferred(raw):
 def _clean_stakeholders(raw, kept=None):
     """The stakeholder list to store.
 
-    `kept` maps a name to the stakeholder already in the register. A field
+    `kept` maps a name to the stakeholder already recorded. A field
     the new list leaves out (needs, category, relation, description,
-    interacts) keeps the stored value, so re-sending the list to add one
-    person does not drop what the team confirmed for the others.
+    interacts) keeps the stored value.
     """
     kept = kept or {}
+    if raw is None:
+        return []
     if not isinstance(raw, list):
         return raw
     people = []
@@ -727,7 +828,7 @@ def _clean_stakeholders(raw, kept=None):
         if "interacts" in item and item.get("interacts") is not None:
             person["interacts"] = item.get("interacts")
         people.append(person)
-    return _prune_shared(people)
+    return people
 
 
 def _prune_shared(people):
@@ -762,71 +863,57 @@ _LIFE_CYCLE_KEYS = ("stages", "usability", "constraints", "no_constraints",
                     "operational_concept")
 
 
-def _write_life_cycle_register(arguments, settings):
-    """Validate and write the life cycle register (spec 0076). Error string, or ''.
+def _write_life_cycle_register(arguments, settings, keep=None):
+    """(the life cycle concepts with what the call changes, a refusal or '').
 
-    Each part passed replaces the part saved; a part omitted is kept.
+    Each part passed replaces the part recorded; a part omitted is kept
+    (spec 0076).
     """
     unknown = [key for key in arguments if key not in _LIFE_CYCLE_KEYS]
     if unknown:
-        return (f"Rejected: scenarios_apply takes {', '.join(_LIFE_CYCLE_KEYS)} "
-                f"and method, not {', '.join(unknown)}.")
+        return None, (f"Rejected: scenarios_apply takes {', '.join(_LIFE_CYCLE_KEYS)} "
+                      f"and method, not {', '.join(unknown)}.")
     module = scenarios_module()
-    try:
-        relative = module.register_path(settings.methodology)
-        path = Path(settings.model_folder) / relative
-        register = {}
-        if path.is_file():
-            saved = module.load_yaml_file(path)
-            if isinstance(saved, dict):
-                register = saved
-        register = dict(register)
-        for key in _LIFE_CYCLE_KEYS:
-            if key in arguments:
-                register[key] = arguments[key]
-        if "constraints" in arguments and arguments["constraints"]:
-            register.pop("no_constraints", None)
-        if arguments.get("no_constraints"):
-            register.pop("constraints", None)
-        register = {key: register[key] for key in _LIFE_CYCLE_KEYS if key in register}
-        errors = module.validate_register(
-            register, settings.model_folder, settings.methodology)
-    except Exception as exc:
-        if type(exc).__name__ not in ("MethodologyError", "YamlError"):
-            raise
-        return f"Register was not written.\n{exc}"
-    if errors:
-        return _refusal(errors)
-    _save_register(settings, relative, register)
-    return ""
+    saved, refusal = _load(module, settings, keep)
+    if refusal:
+        return None, refusal
+    register = dict(saved or {})
+    for key in _LIFE_CYCLE_KEYS:
+        if key in arguments:
+            register[key] = arguments[key]
+    if "constraints" in arguments and arguments["constraints"]:
+        register.pop("no_constraints", None)
+    if arguments.get("no_constraints"):
+        register.pop("constraints", None)
+    register = {key: register[key] for key in _LIFE_CYCLE_KEYS if key in register}
+    return _checked(register, lambda r: module.validate_register(
+        r, settings.model_folder, settings.methodology))
 
 
-def _write_benchmark_register(arguments, settings):
-    """Validate and write the benchmark register (spec 0042). Error string, or ''."""
+def _write_benchmark_register(arguments, settings, keep=None):
+    """(the products with what the call changes, a refusal or ''). Spec 0042."""
     module = benchmark_module()
-    register = {"products": _clean_products(arguments.get("products"))}
-    system = arguments.get("system")
-    if isinstance(system, str) and system.strip():
-        register["system"] = system.strip()
-    try:
-        errors = module.validate_register(
-            register, settings.model_folder, settings.methodology
-        )
-    except Exception as exc:
-        if type(exc).__name__ not in ("MethodologyError", "YamlError"):
-            raise
-        return f"Register was not written.\n{exc}"
+    existing, refusal = _load(module, settings, keep)
+    if refusal:
+        return None, refusal
+    existing = existing or {}
+    products, errors = _changed(
+        existing.get("products") or [], _clean_products(arguments.get("products", [])),
+        "name", _names(arguments.get("remove")))
     if errors:
-        return _refusal(errors)
-    if "system" not in register:
-        register["system"] = (project_system(settings.model_folder)
-                   or module._system_fallback(Path(settings.model_folder)))
-    _save_register(settings, module.register_path(settings.methodology), register)
-    return ""
+        return None, _refusal(errors)
+    register = {"products": products}
+    for name in (arguments.get("system"), existing.get("system"),
+                 project_system(settings.model_folder)):
+        if isinstance(name, str) and name.strip():
+            register["system"] = name.strip()
+            break
+    return _checked(register, lambda r: module.validate_register(
+        r, settings.model_folder, settings.methodology))
 
 
 def _clean_products(raw):
-    """The products as the register holds them. No ratings (spec 0093)."""
+    """The products as the list holds them. No ratings (spec 0093)."""
     if not isinstance(raw, list):
         return raw
     rows = []
@@ -842,17 +929,17 @@ def _clean_products(raw):
     return rows
 
 
-def _write_description(arguments, settings):
+def _write_description(arguments, settings, _keep=None):
     """Describe the project (spec 0083): write the description itself."""
     text = arguments.get("description")
     if not isinstance(text, str) or not text.strip():
-        return "Rejected: description must be the text the team confirmed."
+        return None, "Rejected: description must be the text the team confirmed."
     module = methodology_module("project_description.py")
     try:
         module.write_description(settings.model_folder, text)
     except module.DescriptionError as exc:
-        return "Not written. " + str(exc)
-    return ""
+        return None, "Not written. " + str(exc)
+    return None, ""
 
 
 _WRITERS = {
@@ -925,13 +1012,21 @@ def activity_view(folder, arguments):
 def _new_people(arguments, folder):
     """(names an edit would add to the model as new people, names it knows).
 
-    Only in a project with a stakeholder or a context register: there the
-    team has a list, and a name that is not in the model is more often a
+    Only in a project with a stakeholder list or a context: there the team
+    has a list, and a name that is not in the model is more often a
     misspelling than a new person (spec 0111).
     """
     folder = Path(folder)
-    registers = ("process/stakeholders.yaml", "process/context.yaml")
-    if not any((folder / name).is_file() for name in registers):
+
+    def listed(module):
+        try:
+            return module.load(folder) is not None
+        except Exception as exc:
+            if not _is_our_error(exc):
+                raise
+            return True
+
+    if not (listed(stakeholder_module()) or listed(context_module())):
         return [], []
     asked = [arguments.get(key) for key in ("lane", "who", "yesLane", "noLane")]
     if arguments.get("op") == "add-lane":
@@ -1009,10 +1104,10 @@ def _edit_system(arguments, settings):
 
 
 def _check_system(arguments, settings):
-    """Refuse a register that names another system than the project's.
+    """Refuse a list that names another system than the project's.
 
     A project made from the Projects menu has one system part def (spec
-    0063). A register that named a different one would define a second
+    0063). A list that named a different one would define a second
     system. Renaming it is edit_system's job.
     """
     asked = arguments.get("system")

@@ -1,9 +1,8 @@
-# Written by stakeholder_analysis.py. Re-run the tool after editing the register.
+# Written by stakeholder_analysis.py: where the activity stands. The list itself is in the SysML model.
 methodology: product-development
 activity: define-stakeholder-needs
 method: need-per-stakeholder
 status: done
-register: process/stakeholders.yaml
 system: InfusionPump
 outputs:
   - stakeholders.sysml

@@ -30,7 +30,7 @@ variable; the value is never written into the repo.
 - **Severity:** low
 - **Description:** A use case the activity editor creates has actors and no subject, which the pilot parser rejects (`Subject must be first parameter`). The editor does not know which lane is the system. An edit keeps a `subject` that is there. Also, `verify`, `#derivation`, `#refinement`, and `#trace` references with an unquoted hyphen are read with no warning, through the same pattern `satisfy` used. `--check` is clean on both. The rest of this entry (guards after a succession, and the missing `ScalarValues` import) was fixed by spec 0105.
 - **Workaround:** Set a baseline (spec 0112) or run `python -m system_explorer.official_check` before handing a model on. In the use case, write the system's lane as `subject` instead of `actor` and put it first, and quote hyphenated references.
-- **Requirements:** REQ-ACT-002, REQ-VAL-003
+- **Requirements:** REQ-ACT-002, REQ-VAL-003, REQ-ACT-012 (planned), REQ-VAL-013 (planned)
 - **Source:** spec 0102, Not in scope; spec 0105. Tests: none.
 
 ### BUG-005 — Constraint and objective bodies are not parsed
@@ -78,7 +78,7 @@ variable; the value is never written into the repo.
 - **Severity:** medium
 - **Description:** `part def` and `requirement def` (and a usage) take the name as a word of letters and digits after an optional short id. `part def 'Hub motor';` and `requirement <'REQ-1'> 'Motor cuts off at 25 km/h' { }` match neither pattern, so the element is not a node and no warning is emitted. `requirement` is a known keyword, so the unknown-keyword warning stays silent too. Standard mode spells a CamelCase identifier as words instead (spec 0100); the file keeps the identifier.
 - **Workaround:** Keep the name UpperCamelCase (`HubMotor`, `MotorCutOffAt25KmH`) and put the sentence in the `doc`.
-- **Requirements:** REQ-PARSE-001, REQ-VIEW-059
+- **Requirements:** REQ-PARSE-001, REQ-VIEW-059, REQ-VAL-006 (planned)
 - **Source:** spec 0100. Tests: none (the drop is not the contract).
 
 ### BUG-063 — An element with an unquoted short id is dropped, with no warning
@@ -126,7 +126,7 @@ variable; the value is never written into the repo.
 ### BUG-026 — Saves are not atomic and not serialized with a pull
 
 - **Severity:** low
-- **Description:** View, layout, model, and register writes use `write_text` on the target file. A process that stops mid-write leaves a truncated file. The server handles requests on threads, and nothing serializes two writes to the same file. In hosted mode a `git pull --rebase --autostash` can run while another request is writing, because only the git commands hold the sync lock.
+- **Description:** View, layout, model, and state writes use `write_text` on the target file. A process that stops mid-write leaves a truncated file. The server handles requests on threads, and nothing serializes two writes to the same file. In hosted mode a `git pull --rebase --autostash` can run while another request is writing, because only the git commands hold the sync lock.
 - **Workaround:** None needed in normal use. Avoid two people editing the same view at the same moment.
 - **Requirements:** REQ-HOST-003, REQ-HOST-012 (planned)
 - **Source:** code review, 2026-12-01; `app.py`, `cloud.py`. Tests: none. Proposed fix: specs/0024.
@@ -147,11 +147,11 @@ variable; the value is never written into the repo.
 - **Requirements:** REQ-PROJ-008
 - **Source:** specs/0022, Known limit. Tests: none. A fix has every request from the page name its project, including the saves that copy a packaged example mid-request.
 
-### BUG-031 — An interface to something outside the system is not drawn
+### BUG-031 — An interface to something outside the system is not on the Interconnections view
 
 - **Severity:** low
-- **Description:** Define the interfaces writes a `connection` for an interface between two chunks. An interface between a chunk and a context entity (a person, an external system, an environment) is kept in the register (`process/architecture.yaml`) and `process/interfaces_state.yaml` only; since spec 0092 it is no longer repeated in the chunk's `doc`. The Interconnections view therefore shows no line to the outside. The model has no definition in which a chunk and a context entity are both parts.
-- **Workaround:** Read the register or the state file, or the activity's report, which lists each interface and where it is. The Context view still shows each interaction at the level of the whole system.
+- **Description:** Define the interfaces writes a `connection` for an interface between two chunks. An interface between a chunk and a context entity (a person, an external system, an environment) is in the model since spec 0113, as a connection in a definition that specializes `SystemContext`. The Interconnections view lists only the parts of the system, so it shows no line to the outside.
+- **Workaround:** Add the outside element to a view of your own: the line is then drawn. Or read the activity's report, which lists each interface and where it is. The Context view still shows each interaction at the level of the whole system.
 - **Requirements:** REQ-ACTV-009
 - **Source:** specs/0026, Implementation notes; `methodology/system_architecture.py`; `SystemArchitectureTests.test_example_parses_with_parts_and_labelled_connections`
 

@@ -22,9 +22,12 @@
 # activity: what it records is excluded by EC1. There is no combined
 # repository between the sources and this file any more (until spec 0095
 # each guided activity named one consolidated Activity, CAxx).
-# `tool` is the script that checks the register and writes the model.
-# Progress is stored in the model folder (see `register` and `outputs`),
-# not in this file. Specs 0025, 0026 and 0095.
+# `tool` is the script that reads the activity's list from the SysML
+# model, checks it, and changes it in the model in place (spec 0113). The
+# progress is in the state file in the model folder (see `outputs`), not in
+# this file. `register` is where a project from before spec 0113 has the
+# list; the first apply moves it into the model and deletes that file.
+# Specs 0025, 0026 and 0095.
 #
 # The project's description comes first (spec 0083): what the project is
 # about, which every later activity refers to. Then the order follows the
@@ -213,7 +216,7 @@ activities:
         - INCOSE-066
         - INCOSE-071
     inputs:
-      stakeholders: process/stakeholders.yaml
+      stakeholders: stakeholders.sysml
     methods:
       - id: context-diagram
         name: Context diagram
@@ -333,9 +336,10 @@ activities:
             text: The operational concept is written.
     tool: methodology/operational_scenarios.py
     # Used by the method life-cycle-concepts only (spec 0076). The default
-    # method reads the use cases in the model and has no register.
+    # method reads the use cases in the model and writes no life_cycle.sysml.
     register: process/life_cycle_concepts.yaml
     outputs:
+      life_cycle: life_cycle.sysml
       state: process/scenarios_state.yaml
       view: views/use-cases.json
   - id: define-stakeholder-needs
@@ -361,7 +365,7 @@ activities:
         - PDD6-038
         - PDD6-039
     inputs:
-      stakeholders: process/stakeholders.yaml
+      stakeholders: stakeholders.sysml
     methods:
       - id: need-per-stakeholder
         name: One need or more for each stakeholder
@@ -575,6 +579,8 @@ activities:
     outputs:
       requirements: system_requirements.sysml
       view: views/system-requirements.json
+      # the analysis, the open issues and the reviews: tracking, not the system
+      review: process/system_requirements_review.yaml
       state: process/system_requirements_state.yaml
   - id: decompose-the-system
     name: Decompose the system
@@ -638,7 +644,7 @@ activities:
       steps:
         - PDD6-082
     inputs:
-      context: process/context.yaml
+      context: context.sysml
     methods:
       - id: interactions
         name: Fundamental and incidental interactions

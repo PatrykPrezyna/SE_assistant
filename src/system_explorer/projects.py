@@ -397,7 +397,7 @@ class ProjectLibrary:
         """Set the display name. The folder id stays.
 
         A project with a system (spec 0063) renames that part def too, in
-        every model file, register and view of the project. The file names
+        every model file, process file and view of the project. The file names
         and the package names stay (spec 0100). A project without a system
         (a copied example) keeps its SysML files. Does not commit. The
         caller passes the returned ``files`` to the same save path as any

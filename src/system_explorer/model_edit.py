@@ -1,7 +1,7 @@
 """Small structured edits that write standard SysML v2 text.
 
 Stakeholders are `part def` elements in the context file, or entries in the
-stakeholder register when the project has one (spec 0111). Use cases are
+stakeholder list when the project has one (specs 0111 and 0113). Use cases are
 `use case def` elements with `actor` usages. See specs/0003.
 """
 
@@ -11,7 +11,7 @@ from pathlib import Path
 
 _UPPER = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 _FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\.sysml$")
-# A register or a state file the stakeholder edits write (spec 0037).
+# A state file an edit writes, or a register it replaced (specs 0037, 0113).
 _PROCESS_FILE = re.compile(r"^process/[A-Za-z0-9][A-Za-z0-9_.-]*\.yaml$")
 # A view file or the layout an element rename rewrites (spec 0072).
 _VIEW_FILE = re.compile(r"^(?:views/[a-z0-9-]+\.json|layout\.json)$")
@@ -53,7 +53,7 @@ def add_stakeholder(folder, name, description=""):
     if taken:
         return _err(f"{name} is already in {taken.name}.")
     from . import stakeholder_edit
-    if (folder / stakeholder_edit.REGISTER).is_file():
+    if stakeholder_edit.has_list(folder):
         return stakeholder_edit.apply_edit(folder, {
             "action": "add_stakeholder", "name": name,
             "description": description})

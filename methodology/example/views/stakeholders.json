@@ -6,6 +6,7 @@
     "Stakeholders::Stakeholder",
     "Stakeholders::Customer",
     "Stakeholders::RegulatoryStakeholder",
+    "Stakeholders::OtherStakeholder",
     "Stakeholders::Surgeon",
     "StakeholderNeeds::SetTargetTemperature",
     "StakeholderNeeds::StableTemperature",
@@ -30,6 +31,10 @@
     "Stakeholders::RegulatoryStakeholder": {
       "x": -400,
       "y": 760
+    },
+    "Stakeholders::OtherStakeholder": {
+      "x": -400,
+      "y": 940
     },
     "Stakeholders::Surgeon": {
       "x": 40,

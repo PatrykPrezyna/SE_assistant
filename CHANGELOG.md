@@ -17,8 +17,31 @@ release is in [docs/development.md](docs/development.md), *Versions*.
   SysML v2 parser in the background. The result is beside the warning
   counter; it reads "not checked" when the parser is not installed.
 
+- `--keep register|model` on every activity script, for a project whose
+  register and model disagree.
+- The parser reads a named `doc`, a usage with several types, the word
+  `specializes`, and connections between inherited parts.
+
 ### Changed
 
+- **Breaking:** the `.sysml` files are the only record of the system (spec
+  0113). The registers in `process/` (`stakeholders.yaml`, `context.yaml`,
+  `life_cycle_concepts.yaml`, `system_requirements.yaml`,
+  `architecture.yaml`, `benchmark.yaml`) are gone. The first apply or edit
+  in an older project moves them into the model and deletes them. When a
+  register and the model disagree, nothing is written until the team says
+  which one is right. Commit or copy a project before you open it with this
+  version.
+- An activity changes the model in place. Comments, order and text written
+  by hand stay; a change that would lose such text is refused.
+- In the chat, an apply changes only the entries it is given. An entry goes
+  only when `remove` names it.
+- The life cycle concepts are in `life_cycle.sysml`, and an interface to
+  something outside the system is a connection in the model.
+- The analysis, the open issues and the reviews of the requirements are in
+  `process/system_requirements_review.yaml`.
+- A rename in the explorer goes to every file, view and review that names
+  the element.
 - Define operational scenarios starts with the list of uses and who takes
   part in each, before the steps of one use.
 - **Add stakeholder** in an activity is a list of the people in the model,
@@ -31,7 +54,7 @@ release is in [docs/development.md](docs/development.md), *Versions*.
 
 - On a use-case view, **Connect actor** offers the stakeholders (it listed
   only the context package), and **Add stakeholder** adds to the
-  stakeholder register.
+  stakeholder list.
 - The warnings list opens above the Overview. It was hidden behind it.
 
 ## [0.2.0] - 2026-12-15

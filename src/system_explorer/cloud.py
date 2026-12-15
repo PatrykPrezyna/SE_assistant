@@ -201,6 +201,23 @@ class GitSync:
                     f"refusing to commit outside {prefix}/: {item}"
                 )
 
+    def _known(self, rel):
+        """``rel`` without files that are gone and were never committed.
+
+        git refuses a path it has never seen. A save can name one when a
+        file was written and removed between two commits.
+        """
+        gone = [r for r in rel if not (self.repo_dir / r).exists()]
+        if not gone:
+            return rel
+        listed = self._git("ls-files", "-z", "--", *gone, check=False).stdout.split("\0")
+
+        def known(r):
+            name = r.replace("\\", "/")  # git writes / on Windows too
+            return any(item == name or item.startswith(f"{name}/") for item in listed)
+
+        return [r for r in rel if r not in gone or known(r)]
+
     def commit_and_push(self, paths, message, user=None, allow_empty=False,
                         push_now=False, outside=False):
         """Commit `paths` (written or deleted) as `user`, then push.
@@ -213,6 +230,7 @@ class GitSync:
             rel = [self._rel(p) for p in paths]
             if not outside:
                 self._require_model(rel)
+            rel = self._known(rel)
             if rel:
                 # Paths only. Never `git add -A` of the whole repository.
                 self._git("add", "-A", "--", *rel)

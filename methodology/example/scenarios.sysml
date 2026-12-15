@@ -5,15 +5,15 @@ package Scenarios {
     private import SystemRequirements::*;
 
     use case def DeliverInfusion {
+        subject infusionPump : InfusionPump {
+            perform 'Hold Temperature';
+        }
         actor surgeon : Surgeon {
             perform 'Set Target Temperature';
         }
         actor nurse : Nurse {
             perform 'Start Infusion';
             perform 'Stop Infusion';
-        }
-        actor infusionPump : InfusionPump {
-            perform 'Hold Temperature';
         }
         action 'Set Target Temperature';
         action 'Start Infusion';

@@ -1,22 +1,29 @@
-"""Stakeholders and their needs: check a register and write the SysML it implies.
+"""Stakeholders and their needs: read them from the model and write them to it.
 
-Two activities share this script and one register, process/stakeholders.yaml
-(spec 0025). Both are defined in product-development.yaml:
+Two activities share this script (spec 0025). Both are defined in
+product-development.yaml:
 
     identify-stakeholders       who has a stake            (--activity stakeholders)
     define-stakeholder-needs    at least one need for each (--activity needs)
 
-The team fills in the register in a model folder. This script does not
-invent stakeholders or needs. It checks the register against the exit
-rules of the chosen activity and, on `apply`, writes a standard SysML v2
-model, the Stakeholders view, and that activity's process state.
+The list is in the model: stakeholders.sysml and stakeholder_needs.sysml
+(spec 0113). This script reads it from there, also after an edit by hand,
+and checks it against the exit rules of the chosen activity. `apply` with a
+changed list changes the two files in place and keeps everything else in
+them. It also writes the Stakeholders view and that activity's process
+state. It does not invent stakeholders or needs.
 
     python methodology/stakeholder_analysis.py check <model-folder>
     python methodology/stakeholder_analysis.py apply <model-folder>
     python methodology/stakeholder_analysis.py apply <model-folder> --activity needs
 
+A project from before spec 0113 has the list in process/stakeholders.yaml
+as well. The first `apply` moves what only that file has into the model and
+deletes it. When the two disagree, nothing is written until the team picks
+one: `--keep register` or `--keep model`.
+
 Exit codes: 0 when every exit rule is met, 2 when the activity is still
-open, 1 when the register or the methodology file is malformed.
+open, 1 when the list, the model or the methodology file cannot be used.
 
 `check` and `apply` also print notes that do not change the exit code:
 guiding questions that look unanswered (the stakeholder activity), and
@@ -29,10 +36,17 @@ the old needs file, so the model does not define each need twice.
 """
 
 import argparse
+import importlib.util
 import json
 import re
 import sys
 from pathlib import Path
+
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.append(_HERE)
+import model_record as record  # noqa: E402
+import sysml_text as st  # noqa: E402
 
 ACTIVITY_ID = "identify-stakeholders"
 NEEDS_ACTIVITY_ID = "define-stakeholder-needs"
@@ -45,6 +59,9 @@ NEED_DEF = "StakeholderNeed"
 PACKAGE = "Stakeholders"
 NEEDS_PACKAGE = "StakeholderNeeds"
 CONTEXT_PACKAGE = "Context"
+CONTEXT_FILE = "context.sysml"
+OTHER_DEF = "OtherStakeholder"
+RELATION_DEF = "StakeRelation"
 
 # Names used before spec 0025. A project that still has them is read, and
 # the next apply writes the new names.
@@ -186,9 +203,13 @@ DESIGN_WORDS = (
     "actuator", "server",
 )
 
-GENERATED_NOTE = (
-    "Generated from process/stakeholders.yaml by stakeholder_analysis.py. "
-    "Edit the register and run the tool again. Hand edits are overwritten."
+STAKEHOLDERS_HEADER = (
+    "// Who has a stake in the system. The activity Identify stakeholders reads and\n"
+    "// changes this file in place. Edits by hand are kept.\n"
+)
+NEEDS_HEADER = (
+    "// What each stakeholder needs. The activity Define stakeholder needs reads and\n"
+    "// changes this file in place. Edits by hand are kept.\n"
 )
 
 
@@ -701,7 +722,7 @@ def method_lines(activity, command="check"):
         if command == "apply":
             lines.append(
                 f"Method changed from {_method_label(old)} to {_method_label(top)}. "
-                "The register is kept."
+                "The list is kept."
             )
         else:
             lines.append(
@@ -737,7 +758,7 @@ def method_lines(activity, command="check"):
     lines.append("")
     others = [item for item in all_methods if item.get("id") != chosen]
     if others:
-        lines.append("Other methods (apply with method <id> to change; the register is kept):")
+        lines.append("Other methods (apply with method <id> to change; the list is kept):")
         in_chain = {item.get("id") for item in chain}
         for item in others:
             relation = ""
@@ -929,7 +950,7 @@ def _reject_doc(text, where):
 def validate_register(register, methodology_path=None):
     """Return error strings for a register mapping. Empty means it can be applied."""
     if not isinstance(register, dict):
-        return ["the register must be a mapping"]
+        return ["the list must be a mapping"]
     _methodology_id, activity = load_methodology(
         methodology_path or DEFAULT_METHODOLOGY
     )
@@ -938,12 +959,15 @@ def validate_register(register, methodology_path=None):
 
 
 def execute(command, model_folder, methodology_path=None, activity_id=None,
-            method=None):
+            method=None, register=None, keep=None):
     """Run `check` or `apply`. `apply` writes Result.files; `check` does not.
 
     `activity_id` is identify-stakeholders (the default) or
-    define-stakeholder-needs. Both read the same register. `method` picks
-    one of the activity's methods; None keeps the recorded one (spec 0027).
+    define-stakeholder-needs. Both read the same list. `method` picks one
+    of the activity's methods; None keeps the recorded one (spec 0027).
+    `register` is the list as it should be; None keeps what the model says.
+    `keep` says which one is right when a project still has a register that
+    disagrees with the model (spec 0113).
     """
     if command not in ("check", "apply"):
         raise MethodologyError(f"unknown command '{command}'")
@@ -967,85 +991,154 @@ def execute(command, model_folder, methodology_path=None, activity_id=None,
             method if phase == "needs" else None,
             NEEDS_KNOWN_EXIT,
         )
-        result = _analyse(model_folder, methodology_id, identify, needs, phase, command)
-    except (YamlError, MethodologyError) as exc:
+        result = _analyse(model_folder, methodology_path, methodology_id, identify, needs,
+                          phase, command, register, keep)
+    except st.SysmlTextError as exc:
+        return Result(1, f"{exc}\nNothing was changed.\n", [])
+    except (YamlError, MethodologyError, ValueError) as exc:
         return Result(1, f"{exc}\n", [])
     if command == "apply":
-        for relative, text in result.files:
-            _write(model_folder / relative, text)
-        for relative in result.removed:
-            try:
-                (model_folder / relative).unlink()
-            except OSError:
-                pass
+        record.write(model_folder, result.files, result.removed)
     return result
 
 
-def _analyse(model_folder, methodology_id, identify, needs_activity, phase, command):
-    activity = needs_activity if phase == "needs" else identify
-    register_rel = _relative_path(identify["register"], "register")
-    register_path = model_folder / register_rel
-    if not register_path.is_file():
-        return _missing_register(methodology_id, activity, phase, register_rel, command)
-    try:
-        register = load_yaml_file(register_path)
-    except YamlError as exc:
-        return Result(1, f"{exc}\nModel files were not changed.\n", [])
+def load(model_folder, methodology_path=None, keep=None):
+    """The stakeholders and their needs as a mapping, or None before there are any.
+
+    From the register while a project still has one, else from the model.
+    Other activities and the chat read the list through this. It raises
+    YamlError, MethodologyError or SysmlTextError when it cannot be read.
+    """
+    _mid, identify = load_methodology(methodology_path or DEFAULT_METHODOLOGY)
+    current, _conflicts, _found, _rel = _current(Path(model_folder), identify, keep)
+    return current
+
+
+def _legacy_register(model_folder, identify):
+    """(the mapping in process/stakeholders.yaml or None, its relative path)."""
+    relative = _relative_path(identify["register"], "register")
+    path = model_folder / relative
+    if not path.is_file():
+        return None, relative
+    data = load_yaml_file(path)
+    if not isinstance(data, dict):
+        raise MethodologyError(f"{relative.as_posix()}: the register must be a mapping")
+    return data, relative
+
+
+def _current(model_folder, identify, keep=None):
+    """(the list to go on with, conflict lines, what the model says, register path)."""
+    model = st.Model(model_folder)
+    found = read_model(model, identify)
+    register, relative = _legacy_register(model_folder, identify)
+    if register is None:
+        return (found.register if found else None), [], found, None
+    if found is None:
+        return register, [], found, relative
     errors, people, system = _read_register(identify, register)
     if errors:
-        lines = [f"{activity['name']} was not applied.", "", "The register has errors:"]
+        return register, [], found, relative
+    # what the tool wrote from the register before spec 0113, read back
+    places = _places(model, identify, people, system)
+    pending = {}
+    old = _prose(model)
+    if STAKEHOLDERS_FILE in model:
+        pending[STAKEHOLDERS_FILE] = _stakeholders_sysml(identify, people, system, places, old)
+    if NEEDS_FILE in model:
+        pending[NEEDS_FILE] = _needs_sysml(people, system, places, old)
+    expected = read_model(st.Model(model_folder, pending), identify)
+    current, conflicts = record.settle(
+        register, expected.register, found.register, keep)
+    return current, conflicts, found, relative
+
+
+STAKEHOLDERS_FILE = "stakeholders.sysml"
+NEEDS_FILE = "stakeholder_needs.sysml"
+
+
+def _prose(model):
+    """True while the files still hold the text the old tool wrote."""
+    return any(st.is_generated(model.texts.get(name)) for name in (STAKEHOLDERS_FILE, NEEDS_FILE))
+
+
+# Every field a list before spec 0113 could have
+REGISTER_FIELDS = ("system", "stakeholders", "name", "description", "category", "interacts", "relation",
+                   "needs", "id", "text", "primary", "importance", "statement", "also_stated_by")
+
+
+def _analyse(model_folder, methodology_path, methodology_id, identify, needs_activity,
+             phase, command, register=None, keep=None):
+    activity = needs_activity if phase == "needs" else identify
+    current, conflicts, found, register_rel = _current(model_folder, identify, keep)
+    if conflicts and keep is None and command == "apply":
+        return Result(1, record.Conflict(register_rel.as_posix(), conflicts)
+                      .report(activity["name"]), [])
+    desired = current if register is None else register
+    errors, people, system = _read_register(identify, desired if desired is not None else {})
+    if errors:
+        lines = [f"{activity['name']} was not applied.", "", "The list has errors:"]
         lines.extend(f"  - {error}" for error in errors)
         lines.append("")
-        lines.append("Model files were not changed.")
+        lines.append("Nothing was changed.")
         return Result(1, "\n".join(lines) + "\n", [])
+    known = {entry["name"] for entry in (found.register["stakeholders"] if found else [])}
+    if any(p["name"] not in known and not p["description"] for p in people) \
+            and (model_folder / CONTEXT_FILE).is_file():
+        # Somebody from the context joins the list: their definition moves
+        # here, with its description.
+        described = _context().descriptions(model_folder, methodology_path)
+        for person in people:
+            if person["name"] not in known and not person["description"]:
+                person["description"] = described.get(person["name"], "")
     rules = _exit_rules(activity, people, phase)
     status = "done" if all(rule["met"] for rule in rules) else "open"
     files = []
     removed = []
     model_outputs = []
-    needs_rel = _relative_path(needs_activity["outputs"]["needs"], "outputs.needs")
+    notes = list(found.notes) if found else []
+    notes += record.unknown_fields(model_folder, register_rel, load_yaml_file, REGISTER_FIELDS)
+    view_ids = {}
     legacy_needs = Path(LEGACY_NEEDS_FILE)
-    if people:
-        reused = _names_defined_in_context(model_folder, system, people)
-        stakeholders_rel = _relative_path(
-            identify["outputs"]["stakeholders"], "outputs.stakeholders"
-        )
-        owner = _system_defined_by_hand(model_folder, system)
-        files.append(
-            (stakeholders_rel,
-             _stakeholders_sysml(identify, people, system, reused, owner))
-        )
-        model_outputs.append(identify["outputs"]["stakeholders"])
+    before = found.register if found else None
+    if people or found:
+        model = st.Model(model_folder)
+        places = _places(model, identify, people, system, found)
         # The needs file belongs to the needs activity. The stakeholder
-        # activity keeps it in step with the register once it exists, so
-        # the model never lists a need of a stakeholder that is gone.
+        # activity keeps it in step with the list once it exists, so the
+        # model never lists a need of a stakeholder that is gone.
         writes_needs = (
             phase == "needs"
             or any(person["needs"] for person in people)
-            or (model_folder / needs_rel).is_file()
-            or (model_folder / legacy_needs).is_file()
+            or NEEDS_FILE in model
+            or LEGACY_NEEDS_FILE in model
         )
+        texts, more = _merged_files(model, identify, found, people, system, places, writes_needs)
+        notes += more
+        if writes_needs and LEGACY_NEEDS_FILE in model:
+            removed.append(legacy_needs)
+        after = st.Model(model_folder, {**texts, **{f.as_posix(): None for f in removed}})
+        _check_read_back(identify, after, people, system, places)
+        follow, view_ids = _context_follows(model_folder, methodology_path, texts)
+        texts.update(follow)
+        files.extend((Path(name), text) for name, text in texts.items()
+                     if text != model.texts.get(name))
+        model_outputs.append(identify["outputs"]["stakeholders"])
         if writes_needs:
-            files.append((
-                needs_rel,
-                _needs_sysml(
-                    people,
-                    any(person["name"] in reused for person in people)
-                    or (system in reused and not owner),
-                    system, owner),
-            ))
             model_outputs.append(needs_activity["outputs"]["needs"])
-            if needs_rel != legacy_needs and (model_folder / legacy_needs).is_file():
-                removed.append(legacy_needs)
         view_rel = _relative_path(activity["outputs"]["view"], "outputs.view")
+        if view_ids:
+            files.extend((path, text) for path, text in record.renamed_ids(model_folder, view_ids)
+                         if path != view_rel)
         files.append((
             view_rel,
             _view_text(
-                model_folder / view_rel, people, reused,
-                identify["method"]["categories"],
+                model_folder / view_rel, people, places.elsewhere,
+                _drawn_categories(identify, people), view_ids,
             ),
         ))
         model_outputs.append(activity["outputs"]["view"])
+    if register_rel is not None:
+        removed.append(register_rel)
     state = _state(methodology_id, activity, status, system, people, rules, model_outputs)
     state_rel = _relative_path(activity["outputs"]["state"], "outputs.state")
     files.append((state_rel, _state_text(state)))
@@ -1064,71 +1157,352 @@ def _analyse(model_folder, methodology_id, identify, needs_activity, phase, comm
                 other_rules, model_outputs,
             ))))
         removed.append(legacy_state)
-    report = _report(activity, phase, status, people, rules, files, removed, command)
+    changes = record.change_lines(before, to_register(people, system)) if people or found else []
+    notes += record.dangling(model_folder, files, removed)
+    report = _report(activity, phase, status, people, rules, files, removed, command,
+                     changes, notes, conflicts if command == "check" else [])
     code = 0 if status == "done" else 2
     return Result(code, report, files, removed)
 
 
-def _missing_register(methodology_id, activity, phase, register_rel, command):
-    rules = []
-    for rule in activity["method"]["exit"]:
-        if rule["id"] == "has-stakeholder":
-            detail = ["The register file is missing."]
+def to_register(people, system):
+    """The validated list as the plain mapping the tools pass around."""
+    entries = []
+    for person in people:
+        entry = {"name": person["name"]}
+        for field, value in (("category", person["category_id"]),
+                             ("relation", person["relation_id"]),
+                             ("interacts", person["interacts"]),
+                             ("description", person["description"])):
+            if value not in (None, ""):
+                entry[field] = value
+        entry["needs"] = [dict(need) for need in person["needs"]]
+        entries.append(entry)
+    return {"system": system, "stakeholders": entries}
+
+
+# ------------------------------------------------------------ reading the model
+
+class Found:
+    """The list as the model has it, and how the files spell it."""
+
+    def __init__(self, register, roles, primaries, notes):
+        self.register = register
+        self.roles = roles          # stakeholder -> its part in OperationalContext
+        self.primaries = primaries  # phrase -> the name of the primary need
+        self.notes = notes          # what was seen and not read
+
+
+class Places:
+    """Where names are defined that these two files use."""
+
+    def __init__(self, owner, elsewhere, roles=None, primaries=None):
+        self.owner = owner            # the package that defines the system, or ""
+        self.elsewhere = elsewhere    # stakeholder -> package, for one defined outside
+        self.roles = roles or {}
+        self.primaries = primaries or {}
+
+    def role(self, name):
+        return self.roles.get(name) or _role(name)
+
+    def primary(self, phrase):
+        return self.primaries.get(phrase) or primary_name(phrase)
+
+    def packages(self):
+        """The packages to import besides Stakeholders."""
+        found = [self.owner] if self.owner else []
+        return found + sorted(set(self.elsewhere.values()) - set(found))
+
+
+def _ancestors(name, supers):
+    """The supertypes of a definition, the nearest first."""
+    found, queue = [], list(supers.get(name, ()))
+    while queue:
+        parent = queue.pop(0)
+        if parent not in found:
+            found.append(parent)
+            queue.extend(supers.get(parent, ()))
+    return found
+
+
+_CONTEXT_KINDS = {"ExternalEntity", "Person", "ExternalSystem", "Environment"}
+
+
+def _is_context_def(statement):
+    """True for a definition the context activity wrote in context.sysml."""
+    return bool({st.last(n) for n in statement.info.supers} & _CONTEXT_KINDS)
+
+
+def read_model(model, identify):
+    """The stakeholders and needs in the .sysml files as a Found, or None.
+
+    None when there is no package Stakeholders. A person is a part def that
+    specializes Stakeholder, in any file, or one OperationalContext lists.
+    """
+    document = model.document(STAKEHOLDERS_FILE)
+    package = document.package(PACKAGE) if document else None
+    if package is None:
+        return None
+    prose = st.is_generated(model.texts[STAKEHOLDERS_FILE])
+    method = identify["method"]
+    categories = {item["sysml"]: item["id"] for item in method["categories"]}
+    categories[OTHER_DEF] = OTHER_CATEGORY
+    notes = []
+    defs, supers = {}, {}
+    for file, _package, statement in model.definitions("part def"):
+        name = statement.info.name
+        own = file == STAKEHOLDERS_FILE
+        if name not in defs or own and defs[name][0] != STAKEHOLDERS_FILE:
+            defs[name] = (file, statement)
+            supers[name] = [st.last(n) for n in statement.info.supers]
+    context = defs.get(CONTEXT_DEF)
+    listed, roles = [], {}
+    for part in st.members(context[1], "part") if context else []:
+        for type_name in part.info.types[:1]:
+            listed.append(st.last(type_name))
+            roles.setdefault(st.last(type_name), part.info.name)
+
+    def is_person(name):
+        return (name in defs and name != BASE_DEF and name not in categories
+                and "abstract" not in defs[name][1].info.prefixes
+                and BASE_DEF in _ancestors(name, supers))
+
+    system = _read_system(model, listed, is_person)
+    names = [n for n in listed if n in defs and n != system]
+    names += [n for n in defs if n not in names and n != system and is_person(n)]
+    entries = []
+    for name in names:
+        file, statement = defs[name]
+        entry = {"name": name}
+        if is_person(name):
+            entry.update(_read_person(statement, _ancestors(name, supers), categories,
+                                      method, prose or st.is_generated(model.texts[file])))
+        entry["needs"] = []
+        entries.append(entry)
+    for statement in package.children or []:
+        info = statement.info
+        if (info.what == "part def" and info.name not in names
+                and info.name not in (system, BASE_DEF, CONTEXT_DEF)
+                and info.name not in categories and "abstract" not in info.prefixes):
+            notes.append(f"{STAKEHOLDERS_FILE} line {statement.line}: {info.name} is not on the "
+                         f"list, because it does not specialize {BASE_DEF}.")
+    primaries = _read_needs_file(model, entries, notes)
+    for file, problem in model.unreadable.items():
+        notes.append(f"{file} was not read: {problem}")
+    return Found({"system": system or SYSTEM_DEFAULT, "stakeholders": entries},
+                 roles, primaries, notes)
+
+
+def _read_system(model, listed, is_person):
+    """The system: the subject of the needs, or the part that is no stakeholder."""
+    for file, name in ((NEEDS_FILE, NEEDS_PACKAGE),):
+        document = model.document(file)
+        package = document.package(name) if document else None
+        for statement in package.children if package else []:
+            for subject in st.members(statement, "subject"):
+                if subject.info.types:
+                    return st.last(subject.info.types[0])
+    for name in listed:
+        if not is_person(name):
+            return name
+    return ""
+
+
+def _read_person(statement, ancestors, categories, method, prose):
+    entry = {}
+    description = st.docs(statement).get("", "")
+    category = next((categories[n] for n in ancestors if n in categories), None)
+    relation = st.word_value(st.attribute(statement, "relation"))
+    if prose:
+        # the sentences the old tool put after the description
+        for item in method.get("relations") or []:
+            sentence = f"Relation: {item['label']}."
+            if description.endswith(sentence):
+                relation = relation or item["id"]
+                description = description[:-len(sentence)].rstrip()
+        match = re.search(r"(?:^|\s)Category: ([^.]*)\.$", description)
+        if match:
+            if match.group(1) == "Other" and category is None:
+                category = OTHER_CATEGORY
+            description = description[:match.start()].rstrip()
+    interacts = st.word_value(st.attribute(statement, "interacts"))
+    if category:
+        entry["category"] = category
+    if relation:
+        entry["relation"] = relation
+    if interacts in ("true", "false"):
+        entry["interacts"] = interacts == "true"
+    if description:
+        entry["description"] = description
+    return entry
+
+
+_OLD_NEED = re.compile(
+    r"^(?P<text>.*?)(?: Stakeholder: [^.]*\.)?(?: Also stated by:? [^.]*\.)?(?: Primary need: [^.]*\.)?"
+    r"(?: Importance: (?P<importance>[1-5]) of 5\.)?(?: In their words: (?P<statement>.*))?$", re.S)
+
+
+def _read_needs_file(model, entries, notes):
+    """Put the needs in ``entries``. Returns {phrase: name of the primary need}."""
+    document = model.document(NEEDS_FILE)
+    package = document.package(NEEDS_PACKAGE) if document else None
+    if package is None:
+        return {}
+    prose = st.is_generated(model.texts[NEEDS_FILE])
+    by_name = {entry["name"]: entry for entry in entries}
+    needs, plain = {}, {}
+    for statement in package.children or []:
+        info = statement.info
+        if info.what != "requirement":
+            continue
+        if not info.short:
+            plain[info.name] = statement
+            continue
+        people = [st.last((s.info.types or [s.info.name])[0])
+                  for s in st.members(statement, "stakeholder")]
+        owners = [n for n in people if n in by_name]
+        for name in people:
+            if name not in by_name:
+                notes.append(f"{NEEDS_FILE} line {statement.line}: {info.short} names {name}, "
+                             "who is not on the stakeholder list.")
+        if not owners:
+            notes.append(f"{NEEDS_FILE} line {statement.line}: {info.short} {info.name} names no "
+                         "stakeholder on the list, so it is not read.")
+            continue
+        text = st.docs(statement).get("", "")
+        need = {"id": info.short, "name": info.name, "text": text}
+        importance = st.word_value(st.attribute(statement, "importance"))
+        words = st.text_value(st.attribute(statement, "statement"))
+        if prose:
+            match = _OLD_NEED.match(text)
+            need["text"] = match.group("text").strip()
+            importance = importance or match.group("importance")
+            words = words or match.group("statement")
+        if importance and importance.isdigit():
+            need["importance"] = int(importance)
+        if words:
+            need["statement"] = words
+        if len(owners) > 1:
+            need["also_stated_by"] = [n for n in owners[1:] if n != owners[0]]
+        by_name[owners[0]]["needs"].append(need)
+        needs[info.name] = needs[info.short] = need
+    primaries = {}
+    for statement in st.members(package, "dependency"):
+        info = statement.info
+        if "#refinement" not in info.prefixes or len(info.ends) != 2:
+            continue
+        need, group = needs.get(st.last(info.ends[0])), plain.get(st.last(info.ends[1]))
+        if need is None or group is None:
+            continue
+        phrase = st.docs(group).get("", "")
+        match = re.match(r"Primary need: (.*?)\.(?: Groups .*)?$", phrase, re.S)
+        phrase = match.group(1) if match else phrase.rstrip(".") or _name_words(group.info.name)
+        need["primary"] = phrase
+        primaries[phrase] = group.info.name
+    return primaries
+
+
+def _places(model, identify, people, system, found=None):
+    """Where the system and the stakeholders are defined."""
+    owner = ""
+    own = False
+    defined = {}
+    for file, package, statement in model.definitions("part def"):
+        name = statement.info.name
+        if name == system:
+            if file == STAKEHOLDERS_FILE:
+                own = True
+            elif not owner:
+                owner = package
+        if file == STAKEHOLDERS_FILE:
+            defined[name] = None
+        elif name not in defined:
+            movable = file == CONTEXT_FILE and _is_context_def(statement)
+            base = {st.last(n) for n in statement.info.supers}
+            known = {BASE_DEF, OTHER_DEF} | {c["sysml"] for c in identify["method"]["categories"]}
+            if file == CONTEXT_FILE or base & known:
+                defined[name] = package if not movable or _prose(model) else None
+    names = {person["name"] for person in people}
+    elsewhere = {n: p for n, p in defined.items() if p and n in names}
+    return Places("" if own else owner, elsewhere,
+                  found.roles if found else None, found.primaries if found else None)
+
+
+def _merged_files(model, identify, found, people, system, places, writes_needs):
+    """({file: new text}, notes): the difference from what the model says, in place."""
+    old_form = _prose(model)
+    texts, notes = {}, []
+    here = Places(places.owner, {} if old_form else places.elsewhere,
+                  places.roles, places.primaries)
+    if found:
+        _errors, was, was_system = _read_register(identify, found.register)
+        if _errors:
+            raise MethodologyError(
+                "The list in the model has errors:\n  - " + "\n  - ".join(_errors))
+        was_places = _places(model, identify, was, was_system, found)
+    wanted = {STAKEHOLDERS_FILE: _stakeholders_sysml(identify, people, system, here)}
+    if writes_needs:
+        wanted[NEEDS_FILE] = _needs_sysml(people, system, here)
+    for name, new in wanted.items():
+        text = model.texts.get(name)
+        if not found and st.is_generated(text):
+            text = None
+        if text is None or not found:
+            texts[name], more = st.merge(text, new, new, name)
         else:
-            detail = ["Waiting for a stakeholder list."]
-        rules.append({
-            "id": rule["id"],
-            "met": False,
-            "text": rule["text"],
-            "detail": detail,
-        })
-    state = _state(methodology_id, activity, "open", None, [], rules, [])
-    files = [
-        (register_rel, _register_template(activity)),
-        (_relative_path(activity["outputs"]["state"], "outputs.state"), _state_text(state)),
-    ]
-    report = _report(activity, phase, "open", [], rules, files, [], command, missing=True)
-    return Result(2, report, files)
+            base = (_stakeholders_sysml(identify, was, was_system, was_places, old_form)
+                    if name == STAKEHOLDERS_FILE
+                    else _needs_sysml(was, was_system, was_places, old_form))
+            texts[name], more = st.merge(text, base, new, name)
+        notes += more
+    if not writes_needs and NEEDS_FILE in texts:
+        texts.pop(NEEDS_FILE)
+    return texts, notes
 
 
-def _register_template(activity):
-    method = activity["method"]
-    lines = [
-        "# Stakeholder register. Two activities read it: Identify stakeholders",
-        "# and Define stakeholder needs.",
-        "# Edit this file, then run:",
-        "#   python methodology/stakeholder_analysis.py apply <model-folder>",
-        "#   python methodology/stakeholder_analysis.py apply <model-folder> --activity needs",
-        "#",
-    ]
-    categories = ", ".join(item["id"] for item in method.get("categories") or [])
-    if categories:
-        lines.append(f"# category is optional: {categories}, or other.")
-    relations = ", ".join(item["id"] for item in method.get("relations") or [])
-    if relations:
-        lines.append(f"# relation is optional: {relations}.")
-    lines += [
-        "# interacts is optional: true when this stakeholder interacts with the",
-        "# system (an actor; not necessarily human), false when they only have a stake.",
-        "# name, and each need's name, are UpperCamelCase (Surgeon, SetTargetTemperature).",
-        "# The order of the list is the order of the stakeholders.",
-        "# Identify stakeholders is done when the list has one stakeholder or more.",
-        "# Define stakeholder needs is done when each has at least one stakeholder need.",
-        "# A need says why. It does not need the word shall, units, or EARS.",
-        "",
-        f"system: {SYSTEM_DEFAULT}",
-        "stakeholders: []",
-    ]
-    return "\n".join(lines) + "\n"
+def _check_read_back(identify, model, people, system, places):
+    """Refuse when the changed files do not say the list that was asked for."""
+    found = read_model(model, identify)
+    outside = [f"{name} (package {package})" for name, package in places.elsewhere.items()]
+    hint = ("\nThese are defined in a file this activity does not write: "
+            + ", ".join(outside) + ". Change them there.") if outside else ""
+    record.check_read_back(to_register(people, system), found.register if found else None,
+                           "The list", hint)
+
+
+def _context_follows(model_folder, methodology_path, texts):
+    """({file: text}, {old id: new id}) when a person moved to or from the context.
+
+    The context activity defines a person who is not a stakeholder. Once
+    they are one, the definition is in stakeholders.sysml, and the context
+    names it (spec 0113).
+    """
+    if CONTEXT_FILE not in {path.name for path in model_folder.glob("*.sysml")}:
+        return {}, {}
+    return _context().follow(model_folder, methodology_path, texts)
+
+
+_CONTEXT = None
+
+
+def _context():
+    """The context script, loaded when it is needed."""
+    global _CONTEXT
+    if _CONTEXT is None:
+        path = Path(__file__).resolve().parent / "context_diagram.py"
+        spec = importlib.util.spec_from_file_location("context_diagram_for_stakeholders", path)
+        _CONTEXT = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_CONTEXT)
+    return _CONTEXT
 
 
 def _read_register(activity, register):
     errors = []
     if not isinstance(register, dict):
-        return ["the register must be a mapping"], [], None
+        return ["the list must be a mapping"], [], None
     categories = {item["id"]: item for item in activity["method"]["categories"]}
     relations = {item["id"]: item for item in activity["method"].get("relations") or []}
-    reserved = {BASE_DEF, CONTEXT_DEF, NEED_DEF}
+    reserved = {BASE_DEF, CONTEXT_DEF, NEED_DEF, OTHER_DEF, RELATION_DEF}
     reserved.update(item["sysml"] for item in categories.values())
     system = register.get("system", SYSTEM_DEFAULT)
     if not isinstance(system, str) or not IDENT.fullmatch(system):
@@ -1419,7 +1793,7 @@ def _exit_rules(activity, people, phase):
     checks = {
         "has-stakeholder": (
             bool(people),
-            [] if people else ["The register has no stakeholders."],
+            [] if people else ["The list has no stakeholders."],
         ),
         "each-has-need": (
             bool(asked) and not without_needs,
@@ -1561,237 +1935,156 @@ def _note_lines(title, items):
     return lines
 
 
-def _names_defined_in_context(model_folder, system, people):
-    """Names this activity must not define again.
+def _stakeholders_sysml(activity, people, system, places, prose=False):
+    """The text of stakeholders.sysml for a list.
 
-    The context diagram owns the boundary. When context.sysml already has
-    a part def for the system or a stakeholder, OperationalContext references
-    it and this file does not write a second definition.
+    ``prose`` gives the text the tool wrote before spec 0113, with the
+    relation and the category Other as sentences of the doc. It is what a
+    converted file is compared with.
     """
-    path = Path(model_folder) / "context.sysml"
-    if not path.is_file():
-        return set()
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return set()
-    defined = set(re.findall(r"(?m)^[ \t]*part def ([A-Z][A-Za-z0-9]*)\b", text))
-    reused = set()
-    if system and system in defined:
-        reused.add(system)
-    for person in people:
-        if person["name"] in defined:
-            reused.add(person["name"])
-    return reused
-
-
-def package_defining(model_folder, name, skip=()):
-    """The package of the model file that has `part def <name>`, or ""."""
-    if not name:
-        return ""
-    pattern = re.compile(
-        r"(?m)^[ \t]*(?:abstract[ \t]+)?part[ \t]+def[ \t]+" + re.escape(name) + r"\b")
-    for path in sorted(Path(model_folder).glob("*.sysml"), key=lambda p: p.name):
-        if path.name in skip:
-            continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except OSError:
-            continue
-        package = re.search(r"(?m)^[ \t]*package[ \t]+([A-Za-z_][A-Za-z0-9_]*)", text)
-        if package and pattern.search(text):
-            return package.group(1)
-    return ""
-
-
-def _system_defined_by_hand(model_folder, system):
-    """The package of a file a person writes that defines the system, or "".
-
-    A project made from the Projects menu defines its system in its own
-    package file (spec 0063). This file then imports that package and does
-    not define the system again.
-    """
-    if not system:
-        return ""
-    pattern = re.compile(
-        r"(?m)^[ \t]*(?:abstract[ \t]+)?part[ \t]+def[ \t]+" + re.escape(system) + r"\b")
-    for path in sorted(Path(model_folder).glob("*.sysml"), key=lambda p: p.name):
-        try:
-            text = path.read_text(encoding="utf-8")
-        except OSError:
-            continue
-        if text.lstrip().startswith("// Generated") or not pattern.search(text):
-            continue
-        package = re.search(r"(?m)^[ \t]*package[ \t]+([A-Za-z_][A-Za-z0-9_]*)", text)
-        if package:
-            return package.group(1)
-    return ""
-
-
-def _stakeholders_sysml(activity, people, system, reused=None, system_owner=""):
-    reused = set(reused or set())
-    if system_owner:
-        # the project's own package defines the system (spec 0063)
-        reused.discard(system)
-    lines = [f"// {GENERATED_NOTE}"]
-    if reused:
-        lines.append(
-            "// Names already defined in context.sysml are the boundary elements. "
-            "This file does not define them again. "
-            "OperationalContext lists who has a stake. SystemContext lists what crosses the boundary."
-        )
-    lines.append("package Stakeholders {")
+    relations = activity["method"].get("relations") or []
+    own = [person for person in people if person["name"] not in places.elsewhere]
     # `Boolean`, for `interacts`: the official parser resolves it only
     # through this import (spec 0105).
-    typed = any(person["interacts"] in (True, False) and person["name"] not in reused
-                for person in people)
-    if typed:
-        lines.append("    private import ScalarValues::*;")
-    if system_owner:
-        lines.append(f"    private import {system_owner}::*;")
-    if reused:
-        lines.append("    private import Context::*;")
-    if typed or reused or system_owner:
+    imports = ["ScalarValues"] if any(p["interacts"] in (True, False) for p in own) else []
+    imports += places.packages()
+    lines = [(st.GENERATED if prose else STAKEHOLDERS_HEADER).rstrip("\n"), f"package {PACKAGE} {{"]
+    lines += [f"    private import {name}::*;" for name in imports]
+    if imports:
         lines.append("")
+    if not prose and any(person.get("relation") for person in own):
+        lines.append(f"    enum def {RELATION_DEF} {{")
+        lines.append("        doc /* How a stakeholder relates to the system. */")
+        for relation in relations:
+            lines.append(f"        enum {relation['id']} {{ doc /* {relation['label']}. */ }}")
+        lines += ["    }", ""]
     lines.append(f"    abstract part def {BASE_DEF} {{")
     lines.append("        doc /* A role with a stake in the system of interest. */")
-    lines.append("    }")
-    lines.append("")
+    lines += ["    }", ""]
     for category in activity["method"]["categories"]:
         doc = category.get("doc") or category["label"]
         lines.append(f"    abstract part def {category['sysml']} :> {BASE_DEF} {{")
         lines.append(f"        doc /* {doc} */")
-        lines.append("    }")
-        lines.append("")
-    for person in people:
-        if person["name"] in reused:
-            continue
-        if person["category"] is None:
-            super_name = BASE_DEF
-        else:
+        lines += ["    }", ""]
+    if not prose and any(person["category_id"] == OTHER_CATEGORY for person in own):
+        lines.append(f"    abstract part def {OTHER_DEF} :> {BASE_DEF} {{")
+        lines.append("        doc /* A stakeholder in none of the other categories. */")
+        lines += ["    }", ""]
+    for person in own:
+        if person["category"] is not None:
             super_name = person["category"]["sysml"]
-        # The doc says only what no relationship says (spec 0071): a set
-        # category is the specialization, an unset one is plain
-        # Stakeholder. Other and the relation are in no relationship.
-        extra = []
-        if person["category_id"] == OTHER_CATEGORY:
-            extra.append("Category: Other.")
-        if person.get("relation"):
-            extra.append(f"Relation: {person['relation']['label']}.")
-        doc = (person["description"] or "").strip()
-        if doc and extra and doc[-1] not in ".!?":
-            # A sentence follows: end the description first.
-            doc += "."
-        body = " ".join(part for part in [doc, *extra] if part)
+        elif person["category_id"] == OTHER_CATEGORY and not prose:
+            super_name = OTHER_DEF
+        else:
+            super_name = BASE_DEF
+        body = (person["description"] or "").strip()
+        if prose:
+            extra = []
+            if person["category_id"] == OTHER_CATEGORY:
+                extra.append("Category: Other.")
+            if person.get("relation"):
+                extra.append(f"Relation: {person['relation']['label']}.")
+            if body and extra and body[-1] not in ".!?":
+                body += "."  # a sentence follows: end the description first
+            body = " ".join(part for part in [body, *extra] if part)
         lines.append(f"    part def {person['name']} :> {super_name} {{")
         if body:
             lines.append(f"        doc /* {body} */")
-        if person["interacts"] is True:
-            lines.append("        attribute interacts : Boolean = true;")
-        elif person["interacts"] is False:
-            lines.append("        attribute interacts : Boolean = false;")
-        lines.append("    }")
-        lines.append("")
-    if system not in reused and not system_owner:
+        if person.get("relation") and not prose:
+            lines.append(f"        attribute relation : {RELATION_DEF} = "
+                         f"{RELATION_DEF}::{person['relation']['id']};")
+        if person["interacts"] in (True, False):
+            value = "true" if person["interacts"] else "false"
+            lines.append(f"        attribute interacts : Boolean = {value};")
+        lines += ["    }", ""]
+    if not places.owner:
         lines.append(f"    part def {system} {{")
-        lines.append("        doc /* System of interest named in the stakeholder register. Later activities add its structure. */")
-        lines.append("    }")
-        lines.append("")
-    if reused:
-        context_doc = (
-            "The system of interest and the stakeholders around it. "
-            "Names shared with the context diagram are defined in context.sysml."
-        )
-    else:
-        context_doc = "The system of interest and the stakeholders around it."
+        lines.append("        doc /* System of interest named in the stakeholder register. Later activities add its structure. */"
+                     if prose else
+                     "        doc /* The system of interest. Later activities add its structure. */")
+        lines += ["    }", ""]
     lines.append(f"    part def {CONTEXT_DEF} {{")
-    lines.append(f"        doc /* {context_doc} */")
-    lines.append(f"        part {_role(system)} : {system};")
+    lines.append("        doc /* The system of interest and the stakeholders around it. */")
+    lines.append(f"        part {places.role(system)} : {system};")
     for person in people:
-        lines.append(f"        part {_role(person['name'])} : {person['name']};")
-    lines.append("    }")
-    lines.append("}")
-    lines.append("")
+        lines.append(f"        part {places.role(person['name'])} : {person['name']};")
+    lines += ["    }", "}", ""]
     return "\n".join(lines)
 
 
-def _needs_sysml(people, import_context=False, system="", system_owner=""):
+def _needs_sysml(people, system, places, prose=False):
     """The text of stakeholder_needs.sysml.
 
     A requirement that names a stakeholder needs a subject before it, or
     the official parser rejects it (spec 0105). The subject is the system.
     """
-    subject = [f"        subject system : {system};"] if system else []
+    needs = [need for person in people for need in person["needs"]]
+    with_importance = not prose and any(need.get("importance") for need in needs)
+    with_statement = not prose and any(need.get("statement") for need in needs)
+    subject = f"        subject system : {system};"
     primaries = primary_needs(people)
-    lines = [
-        f"// {GENERATED_NOTE}",
-        f"package {NEEDS_PACKAGE} {{",
-    ]
+    imports = ["ScalarValues"] if with_importance or with_statement else []
     if primaries:
-        # `#refinement`
-        lines.append("    private import ModelingMetadata::*;")
-    if system_owner:
-        lines.append(f"    private import {system_owner}::*;")
-    lines.append("    private import Stakeholders::*;")
-    if import_context:
-        lines.append("    private import Context::*;")
+        imports.append("ModelingMetadata")  # `#refinement`
+    imports += ([places.owner] if places.owner else []) + [PACKAGE]
+    imports += [name for name in places.packages() if name not in imports]
+    lines = [(st.GENERATED if prose else NEEDS_HEADER).rstrip("\n"), f"package {NEEDS_PACKAGE} {{"]
+    lines += [f"    private import {name}::*;" for name in imports]
     lines.append("")
     lines.append(f"    requirement def {NEED_DEF} {{")
     lines.append("        doc /* A need stated by one stakeholder, before it is turned into a system requirement. */")
-    lines.extend(subject)
-    lines.append("    }")
-    lines.append("")
-    by_name = {person["name"]: person for person in people}
+    lines.append(subject)
+    if with_importance:
+        lines.append("        attribute importance : Natural {")
+        lines.append("            doc /* From 1, the feature is undesirable, to 5, it is critical. */")
+        lines.append("        }")
+    if with_statement:
+        lines.append("        attribute statement : String {")
+        lines.append("            doc /* The stakeholder's own words the need was interpreted from. */")
+        lines.append("        }")
+    lines += ["    }", ""]
     for person in people:
-        role = _role(person["name"])
         for need in person["needs"]:
-            sharers = [by_name[name] for name in need.get("also_stated_by") or []
-                       if name in by_name]
             # Who stated it and its primary need are the stakeholder
             # usages and the refinement below, not doc text (spec 0071).
             body = (need["text"] or "").strip()
-            more = need.get("importance") or need.get("statement")
-            if body and more and body[-1] not in ".!?":
-                # A sentence follows: end the text first.
-                body += "."
-            if need.get("importance"):
-                body += f" Importance: {need['importance']} of 5."
-            if need.get("statement"):
-                body += f" In their words: {need['statement']}"
-                if not need["statement"].endswith((".", "!", "?")):
-                    body += "."
-            body = body.strip()
-            lines.append(
-                f"    requirement <'{need['id']}'> {need['name']} : {NEED_DEF} {{"
-            )
-            lines.extend(subject)
+            if prose:
+                if body and (need.get("importance") or need.get("statement")) \
+                        and body[-1] not in ".!?":
+                    body += "."  # a sentence follows: end the text first
+                if need.get("importance"):
+                    body += f" Importance: {need['importance']} of 5."
+                if need.get("statement"):
+                    body += f" In their words: {need['statement']}"
+                    if not need["statement"].endswith((".", "!", "?")):
+                        body += "."
+                body = body.strip()
+            lines.append(f"    requirement <'{need['id']}'> {need['name']} : {NEED_DEF} {{")
+            lines.append(subject)
             if body:
                 lines.append(f"        doc /* {body} */")
-            lines.append(f"        stakeholder {role} : {person['name']};")
-            for other in sharers:
-                lines.append(
-                    f"        stakeholder {_role(other['name'])} : {other['name']};"
-                )
-            lines.append("    }")
-            lines.append("")
-    for name, phrase, _members in primaries:
+            if need.get("importance") and not prose:
+                lines.append(f"        attribute :>> importance = {need['importance']};")
+            if need.get("statement") and not prose:
+                lines.append(f"        attribute :>> statement = {st.quote(need['statement'])};")
+            for name in [person["name"], *(need.get("also_stated_by") or [])]:
+                lines.append(f"        stakeholder {_role(name)} : {name};")
+            lines += ["    }", ""]
+    for _name, phrase, _members in primaries:
         # The needs it groups are the refinements below (spec 0071).
-        lines.append(f"    requirement {name} : {NEED_DEF} {{")
+        lines.append(f"    requirement {places.primary(phrase)} : {NEED_DEF} {{")
         lines.append(f"        doc /* Primary need: {phrase}. */")
-        lines.append("    }")
-        lines.append("")
-    for name, _phrase, members in primaries:
+        lines += ["    }", ""]
+    for _name, phrase, members in primaries:
         for need in members:
             # A need refines the primary need it is grouped under (spec 0027).
             lines.append(
-                f"    #refinement dependency from {need['name']} to {name};"
-            )
+                f"    #refinement dependency from {need['name']} to {places.primary(phrase)};")
     if primaries:
         lines.append("")
     if lines[-1] == "":
         lines.pop()
-    lines.append("}")
-    lines.append("")
+    lines += ["}", ""]
     return "\n".join(lines)
 
 
@@ -1816,7 +2109,15 @@ def primary_needs(people):
     return [(name, groups[name][0], groups[name][1]) for name in order]
 
 
-def _view_text(path, people, reused, categories=()):
+def _drawn_categories(identify, people):
+    """The categories of the method, and Other when somebody is in it."""
+    categories = list(identify["method"]["categories"])
+    if any(person["category_id"] == OTHER_CATEGORY for person in people):
+        categories.append({"id": OTHER_CATEGORY, "sysml": OTHER_DEF})
+    return categories
+
+
+def _view_text(path, people, elsewhere, categories=(), moved=None):
     """Columns from left to right: the classification, then the stakeholders,
     each one's needs, and the primary needs (spec 0038).
 
@@ -1825,10 +2126,9 @@ def _view_text(path, people, reused, categories=()):
     stakeholders, at negative x, so a saved view keeps every position and
     the new columns do not land on top of it.
 
-    A name the context diagram already defined is that package's element,
-    not a second Stakeholders definition.
+    ``elsewhere`` names the package of a stakeholder who is defined in
+    another file. ``moved`` maps the id an element had to the one it has.
     """
-    reused = reused or set()
     column = RIGHT - LEFT
     elements = []
     positions = {}
@@ -1842,12 +2142,13 @@ def _view_text(path, people, reused, categories=()):
         if category.get("id") != INTERNAL_CATEGORY
     ]
     for person in people:
-        package = CONTEXT_PACKAGE if person["name"] in reused else PACKAGE
+        package = elsewhere.get(person["name"], PACKAGE)
         person_id = f"{package}::{person['name']}"
         elements.append(person_id)
         positions[person_id] = {"x": LEFT, "y": y}
-        if person["category"] is not None:
-            first_row.setdefault(person["category"]["sysml"], y)
+        if person["category_id"]:
+            drawn = (person["category"] or {"sysml": OTHER_DEF})["sysml"]
+            first_row.setdefault(drawn, y)
         needs = person["needs"]
         for index, need in enumerate(needs):
             need_id = f"{NEEDS_PACKAGE}::{need['name']}"
@@ -1892,7 +2193,7 @@ def _view_text(path, people, reused, categories=()):
         except (OSError, json.JSONDecodeError):
             loaded = None
         if isinstance(loaded, dict):
-            existing = loaded
+            existing = record._renamed(loaded, moved or {})
     return _merge_view(existing, existed, elements, positions)
 
 
@@ -1950,7 +2251,6 @@ def _state(methodology_id, activity, status, system, people, rules, model_output
         "activity": activity["id"],
         "method": activity["method"]["chosen"],
         "status": status,
-        "register": activity["register"],
     }
     if system:
         state["system"] = system
@@ -1989,13 +2289,14 @@ def _state(methodology_id, activity, status, system, people, rules, model_output
 
 def _state_text(state):
     return (
-        "# Written by stakeholder_analysis.py. "
-        "Re-run the tool after editing the register.\n"
+        "# Written by stakeholder_analysis.py: where the activity stands. "
+        "The list itself is in the SysML model.\n"
         + dump_yaml(state)
     )
 
 
-def _report(activity, phase, status, people, rules, files, removed, command, missing=False):
+def _report(activity, phase, status, people, rules, files, removed, command,
+            changes=(), notes=(), conflicts=()):
     lines = [f"{activity['name']} is {status}.", ""]
     summary = activity.get("summary")
     if isinstance(summary, str) and summary:
@@ -2032,9 +2333,7 @@ def _report(activity, phase, status, people, rules, files, removed, command, mis
                 _wording_hints(people),
             ))
         lines.append("")
-    elif missing:
-        lines.append("Register: missing.")
-        lines.append("")
+    lines.extend(record.report_lines(changes, notes, conflicts, removed))
     lines.append("Exit:")
     for rule in rules:
         mark = "met" if rule["met"] else "open"
@@ -2048,12 +2347,7 @@ def _report(activity, phase, status, people, rules, files, removed, command, mis
             lines.append(f"Wrote {written}.")
         else:
             lines.append(f"apply would write {written}.")
-    if removed:
-        gone = ", ".join(relative.as_posix() for relative in removed)
-        if command == "apply":
-            lines.append(f"Removed {gone} (names from before the rename).")
-        else:
-            lines.append(f"apply would remove {gone} (names from before the rename).")
+    lines.extend(record.removed_lines(removed, command))
     lines.append(f"Status: {status}")
     return "\n".join(lines) + "\n"
 
@@ -2072,14 +2366,6 @@ def _needs_lines(people):
     if not lines:
         return []
     return ["Needs:"] + lines + [""]
-
-
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
-        if not text.endswith("\n"):
-            handle.write("\n")
 
 
 def main(argv=None):
@@ -2108,10 +2394,17 @@ def main(argv=None):
         default=None,
         help="the activity's method to use; apply records it (default: the recorded one)",
     )
+    parser.add_argument(
+        "--keep",
+        choices=record.KEEP,
+        default=None,
+        help="which one is right when process/stakeholders.yaml and the model disagree",
+    )
     args = parser.parse_args(argv)
     activity_id = NEEDS_ACTIVITY_ID if args.activity == "needs" else ACTIVITY_ID
     result = execute(
-        args.command, args.model_folder, args.methodology, activity_id, args.method
+        args.command, args.model_folder, args.methodology, activity_id, args.method,
+        keep=args.keep,
     )
     sys.stdout.write(result.report)
     return result.code

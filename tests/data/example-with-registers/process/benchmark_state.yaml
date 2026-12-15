@@ -1,0 +1,23 @@
+# Written by competitive_benchmarking.py. Re-run the tool after editing the register.
+methodology: product-development
+activity: benchmark-competitive-products
+method: competitor-list
+status: done
+register: process/benchmark.yaml
+system: InfusionPump
+outputs:
+  - benchmark.sysml
+  - views/benchmark.json
+products:
+  - name: GravityDripWithWarmer
+  - name: StandardInfusionPump
+exit:
+  - id: has-product
+    met: true
+    text: At least one competing product is listed.
+  - id: each-product-described
+    met: true
+    text: Every product has a one-line description.
+  - id: each-product-has-lesson
+    met: true
+    text: Every product has a note on what the team takes from it.

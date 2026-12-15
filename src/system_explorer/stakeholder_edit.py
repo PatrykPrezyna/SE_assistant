@@ -1,10 +1,9 @@
-"""Edit the stakeholder register from the Stakeholders view (spec 0037).
+"""Edit the stakeholders and their needs from the Stakeholders view (spec 0037).
 
-The Stakeholders view, stakeholders.sysml, and stakeholder_needs.sysml are
-generated from process/stakeholders.yaml by
-methodology/stakeholder_analysis.py. A hand edit of the generated SysML is
-overwritten on the next run, so the diagram edits the register and runs
-the tool again, the same way the chat does.
+The list is in stakeholders.sysml and stakeholder_needs.sysml (spec 0113).
+An edit reads it with methodology/stakeholder_analysis.py, changes it, and
+applies it with the same tool, the same way the chat does. The tool
+changes the files in place, so what a person wrote there stays.
 
 Edits:
 
@@ -13,7 +12,7 @@ Edits:
     connect          {a, b}             one stakeholder and one need, by name
     disconnect       {need, stakeholder}
 
-A need has one owner in the register (the stakeholder it is listed under)
+A need has one owner (the stakeholder it is listed under)
 and may name others in `also_stated_by`. Connect adds to that list.
 Disconnect removes a name from it, or, for the owner, hands the need to
 the first other stakeholder. The last connection of a need is refused:
@@ -23,43 +22,21 @@ The result has the shape of model_edit.apply_edit, so the viewer's undo
 can put every written file back.
 """
 
-import os
 import re
 from pathlib import Path
 
-REGISTER = "process/stakeholders.yaml"
-REGISTER_HEADER = "# Written by the SE assistant after the team confirmed the list.\n"
+from . import activity_files as af
+
+SCRIPT = "stakeholder_analysis.py"
+PEOPLE_FILE = "stakeholders.sysml"
 NEEDS_STATE = "process/needs_state.yaml"
-VIEW = "views/stakeholders.json"
 IDENTIFY = "identify-stakeholders"
 NEEDS = "define-stakeholder-needs"
 _NEED_ID = re.compile(r"^NEED-(\d+)$")
 
 
-class StakeholderEditError(Exception):
+class StakeholderEditError(af.ActivityFileError):
     """The edit cannot be applied. The message is safe to show."""
-
-
-def _tool():
-    """methodology/stakeholder_analysis.py, loaded through the assistant."""
-    try:
-        from assistant.tools import stakeholder_module
-        return stakeholder_module()
-    except (ImportError, RuntimeError, OSError) as exc:
-        raise StakeholderEditError(
-            "The stakeholder tool is not available, so the register cannot be edited."
-        ) from exc
-
-
-def _methodology():
-    path = os.environ.get("ASSISTANT_METHODOLOGY")
-    if path:
-        return Path(path)
-    try:
-        from assistant.config import default_methodology
-    except ImportError as exc:
-        raise StakeholderEditError("The methodology file is not available.") from exc
-    return Path(default_methodology())
 
 
 def _activity(tool, methodology):
@@ -70,16 +47,26 @@ def _activity(tool, methodology):
     return activity
 
 
+def has_list(folder):
+    """True when the project has a stakeholder list this module can edit."""
+    try:
+        return _load(Path(folder)) is not None
+    except af.ActivityFileError:
+        return False
+
+
 def options(folder):
     """What the view needs to offer the edits: names, categories, relations."""
     folder = Path(folder)
     try:
-        tool = _tool()
-        activity = _activity(tool, _methodology())
-    except StakeholderEditError as exc:
+        activity = _activity(af.module(SCRIPT), af.methodology())
+    except af.ActivityFileError as exc:
         return {"editable": False, "reason": str(exc)}
-    reason = _not_editable(folder)
-    register = _load(tool, folder) if not reason else None
+    reason, register = "", None
+    try:
+        register = _load(folder)
+    except af.ActivityFileError as exc:
+        reason = str(exc)
     people = _people(register)
     method = activity.get("method") or {}
     return {
@@ -109,19 +96,18 @@ def apply_edit(folder, body):
         return _err("Request body must be a JSON object.")
     try:
         return _apply(folder, body)
-    except StakeholderEditError as exc:
+    except af.ActivityFileError as exc:
         return _err(str(exc))
 
 
 def _apply(folder, body):
-    tool = _tool()
-    methodology = _methodology()
-    reason = _not_editable(folder)
-    if reason:
-        raise StakeholderEditError(reason)
-    register = _load(tool, folder)
+    tool = af.module(SCRIPT)
+    methodology = af.methodology()
+    register = _load(folder)
     if register is None:
-        register = {"system": tool.SYSTEM_DEFAULT, "stakeholders": []}
+        from . import system_element
+        register = {"system": system_element.name_of(folder) or tool.SYSTEM_DEFAULT,
+                    "stakeholders": []}
     people = _people(register)
     register["stakeholders"] = people
     action = (body.get("action") or "").strip()
@@ -142,8 +128,7 @@ def _apply(folder, body):
         raise StakeholderEditError(str(exc)) from exc
     if errors:
         raise StakeholderEditError(errors[0])
-    return _regenerate(tool, methodology, folder, register, touches_needs,
-                       message, added, show)
+    return _write(folder, register, touches_needs, message, added, show)
 
 
 # ---------------------------------------------------------------- the edits
@@ -239,49 +224,27 @@ def _disconnect(people, body):
 
 # ---------------------------------------------------------------- writing
 
-def _regenerate(tool, methodology, folder, register, touches_needs,
-                message, added, show):
+def _write(folder, register, touches_needs, message, added, show):
     from .model_edit import _ids_for, _warnings
-    before = _snapshot(folder)
-    view = folder / VIEW
-    view_before = view.read_text(encoding="utf-8") if view.is_file() else None
+    before = af.Snapshot(folder)
     before_warnings = _warnings(folder)
-
-    def undo():
-        _restore(folder, before)
-        if view_before is None:
-            if view.is_file():
-                view.unlink()
-        else:
-            with view.open("w", encoding="utf-8", newline="\n") as handle:
-                handle.write(view_before)
-    path = folder / REGISTER
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write(REGISTER_HEADER + tool.dump_yaml(register))
-    runs = [IDENTIFY]
     # The needs activity keeps its own state. Bring it up to date when the
     # team has started it, or when this edit is about needs.
+    wanted = [IDENTIFY]
     if touches_needs or (folder / NEEDS_STATE).is_file():
-        runs.append(NEEDS)
-    for activity_id in runs:
-        result = tool.execute("apply", folder, methodology, activity_id)
-        if result.code == 1:
-            undo()
-            lines = [line.strip() for line in result.report.splitlines() if line.strip()]
-            listed = [line[2:] for line in lines if line.startswith("- ")]
-            raise StakeholderEditError(
-                (listed or lines or ["The stakeholder tool refused the register."])[0])
-    extra = [w for w in _warnings(folder) if w not in before_warnings]
-    if extra:
-        undo()
-        raise StakeholderEditError(extra[0])
-    after = _snapshot(folder)
-    files = [
-        {"name": name, "before": before.get(name, ""), "after": after.get(name, "")}
-        for name in sorted(set(before) | set(after))
-        if before.get(name, "") != after.get(name, "")
-    ]
+        wanted.append(NEEDS)
+    try:
+        for activity in af.activities():
+            if activity.id in wanted:
+                af.run(folder, activity, register)
+        extra = [w for w in _warnings(folder) if w not in before_warnings]
+        if extra:
+            raise StakeholderEditError(extra[0])
+    except Exception:
+        before.restore()
+        raise
+    # The open view is left out: the viewer owns it and saves it after the edit.
+    files = [row for row in before.changed() if not row["name"].startswith("views/")]
     if not files:
         return _err("No change.")
     added_ids = _ids_for(folder, added)
@@ -295,69 +258,20 @@ def _regenerate(tool, methodology, folder, register, touches_needs,
     }
 
 
-def _snapshot(folder):
-    """The files a regeneration can write, by relative name.
-
-    The view file is left out: the viewer owns the open view and saves it
-    after the edit.
-    """
-    texts = {}
-    for path in folder.glob("*.sysml"):
-        if path.is_file():
-            texts[path.name] = path.read_text(encoding="utf-8")
-    process = folder / "process"
-    if process.is_dir():
-        for path in process.glob("*.yaml"):
-            if path.is_file():
-                texts[f"process/{path.name}"] = path.read_text(encoding="utf-8")
-    return texts
-
-
-def _restore(folder, before):
-    after = _snapshot(folder)
-    for name in set(before) | set(after):
-        path = folder / name
-        if name not in before:
-            try:
-                path.unlink()
-            except OSError:
-                pass
-        elif after.get(name) != before[name]:
-            with path.open("w", encoding="utf-8", newline="\n") as handle:
-                handle.write(before[name])
-
-
 # ---------------------------------------------------------------- helpers
 
-def _not_editable(folder):
-    """Why the register cannot be edited here, or ''.
+def _load(folder):
+    """The stakeholder list, or None before there is one.
 
-    A model written by hand has no register. Generating one would define
-    its stakeholders a second time, so the edit is refused.
+    Refused for a stakeholders.sysml in another form. An edit would add a
+    second list next to the one that is there.
     """
-    if (folder / REGISTER).is_file():
-        return ""
-    for name in ("stakeholders.sysml", "stakeholder_needs.sysml"):
-        path = folder / name
-        if path.is_file():
-            first = path.read_text(encoding="utf-8").split("\n", 1)[0]
-            if "stakeholder_analysis.py" not in first:
-                return (f"{name} was written by hand, so this view cannot "
-                        "edit it. Edit the SysML text instead.")
-    return ""
-
-
-def _load(tool, folder):
-    path = folder / REGISTER
-    if not path.is_file():
-        return None
-    try:
-        data = tool.load_yaml_file(path)
-    except tool.YamlError as exc:
-        raise StakeholderEditError(f"{REGISTER} cannot be read: {exc}") from exc
-    if not isinstance(data, dict):
-        raise StakeholderEditError(f"{REGISTER} must be a mapping.")
-    return data
+    register = af.load(SCRIPT, folder)
+    if register is None and (folder / PEOPLE_FILE).is_file():
+        raise StakeholderEditError(
+            f"{PEOPLE_FILE} has no package Stakeholders, so this view cannot "
+            "edit it. Edit the SysML text instead.")
+    return register
 
 
 def _people(register):

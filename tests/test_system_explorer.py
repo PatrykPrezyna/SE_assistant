@@ -7,6 +7,7 @@ end-to-end rendering of the viewer with the compartment filters.
 """
 
 import base64
+import copy
 import importlib.util
 import io
 import json
@@ -8426,8 +8427,27 @@ def _report_section(report, heading):
     return "\n".join(picked)
 
 
+# The worked example as it was before spec 0113, with its registers
+REGISTERS = Path(__file__).resolve().parent / "data" / "example-with-registers"
+
+
+def _converts_to_the_example(test, names, *runs):
+    """Apply the runs to the old example and compare the files named with the new one."""
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / "model"
+        shutil.copytree(REGISTERS, folder)
+        shutil.copy(test.example / "scenarios.sysml", folder / "scenarios.sysml")
+        results = [run(folder) for run in runs]
+        for name in names:
+            got = (folder / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+            expected = (test.example / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+            test.assertEqual(
+                _without_options(name, got), _without_options(name, expected), name)
+    return results
+
+
 class StakeholderAnalysisTests(unittest.TestCase):
-    """Identify stakeholders and Define stakeholder needs: one register, two activities."""
+    """Identify stakeholders and Define stakeholder needs: one list, two activities."""
 
     @classmethod
     def setUpClass(cls):
@@ -8520,22 +8540,21 @@ class StakeholderAnalysisTests(unittest.TestCase):
         self.assertIn(("Customer", "Stakeholder"), specs)
         self.assertEqual(
             node(model, "Surgeon")["attributes"],
-            ["interacts : Boolean = true"],
-        )
-        self.assertEqual(
-            node(model, "Patient")["attributes"],
-            ["interacts : Boolean = true"],
+            ["relation : StakeRelation = StakeRelation::affected",
+             "interacts : Boolean = true"],
         )
         self.assertEqual(
             node(model, "NotifiedBody")["attributes"],
-            ["interacts : Boolean = false"],
+            ["relation : StakeRelation = StakeRelation::influences",
+             "interacts : Boolean = false"],
         )
         need = node(model, "SetTargetTemperature")
         self.assertEqual(need["kind"], "requirement")
         self.assertEqual(need["shortName"], "NEED-1")
         self.assertNotIn("Stakeholder:", need["doc"])
         self.assertEqual(need["id"], "StakeholderNeeds::SetTargetTemperature")
-        self.assertIn("Relation: Affected by the system.", node(model, "Surgeon")["doc"])
+        self.assertEqual(node(model, "Surgeon")["doc"],
+                         "Uses the device on a patient during the procedure.")
         patient_need = node(model, "SafeTissueTemperature")
         self.assertEqual(patient_need["shortName"], "NEED-5")
         self.assertNotIn("Stakeholder:", patient_need["doc"])
@@ -8556,7 +8575,6 @@ class StakeholderAnalysisTests(unittest.TestCase):
                 "stakeholder_needs.sysml",
                 "process/stakeholders_state.yaml",
                 "process/needs_state.yaml",
-                "process/stakeholders.yaml",
             )
         }
         buf = io.StringIO()
@@ -8607,38 +8625,24 @@ class StakeholderAnalysisTests(unittest.TestCase):
         self.assertFalse((self.example / "process" / "state.yaml").exists())
 
     def test_apply_reproduces_the_example(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            (folder / "process").mkdir()
-            shutil.copy(
-                self.example / "process" / "stakeholders.yaml",
-                folder / "process" / "stakeholders.yaml",
-            )
-            result = self.tool.execute("apply", folder, self.methodology)
-            self.assertEqual(result.code, 0)
-            self.assertIn(
-                "Wrote stakeholders.sysml, stakeholder_needs.sysml, "
-                "views/stakeholders.json, process/stakeholders_state.yaml.",
-                result.report,
-            )
-            result = self.tool.execute("apply", folder, self.methodology, self.NEEDS)
-            self.assertEqual(result.code, 0)
-            self.assertIn(
-                "Wrote stakeholders.sysml, stakeholder_needs.sysml, "
-                "views/stakeholders.json, process/needs_state.yaml.",
-                result.report,
-            )
-            for name in (
-                "stakeholders.sysml",
-                "stakeholder_needs.sysml",
-                "process/stakeholders_state.yaml",
-                "process/needs_state.yaml",
-                "views/stakeholders.json",
-            ):
-                got = (folder / name).read_text(encoding="utf-8").replace("\r\n", "\n")
-                expected = (self.example / name).read_text(encoding="utf-8").replace("\r\n", "\n")
-                self.assertEqual(
-                    _without_options(name, got), _without_options(name, expected), name)
+        listed, needs = _converts_to_the_example(
+            self,
+            ("stakeholders.sysml", "stakeholder_needs.sysml",
+             "process/stakeholders_state.yaml", "process/needs_state.yaml",
+             "views/stakeholders.json"),
+            lambda folder: self.tool.execute("apply", folder, self.methodology),
+            lambda folder: self.tool.execute("apply", folder, self.methodology, self.NEEDS),
+        )
+        self.assertEqual((listed.code, needs.code), (0, 0))
+        self.assertIn(
+            "Wrote stakeholders.sysml, stakeholder_needs.sysml, "
+            "views/stakeholders.json, process/stakeholders_state.yaml.",
+            listed.report,
+        )
+        self.assertIn("Removed process/stakeholders.yaml. The SysML model holds what it said.",
+                      listed.report)
+        # the needs are in the model already, so only the state follows
+        self.assertIn("Wrote views/stakeholders.json, process/needs_state.yaml.", needs.report)
 
     def test_the_list_is_done_before_any_need_is_written(self):
         register = """
@@ -8661,7 +8665,7 @@ stakeholders:
             self.assertFalse((folder / "stakeholder_needs.sysml").exists())
             self.assertFalse((folder / "process" / "needs_state.yaml").exists())
             text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
-            self.assertIn("Relation: Supports a life cycle stage.", text)
+            self.assertIn("attribute relation : StakeRelation = StakeRelation::supports;", text)
             state = self.tool.load_yaml_file(folder / "process" / "stakeholders_state.yaml")
             self.assertEqual(state["status"], "done")
             self.assertEqual(state["stakeholders"][1]["relation"], "supports")
@@ -8714,11 +8718,13 @@ stakeholders:
                 "nodes": {"UserNeeds::WarmSeedlings": {"x": 7, "y": 11}},
             }), encoding="utf-8")
             checked = self.tool.execute("check", folder, self.methodology)
-            self.assertIn("apply would remove user_needs.sysml, process/state.yaml", checked.report)
+            self.assertIn("apply would remove user_needs.sysml, process/stakeholders.yaml, "
+                          "process/state.yaml", checked.report)
             self.assertTrue((folder / "user_needs.sysml").is_file())
             result = self.tool.execute("apply", folder, self.methodology)
             self.assertEqual(result.code, 0)
-            self.assertIn("Removed user_needs.sysml, process/state.yaml", result.report)
+            self.assertIn("Removed user_needs.sysml, process/stakeholders.yaml, "
+                          "process/state.yaml", result.report)
             self.assertFalse((folder / "user_needs.sysml").exists())
             self.assertFalse((folder / "process" / "state.yaml").exists())
             needs = (folder / "stakeholder_needs.sysml").read_text(encoding="utf-8")
@@ -8956,7 +8962,7 @@ stakeholders:
             self.assertIn("ProductManager", names)
             self.assertIn("InternalStakeholder", names)
 
-    def test_a_description_without_a_full_stop_ends_before_the_relation(self):
+    def test_the_relation_is_an_attribute_and_the_description_stays_as_given(self):
         register = """
 system: InfusionPump
 stakeholders:
@@ -8971,11 +8977,8 @@ stakeholders:
             self._write_register(folder, register)
             self.tool.execute("apply", folder, self.methodology)
             text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
-        self.assertIn(
-            "doc /* Uses the device on a patient. Relation: Affected by the system. */",
-            text,
-        )
-        # Nothing follows, so the description is written as given.
+        self.assertIn("doc /* Uses the device on a patient */", text)
+        self.assertIn("attribute relation : StakeRelation = StakeRelation::affected;", text)
         self.assertIn("doc /* Prepares the device */", text)
         self.assertNotIn("Category:", text)
 
@@ -9021,8 +9024,9 @@ stakeholders:
             self.assertIn(("Nurse", "InternalStakeholder"), specs)
             # Nothing left to say: no doc at all.
             self.assertFalse(node(model, "Nurse").get("doc"))
-            # Other is in no relationship, so the doc keeps it.
-            self.assertEqual(node(model, "Sponsor")["doc"], "Category: Other.")
+            # Other has a definition of its own (spec 0113).
+            self.assertIn(("Sponsor", "OtherStakeholder"), specs)
+            self.assertFalse(node(model, "Sponsor").get("doc"))
             # Who stated the need is the stakeholder usages, not the doc.
             self.assertEqual(
                 node(model, "SetTargetTemperature")["doc"],
@@ -9082,7 +9086,7 @@ stakeholders:
             result = self.tool.execute("apply", folder, self.methodology)
             self.assertEqual(result.code, 1)
             self.assertIn("client", result.report)
-            self.assertIn("Model files were not changed.", result.report)
+            self.assertIn("Nothing was changed.", result.report)
             self.assertFalse((folder / "stakeholders.sysml").exists())
             self.assertFalse((folder / "process" / "stakeholders_state.yaml").exists())
 
@@ -9111,27 +9115,22 @@ stakeholders:
             self.assertIn("duplicate need id 'NEED-1'", result.report)
             self.assertFalse((folder / "stakeholders.sysml").exists())
 
-    def test_missing_register_check_writes_nothing_and_apply_creates_a_template(self):
+    def test_without_a_list_check_writes_nothing_and_apply_writes_the_state_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             checked = self.tool.execute("check", folder, self.methodology)
             self.assertEqual(checked.code, 2)
-            self.assertIn("The register file is missing.", checked.report)
+            self.assertIn("The list has no stakeholders.", checked.report)
             self.assertIn("apply would write", checked.report)
-            self.assertFalse((folder / "process" / "stakeholders.yaml").exists())
+            self.assertFalse((folder / "process").exists())
             applied = self.tool.execute("apply", folder, self.methodology)
             self.assertEqual(applied.code, 2)
-            self.assertIn(
-                "Wrote process/stakeholders.yaml, process/stakeholders_state.yaml.",
-                applied.report,
-            )
+            self.assertIn("Wrote process/stakeholders_state.yaml.", applied.report)
             self.assertNotIn("Who might be missing", checked.report)
             self.assertNotIn("Need wording", checked.report)
             self.assertNotIn("Who might be missing", applied.report)
             self.assertFalse((folder / "stakeholders.sysml").exists())
-            template = self.tool.load_yaml_file(folder / "process" / "stakeholders.yaml")
-            self.assertEqual(template["system"], "SystemOfInterest")
-            self.assertEqual(template["stakeholders"], [])
+            self.assertFalse((folder / "process" / "stakeholders.yaml").exists())
             state = self.tool.load_yaml_file(folder / "process" / "stakeholders_state.yaml")
             self.assertEqual(state["status"], "open")
 
@@ -9320,9 +9319,8 @@ stakeholders:
             text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
             self.assertIn("attribute interacts : Boolean = true;", text)
             self.assertIn("attribute interacts : Boolean = false;", text)
-            self.assertIn("part def Sponsor :> Stakeholder {", text)
+            self.assertIn("part def Sponsor :> OtherStakeholder {", text)
             self.assertIn("part def Surgeon :> Customer {", text)
-            self.assertIn("Category: Other.", text)
             model = self._parsed(folder)
             self.assertEqual(model["warnings"], [])
             self.assertEqual(
@@ -9338,7 +9336,7 @@ stakeholders:
                 (e["from"].split("::")[-1], e["to"].split("::")[-1])
                 for e in edges_of(model, "specialization")
             }
-            self.assertIn(("Sponsor", "Stakeholder"), specs)
+            self.assertIn(("Sponsor", "OtherStakeholder"), specs)
             self.assertIn(("NotifiedBody", "RegulatoryStakeholder"), specs)
 
     def test_bad_interacts_does_not_change_the_model(self):
@@ -9360,7 +9358,7 @@ stakeholders:
             result = self.tool.execute("apply", folder, self.methodology)
             self.assertEqual(result.code, 1)
             self.assertIn("true or false", result.report)
-            self.assertIn("Model files were not changed.", result.report)
+            self.assertIn("Nothing was changed.", result.report)
             self.assertFalse((folder / "stakeholders.sysml").exists())
             self.assertFalse((folder / "process" / "stakeholders_state.yaml").exists())
 
@@ -9394,9 +9392,9 @@ stakeholders:
                 (e["from"].split("::")[-1], e["to"].split("::")[-1])
                 for e in edges_of(model, "specialization")
             }
-            self.assertIn(("Sponsor", "Stakeholder"), specs)
+            self.assertIn(("Sponsor", "OtherStakeholder"), specs)
             self.assertIn(("Surgeon", "Stakeholder"), specs)
-            self.assertIn("Category: Other.", node(model, "Sponsor")["doc"])
+            self.assertEqual(node(model, "Sponsor")["doc"], "Pays for the work.")
             self.assertNotIn("Category:", node(model, "Surgeon").get("doc") or "")
             state = self.tool.load_yaml_file(folder / "process" / "stakeholders_state.yaml")
             categories = {
@@ -9547,9 +9545,7 @@ class SystemRequirementsTests(unittest.TestCase):
         before = {
             path: path.read_bytes()
             for path in (
-                self.example / "process" / "system_requirements.yaml",
                 self.example / "process" / "system_requirements_state.yaml",
-                self.example / "process" / "stakeholders.yaml",
                 self.example / "process" / "needs_state.yaml",
                 self.example / "system_requirements.sysml",
                 self.example / "stakeholders.sysml",
@@ -9565,33 +9561,19 @@ class SystemRequirementsTests(unittest.TestCase):
         self.assertEqual({path: path.read_bytes() for path in before}, before)
 
     def test_apply_reproduces_the_example(self):
+        tool = _load_stakeholder_tool()
+        *_before, result = _converts_to_the_example(
+            self, ("system_requirements.sysml", "views/system-requirements.json",
+                   "process/system_requirements_state.yaml"),
+            lambda folder: tool.execute("apply", folder, self.methodology),
+            lambda folder: self.tool.execute("apply", folder, self.methodology))
+        self.assertEqual(result.code, 0, result.report)
+        self.assertIn("Status: done", result.report)
+        self.assertIn("Hints:\n  none", result.report)
+        self.assertIn(Path("process/system_requirements.yaml"), result.removed)
         with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            (folder / "process").mkdir()
-            for name in ("stakeholder_needs.sysml",):
-                shutil.copy(self.example / name, folder / name)
-            shutil.copy(
-                self.example / "process" / "system_requirements.yaml",
-                folder / "process" / "system_requirements.yaml",
-            )
-            result = self.tool.execute("apply", folder, self.methodology)
-            self.assertEqual(result.code, 0)
-            self.assertIn("Status: done", result.report)
-            self.assertIn("Hints:\n  none", result.report)
-            self.assertIn(
-                "Wrote system_requirements.sysml, views/system-requirements.json, "
-                "process/system_requirements_state.yaml.",
-                result.report,
-            )
-            for name in (
-                "system_requirements.sysml",
-                "views/system-requirements.json",
-                "process/system_requirements_state.yaml",
-            ):
-                got = (folder / name).read_text(encoding="utf-8").replace("\r\n", "\n")
-                expected = (self.example / name).read_text(encoding="utf-8").replace("\r\n", "\n")
-                self.assertEqual(
-                    _without_options(name, got), _without_options(name, expected), name)
+            folder = Path(tmp) / "model"
+            shutil.copytree(self.example, folder)
             text = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
             self.assertIn("requirement def SystemRequirement", text)
             self.assertIn("subject system : InfusionPump;", text)
@@ -9762,14 +9744,14 @@ class SystemRequirementsTests(unittest.TestCase):
                 'rationale = "The EN 15194 test no longer applies; keep the limit."',
                 req["attributes"],
             )
-            # the same folder with the fields omitted writes no attributes
-            self._register(folder, [{
-                "id": "REQ-1",
-                "name": "MotorCutOffAt45KmH",
-                "need": "NEED-1",
-                "text": "When speed exceeds 45 km/h, the bike shall cut motor power.",
-            }])
-            again = self.tool.execute("apply", folder, self.methodology)
+            # the same folder with the fields omitted has no attributes
+            again = self.tool.execute("apply", folder, self.methodology, register={
+                "system": "InfusionPump", "deferred": [], "requirements": [{
+                    "id": "REQ-1",
+                    "name": "MotorCutOffAt45KmH",
+                    "need": "NEED-1",
+                    "text": "When speed exceeds 45 km/h, the bike shall cut motor power.",
+                }]})
             self.assertEqual(again.code, 0, again.report)
             plain = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
             self.assertNotIn("attribute ", plain)
@@ -9792,10 +9774,10 @@ class SystemRequirementsTests(unittest.TestCase):
             }])
             result = self.tool.execute("apply", folder, self.methodology)
             self.assertEqual(result.code, 1)
-            self.assertIn("Model files were not changed.", result.report)
+            self.assertIn("Nothing was changed.", result.report)
             self.assertFalse((folder / "system_requirements.sysml").exists())
 
-    def test_missing_register_check_writes_nothing_and_apply_creates_a_template(self):
+    def test_without_requirements_check_writes_nothing_and_apply_writes_the_state_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = self._needs(Path(tmp))
             (folder / "process" / "stakeholders.yaml").write_text(
@@ -9808,11 +9790,10 @@ class SystemRequirementsTests(unittest.TestCase):
             self.assertFalse((folder / "system_requirements.sysml").exists())
             applied = self.tool.execute("apply", folder, self.methodology)
             self.assertEqual(applied.code, 2)
-            template = (folder / "process" / "system_requirements.yaml").read_text(encoding="utf-8")
-            self.assertIn("system: InfusionPump", template)
-            self.assertIn("NEED-1", template)
-            self.assertIn("requirements: []", template)
+            self.assertIn("NEED-1", applied.report)
+            self.assertFalse((folder / "process" / "system_requirements.yaml").exists())
             self.assertFalse((folder / "system_requirements.sysml").exists())
+            self.assertTrue((folder / "process" / "system_requirements_state.yaml").exists())
 
     def test_missing_needs_file_stays_open(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -9922,21 +9903,20 @@ class SystemRequirementsTests(unittest.TestCase):
 
     def _specified_folder(self, tmp):
         """The worked example with its scenario, needs and requirements, and
-        a life cycle register with one constraint."""
+        one constraint among the life cycle concepts."""
         folder = Path(tmp)
         for name in ("stakeholders.sysml", "context.sysml", "scenarios.sysml",
-                     "stakeholder_needs.sysml"):
+                     "stakeholder_needs.sysml", "system_requirements.sysml"):
             shutil.copy(self.example / name, folder / name)
-        (folder / "process").mkdir()
-        for name in ("stakeholders.yaml", "context.yaml", "system_requirements.yaml"):
-            shutil.copy(self.example / "process" / name, folder / "process" / name)
-        (folder / "process" / "life_cycle_concepts.yaml").write_text(
-            "constraints:\n  - text: Runs on the 230 V hospital supply.\n", encoding="utf-8")
+        written = _load_methodology_tool("operational_scenarios.py").execute(
+            "apply", folder, self.methodology, "life-cycle-concepts",
+            register={"constraints": [{"text": "Runs on the 230 V hospital supply."}]})
+        self.assertIn(Path("life_cycle.sysml"), [path for path, _text in written.files])
         return folder
 
     def _attributes(self, folder):
         """Every example requirement with the attributes of the method specified."""
-        register = self.tool.load_yaml_file(folder / "process" / "system_requirements.yaml")
+        register = self.tool.load(folder)
         for item in register["requirements"]:
             item.update(kind="function", critical="none", verification="test",
                         criterion="The step happens in a bench test.")
@@ -9954,10 +9934,6 @@ class SystemRequirementsTests(unittest.TestCase):
             "constraint": "Runs on the 230 V hospital supply.",
         })
         return register
-
-    def _save(self, folder, register):
-        (folder / "process" / "system_requirements.yaml").write_text(
-            self.tool.dump_yaml(register), encoding="utf-8")
 
     def test_three_methods_from_ears_to_agreed(self):
         _id, activity = self.tool.load_methodology(self.methodology)
@@ -9987,13 +9963,13 @@ class SystemRequirementsTests(unittest.TestCase):
                              .read_text(encoding="utf-8").replace("\r\n", "\n"))
             register = self._attributes(folder)
             register["requirements"][1].pop("unit")
-            self._save(folder, register)
-            result = self.tool.execute("apply", folder, self.methodology)
+            result = self.tool.execute(
+                "apply", folder, self.methodology, register=copy.deepcopy(register))
             self.assertEqual(result.code, 2)
             self.assertIn("REQ-2 is a performance requirement without unit.", result.report)
             register["requirements"][1]["unit"] = "K"
-            self._save(folder, register)
-            result = self.tool.execute("apply", folder, self.methodology)
+            result = self.tool.execute(
+                "apply", folder, self.methodology, register=copy.deepcopy(register))
             self.assertEqual(result.code, 0, result.report)
             self.assertIn("REQ-2 — performance; Deviation from the set temperature [K] marginal 1, "
                           "ideal 0.2; critical: safety; verified by test", result.report)
@@ -10015,7 +9991,7 @@ class SystemRequirementsTests(unittest.TestCase):
             self.assertIn("'DeliverInfusion: Fly' is not a step of a scenario", errors)
             self.assertIn("'Weighs under 2 kg.' is not a constraint", errors)
             self.assertIn("names REQ-99, which is not a requirement", errors)
-            self.assertIn("Visitor has no need in the stakeholder register", errors)
+            self.assertIn("Visitor has no stakeholder need", errors)
 
     def test_agreed_needs_the_analysis_the_resolutions_and_every_stakeholder(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -10023,8 +9999,8 @@ class SystemRequirementsTests(unittest.TestCase):
             register = self._attributes(folder)
             register["issues"] = [{"text": "REQ-2 and REQ-5 overlap.", "requirements": ["REQ-2", "REQ-5"]}]
             register["reviews"] = [{"stakeholder": "Surgeon", "agreed": True, "date": "2026-12-10"}]
-            self._save(folder, register)
-            result = self.tool.execute("apply", folder, self.methodology, "agreed")
+            result = self.tool.execute(
+                "apply", folder, self.methodology, "agreed", register=copy.deepcopy(register))
             self.assertEqual(result.code, 2)
             self.assertIn("The analysis of the needs and the requirements is not written yet.", result.report)
             self.assertIn("Open issue: REQ-2 and REQ-5 overlap.", result.report)
@@ -10035,14 +10011,14 @@ class SystemRequirementsTests(unittest.TestCase):
             owners = ["Surgeon", "Nurse", "Patient", "SystemsEngineer", "NotifiedBody", "ServiceTechnician"]
             register["reviews"] = [{"stakeholder": who, "agreed": True} for who in owners]
             register["requirements"][3]["text"] = register["requirements"][2]["text"]
-            self._save(folder, register)
-            result = self.tool.execute("apply", folder, self.methodology)
+            result = self.tool.execute(
+                "apply", folder, self.methodology, register=copy.deepcopy(register))
             self.assertEqual(result.code, 2)
             self.assertIn("REQ-5 and REQ-3 say the same.", result.report)
             register["requirements"][3]["text"] = (
                 "The InfusionPump shall record the stakeholder need each of its requirements comes from.")
-            self._save(folder, register)
-            result = self.tool.execute("apply", folder, self.methodology)
+            result = self.tool.execute(
+                "apply", folder, self.methodology, register=copy.deepcopy(register))
             self.assertEqual(result.code, 0, result.report)
             self.assertIn("Surgeon: agreed.", result.report)
             state = self.tool.load_yaml_file(folder / "process" / "system_requirements_state.yaml")
@@ -10143,9 +10119,7 @@ class ContextDiagramTests(unittest.TestCase):
 
     def test_check_example_is_done_and_does_not_write(self):
         watched = [
-            self.example / "process" / "context.yaml",
             self.example / "process" / "context_state.yaml",
-            self.example / "process" / "stakeholders.yaml",
             self.example / "process" / "stakeholders_state.yaml",
             self.example / "context.sysml",
             self.example / "stakeholders.sysml",
@@ -10166,31 +10140,18 @@ class ContextDiagramTests(unittest.TestCase):
         self.assertEqual({path: path.read_bytes() for path in watched}, before)
 
     def test_apply_reproduces_the_example(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            (folder / "process").mkdir()
-            shutil.copy(self.example / "stakeholders.sysml", folder / "stakeholders.sysml")
-            for name in ("context.yaml", "stakeholders.yaml"):
-                shutil.copy(
-                    self.example / "process" / name,
-                    folder / "process" / name,
-                )
-            result = self.tool.execute("apply", folder, self.methodology)
-            self.assertEqual(result.code, 0)
-            self.assertIn("Status: done", result.report)
-            self.assertIn(
-                "Wrote context.sysml, views/context.json, process/context_state.yaml.",
-                result.report,
-            )
-            for name in (
-                "context.sysml",
-                "views/context.json",
-                "process/context_state.yaml",
-            ):
-                got = (folder / name).read_text(encoding="utf-8").replace("\r\n", "\n")
-                expected = (self.example / name).read_text(encoding="utf-8").replace("\r\n", "\n")
-                self.assertEqual(
-                    _without_options(name, got), _without_options(name, expected), name)
+        stakeholder = _load_stakeholder_tool()
+        _listed, result = _converts_to_the_example(
+            self, ("context.sysml", "views/context.json", "process/context_state.yaml"),
+            lambda folder: stakeholder.execute("apply", folder, self.methodology),
+            lambda folder: self.tool.execute("apply", folder, self.methodology),
+        )
+        self.assertEqual(result.code, 0)
+        self.assertIn("Status: done", result.report)
+        self.assertIn(
+            "Wrote context.sysml, views/context.json, process/context_state.yaml.",
+            result.report,
+        )
 
     def test_example_parses_with_labelled_connections(self):
         names = ["stakeholders.sysml", "stakeholder_needs.sysml", "context.sysml"]
@@ -10211,13 +10172,14 @@ class ContextDiagramTests(unittest.TestCase):
         by_name = {item["name"]: item for item in model["connections"]}
         self.assertEqual(by_name["setsTemperature"]["from"], "surgeon")
         self.assertEqual(by_name["setsTemperature"]["to"], "system")
-        self.assertEqual(by_name["setsTemperature"]["doc"], "sets temperature (in).")
+        self.assertEqual(by_name["setsTemperature"]["doc"], "sets temperature")
+        self.assertEqual(by_name["setsTemperature"]["tags"], ["in"])
         self.assertEqual(by_name["receivesTheInfusion"]["from"], "system")
         self.assertEqual(by_name["receivesTheInfusion"]["to"], "patient")
         labels = {edge["label"] for edge in edges_of(model, "connector")}
-        self.assertIn("sets temperature (in).", labels)
-        self.assertIn("supplies power (in).", labels)
-        self.assertIn("ambient heat (in).", labels)
+        self.assertIn("sets temperature (in)", labels)
+        self.assertIn("supplies power (in)", labels)
+        self.assertIn("ambient heat (in)", labels)
 
     def test_system_sits_at_the_centroid(self):
         view = json.loads((self.example / "views" / "context.json").read_text(encoding="utf-8"))
@@ -10274,7 +10236,7 @@ class ContextDiagramTests(unittest.TestCase):
             })
             result = self.tool.execute("apply", folder, self.methodology)
             self.assertEqual(result.code, 1)
-            self.assertIn("Model files were not changed.", result.report)
+            self.assertIn("Nothing was changed.", result.report)
             self.assertIn("not one of person, system, environment", result.report)
             self.assertFalse((folder / "context.sysml").exists())
             self.assertFalse((folder / "views" / "context.json").exists())
@@ -10418,7 +10380,7 @@ class ContextDiagramTests(unittest.TestCase):
             "y": default["Context::Pharmacy"]["y"] - 40,
         })
 
-    def test_stakeholder_apply_reuses_names_from_the_context_diagram(self):
+    def test_a_person_on_the_context_moves_to_the_stakeholder_list(self):
         stakeholder = _load_stakeholder_tool()
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -10457,7 +10419,9 @@ class ContextDiagramTests(unittest.TestCase):
             self.assertEqual(result.code, 0)
             text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
             self.assertIn("private import Context::*;", text)
-            self.assertNotIn("part def Surgeon", text)
+            # the list defines its people, with what it knows about them
+            self.assertIn("part def Surgeon :> Customer", text)
+            self.assertIn("Uses the device during the procedure.", text)
             self.assertNotIn("part def InfusionPump", text)
             self.assertIn("part def NotifiedBody :> Regulatory", text)
             self.assertIn("part surgeon : Surgeon;", text)
@@ -10465,8 +10429,8 @@ class ContextDiagramTests(unittest.TestCase):
             needs = (folder / "stakeholder_needs.sysml").read_text(encoding="utf-8")
             self.assertIn("private import Context::*;", needs)
             view = json.loads((folder / "views" / "stakeholders.json").read_text(encoding="utf-8"))
-            self.assertIn("Context::Surgeon", view["elements"])
-            self.assertNotIn("Stakeholders::Surgeon", view["elements"])
+            self.assertIn("Stakeholders::Surgeon", view["elements"])
+            self.assertNotIn("Context::Surgeon", view["elements"])
             self.assertNotIn("Context::InfusionPump", view["elements"])
             self.assertIn("Stakeholders::NotifiedBody", view["elements"])
             self.assertIn("StakeholderNeeds::SetTargetTemperature", view["elements"])
@@ -10533,12 +10497,12 @@ class OperationalScenariosTests(unittest.TestCase):
             [rule["id"] for rule in activity["method"]["exit"]],
             ["has-scenario", "each-step-has-performer", "steps-are-ordered"],
         )
-        # The register belongs to the second method only (spec 0076).
+        # Only a project from before spec 0113 still has this register.
         self.assertEqual(activity["register"], "process/life_cycle_concepts.yaml")
 
     # Spec 0076: the second method, Operational and other life cycle concepts.
 
-    LIFE_CYCLE = (
+    LIFE_CYCLE = (  # the register of a project from before spec 0113
         "stages:\n"
         "  - stage: operation\n"
         "    scenarios:\n"
@@ -10566,8 +10530,6 @@ class OperationalScenariosTests(unittest.TestCase):
         for name in ("stakeholders.sysml", "context.sysml", "scenarios.sysml"):
             shutil.copy(self.example / name, folder / name)
         (folder / "process").mkdir()
-        for name in ("stakeholders.yaml", "context.yaml"):
-            shutil.copy(self.example / "process" / name, folder / "process" / name)
         return folder
 
     def test_second_method_extends_the_process_flow_with_the_life_cycle(self):
@@ -10586,18 +10548,15 @@ class OperationalScenariosTests(unittest.TestCase):
             ["each-stage-considered", "each-person-has-usability",
              "constraints-listed", "has-operational-concept"])
 
-    def test_second_method_is_open_until_the_register_is_complete(self):
+    def test_second_method_is_open_until_the_concepts_are_complete(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = self._example_copy(tmp)
             result = self.tool.execute("check", folder, self.methodology, "life-cycle-concepts")
             self.assertEqual(result.code, 2)
-            self.assertIn("process/life_cycle_concepts.yaml does not exist yet.", result.report)
-            register = folder / "process" / "life_cycle_concepts.yaml"
-            register.write_text(
-                "stages:\n  - stage: operation\n    scenarios:\n      - DeliverInfusion\n"
-                "usability:\n  - performer: Nurse\n    skills: Knows the protocol.\n",
-                encoding="utf-8")
-            result = self.tool.execute("apply", folder, self.methodology, "life-cycle-concepts")
+            result = self.tool.execute(
+                "apply", folder, self.methodology, "life-cycle-concepts", register={
+                    "stages": [{"stage": "operation", "scenarios": ["DeliverInfusion"]}],
+                    "usability": [{"performer": "Nurse", "skills": "Knows the protocol."}]})
             self.assertEqual(result.code, 2)
             self.assertIn("Disposal (taking out of service): no scenario and no reason yet.",
                           result.report)
@@ -10606,8 +10565,8 @@ class OperationalScenariosTests(unittest.TestCase):
             self.assertNotIn("InfusionPump has no note", result.report)
             self.assertIn("No constraint is listed", result.report)
             self.assertIn("The operational concept is not written yet.", result.report)
-            register.write_text(self.LIFE_CYCLE, encoding="utf-8")
-            result = self.tool.execute("apply", folder, self.methodology)
+            concepts = self.tool._sa().load_yaml(self.LIFE_CYCLE)
+            result = self.tool.execute("apply", folder, self.methodology, register=concepts)
             self.assertEqual(result.code, 0, result.report)
             self.assertIn("Operation (use): DeliverInfusion", result.report)
             self.assertIn("Constraint: Runs on the 230 V hospital supply. (from Hospital)",
@@ -10617,10 +10576,27 @@ class OperationalScenariosTests(unittest.TestCase):
             self.assertEqual(state["status"], "done")
             self.assertEqual(state["life_cycle"]["stages"]["operation"], ["DeliverInfusion"])
             self.assertTrue(state["life_cycle"]["operational_concept"])
-            # Back to the default method: the register is kept, its rules dropped.
+            text = (folder / "life_cycle.sysml").read_text(encoding="utf-8")
+            self.assertIn("Runs on the 230 V hospital supply.", text)
+            self.assertEqual(self.tool.load(folder), concepts)
+            # Back to the default method: the concepts stay, the rules are dropped.
             back = self.tool.execute("apply", folder, self.methodology, "process-flow")
             self.assertEqual(back.code, 0)
-            self.assertTrue(register.is_file())
+            self.assertEqual((folder / "life_cycle.sysml").read_text(encoding="utf-8"), text)
+
+    def test_the_life_cycle_register_moves_into_the_model(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._example_copy(tmp)
+            register = folder / "process" / "life_cycle_concepts.yaml"
+            register.write_text(self.LIFE_CYCLE, encoding="utf-8")
+            result = self.tool.execute("apply", folder, self.methodology, "life-cycle-concepts")
+            self.assertEqual(result.code, 0, result.report)
+            self.assertFalse(register.exists())
+            self.assertIn(Path("process/life_cycle_concepts.yaml"), result.removed)
+            self.assertEqual(self.tool.load(folder), self.tool._sa().load_yaml(self.LIFE_CYCLE))
+            before = (folder / "life_cycle.sysml").read_bytes()
+            self.tool.execute("apply", folder, self.methodology)
+            self.assertEqual((folder / "life_cycle.sysml").read_bytes(), before)
 
     def test_a_register_that_names_what_is_not_in_the_model_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -10642,12 +10618,12 @@ class OperationalScenariosTests(unittest.TestCase):
             self.assertIn("CleanPump (stage operation) is not a use case in the model", joined)
             self.assertIn("The stage disposal needs scenarios, or a reason", joined)
             self.assertIn("Visitor does no step in a scenario", joined)
-            self.assertIn("lists constraints and says there are none", joined)
+            self.assertIn("has constraints and says there are none", joined)
             (folder / "process" / "life_cycle_concepts.yaml").write_text(
                 "stages:\n  - stage: production\n    not_relevant: x\n", encoding="utf-8")
             result = self.tool.execute("check", folder, self.methodology)
             self.assertEqual(result.code, 1)
-            self.assertIn("is not valid", result.report)
+            self.assertIn("The life cycle concepts are not valid", result.report)
 
     def test_check_example_is_done_and_does_not_write(self):
         watched = [
@@ -10658,7 +10634,7 @@ class OperationalScenariosTests(unittest.TestCase):
         result = self.tool.execute("check", self.example, self.methodology)
         self.assertEqual(result.code, 0)
         self.assertIn("Define operational scenarios is done.", result.report)
-        self.assertIn("DeliverInfusion — 4 steps — Surgeon, Nurse, InfusionPump", result.report)
+        self.assertIn("DeliverInfusion — 4 steps — InfusionPump, Surgeon, Nurse", result.report)
         self.assertIn("Performers not on a list (does not block done):\n  - none\n", result.report)
         self.assertIn("apply would write process/scenarios_state.yaml.", result.report)
         self.assertEqual({path: path.read_bytes() for path in watched}, before)
@@ -10668,9 +10644,6 @@ class OperationalScenariosTests(unittest.TestCase):
             folder = Path(tmp)
             for name in ("stakeholders.sysml", "context.sysml", "scenarios.sysml"):
                 shutil.copy(self.example / name, folder / name)
-            (folder / "process").mkdir()
-            for name in ("stakeholders.yaml", "context.yaml"):
-                shutil.copy(self.example / "process" / name, folder / "process" / name)
             model_before = (folder / "scenarios.sysml").read_bytes()
             result = self.tool.execute("apply", folder, self.methodology)
             self.assertEqual(result.code, 0)
@@ -10914,8 +10887,6 @@ class CompetitiveBenchmarkingTests(unittest.TestCase):
         folder = Path(tmp)
         (folder / "process").mkdir()
         shutil.copy(self.example / "stakeholders.sysml", folder / "stakeholders.sysml")
-        shutil.copy(self.example / "process" / "stakeholders.yaml",
-                    folder / "process" / "stakeholders.yaml")
         return folder
 
     def _register(self, folder, text):
@@ -10945,7 +10916,6 @@ class CompetitiveBenchmarkingTests(unittest.TestCase):
 
     def test_check_example_is_done_and_does_not_write(self):
         watched = [
-            self.example / "process" / "benchmark.yaml",
             self.example / "process" / "benchmark_state.yaml",
             self.example / "benchmark.sysml",
             self.example / "views" / "benchmark.json",
@@ -10970,25 +10940,21 @@ class CompetitiveBenchmarkingTests(unittest.TestCase):
         self.assertEqual(model["warnings"], [])
         nodes = {node["id"]: node for node in model["nodes"]}
         pump = nodes["CompetitiveBenchmarking::StandardInfusionPump"]
-        self.assertIn("What we take from it:", pump["doc"])
-        self.assertFalse(pump.get("attributes"))
+        self.assertNotIn("What we take from it:", pump["doc"])
+        self.assertTrue(pump["attributes"][0].startswith("lesson = "), pump["attributes"])
         self.assertIn(
             ("CompetitiveBenchmarking::StandardInfusionPump",
              "CompetitiveBenchmarking::CompetingProduct"),
             {(edge["from"], edge["to"]) for edge in edges_of(model, "specialization")},
         )
 
-    def test_missing_register_is_open_and_apply_writes_a_template(self):
+    def test_without_products_it_is_open_and_apply_writes_the_state_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = self._folder(tmp)
             result = self.tool.execute("check", folder, self.methodology)
             self.assertEqual(result.code, 2)
-            self.assertIn("Register: missing.", result.report)
-            self.assertFalse((folder / "process" / "benchmark.yaml").exists())
             self.tool.execute("apply", folder, self.methodology)
-            template = (folder / "process" / "benchmark.yaml").read_text(encoding="utf-8")
-            self.assertIn("products: []", template)
-            self.assertNotIn("rating", template)
+            self.assertFalse((folder / "process" / "benchmark.yaml").exists())
             state = (folder / "process" / "benchmark_state.yaml").read_text(encoding="utf-8")
             self.assertIn("status: open", state)
             self.assertFalse((folder / "benchmark.sysml").exists())
@@ -11008,15 +10974,12 @@ class CompetitiveBenchmarkingTests(unittest.TestCase):
                           result.report)
             text = (folder / "benchmark.sysml").read_text(encoding="utf-8")
             self.assertIn("part def PlainPump :> CompetingProduct", text)
-            self._register(folder, (
-                "products:\n"
-                "  - name: PlainPump\n"
-                "    description: A pump without temperature control.\n"
-                "    lesson: Its stop is the standard to match.\n"
-            ))
-            result = self.tool.execute("apply", folder, self.methodology)
+            listed = self.tool.load(folder, self.methodology)
+            listed["products"][0]["lesson"] = "Its stop is the standard to match."
+            result = self.tool.execute("apply", folder, self.methodology, register=listed)
             self.assertEqual(result.code, 0, result.report)
             self.assertIn("Status: done", result.report)
+            self.assertIn("Changed: PlainPump (lesson).", result.report)
 
     def test_ratings_in_an_older_register_are_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -11031,9 +10994,9 @@ class CompetitiveBenchmarkingTests(unittest.TestCase):
             ))
             result = self.tool.execute("apply", folder, self.methodology)
             self.assertEqual(result.code, 0, result.report)
-            self.assertIn("Ratings were ignored for PlainPump", result.report)
+            self.assertIn("also has PlainPump, ratings. No activity reads that", result.report)
             text = (folder / "benchmark.sysml").read_text(encoding="utf-8")
-            self.assertNotIn("attribute", text)
+            self.assertNotIn("rating", text)
             self.assertNotIn("satisfies", text)
 
     def test_a_bad_register_is_refused_and_nothing_is_written(self):
@@ -11057,8 +11020,7 @@ class CompetitiveBenchmarkingTests(unittest.TestCase):
     def test_apply_keeps_the_positions_the_team_set(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = self._folder(tmp)
-            shutil.copy(self.example / "process" / "benchmark.yaml",
-                        folder / "process" / "benchmark.yaml")
+            shutil.copy(self.example / "benchmark.sysml", folder / "benchmark.sysml")
             self.tool.execute("apply", folder, self.methodology)
             path = folder / "views" / "benchmark.json"
             view = json.loads(path.read_text(encoding="utf-8"))
@@ -11096,21 +11058,22 @@ class CompetitiveBenchmarkingTests(unittest.TestCase):
             refused = run_tool("benchmark_apply", {"products": [
                 dict(product, name="Surgeon"),
             ]}, settings)
-            self.assertIn("Register was not written.", refused)
+            self.assertIn("Not written.", refused)
             self.assertFalse((folder / "process" / "benchmark.yaml").exists())
             # a rating sent anyway is not saved
             done = run_tool("benchmark_apply", {"products": [
                 dict(product, ratings=[{"need": "NEED-1", "rating": 3}]),
             ]}, settings)
             self.assertIn("Benchmark competitive products is done.", done)
-            saved = (folder / "process" / "benchmark.yaml").read_text(encoding="utf-8")
+            self.assertFalse((folder / "process" / "benchmark.yaml").exists())
+            saved = (folder / "benchmark.sysml").read_text(encoding="utf-8")
             self.assertIn("Its stop is the standard to match.", saved)
             self.assertNotIn("rating", saved)
             self.assertIn("Status: done", run_tool("benchmark_check", {}, settings))
 
 
 class SystemArchitectureTests(unittest.TestCase):
-    """Decompose the system and Define the interfaces: one register, two activities."""
+    """Decompose the system and Define the interfaces: one list, two activities."""
 
     @classmethod
     def setUpClass(cls):
@@ -11120,18 +11083,24 @@ class SystemArchitectureTests(unittest.TestCase):
         cls.methodology = cls.root / "methodology" / "product-development.yaml"
         cls.INTERFACES = cls.tool.INTERFACES_ID
 
-    def _register(self, folder, payload):
-        path = folder / "process" / "architecture.yaml"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(self.tool.dump_yaml(payload), encoding="utf-8")
+    def setUp(self):
+        self.payload = None
+
+    def _register(self, _folder, payload):
+        """The list the next run is given. Later runs read it from the model."""
+        self.payload = copy.deepcopy(payload)
+
+    def _run(self, command, folder, methodology, activity=None):
+        payload, self.payload = self.payload, None
+        return self.tool.execute(command, folder, methodology, activity, register=payload)
 
     def _context(self, folder, entities):
-        path = folder / "process" / "context.yaml"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(self.tool.dump_yaml({
-            "system": "GreenhouseBox", "purpose": "Keeps seedlings warm.",
-            "entities": entities,
-        }), encoding="utf-8")
+        result = _load_methodology_tool("context_diagram.py").execute(
+            "apply", folder, self.methodology, register={
+                "system": "GreenhouseBox", "purpose": "Keeps seedlings warm.",
+                "entities": entities,
+            })
+        self.assertNotEqual(result.code, 1, result.report)
 
     def test_each_activity_names_its_source_activities_directly(self):
         # Spec 0095: no combined repository between the sources and the
@@ -11215,7 +11184,6 @@ class SystemArchitectureTests(unittest.TestCase):
         watched = [
             self.example / name for name in (
                 "architecture.sysml",
-                "process/architecture.yaml",
                 "process/decomposition_state.yaml",
                 "process/interfaces_state.yaml",
                 "views/decomposition.json",
@@ -11264,7 +11232,7 @@ class SystemArchitectureTests(unittest.TestCase):
             chunk = lambda name: {"name": name, "description": f"The {name}."}
             self._register(folder, {"system": "GreenhouseBox", "chunks": [
                 chunk("Heating"), chunk("RemoteSupport")]})
-            refused = self.tool.execute("apply", folder, self.methodology)
+            refused = self._run("apply", folder, self.methodology)
             self.assertNotEqual(refused.code, 0)
             self.assertIn(
                 "the name 'RemoteSupport' is already a requirement in package "
@@ -11273,7 +11241,7 @@ class SystemArchitectureTests(unittest.TestCase):
             self.assertEqual(refused.files, [])
             self._register(folder, {"system": "GreenhouseBox", "chunks": [
                 chunk("Heating"), chunk("RemoteSupportModule")]})
-            self.assertEqual(self.tool.execute("apply", folder, self.methodology).code, 0)
+            self.assertEqual(self._run("apply", folder, self.methodology).code, 0)
 
     def test_subsystems_hold_their_components(self):
         """Spec 0069 (REQ-ACTV-028): the register lists subsystems, each
@@ -11290,7 +11258,7 @@ class SystemArchitectureTests(unittest.TestCase):
                  ]},
                 {"name": "Housing", "description": "Holds the seedlings."},
             ]})
-            result = self.tool.execute("apply", folder, self.methodology)
+            result = self._run("apply", folder, self.methodology)
             self.assertEqual(result.code, 0, result.report)
             self.assertIn("Subsystems: 2, components: 3", result.report)
             self.assertIn("\n    Heater — Turns power into heat.", result.report)
@@ -11300,7 +11268,7 @@ class SystemArchitectureTests(unittest.TestCase):
             heating = text.split("part def Heating {")[1].split("}")[0]
             self.assertIn("part heater : Heater;", heating)
             self.assertIn("part fan : Fan;", heating)
-            self.assertIn("Components not modeled yet: a thermostat.", heating)
+            self.assertIn("doc NotModeledYet1 /* a thermostat */", heating)
             self.assertIn("part fanMotor : FanMotor;", text.split("part def Fan {")[1].split("}")[0])
             whole = text.split("part def GreenhouseBoxArchitecture")[1]
             self.assertIn("part heating : Heating;", whole)
@@ -11313,18 +11281,18 @@ class SystemArchitectureTests(unittest.TestCase):
             self._register(folder, {"system": "GreenhouseBox", "subsystems": [
                 {"name": "Heating", "description": "Keeps the box warm.", "components": [
                     {"name": "Heater", "description": "Turns power into heat."}]}]})
-            self.assertIn("The register has one subsystem.",
-                          self.tool.execute("check", folder, self.methodology).report)
+            self.assertIn("The list has one subsystem.",
+                          self._run("check", folder, self.methodology).report)
             # a component listed twice, or both keys, is refused
             self._register(folder, {"system": "GreenhouseBox", "subsystems": [
                 {"name": "Heating", "description": "x.", "components": [
                     {"name": "Fan", "description": "y."}]},
                 {"name": "Fan", "description": "z."}]})
             self.assertIn("'Fan' is listed twice",
-                          self.tool.execute("check", folder, self.methodology).report)
+                          self._run("check", folder, self.methodology).report)
             self._register(folder, {"system": "GreenhouseBox", "subsystems": [], "chunks": []})
             self.assertIn("both subsystems and chunks",
-                          self.tool.execute("check", folder, self.methodology).report)
+                          self._run("check", folder, self.methodology).report)
 
     def test_an_element_that_is_a_chunk_is_a_part_of_its_chunk(self):
         """Spec 0066 (REQ-ACTV-026): VacuumMotor listed under CleaningMechanism, and as a
@@ -11347,7 +11315,7 @@ class SystemArchitectureTests(unittest.TestCase):
             (folder / "views" / "decomposition.json").write_text(json.dumps({
                 "elements": [], "nodes": {"Architecture::Housing": {"x": 60, "y": 700}},
             }), encoding="utf-8")
-            result = self.tool.execute("apply", folder, self.methodology)
+            result = self._run("apply", folder, self.methodology)
             self.assertEqual(result.code, 0, result.report)
             for relative, text in result.files:
                 (folder / relative).parent.mkdir(parents=True, exist_ok=True)
@@ -11356,7 +11324,7 @@ class SystemArchitectureTests(unittest.TestCase):
             heating = text.split("part def Heating {")[1].split("}")[0]
             self.assertIn("part heater : Heater;", heating)
             self.assertIn("part fan : Fan;", heating)
-            self.assertIn("Components not modeled yet: a thermostat.", heating)
+            self.assertIn("doc NotModeledYet1 /* a thermostat */", heating)
             whole = text.split("part def GreenhouseBoxArchitecture")[1]
             self.assertIn("part heating : Heating;", whole)
             self.assertIn("part housing : Housing;", whole)
@@ -11378,58 +11346,46 @@ class SystemArchitectureTests(unittest.TestCase):
                                      and abs(a["y"] - b["y"]) < self.tool.BOX_H, (a, b))
             # an interface to a nested chunk names its path in the whole
             # (still open: not every chunk has an interface yet)
-            wired = self.tool.execute("apply", folder, self.methodology, self.INTERFACES)
-            text = dict((str(k).replace("\\", "/"), v) for k, v in wired.files)[
-                "architecture.sysml"]
+            self._run("apply", folder, self.methodology, self.INTERFACES)
+            text = (folder / "architecture.sysml").read_text(encoding="utf-8")
             self.assertIn("connect heating.fan to housing", text)
             # an element in two chunks, or a chunk inside itself, is refused
             self._register(folder, {"system": "GreenhouseBox", "chunks": [
                 chunk("Heating", "Fan"), chunk("Cooling", "Fan"), chunk("Fan")]})
-            refused = self.tool.execute("apply", folder, self.methodology)
+            refused = self._run("apply", folder, self.methodology)
             self.assertNotEqual(refused.code, 0)
             self.assertIn("'Fan' is a component of both 'Heating' and 'Cooling'", refused.report)
             self._register(folder, {"system": "GreenhouseBox", "chunks": [
                 chunk("Heating", "Fan"), chunk("Fan", "Heating")]})
-            refused = self.tool.execute("apply", folder, self.methodology)
+            refused = self._run("apply", folder, self.methodology)
             self.assertIn("is inside itself", refused.report)
 
     def test_apply_reproduces_the_example(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            (folder / "process").mkdir()
-            for name in ("stakeholders.sysml", "system_requirements.sysml"):
-                shutil.copy(self.example / name, folder / name)
-            for name in ("architecture.yaml", "context.yaml"):
-                shutil.copy(self.example / "process" / name, folder / "process" / name)
-            first = self.tool.execute("apply", folder, self.methodology)
-            self.assertEqual(first.code, 0)
-            self.assertIn(
-                "Wrote architecture.sysml, views/decomposition.json, "
-                "process/decomposition_state.yaml.",
-                first.report,
-            )
-            second = self.tool.execute("apply", folder, self.methodology, self.INTERFACES)
-            self.assertEqual(second.code, 0)
-            self.assertIn(
-                "Wrote architecture.sysml, views/interconnections.json, "
-                "process/interfaces_state.yaml.",
-                second.report,
-            )
-            for name in (
-                "architecture.sysml",
-                "views/decomposition.json",
-                "views/interconnections.json",
-                "process/decomposition_state.yaml",
-                "process/interfaces_state.yaml",
-            ):
-                got = (folder / name).read_text(encoding="utf-8").replace("\r\n", "\n")
-                expected = (self.example / name).read_text(encoding="utf-8").replace("\r\n", "\n")
-                self.assertEqual(
-                    _without_options(name, got), _without_options(name, expected), name)
+        stakeholder = _load_stakeholder_tool()
+        context = _load_methodology_tool("context_diagram.py")
+        requirements = _load_methodology_tool("system_requirements.py")
+        *_before, first, second = _converts_to_the_example(
+            self,
+            ("architecture.sysml", "views/decomposition.json", "views/interconnections.json",
+             "process/decomposition_state.yaml", "process/interfaces_state.yaml"),
+            lambda folder: stakeholder.execute("apply", folder, self.methodology),
+            lambda folder: context.execute("apply", folder, self.methodology),
+            lambda folder: requirements.execute("apply", folder, self.methodology),
+            lambda folder: self._run("apply", folder, self.methodology),
+            lambda folder: self._run("apply", folder, self.methodology, self.INTERFACES),
+        )
+        self.assertEqual((first.code, second.code), (0, 0), first.report + second.report)
+        self.assertIn(
+            "Wrote architecture.sysml, views/decomposition.json, "
+            "process/decomposition_state.yaml.",
+            first.report,
+        )
+        self.assertIn("Wrote views/interconnections.json, process/interfaces_state.yaml.",
+                      second.report)
 
     def test_example_parses_with_parts_and_labelled_connections(self):
         # the chunks satisfy requirements (spec 0088), which derive from needs
-        names = ["stakeholders.sysml", "stakeholder_needs.sysml",
+        names = ["stakeholders.sysml", "stakeholder_needs.sysml", "context.sysml",
                  "system_requirements.sysml", "architecture.sysml"]
         model = parse_models(
             [(self.example / name).read_text(encoding="utf-8") for name in names],
@@ -11454,13 +11410,16 @@ class SystemArchitectureTests(unittest.TestCase):
             (e["from"], e["to"], e["label"]) for e in edges_of(model, "connector")
         }
         self.assertIn(
-            ("Architecture::FluidPath", "Architecture::ThermalUnit", "Fluid (material)."),
+            ("Architecture::FluidPath", "Architecture::ThermalUnit", "Fluid (material)"),
             wires,
         )
-        # Something outside the system is not a connection.
-        self.assertFalse(any("Patient" in end for a, b, _ in wires for end in (a, b)))
+        # What crosses the boundary is a connection of the system in its
+        # context (spec 0113).
+        self.assertIn(
+            ("Architecture::FluidPath", "Stakeholders::Patient",
+             "Temperature-controlled fluid (material)"), wires)
         # Spec 0092: the part's text is its description; the satisfy and the
-        # register already hold what it covers and what crosses the boundary.
+        # connections already hold what it covers and what crosses the boundary.
         doc = node(model, "FluidPath")["doc"]
         self.assertTrue(doc.startswith("Holds the fluid and moves it to the patient."), doc)
         self.assertNotIn("Covers:", doc)
@@ -11501,50 +11460,9 @@ class SystemArchitectureTests(unittest.TestCase):
                 ],
                 "interfaces": [],
             })
-            self.tool.execute("apply", folder, self.methodology)
+            self._run("apply", folder, self.methodology)
             text = (folder / "architecture.sysml").read_text(encoding="utf-8")
-            self.assertIn("Covers: REQ-1.", text)
-            self.assertNotIn("satisfy", text)
-            self.assertNotIn("SystemRequirements", text)
-
-    def test_covered_requirements_are_satisfied_and_traced(self):
-        """Spec 0088: a part that covers a requirement satisfies it, so the
-        Traceability view lists it with its line."""
-        from system_explorer import traceability
-        names = sorted(p.name for p in self.example.glob("*.sysml"))
-        model = parse_models(
-            [(self.example / name).read_text(encoding="utf-8") for name in names],
-            names,
-        )
-        self.assertFalse(
-            [w for w in model["warnings"] if "unresolved" in str(w)], model["warnings"])
-        short = {n["id"]: n.get("shortName") for n in model["nodes"]}
-        satisfied = {
-            (e["from"], short.get(e["to"])) for e in edges_of(model, "satisfy")
-        }
-        self.assertIn(("Architecture::Controller", "REQ-2"), satisfied)
-        self.assertIn(("Architecture::FluidPath", "REQ-6"), satisfied)
-        elements = traceability.columns(model)["elements"]
-        self.assertIn("Architecture::Controller", elements)
-        self.assertIn("Architecture::FluidPath", elements)
-        # the architecture definition covers nothing and stays off the trace
-        self.assertNotIn("Architecture::InfusionPumpArchitecture", elements)
-        # without system_requirements.sysml there is nothing to satisfy
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            self._register(folder, {
-                "system": "GreenhouseBox",
-                "subsystems": [
-                    {"name": "Heater", "description": "Warms the air.",
-                     "requirements": ["REQ-1"]},
-                    {"name": "Controller", "description": "Switches the heater.",
-                     "requirements": ["REQ-1"]},
-                ],
-                "interfaces": [],
-            })
-            self.tool.execute("apply", folder, self.methodology)
-            text = (folder / "architecture.sysml").read_text(encoding="utf-8")
-            self.assertIn("Covers: REQ-1.", text)
+            self.assertIn("doc CoversUnknown1 /* REQ-1 */", text)
             self.assertNotIn("satisfy", text)
             self.assertNotIn("SystemRequirements", text)
 
@@ -11556,15 +11474,15 @@ class SystemArchitectureTests(unittest.TestCase):
                 "chunks": [{"name": "Heater", "description": ""}],
                 "interfaces": [],
             })
-            result = self.tool.execute("apply", folder, self.methodology)
+            result = self._run("apply", folder, self.methodology)
             self.assertEqual(result.code, 2)
-            self.assertIn("The register has one subsystem. A decomposition has at least 2.", result.report)
+            self.assertIn("The list has one subsystem. A decomposition has at least 2.", result.report)
             self.assertIn("Heater has no description.", result.report)
             text = (folder / "architecture.sysml").read_text(encoding="utf-8")
             # No other file names the system, so this one defines it.
             self.assertIn("part def GreenhouseBox {", text)
             self.assertIn("part def GreenhouseBoxArchitecture :> GreenhouseBox {", text)
-            self.assertIn("doc /* Description: not set. */", text)
+            self.assertNotIn("not set", text)
             state = self.tool.load_yaml_file(folder / "process" / "decomposition_state.yaml")
             self.assertEqual(state["status"], "open")
 
@@ -11595,17 +11513,16 @@ class SystemArchitectureTests(unittest.TestCase):
                     {"from": "Heater", "to": "Gardener", "item": "Warmth", "kind": "sound"},
                 ],
             })
-            result = self.tool.execute("apply", folder, self.methodology)
+            result = self._run("apply", folder, self.methodology)
             self.assertEqual(result.code, 1)
-            self.assertIn("Model files were not changed.", result.report)
+            self.assertIn("Nothing was changed.", result.report)
             self.assertIn("'REQ-9' is not a requirement in system_requirements.sysml", result.report)
             self.assertIn("the name 'Gardener' is already a part def in package Stakeholders", result.report)
             self.assertIn("chunks[2].name must be UpperCamelCase", result.report)
             self.assertIn("'Fan' is neither a subsystem, a component, nor a name on the context", result.report)
             self.assertIn("connects Heater to itself", result.report)
-            self.assertIn(
-                "kind 'sound' is not one of material, energy, signal, mechanical",
-                result.report)
+            self.assertIn("[2].kind 'sound' is not one of material, energy, signal, mechanical",
+                          result.report)
             self.assertFalse((folder / "architecture.sysml").exists())
             self.assertFalse((folder / "process" / "decomposition_state.yaml").exists())
 
@@ -11633,11 +11550,12 @@ class SystemArchitectureTests(unittest.TestCase):
                     "item": "Mounts the motor", "kind": "Mechanical",
                 }],
             })
-            result = self.tool.execute(
+            result = self._run(
                 "apply", folder, self.methodology, self.INTERFACES)
             self.assertIn("Mounts the motor (mechanical).", result.report)
             text = (folder / "architecture.sysml").read_text(encoding="utf-8")
-            self.assertIn("doc /* Mounts the motor (mechanical). */", text)
+            self.assertIn("doc /* Mounts the motor */", text)
+            self.assertIn("attribute kind : InterfaceKind = InterfaceKind::mechanical;", text)
             self._register(folder, {
                 "system": "GreenhouseBox",
                 "subsystems": [
@@ -11649,7 +11567,7 @@ class SystemArchitectureTests(unittest.TestCase):
                     "item": "Mounts the motor", "kind": "foo",
                 }],
             })
-            refused = self.tool.execute(
+            refused = self._run(
                 "apply", folder, self.methodology, self.INTERFACES)
             self.assertEqual(refused.code, 1)
             self.assertIn(
@@ -11678,7 +11596,7 @@ class SystemArchitectureTests(unittest.TestCase):
             }
             view_path = folder / "views" / "interconnections.json"
             self._register(folder, payload)
-            self.tool.execute("apply", folder, self.methodology, self.INTERFACES)
+            self._run("apply", folder, self.methodology, self.INTERFACES)
             view = json.loads(view_path.read_text(encoding="utf-8"))
             self.assertEqual(view["elements"], [
                 "Architecture::Heater", "Architecture::Controller", "Architecture::Lid"])
@@ -11688,7 +11606,7 @@ class SystemArchitectureTests(unittest.TestCase):
                 {"from": "Gardener", "to": "Lid", "item": "Opening"},
             ]
             self._register(folder, payload)
-            self.tool.execute("apply", folder, self.methodology, self.INTERFACES)
+            self._run("apply", folder, self.methodology, self.INTERFACES)
             view = json.loads(view_path.read_text(encoding="utf-8"))
             self.assertEqual(view["elements"],
                              ["Architecture::Heater", "Architecture::Controller"])
@@ -11716,7 +11634,7 @@ class SystemArchitectureTests(unittest.TestCase):
                 ],
             }
             self._register(folder, payload)
-            result = self.tool.execute("apply", folder, self.methodology, self.INTERFACES)
+            result = self._run("apply", folder, self.methodology, self.INTERFACES)
             self.assertEqual(result.code, 2)
             self.assertIn("Lid has no interface, and none of its components has one.", result.report)
             self.assertIn("No subsystem or component carries the interaction with PottingBench.", result.report)
@@ -11726,7 +11644,7 @@ class SystemArchitectureTests(unittest.TestCase):
                 {"from": "Lid", "to": "PottingBench", "item": "Weight of the box"}
             )
             self._register(folder, payload)
-            result = self.tool.execute("apply", folder, self.methodology, self.INTERFACES)
+            result = self._run("apply", folder, self.methodology, self.INTERFACES)
             self.assertEqual(result.code, 0)
             state = self.tool.load_yaml_file(folder / "process" / "interfaces_state.yaml")
             self.assertEqual(state["status"], "done")
@@ -11749,7 +11667,7 @@ class SystemArchitectureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             self._register(folder, payload)
-            missing = self.tool.execute(
+            missing = self._run(
                 "apply", folder, self.methodology, self.INTERFACES)
             self.assertEqual(missing.code, 2)
             self.assertIn("no external entities", missing.report)
@@ -11757,7 +11675,7 @@ class SystemArchitectureTests(unittest.TestCase):
                 folder / "process" / "interfaces_state.yaml")
             self.assertEqual(state["status"], "open")
             self._context(folder, [])
-            empty = self.tool.execute(
+            empty = self._run(
                 "apply", folder, self.methodology, self.INTERFACES)
             self.assertEqual(empty.code, 2)
             self.assertIn("no external entities", empty.report)
@@ -11767,12 +11685,12 @@ class SystemArchitectureTests(unittest.TestCase):
             ])
             payload["context"] = "none"
             self._register(folder, payload)
-            blocked = self.tool.execute(
+            blocked = self._run(
                 "apply", folder, self.methodology, self.INTERFACES)
             self.assertEqual(blocked.code, 2)
             self.assertIn("interaction with Gardener", blocked.report)
             self._context(folder, [])
-            done = self.tool.execute(
+            done = self._run(
                 "apply", folder, self.methodology, self.INTERFACES)
             self.assertEqual(done.code, 0, done.report)
             state = self.tool.load_yaml_file(
@@ -11806,7 +11724,7 @@ class SystemArchitectureTests(unittest.TestCase):
                      "item": "Current"},
                 ],
             })
-            result = self.tool.execute(
+            result = self._run(
                 "apply", folder, self.methodology, self.INTERFACES)
             self.assertEqual(result.code, 0, result.report)
             text = (folder / "architecture.sysml").read_text(encoding="utf-8")
@@ -11833,23 +11751,19 @@ class SystemArchitectureTests(unittest.TestCase):
                 "Architecture::BatteryPack",
             })
 
-    def test_missing_register_check_writes_nothing_and_apply_creates_a_template(self):
+    def test_without_a_list_check_writes_nothing_and_apply_writes_the_state_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             self._context(folder, [
                 {"name": "Gardener", "kind": "person", "interaction": "sets the temperature"},
             ])
-            checked = self.tool.execute("check", folder, self.methodology)
+            checked = self._run("check", folder, self.methodology)
             self.assertEqual(checked.code, 2)
-            self.assertIn("The register file is missing.", checked.report)
-            self.assertFalse((folder / "process" / "architecture.yaml").exists())
-            applied = self.tool.execute("apply", folder, self.methodology)
+            self.assertIn("The list has no subsystems.", checked.report)
+            self.assertFalse((folder / "process" / "decomposition_state.yaml").exists())
+            applied = self._run("apply", folder, self.methodology)
             self.assertEqual(applied.code, 2)
-            template = (folder / "process" / "architecture.yaml").read_text(encoding="utf-8")
-            self.assertIn("system: GreenhouseBox", template)
-            self.assertIn("# Names on the context: Gardener", template)
-            self.assertIn("mechanical", template)
-            self.assertIn("subsystems: []", template)
+            self.assertFalse((folder / "process" / "architecture.yaml").exists())
             self.assertFalse((folder / "architecture.sysml").exists())
 
     def test_apply_keeps_positions_and_other_views(self):
@@ -11873,7 +11787,7 @@ class SystemArchitectureTests(unittest.TestCase):
                 ],
                 "interfaces": [],
             })
-            result = self.tool.execute("apply", folder, self.methodology)
+            result = self._run("apply", folder, self.methodology)
             self.assertEqual(result.code, 0)
             self.assertEqual(other.read_bytes(), before)
             view = json.loads(kept.read_text(encoding="utf-8"))
@@ -12340,9 +12254,8 @@ class AssistantTests(unittest.TestCase):
             text = (folder / "context.sysml").read_text(encoding="utf-8")
             self.assertIn("part def PowerSupply :> ExternalSystem", text)
             self.assertIn("connection suppliesPower connect powerSupply to system", text)
-            saved = (folder / "process" / "context.yaml").read_text(encoding="utf-8")
-            self.assertIn("kind: system", saved)
-            self.assertIn("direction: in", saved)
+            self.assertIn("FlowDirection::intoSystem", text)
+            self.assertFalse((folder / "process" / "context.yaml").exists())
             refused = run_tool(
                 "context_apply",
                 {
@@ -12356,8 +12269,8 @@ class AssistantTests(unittest.TestCase):
                 },
                 self.settings(folder),
             )
-            self.assertIn("Register was not written.", refused)
-            self.assertIn("kind: system", (folder / "process" / "context.yaml").read_text(encoding="utf-8"))
+            self.assertIn("Not written.", refused)
+            self.assertEqual((folder / "context.sysml").read_text(encoding="utf-8"), text)
 
     def test_system_requirements_apply_tool(self):
         from assistant.tools import run_tool
@@ -12497,9 +12410,8 @@ class AssistantTests(unittest.TestCase):
             report = run_tool("stakeholder_apply", register, self.settings(folder))
             self.assertIn("Status: done", report)
             text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
-            self.assertIn("part def Sponsor :> Stakeholder {", text)
+            self.assertIn("part def Sponsor :> OtherStakeholder {", text)
             self.assertIn("attribute interacts : Boolean = false;", text)
-            self.assertIn("Category: Other.", text)
 
     def test_list_and_needs_are_two_tools_on_one_register(self):
         from assistant.tools import run_tool
@@ -12507,7 +12419,7 @@ class AssistantTests(unittest.TestCase):
             folder = Path(tmp)
             settings = self.settings(folder)
             early = run_tool("needs_apply", {"needs": []}, settings)
-            self.assertIn("Register was not written.", early)
+            self.assertIn("Not written.", early)
             self.assertIn("Finish Identify stakeholders first.", early)
             listed = run_tool("stakeholder_apply", {
                 "system": "GreenhouseBox",
@@ -12523,7 +12435,7 @@ class AssistantTests(unittest.TestCase):
                 "stakeholder": "Neighbor", "id": "NEED-9", "name": "QuietNight",
                 "text": "The neighbor needs the fan to be quiet at night.",
             }]}, settings)
-            self.assertIn("Register was not written.", unknown)
+            self.assertIn("Not written.", unknown)
             self.assertIn("'Neighbor' is not on the stakeholder list", unknown)
             partial = run_tool("needs_apply", {"needs": [{
                 "stakeholder": "Gardener", "id": "NEED-1", "name": "WarmSeedlings",
@@ -12576,7 +12488,7 @@ class AssistantTests(unittest.TestCase):
                 {"stakeholder": "Developer", "id": "NEED-2", "name": "EasyBuild",
                  "text": "The developer needs the box to be easy to build."},
             ]}, settings)
-            self.assertIn("Register was not written.", refused)
+            self.assertIn("Not written.", refused)
             self.assertIn("'Developer' is an internal stakeholder", refused)
             done = run_tool("needs_apply", {"needs": [
                 {"stakeholder": "Gardener", "id": "NEED-1", "name": "WarmSeedlings",
@@ -12586,7 +12498,7 @@ class AssistantTests(unittest.TestCase):
         needs = next(a for a in ACTIVITIES if a.id == "define-stakeholder-needs")
         self.assertIn("Do not ask the internal stakeholders", needs.rules)
 
-    def test_chunks_and_interfaces_are_two_tools_on_one_register(self):
+    def test_subsystems_and_interfaces_are_two_tools_on_one_list(self):
         from assistant.tools import run_tool
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -12620,15 +12532,13 @@ class AssistantTests(unittest.TestCase):
             }, settings)
             self.assertIn("Decompose the system is done.", two)
             self.assertIn("views/decomposition.json", two)
-            saved = (folder / "process" / "architecture.yaml").read_text(encoding="utf-8")
-            self.assertIn("system: GreenhouseBox", saved)
-            self.assertIn("subsystems:", saved)
-            self.assertNotIn("chunks:", saved)
-            self.assertIn("- Heating mat", saved)
+            self.assertFalse((folder / "process" / "architecture.yaml").exists())
+            text = (folder / "architecture.sysml").read_text(encoding="utf-8")
+            self.assertIn("/* Heating mat */", text)
             bad = run_tool("interfaces_apply", {"interfaces": [
                 {"from": "Controller", "to": "Fan", "item": "Switching signal"},
             ]}, settings)
-            self.assertIn("Register was not written.", bad)
+            self.assertIn("Not written.", bad)
             self.assertIn("'Fan' is neither a subsystem, a component, nor a name on the context", bad)
             inside = run_tool("interfaces_apply", {"interfaces": [
                 {"from": "Controller", "to": "Heater", "item": "Switching signal",
@@ -12645,21 +12555,21 @@ class AssistantTests(unittest.TestCase):
             text = (folder / "architecture.sysml").read_text(encoding="utf-8")
             self.assertIn("part def GreenhouseBoxArchitecture :> GreenhouseBox {", text)
             self.assertIn("connection switchingSignal connect controller to heater {", text)
-            self.assertNotIn("Outside the system", text)
-            saved = (folder / "process" / "architecture.yaml").read_text(encoding="utf-8")
-            self.assertIn("Target temperature", saved)
-            self.assertNotIn("connect gardener", text)
-            # Removing a subsystem removes the interfaces that ended at it.
-            fewer = run_tool("decomposition_apply", {
-                "subsystems": [
-                    {"name": "Controller", "description": "Switches the heater."},
-                    {"name": "Lamp", "description": "Lights the seedlings."},
-                ],
+            # The interface to someone outside is in the model too (spec 0113).
+            self.assertIn("connect gardener to system.controller", text)
+            # A subsystem left out stays. Removing one removes the interfaces
+            # that ended at it.
+            more = run_tool("decomposition_apply", {
+                "subsystems": [{"name": "Lamp", "description": "Lights the seedlings."}],
             }, settings)
+            self.assertIn("Heater", more)
+            fewer = run_tool("decomposition_apply", {"remove": ["Heater"]}, settings)
             self.assertIn("Status: done", fewer)
-            saved = (folder / "process" / "architecture.yaml").read_text(encoding="utf-8")
-            self.assertNotIn("Switching signal", saved)
-            self.assertIn("Target temperature", saved)
+            text = (folder / "architecture.sysml").read_text(encoding="utf-8")
+            self.assertNotIn("Switching signal", text)
+            self.assertNotIn("Heater", text)
+            self.assertIn("part def Lamp", text)
+            self.assertIn("connect gardener to system.controller", text)
 
     def test_scenarios_are_edited_with_the_activity_tool_and_then_recorded(self):
         from assistant.tools import run_tool
@@ -12704,24 +12614,24 @@ class AssistantTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             example = Path(__file__).resolve().parents[1] / "methodology" / "example"
-            for name in ("stakeholders.sysml", "stakeholder_needs.sysml"):
+            for name in ("stakeholders.sysml", "stakeholder_needs.sysml",
+                         "system_requirements.sysml"):
                 shutil.copy(example / name, folder / name)
-            (folder / "process").mkdir()
-            for name in ("stakeholders.yaml", "system_requirements.yaml"):
-                shutil.copy(example / "process" / name, folder / "process" / name)
+            before = (folder / "system_requirements.sysml").read_bytes()
             settings = self.settings(folder)
             refused = run_tool("system_requirements_apply", {
                 "reviews": [{"stakeholder": "Stranger", "agreed": True}],
             }, settings)
-            self.assertIn("Register was not written.", refused)
+            self.assertIn("Not written.", refused)
             output = run_tool("system_requirements_apply", {
                 "method": "agreed",
                 "reviews": [{"stakeholder": "Surgeon", "agreed": True}],
             }, settings)
             self.assertIn("Surgeon: agreed.", output)
-            saved = (folder / "process" / "system_requirements.yaml").read_text(encoding="utf-8")
-            self.assertIn("REQ-6", saved)
-            self.assertIn("NEED-7", saved)
+            # The agreement is about the work: it is not in the model.
+            self.assertEqual((folder / "system_requirements.sysml").read_bytes(), before)
+            saved = (folder / "process" / "system_requirements_review.yaml").read_text(
+                encoding="utf-8")
             self.assertIn("stakeholder: Surgeon", saved)
 
     def test_the_assistant_writes_the_life_cycle_concepts_part_by_part(self):
@@ -12743,9 +12653,9 @@ class AssistantTests(unittest.TestCase):
                 "method": "life-cycle-concepts",
                 "stages": [{"stage": "operation", "scenarios": ["WaterPlants"]}],
             }, settings)
-            self.assertIn("Register was not written.", refused)
+            self.assertIn("Not written.", refused)
             self.assertIn("WaterPlants (stage operation) is not a use case", refused)
-            self.assertFalse((folder / "process" / "life_cycle_concepts.yaml").exists())
+            self.assertFalse((folder / "life_cycle.sysml").exists())
             first = run_tool("scenarios_apply", {
                 "method": "life-cycle-concepts",
                 "stages": [{"stage": "operation", "scenarios": ["GrowSeedlings"]}]
@@ -12759,7 +12669,7 @@ class AssistantTests(unittest.TestCase):
                 "operational_concept": "A gardener keeps seedlings warm in a greenhouse box.",
             }, settings)
             self.assertIn("Status: done", done)
-            saved = (folder / "process" / "life_cycle_concepts.yaml").read_text(encoding="utf-8")
+            saved = (folder / "life_cycle.sysml").read_text(encoding="utf-8")
             self.assertIn("GrowSeedlings", saved)
             self.assertIn("Reads a thermometer.", saved)
             self.assertIn("The team has set none.", saved)
@@ -14221,13 +14131,13 @@ class ModelEditTests(unittest.TestCase):
 
 
 def _stakeholder_project(folder):
-    """A copy of the worked example's stakeholder files: register, SysML, view."""
+    """A copy of the worked example's stakeholder files: SysML, state, view."""
     example = Path(__file__).resolve().parents[1] / "methodology" / "example"
     folder = Path(folder)
     for name in ("stakeholders.sysml", "stakeholder_needs.sysml"):
         shutil.copy(example / name, folder / name)
     (folder / "process").mkdir(exist_ok=True)
-    for name in ("stakeholders.yaml", "stakeholders_state.yaml", "needs_state.yaml"):
+    for name in ("stakeholders_state.yaml", "needs_state.yaml"):
         shutil.copy(example / "process" / name, folder / "process" / name)
     (folder / "views").mkdir(exist_ok=True)
     shutil.copy(example / "views" / "stakeholders.json",
@@ -14236,14 +14146,14 @@ def _stakeholder_project(folder):
 
 
 class StakeholderViewEditTests(unittest.TestCase):
-    """Spec 0037: the Stakeholders view edits the register, then regenerates."""
+    """Specs 0037 and 0113: the Stakeholders view edits the list in the model."""
 
     @classmethod
     def setUpClass(cls):
         cls.tool = _load_stakeholder_tool()
 
     def _register(self, folder):
-        return self.tool.load_yaml_file(Path(folder) / "process" / "stakeholders.yaml")
+        return self.tool.load(Path(folder))
 
     def _owner_and_need(self, folder, need_name):
         for person in self._register(folder)["stakeholders"]:
@@ -14252,7 +14162,7 @@ class StakeholderViewEditTests(unittest.TestCase):
                     return person["name"], need
         return None, None
 
-    def test_add_stakeholder_and_need_write_the_register_and_the_model(self):
+    def test_add_stakeholder_and_need_change_the_model(self):
         from system_explorer.stakeholder_edit import apply_edit
         with tempfile.TemporaryDirectory() as tmp:
             folder = _stakeholder_project(tmp)
@@ -14263,7 +14173,9 @@ class StakeholderViewEditTests(unittest.TestCase):
             })
             self.assertTrue(added["ok"], added)
             self.assertEqual(added["addedIds"], ["Stakeholders::TheAnesthetist"])
-            self.assertIn("process/stakeholders.yaml", added["changed"])
+            self.assertEqual(added["changed"], [
+                "process/needs_state.yaml", "process/stakeholders_state.yaml",
+                "stakeholders.sysml"])
             people = {p["name"]: p for p in self._register(folder)["stakeholders"]}
             self.assertEqual(people["TheAnesthetist"]["category"], "customer")
             self.assertEqual(people["TheAnesthetist"]["relation"], "affected")
@@ -14338,12 +14250,11 @@ class StakeholderViewEditTests(unittest.TestCase):
             self.assertFalse(last["ok"])
             self.assertIn("no other stakeholder", last["error"])
 
-    def test_undo_puts_the_register_and_the_model_back(self):
+    def test_undo_puts_the_model_back(self):
         from system_explorer.model_edit import apply_edit as model_edit
         from system_explorer.stakeholder_edit import apply_edit
         with tempfile.TemporaryDirectory() as tmp:
             folder = _stakeholder_project(tmp)
-            register = (folder / "process" / "stakeholders.yaml").read_text(encoding="utf-8")
             needs = (folder / "stakeholder_needs.sysml").read_text(encoding="utf-8")
             linked = apply_edit(folder, {
                 "action": "connect", "a": "Patient", "b": "StableTemperature",
@@ -14354,10 +14265,7 @@ class StakeholderViewEditTests(unittest.TestCase):
                 "files": [{"name": f["name"], "text": f["before"]} for f in linked["files"]],
             })
             self.assertTrue(undone["ok"], undone)
-            self.assertIn("process/stakeholders.yaml", undone["changed"])
-            self.assertEqual(
-                (folder / "process" / "stakeholders.yaml").read_text(encoding="utf-8"),
-                register)
+            self.assertIn("stakeholder_needs.sysml", undone["changed"])
             self.assertEqual(
                 (folder / "stakeholder_needs.sysml").read_text(encoding="utf-8"), needs)
             # Only process/*.yaml joins the bare *.sysml files; a view goes
@@ -14368,20 +14276,38 @@ class StakeholderViewEditTests(unittest.TestCase):
                 })
                 self.assertFalse(refused["ok"], name)
 
-    def test_hand_written_stakeholders_are_not_edited(self):
+    def test_hand_written_text_in_the_stakeholder_file_stays(self):
+        from system_explorer.stakeholder_edit import apply_edit
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "stakeholders.sysml").write_text(
+                "package Stakeholders {\n    // ours\n    part def Nurse;\n}\n",
+                encoding="utf-8")
+            added = apply_edit(folder, {"action": "add_stakeholder", "name": "Surgeon"})
+            self.assertTrue(added["ok"], added)
+            text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
+            self.assertIn("    // ours\n    part def Nurse;\n", text)
+            self.assertIn("part def Surgeon :> Stakeholder;", text.replace(" {\n    }", ";"))
+            # a second Nurse would clash with the one written by hand
+            refused = apply_edit(folder, {"action": "add_stakeholder", "name": "Nurse"})
+            self.assertFalse(refused["ok"])
+            self.assertEqual(
+                (folder / "stakeholders.sysml").read_text(encoding="utf-8"), text)
+
+    def test_a_stakeholder_file_in_another_form_is_not_edited(self):
         from system_explorer.stakeholder_edit import apply_edit, options
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             (folder / "stakeholders.sysml").write_text(
-                "package Stakeholders {\n    part def Nurse;\n}\n", encoding="utf-8")
+                "package People {\n    part def Nurse;\n}\n", encoding="utf-8")
             info = options(folder)
             self.assertFalse(info["editable"])
-            self.assertIn("by hand", info["reason"])
+            self.assertIn("has no package Stakeholders", info["reason"])
             refused = apply_edit(folder, {"action": "add_stakeholder", "name": "Surgeon"})
             self.assertFalse(refused["ok"])
             self.assertFalse((folder / "process").exists())
 
-    def test_empty_project_starts_a_register(self):
+    def test_empty_project_starts_a_list(self):
         from system_explorer.stakeholder_edit import apply_edit, options
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -14392,7 +14318,7 @@ class StakeholderViewEditTests(unittest.TestCase):
             self.assertIn("affected", [r["id"] for r in info["relations"]])
             added = apply_edit(folder, {"action": "add_stakeholder", "name": "Nurse"})
             self.assertTrue(added["ok"], added)
-            self.assertTrue((folder / "process" / "stakeholders.yaml").is_file())
+            self.assertFalse((folder / "process" / "stakeholders.yaml").exists())
             self.assertIn("part def Nurse", (folder / "stakeholders.sysml").read_text(
                 encoding="utf-8"))
 
@@ -14453,7 +14379,7 @@ class StakeholderViewEditTests(unittest.TestCase):
                 "action": "connect", "a": "Patient", "b": "StopWithoutDelay",
             }))
             self.assertTrue(done["ok"], done)
-            self.assertIn("process/stakeholders.yaml", done["changed"])
+            self.assertIn("stakeholder_needs.sysml", done["changed"])
             with self.assertRaises(urllib.error.HTTPError) as ctx:
                 srv.post("/api/stakeholders", {"action": "nonsense"})
             self.assertEqual(ctx.exception.code, 400)
@@ -19037,7 +18963,8 @@ class EndToEndFlowTests(unittest.TestCase):
 
     def _assert_stakeholders(self, port, cookie, folder):
         self.assertTrue((folder / "stakeholders.sysml").is_file())
-        self.assertTrue((folder / "process" / "stakeholders.yaml").is_file())
+        # no second record beside the model (spec 0113)
+        self.assertFalse((folder / "process" / "stakeholders.yaml").exists())
         self.assertFalse((folder / "stakeholder_needs.sysml").exists())
         self.assertFalse((folder / "context.sysml").exists())
         self._state(folder, "stakeholders_state.yaml", "identify-stakeholders")
@@ -19062,6 +18989,7 @@ class EndToEndFlowTests(unittest.TestCase):
                 "Stakeholders::Stakeholder",
                 "Stakeholders::Customer",
                 "Stakeholders::RegulatoryStakeholder",
+                "Stakeholders::OtherStakeholder",
                 "Stakeholders::Gardener",
                 "Stakeholders::Facilities",
             ],
@@ -19070,7 +18998,7 @@ class EndToEndFlowTests(unittest.TestCase):
 
     def _assert_context(self, port, cookie, folder):
         self.assertTrue((folder / "context.sysml").is_file())
-        self.assertTrue((folder / "process" / "context.yaml").is_file())
+        self.assertFalse((folder / "process" / "context.yaml").exists())
         self._state(folder, "context_state.yaml", "define-system-context")
         state = (folder / "process" / "context_state.yaml").read_text(encoding="utf-8")
         self.assertNotIn("hints", state)
@@ -19158,8 +19086,8 @@ class EndToEndFlowTests(unittest.TestCase):
             node for node in model["nodes"]
             if node["id"] == "CompetitiveBenchmarking::GardenFrame"
         )
-        # no scores for now (spec 0093)
-        self.assertFalse(frame.get("attributes"))
+        # what the team takes from it, and no scores for now (spec 0093)
+        self.assertEqual([a.split(" = ")[0] for a in frame["attributes"]], ["lesson"])
 
     def _assert_requirements(self, port, cookie, folder):
         self.assertTrue((folder / "system_requirements.sysml").is_file())
@@ -19212,15 +19140,16 @@ class EndToEndFlowTests(unittest.TestCase):
             (e["from"], e["to"], e["label"]) for e in edges_of(model, "connector")
         }
         self.assertIn(
-            ("Architecture::Controller", "Architecture::Heater", "Switching signal (signal)."),
+            ("Architecture::Controller", "Architecture::Heater", "Switching signal (signal)"),
             wires,
         )
         text = (folder / "architecture.sysml").read_text(encoding="utf-8")
         self.assertIn("satisfy 'REQ-1';", text)
         self.assertNotIn("Covers:", text)
-        self.assertNotIn("Outside the system", text)
-        register =(folder / "process" / "architecture.yaml").read_text(encoding="utf-8")
-        self.assertIn("PottingBench", register)
+        # the interfaces to what is outside are in the model (spec 0113)
+        self.assertIn("part def GreenhouseBoxInContext :> SystemContext", text)
+        self.assertIn("to pottingBench", text)
+        self.assertFalse((folder / "process" / "architecture.yaml").exists())
 
     def test_opening_is_loaded_again_when_the_project_has_no_transcript(self):
         js = (SRC / "system_explorer" / "assistant_panel.js").read_text(encoding="utf-8")
@@ -19986,6 +19915,11 @@ class ActivityMethodTests(unittest.TestCase):
     def state(self, name):
         return self.tool.load_yaml_file(self.folder / "process" / name)
 
+    def change(self, register, activity=None):
+        """Apply a changed list, as the chat and the explorer do."""
+        return self.tool.execute(
+            "apply", self.folder, self.methodology, activity, register=register)
+
     def snapshot(self):
         return {
             path.relative_to(self.folder).as_posix(): path.read_bytes()
@@ -20080,7 +20014,7 @@ class ActivityMethodTests(unittest.TestCase):
         self.assertEqual(code, 0, report)
         self.assertIn(
             "Method changed from Stakeholder list from guiding questions to "
-            "Classify and rank the stakeholders. The register is kept.", report)
+            "Classify and rank the stakeholders. The list is kept.", report)
         self.assertIn(
             "Adds the exit rule: Every stakeholder is tagged with its relation", report)
         self.assertEqual(self.state("stakeholders_state.yaml")["method"], "classify-and-rank")
@@ -20091,12 +20025,10 @@ class ActivityMethodTests(unittest.TestCase):
         self.assertEqual(self.state("needs_state.yaml")["method"], "need-per-stakeholder")
 
     def test_classify_and_rank_needs_a_relation_for_everyone(self):
-        register_path = self.folder / "process" / "stakeholders.yaml"
-        register = self.tool.load_yaml_file(register_path)
+        register = self.tool.load(self.folder)
         register["stakeholders"][0].pop("relation", None)
-        register_path.write_text(self.tool.dump_yaml(register), encoding="utf-8")
-        code, report = self.run_tool("apply", str(self.folder))
-        self.assertEqual(code, 0, "the default method does not ask for a relation")
+        result = self.change(register)
+        self.assertEqual(result.code, 0, "the default method does not ask for a relation")
         code, report = self.run_tool(
             "apply", str(self.folder), "--method", "classify-and-rank")
         self.assertEqual(code, 2)
@@ -20108,15 +20040,14 @@ class ActivityMethodTests(unittest.TestCase):
             "apply", str(self.folder), "--activity", "needs", "--method", "five-step")
         self.assertEqual(code, 2)
         self.assertEqual(self.state("needs_state.yaml")["status"], "open")
-        register_path = self.folder / "process" / "stakeholders.yaml"
-        register = self.tool.load_yaml_file(register_path)
+        register = self.tool.load(self.folder)
         for person in register["stakeholders"]:
             for need in person.get("needs") or []:
                 need["primary"], need["importance"] = FIVE_STEP_GROUPS[need["id"]]
         register["stakeholders"][0]["needs"][0]["statement"] = "I can't look away"
-        register_path.write_text(self.tool.dump_yaml(register), encoding="utf-8")
-        code, report = self.run_tool("apply", str(self.folder), "--activity", "needs")
-        self.assertEqual(code, 0, report)
+        result = self.change(register, self.tool.NEEDS_ACTIVITY_ID)
+        report = result.report
+        self.assertEqual(result.code, 0, report)
         state = self.state("needs_state.yaml")
         self.assertEqual((state["method"], state["status"]), ("five-step", "done"))
         self.assertEqual(
@@ -20141,8 +20072,8 @@ class ActivityMethodTests(unittest.TestCase):
             node(model, "ControlsTheTemperature")["doc"],
             "Primary need: Controls the temperature.",
         )
-        self.assertIn("Importance: 5 of 5.", need["doc"])
-        self.assertIn("In their words: I can't look away.", need["doc"])
+        self.assertIn("importance = 5", need["attributes"])
+        self.assertIn("statement = \"I can't look away\"", need["attributes"])
         view = json.loads((self.folder / "views" / "stakeholders.json").read_text("utf-8"))
         self.assertIn("StakeholderNeeds::ControlsTheTemperature", view["elements"])
         code, report = self.run_tool(
@@ -20155,15 +20086,14 @@ class ActivityMethodTests(unittest.TestCase):
                       "ControlsTheTemperature;", text)
 
     def test_five_step_fields_are_checked(self):
-        register_path = self.folder / "process" / "stakeholders.yaml"
-        register = self.tool.load_yaml_file(register_path)
+        register = self.tool.load(self.folder)
         needs = register["stakeholders"][0]["needs"]
         needs[0]["importance"] = 7
         needs[1]["primary"] = "Surgeon"  # the name of a stakeholder
-        register_path.write_text(self.tool.dump_yaml(register), encoding="utf-8")
         before = self.snapshot()
-        code, report = self.run_tool("apply", str(self.folder), "--activity", "needs")
-        self.assertEqual(code, 1)
+        result = self.change(register, self.tool.NEEDS_ACTIVITY_ID)
+        report = result.report
+        self.assertEqual(result.code, 1)
         self.assertIn("importance must be a whole number from 1 to 5", report)
         self.assertIn("would be named Surgeon", report)
         self.assertEqual(self.snapshot(), before)
@@ -20189,7 +20119,7 @@ class ActivityMethodAssistantTests(unittest.TestCase):
         self.sa = _load_stakeholder_tool()
 
     def register(self):
-        return self.sa.load_yaml_file(self.folder / "process" / "stakeholders.yaml")
+        return self.sa.load(self.folder)
 
     def test_tools_offer_method_only_where_there_is_a_choice(self):
         from assistant.agent import TOOLS
@@ -20214,29 +20144,29 @@ class ActivityMethodAssistantTests(unittest.TestCase):
                                                      minimum=1, maximum=5))
         self.assertIn("primary", needs["properties"])
 
-    def test_apply_with_only_a_method_switches_without_writing_the_register(self):
+    def test_apply_with_only_a_method_switches_without_writing_the_model(self):
         from assistant.tools import run_tool
-        register_path = self.folder / "process" / "stakeholders.yaml"
-        before = register_path.read_bytes()
+        model = self.folder / "stakeholders.sysml"
+        before = model.read_bytes()
         output = run_tool("needs_apply", {"method": "five-step"}, self.settings)
         self.assertIn("Method changed from One need or more", output)
         self.assertIn("Status: open", output)
-        self.assertEqual(register_path.read_bytes(), before)
+        self.assertEqual(model.read_bytes(), before)
         output = run_tool("needs_check", {"method": "need-per-stakeholder"}, self.settings)
         self.assertIn("Status: done", output)
         state = self.sa.load_yaml_file(self.folder / "process" / "needs_state.yaml")
         self.assertEqual(state["method"], "five-step")
 
-    def test_unknown_method_is_refused_before_the_register_is_written(self):
+    def test_unknown_method_is_refused_before_the_model_is_written(self):
         from assistant.tools import run_tool
-        register_path = self.folder / "process" / "stakeholders.yaml"
-        before = register_path.read_bytes()
+        model = self.folder / "stakeholders.sysml"
+        before = model.read_bytes()
         output = run_tool("stakeholder_apply", {
             "method": "ranked",
             "stakeholders": [{"name": "Surgeon"}],
         }, self.settings)
         self.assertIn("has no method 'ranked'", output)
-        self.assertEqual(register_path.read_bytes(), before)
+        self.assertEqual(model.read_bytes(), before)
 
     def test_resending_the_list_keeps_what_was_confirmed(self):
         from assistant.tools import run_tool
@@ -20462,10 +20392,12 @@ class LiveRunFindingTests(unittest.TestCase):
         output = run_tool("scenarios_apply", {}, self.settings)
         self.assertEqual(_focus_and_handoff("scenarios_apply", output, self.settings)[0], "")
 
-    def test_prompt_forbids_claims_and_asks_for_the_whole_list(self):
+    def test_prompt_forbids_claims_and_says_what_an_apply_changes(self):
         from assistant.agent import system_message
         content = system_message(self.settings)["content"]
-        self.assertIn("An apply replaces the whole list it is given.", content)
+        self.assertIn("An apply adds or changes the entries it is given.", content)
+        self.assertIn("An entry goes only when\n  remove names it", content)
+        self.assertIn("with keep set to register or to model", content)
         self.assertIn("only when a tool\n  in this turn did it", content)
         self.assertIn("writes the activity view of each use case", content)
 
@@ -20603,17 +20535,14 @@ class ActivityCompletionTests(unittest.TestCase):
             }, settings)
             self.assertIn("Status: done", done)
             self.assertNotIn("Rejected", done)
-            saved = (folder / "process" / "architecture.yaml").read_text(
-                encoding="utf-8")
-            self.assertIn("context: none", saved)
-            self.assertNotIn("complete:", saved)
+            saved = (folder / "architecture.sysml").read_text(encoding="utf-8")
+            self.assertIn("doc NoExternalEntities", saved)
+            self.assertNotIn("complete", saved)
             run_tool("decomposition_apply", {"subsystems": [
                 {"name": "Heater", "description": "Warms the air."},
                 {"name": "Controller", "description": "Switches the heater."},
             ]}, settings)
-            kept = (folder / "process" / "architecture.yaml").read_text(
-                encoding="utf-8")
-            self.assertIn("context: none", kept)
+            self.assertEqual((folder / "architecture.sysml").read_text(encoding="utf-8"), saved)
 
 
 @unittest.skipUnless(shutil.which("git"), "git not found; skipping cloud tests")
@@ -20636,7 +20565,7 @@ class WriteAsYouGoTests(unittest.TestCase):
             tools = tools_for(settings.methodology)
         general = content.split("Rules for all activities:")[1]
         self.assertIn("Write as you go.", general)
-        self.assertIn("in that same turn\n  with every entry confirmed so far", general)
+        self.assertIn("in that same turn\n  with what is new", general)
         self.assertIn("Do not\n  wait for the whole list", general)
         self.assertIn("When the team says the list is complete", general)
         # spec 0100: names a person can read, and no link from a frame to every part
@@ -20668,7 +20597,8 @@ class WriteAsYouGoTests(unittest.TestCase):
                      "system_requirements_apply", "decomposition_apply",
                      "interfaces_apply", "benchmark_apply"):
             self.assertIn("as soon as the team", applies[name], name)
-            self.assertIn("confirmed so far", applies[name], name)
+            self.assertIn("is added", applies[name], name)
+            self.assertIn("in remove", applies[name], name)
             self.assertNotIn("only after", applies[name], name)
 
     def test_no_closing_line_while_the_reply_asks_for_more(self):
@@ -20693,7 +20623,7 @@ class WriteAsYouGoTests(unittest.TestCase):
             payload = chat_payload(
                 {"messages": [{"role": "user", "content": "The gardener uses it."}]},
                 self.settings(Path(tmp)), fake)
-            written = (Path(tmp) / "process" / "stakeholders.yaml").is_file()
+            written = (Path(tmp) / "stakeholders.sysml").is_file()
         self.assertEqual(payload["error"], "", payload)
         self.assertTrue(written)
         self.assertEqual(payload["view"], "stakeholders")
@@ -20790,7 +20720,7 @@ class LiveRunHostedViewTests(unittest.TestCase):
 
 
 class ContextEditTests(unittest.TestCase):
-    """spec 0038: the Context view adds an external entity to the register."""
+    """Specs 0038 and 0113: the Context view adds an external entity to the model."""
 
     EXAMPLE = Path(__file__).resolve().parents[1] / "methodology" / "example"
 
@@ -20805,7 +20735,7 @@ class ContextEditTests(unittest.TestCase):
             for p in sorted(folder.rglob("*")) if p.is_file()
         }
 
-    def test_add_entity_goes_through_the_register(self):
+    def test_add_entity_changes_the_model(self):
         from system_explorer.context_edit import apply_edit
         with tempfile.TemporaryDirectory() as tmp:
             folder = self.copy_example(tmp)
@@ -20816,11 +20746,7 @@ class ContextEditTests(unittest.TestCase):
             })
             self.assertTrue(result["ok"], result)
             self.assertEqual(result["addedIds"], ["Context::WaterSupply"])
-            self.assertIn("process/context.yaml", result["changed"])
-            self.assertIn("context.sysml", result["changed"])
-            register = (folder / "process" / "context.yaml").read_text(encoding="utf-8")
-            self.assertIn("name: WaterSupply", register)
-            self.assertIn("kind: system", register)
+            self.assertEqual(result["changed"], ["context.sysml", "process/context_state.yaml"])
             sysml = (folder / "context.sysml").read_text(encoding="utf-8")
             self.assertIn("part def WaterSupply :> ExternalSystem", sysml)
             self.assertIn("part waterSupply : WaterSupply;", sysml)
@@ -20861,19 +20787,18 @@ class ContextEditTests(unittest.TestCase):
             self.assertFalse(options(folder)["editable"])
             result = apply_edit(folder, {"action": "add_entity", "name": "Sun"})
             self.assertFalse(result["ok"])
-            self.assertIn("written by hand", result["error"])
+            self.assertIn("has no SystemContext", result["error"])
             self.assertFalse((folder / "process").exists())
 
-    def test_new_register_takes_the_system_from_the_stakeholders(self):
+    def test_a_new_context_takes_the_system_from_the_stakeholders(self):
         from system_explorer.context_edit import apply_edit
         with tempfile.TemporaryDirectory() as tmp:
             folder = self.copy_example(tmp)
-            (folder / "process" / "context.yaml").unlink()
             (folder / "context.sysml").unlink()
             result = apply_edit(folder, {"action": "add_entity", "name": "Grid", "kind": "system"})
             self.assertTrue(result["ok"], result)
-            register = (folder / "process" / "context.yaml").read_text(encoding="utf-8")
-            self.assertIn("system: InfusionPump", register)
+            text = (folder / "context.sysml").read_text(encoding="utf-8")
+            self.assertIn("part system : InfusionPump;", text)
 
     def test_http_options_add_and_undo(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -20909,12 +20834,12 @@ class ContextEditTests(unittest.TestCase):
                 status, refused = post("/api/context", {"action": "add_entity", "name": "Grid"})
                 self.assertEqual(status, 400)
                 self.assertFalse(refused["ok"])
-                # Undo puts the register, the SysML, and the state back.
+                # Undo puts the SysML and the state back.
                 files = [{"name": f["name"], "text": f["before"]} for f in added["files"]]
                 status, undone = post("/api/model/edit", {"action": "restore_files", "files": files})
                 self.assertEqual(status, 200, undone)
                 self.assertEqual((folder / "context.sysml").read_text(encoding="utf-8"), original)
-                self.assertNotIn("Grid", (folder / "process" / "context.yaml").read_text(encoding="utf-8"))
+                self.assertNotIn("Grid", (folder / "process" / "context_state.yaml").read_text(encoding="utf-8"))
             finally:
                 server.shutdown()
                 server.server_close()
@@ -20962,8 +20887,6 @@ class UseCaseParticipantTests(unittest.TestCase):
             shutil.copy(self.EXAMPLE / name, folder / name)
         (folder / "process").mkdir()
         (folder / "views").mkdir()
-        for name in ("stakeholders.yaml", "context.yaml"):
-            shutil.copy(self.EXAMPLE / "process" / name, folder / "process" / name)
         shutil.copy(self.EXAMPLE / "views" / "activity-deliverinfusion.json",
                     folder / "views")
         return folder
@@ -21003,7 +20926,7 @@ class UseCaseParticipantTests(unittest.TestCase):
             self.assertEqual(activity_view(folder, {"owner": "CleanPump"}), "")
             self.assertEqual(activity_view(folder, {}), "")
 
-    def test_add_stakeholder_goes_to_the_register_when_there_is_one(self):
+    def test_add_stakeholder_goes_to_the_list_when_there_is_one(self):
         from system_explorer.model_edit import apply_edit
         with tempfile.TemporaryDirectory() as tmp:
             folder = self._folder(tmp)
@@ -21011,7 +20934,7 @@ class UseCaseParticipantTests(unittest.TestCase):
                 "action": "add_stakeholder", "name": "Hospital porter"})
             self.assertTrue(result["ok"], result)
             self.assertEqual(result["addedIds"], ["Stakeholders::HospitalPorter"])
-            self.assertIn("process/stakeholders.yaml", result["changed"])
+            self.assertIn("stakeholders.sysml", result["changed"])
             self.assertFalse((folder / "SystemContext.sysml").exists())
             undone = apply_edit(folder, {"action": "restore_files", "files": [
                 {"name": f["name"], "text": f["before"]} for f in result["files"]]})
@@ -21418,7 +21341,7 @@ class ProjectSystemTests(unittest.TestCase):
 
 
 def _example_project(folder):
-    """A copy of the whole worked example: registers, state, SysML, views."""
+    """A copy of the whole worked example: SysML, state, views."""
     example = Path(__file__).resolve().parents[1] / "methodology" / "example"
     dest = Path(folder) / "project"
     shutil.copytree(example, dest)
@@ -21456,7 +21379,7 @@ class ElementEditTests(unittest.TestCase):
         cls.tool = _load_stakeholder_tool()
 
     def _first_need(self, folder):
-        register = self.tool.load_yaml_file(Path(folder) / "process" / "stakeholders.yaml")
+        register = self.tool.load(Path(folder))
         for person in register["stakeholders"]:
             for need in person.get("needs") or []:
                 return person, need
@@ -21468,26 +21391,24 @@ class ElementEditTests(unittest.TestCase):
                 return n
         self.fail(f"no node {name}")
 
-    def test_need_text_edit_writes_the_register_and_regenerates(self):
+    def test_need_text_edit_changes_that_line_only(self):
         from system_explorer.element_edit import apply_edit
         with tempfile.TemporaryDirectory() as tmp:
             folder = _example_project(tmp)
             _person, need = self._first_need(folder)
             node = self._node(folder, need["name"])
+            before = (folder / "stakeholder_needs.sysml").read_bytes()
             result = apply_edit(folder, {"id": node["id"], "doc": "The pump shall be quiet."})
             self.assertTrue(result["ok"], result)
-            self.assertIn("process/stakeholders.yaml", result["changed"])
             self.assertIn("stakeholder_needs.sysml", result["changed"])
+            after = (folder / "stakeholder_needs.sysml").read_bytes()
+            changed = [line for line in after.splitlines(True) if line not in before.splitlines(True)]
+            self.assertEqual(len(changed), 1)
             _person, again = self._first_need(folder)
             self.assertEqual(again["text"], "The pump shall be quiet.")
-            self.assertIn("The pump shall be quiet.",
-                          (folder / "stakeholder_needs.sysml").read_text(encoding="utf-8"))
-            # the register keeps its comment header
-            self.assertTrue((folder / "process" / "stakeholders.yaml").read_text(
-                encoding="utf-8").startswith("# Input for two activities"))
             self.assertEqual(result["id"], node["id"])
 
-    def test_rename_in_register_renames_references_and_view_ids(self):
+    def test_rename_renames_references_and_view_ids(self):
         from system_explorer.element_edit import apply_edit
         with tempfile.TemporaryDirectory() as tmp:
             folder = _example_project(tmp)
@@ -21501,19 +21422,20 @@ class ElementEditTests(unittest.TestCase):
             new_id = result["id"]
             self.assertTrue(new_id.endswith("::LeadSurgeon"), new_id)
             self.assertEqual(result["renamed"][node["id"]], new_id)
-            names = [p["name"] for p in self.tool.load_yaml_file(
-                folder / "process" / "stakeholders.yaml")["stakeholders"]]
+            names = [p["name"] for p in self.tool.load(folder)["stakeholders"]]
             self.assertIn("LeadSurgeon", names)
             self.assertNotIn(old, names)
-            # no register and no SysML names the old element any more
+            # no SysML names the old element any more, nor the part named after it
             for rel, text in _folder_texts(folder).items():
-                register = rel.startswith("process/") and "state" not in rel
-                if not (register or rel.endswith(".sysml")):
+                if not rel.endswith(".sysml"):
                     continue
                 code = "\n".join(line for line in text.splitlines()
                                  if not line.lstrip().startswith(("#", "//")))
                 code = re.sub(r"/\*.*?\*/", "", code, flags=re.S)
                 self.assertIsNone(re.search(rf"\b{old}\b", code), rel)
+                if rel != "scenarios.sysml":  # its actor is a name of the team's own
+                    self.assertIsNone(
+                        re.search(rf"\b{old[0].lower() + old[1:]}\b", code), rel)
             view = json.loads((folder / "views" / "stakeholders.json").read_text(encoding="utf-8"))
             self.assertIn(new_id, view["elements"])
             self.assertNotIn(node["id"], view["elements"])
@@ -21579,7 +21501,7 @@ class ElementEditTests(unittest.TestCase):
                 self.assertIn(words, result["error"])
             self.assertEqual(_folder_texts(folder), before)
 
-    def test_info_reads_the_register_value(self):
+    def test_info_reads_the_model(self):
         from system_explorer.element_edit import info
         with tempfile.TemporaryDirectory() as tmp:
             folder = _example_project(tmp)
@@ -21587,7 +21509,7 @@ class ElementEditTests(unittest.TestCase):
             node = self._node(folder, need["name"])
             got = info(folder, node["id"])
             self.assertTrue(got["editable"], got)
-            self.assertEqual(got["source"], "process/stakeholders.yaml")
+            self.assertEqual(got["source"], "stakeholder_needs.sysml")
             self.assertEqual(got["doc"], " ".join(need["text"].split()))
             self.assertEqual(got["name"], need["name"])
 
@@ -22200,6 +22122,478 @@ document.body.insertAdjacentHTML('afterbegin',
         self.assertGreaterEqual(got["pageTop"], got["bannerBottom"] - 0.5)
         self.assertGreaterEqual(got["briefTop"], got["bannerBottom"] - 0.5)
         self.assertIn("Since you last opened", got["text"])
+
+
+# ----------------------------------------------------------------------
+# The model is the only record of the system (spec 0113)
+# ----------------------------------------------------------------------
+
+def _methodology_module(name):
+    """A module of methodology/ as the scripts import it."""
+    folder = str(Path(__file__).resolve().parents[1] / "methodology")
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    return importlib.import_module(name)
+
+
+class SysmlTextTests(unittest.TestCase):
+    """The text layer: every statement is kept, changes are made in place."""
+
+    OLD = (
+        "package P {\n"
+        "    part def A {\n        doc /* One. */\n    }\n"
+        "    part def B;\n"
+        "}\n"
+    )
+    HAND = (
+        "// written by us\n"
+        "package P {\n"
+        "    part def A { // keep this note\n"
+        "        doc /* One. */\n"
+        "        attribute mass : Real;\n"
+        "    }\n\n"
+        "    metadata def Odd;\n"
+        "    part def B;\n"
+        "}\n"
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        cls.st = _methodology_module("sysml_text")
+
+    def test_every_statement_is_kept_also_one_it_does_not_know(self):
+        text = self.HAND + "strange new <'x'> thing = 3 { a b c; }\n"
+        document = self.st.parse(text)
+        self.assertEqual(document.text, text)
+        self.assertIn("strange", [s.tokens[0].plain for s in document.walk() if s.tokens])
+
+    def test_text_it_cannot_split_names_the_line(self):
+        for text in ("package P {\n    part def A {\n", "package P {\n    doc /* open\n}\n"):
+            with self.subTest(text=text), self.assertRaises(self.st.SysmlTextError) as ctx:
+                self.st.parse(text, "a.sysml")
+            self.assertRegex(str(ctx.exception), r"a\.sysml.*line \d")
+
+    def test_an_unchanged_list_changes_nothing(self):
+        text, _notes = self.st.merge(self.HAND, self.OLD, self.OLD, "a.sysml")
+        self.assertEqual(text, self.HAND)
+
+    def test_a_change_leaves_comments_order_and_other_statements(self):
+        new = self.OLD.replace("One.", "Two.").replace(
+            "    part def B;\n", "    part def B;\n    part def C;\n")
+        got, _notes = self.st.merge(self.HAND, self.OLD, new, "a.sysml")
+        self.assertEqual(got, self.HAND.replace("One.", "Two.").replace(
+            "    part def B;\n", "    part def B;\n    part def C;\n"))
+
+    def test_removing_a_statement_with_something_written_by_hand_is_refused(self):
+        new = self.OLD.replace("    part def A {\n        doc /* One. */\n    }\n", "")
+        with self.assertRaises(self.st.SysmlTextError) as ctx:
+            self.st.merge(self.HAND, self.OLD, new, "a.sysml")
+        self.assertIn("a.sysml", str(ctx.exception))
+        self.assertIn("mass", str(ctx.exception))
+
+    def test_line_ends_of_the_file_are_kept(self):
+        hand = self.HAND.replace("\n", "\r\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "a.sysml"
+            path.write_bytes(hand.encode("utf-8"))
+            for new in (self.OLD, self.OLD.replace("One.", "Two.")):
+                text, _notes = self.st.merge(
+                    self.st.read_text(path), self.OLD, new, "a.sysml")
+                self.st.write_text(path, text)
+                wanted = hand if new == self.OLD else hand.replace("One.", "Two.")
+                self.assertEqual(path.read_bytes(), wanted.encode("utf-8"))
+
+
+class ModelRecordTests(unittest.TestCase):
+    """A register and the model: what differs, and who is right."""
+
+    BASE = {"system": "Box", "stakeholders": [{"name": "Gardener", "description": "Grows."}]}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rec = _methodology_module("model_record")
+
+    def test_differences_ignore_order_of_keys_empty_fields_and_line_breaks(self):
+        same = {"stakeholders": [{"description": "Grows.\n", "name": "Gardener", "needs": []}],
+                "system": "Box"}
+        self.assertEqual(self.rec.differences(self.BASE, same), [])
+        other = copy.deepcopy(self.BASE)
+        other["stakeholders"][0]["description"] = "Sells."
+        self.assertEqual(self.rec.differences(self.BASE, other),
+                         [("Gardener, description", "Grows.", "Sells.")])
+
+    def test_what_only_the_register_holds_is_no_conflict(self):
+        register = copy.deepcopy(self.BASE)
+        register["stakeholders"][0]["relation"] = "affected"
+        current, conflicts = self.rec.settle(register, self.BASE, self.BASE)
+        self.assertEqual((current, conflicts), (register, []))
+
+    def test_a_conflict_is_listed_and_keep_picks_the_side(self):
+        register = copy.deepcopy(self.BASE)
+        register["stakeholders"][0]["relation"] = "affected"
+        model = copy.deepcopy(self.BASE)
+        model["stakeholders"][0]["description"] = "Sells."
+        _current, conflicts = self.rec.settle(register, self.BASE, model)
+        self.assertEqual(len(conflicts), 1)
+        self.assertIn("the register says 'Grows.', the model says 'Sells.'", conflicts[0])
+        current, _ = self.rec.settle(register, self.BASE, model, "register")
+        self.assertEqual(current["stakeholders"][0]["description"], "Grows.")
+        # The model wins, and what it never said comes from the register.
+        current, _ = self.rec.settle(register, self.BASE, model, "model")
+        self.assertEqual(current["stakeholders"][0],
+                         {"name": "Gardener", "description": "Sells.", "relation": "affected"})
+        with self.assertRaises(ValueError):
+            self.rec.settle(register, self.BASE, model, "both")
+
+    def test_changes_are_said_in_words(self):
+        after = {"system": "Box", "stakeholders": [{"name": "Seller"}]}
+        self.assertEqual(self.rec.change_lines(self.BASE, after),
+                         ["Added: Seller.", "Removed: Gardener."])
+
+    def test_the_lists_of_files_agree(self):
+        from system_explorer import activity_files
+        self.assertEqual(set(self.rec.ACTIVITY_FILES), set(activity_files.FILES))
+
+
+class SingleSourceTests(unittest.TestCase):
+    """The gate of spec 0113, on the worked example with its old registers."""
+
+    # script, activity, its register, the list in the file of the register
+    RUNS = (
+        ("stakeholder_analysis.py", None, "stakeholders.yaml"),
+        ("context_diagram.py", None, "context.yaml"),
+        ("stakeholder_analysis.py", "define-stakeholder-needs", "stakeholders.yaml"),
+        ("operational_scenarios.py", None, "life_cycle_concepts.yaml"),
+        ("system_requirements.py", None, "system_requirements.yaml"),
+        ("system_architecture.py", None, "architecture.yaml"),
+        ("system_architecture.py", "define-the-interfaces", "architecture.yaml"),
+        ("competitive_benchmarking.py", None, "benchmark.yaml"),
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(__file__).resolve().parents[1]
+        cls.example = cls.root / "methodology" / "example"
+        cls.methodology = cls.root / "methodology" / "product-development.yaml"
+        cls.tools = {script: _load_methodology_tool(script) for script, _a, _r in cls.RUNS}
+        cls.rec = _methodology_module("model_record")
+        cls.sa = cls.tools["stakeholder_analysis.py"]
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name) / "model"
+
+    def _copy(self, source):
+        shutil.rmtree(self.folder, ignore_errors=True)
+        shutil.copytree(source, self.folder)
+
+    def _execute(self, script, activity=None, command="apply", **more):
+        where = [] if activity is None else [activity]
+        return self.tools[script].execute(
+            command, self.folder, self.methodology, *where, **more)
+
+    def _files(self, pattern="*"):
+        return {path.relative_to(self.folder).as_posix(): path.read_bytes()
+                for path in self.folder.rglob(pattern) if path.is_file()}
+
+    def _edit(self, name, *pairs):
+        path = self.folder / name
+        text = path.read_text(encoding="utf-8")
+        for old, new in pairs:
+            self.assertEqual(text.count(old), 1, old)
+            text = text.replace(old, new)
+        path.write_text(text, encoding="utf-8")
+        return text
+
+    def _read(self, name):
+        return (self.folder / name).read_text(encoding="utf-8")
+
+    def _filled(self):
+        """The old example with a value in the fields it leaves empty."""
+        process = self.folder / "process"
+        people = self.sa.load_yaml_file(process / "stakeholders.yaml")
+        for number, person in enumerate(people["stakeholders"]):
+            person["interacts"] = bool(number % 2)
+            for need in person.get("needs") or []:
+                need["importance"] = number % 5 + 1
+                need["statement"] = 'They said "warm", every time.'
+        requirements = self.sa.load_yaml_file(process / "system_requirements.yaml")
+        requirements["requirements"][1].update(
+            kind="performance", metric="Deviation", unit="K", marginal="1", ideal="0.2",
+            critical="safety", verification="test", criterion="A bench run.",
+            rationale="Tissue is harmed.", scenario_steps=["DeliverInfusion: Hold Temperature"])
+        requirements["issues"] = [
+            {"text": "Two values.", "requirements": ["REQ-2"], "resolution": "REQ-2 leads."},
+            {"text": "Too many?", "requirements": ["REQ-3"]}]
+        requirements["reviews"] = [{"stakeholder": "Surgeon", "agreed": True}]
+        requirements["analysis"] = "Both sets are complete."
+        life = self.sa.load_yaml(OperationalScenariosTests.LIFE_CYCLE)
+        for name, value in (("stakeholders.yaml", people),
+                            ("system_requirements.yaml", requirements),
+                            ("life_cycle_concepts.yaml", life)):
+            (process / name).write_text(self.sa.dump_yaml(value), encoding="utf-8")
+
+    def test_no_fact_is_lost_when_the_registers_go(self):
+        self._copy(REGISTERS)
+        self._filled()
+        registers = {name: self.sa.load_yaml_file(self.folder / "process" / name)
+                     for _s, _a, name in self.RUNS}
+        for script, activity, _name in self.RUNS:
+            # the old header says the file is generated; nobody edited this copy
+            result = self._execute(script, activity, keep="register")
+            self.assertNotEqual(result.code, 1, result.report)
+        for script, _activity, name in self.RUNS:
+            self.assertFalse((self.folder / "process" / name).exists(), name)
+            got = self.tools[script].load(self.folder, self.methodology)
+            self.assertEqual(self.rec.differences(registers[name], got), [], name)
+        # Without any YAML the system is the same: only the tracking is gone.
+        review = {"analysis", "issues", "reviews"}
+        shutil.rmtree(self.folder / "process")
+        for script, _activity, name in self.RUNS:
+            got = self.tools[script].load(self.folder, self.methodology)
+            lost = [where for where, *_ in self.rec.differences(registers[name], got)
+                    if where.split(", ")[0] not in review and where != "Too many?"]
+            self.assertEqual(lost, [], name)
+
+    def test_a_second_apply_changes_no_byte(self):
+        for source in (REGISTERS, self.example):
+            self._copy(source)
+            with self.subTest(source=source.name):
+                for _round in range(2):
+                    for script, activity, _name in self.RUNS:
+                        result = self._execute(script, activity)
+                        self.assertNotEqual(result.code, 1, result.report)
+                before = self._files()
+                for script, activity, _name in self.RUNS:
+                    self._execute(script, activity)
+                self.assertEqual(self._files(), before)
+
+    def test_deleting_the_yaml_leaves_the_model_as_it_was(self):
+        self._copy(self.example)
+        before = self._files("*.sysml")
+        shutil.rmtree(self.folder / "process")
+        for script, activity, _name in self.RUNS:
+            result = self._execute(script, activity)
+            self.assertNotEqual(result.code, 1, result.report)
+        self.assertEqual(self._files("*.sysml"), before)
+
+    HAND = (
+        ("    part def Nurse :> Customer {",
+         "    // the night shift\n    part def Nurse specializes Customer { // main\n"
+         "        attribute badge : String;"),
+        ("    part def Surgeon",
+         "    metadata def Odd { attribute x : String; }\n\n    part def Surgeon"),
+    )
+
+    def test_edits_by_hand_stay(self):
+        self._copy(self.example)
+        text = self._edit("stakeholders.sysml", *self.HAND)
+        result = self._execute("stakeholder_analysis.py")
+        self.assertEqual(result.code, 0, result.report)
+        self.assertEqual(self._read("stakeholders.sysml"), text)
+        people = self.sa.load(self.folder)
+        people["stakeholders"].append({"name": "Cleaner", "description": "Cleans the room."})
+        surgeon = next(p for p in people["stakeholders"] if p["name"] == "Surgeon")
+        old, surgeon["description"] = surgeon["description"], "Does the procedure."
+        self.assertEqual(self._execute("stakeholder_analysis.py", register=people).code, 0)
+        after = self._read("stakeholders.sysml")
+        self.assertIn("part def Cleaner", after)
+        self.assertNotIn(old, after)
+        for _old, new in self.HAND:
+            self.assertIn(new, after)
+
+    def test_a_stakeholder_written_by_hand_is_on_the_list(self):
+        self._copy(self.example)
+        self._edit("stakeholders.sysml", (
+            "    part def Surgeon",
+            "    part def Pharmacist :> Customer;\n    part def Surgeon"))
+        names = [p["name"] for p in self.sa.load(self.folder)["stakeholders"]]
+        self.assertIn("Pharmacist", names)
+
+    def test_a_change_that_would_lose_text_is_refused(self):
+        self._copy(self.example)
+        self._edit("stakeholders.sysml", *self.HAND)
+        before = self._files()
+        people = self.sa.load(self.folder)
+        people["stakeholders"] = [p for p in people["stakeholders"] if p["name"] != "Nurse"]
+        for person in people["stakeholders"]:
+            for need in person.get("needs") or []:
+                need.pop("also_stated_by", None)
+        result = self._execute("stakeholder_analysis.py", register=people)
+        self.assertEqual(result.code, 1)
+        self.assertRegex(result.report, r"stakeholders\.sysml.*line \d+")
+        self.assertIn("badge", result.report)
+        self.assertIn("Nothing was changed.", result.report)
+        self.assertEqual(self._files(), before)
+
+    def test_a_file_that_cannot_be_read_is_refused(self):
+        self._copy(self.example)
+        path = self.folder / "stakeholders.sysml"
+        path.write_text(path.read_text(encoding="utf-8") + "package Open {\n", encoding="utf-8")
+        before = self._files()
+        result = self._execute("stakeholder_analysis.py")
+        self.assertEqual(result.code, 1)
+        self.assertIn("stakeholders.sysml", result.report)
+        self.assertEqual(self._files(), before)
+
+    def test_a_register_that_disagrees_waits_for_the_team(self):
+        self._copy(REGISTERS)
+        self._edit("stakeholders.sysml", ("part def Nurse :> Customer", "part def Nurse :> RegulatoryStakeholder"))
+        before = self._files()
+        for command in ("check", "apply"):
+            result = self._execute("stakeholder_analysis.py", command=command)
+            self.assertIn("Nurse, category", result.report)
+            self.assertIn("keep", result.report)
+            self.assertEqual(self._files(), before)
+        self.assertEqual(result.code, 1)
+        for keep, category in (("register", "Customer"), ("model", "RegulatoryStakeholder")):
+            self._copy(REGISTERS)
+            self._edit("stakeholders.sysml", (
+                "part def Nurse :> Customer", "part def Nurse :> RegulatoryStakeholder"))
+            self.assertEqual(self._execute("stakeholder_analysis.py", keep=keep).code, 0)
+            self.assertIn(f"part def Nurse :> {category}", self._read("stakeholders.sysml"))
+
+    def test_a_name_that_is_still_used_elsewhere_is_reported(self):
+        self._copy(self.example)
+        context = self.tools["context_diagram.py"]
+        wanted = context.load(self.folder)
+        wanted["entities"] = [e for e in wanted["entities"] if e["name"] != "PowerSupply"]
+        architecture = self._read("architecture.sysml")
+        result = self._execute("context_diagram.py", register=wanted)
+        self.assertNotEqual(result.code, 1, result.report)
+        self.assertRegex(result.report, r"architecture\.sysml line \d+: .* still names")
+        self.assertEqual(self._read("architecture.sysml"), architecture)
+
+
+class SingleSourceEditorTests(unittest.TestCase):
+    """The explorer's own edits change the model, and the parser reads it."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name) / "model"
+        self.example = Path(__file__).resolve().parents[1] / "methodology" / "example"
+
+    def _copy(self, source):
+        shutil.copytree(source, self.folder)
+
+    def _id(self, name):
+        return next(n["id"] for n in app_mod.load_folder(self.folder)[0]["nodes"]
+                    if n["name"] == name)
+
+    def _texts(self):
+        return {p.name: p.read_text(encoding="utf-8") for p in self.folder.glob("*.sysml")}
+
+    def test_a_rename_goes_to_every_file_that_names_it(self):
+        from system_explorer.element_edit import apply_edit
+        self._copy(self.example)
+        result = apply_edit(self.folder, {"id": self._id("Nurse"), "name": "ScrubNurse"})
+        self.assertTrue(result["ok"], result)
+        for name, text in self._texts().items():
+            self.assertNotRegex(text, r"\bNurse\b", name)
+            self.assertNotRegex(text, r"\bconnect nurse\b", name)
+        model = app_mod.load_folder(self.folder)[0]
+        self.assertEqual(model["warnings"], [])
+        view = json.loads((self.folder / "views" / "stakeholders.json").read_text("utf-8"))
+        self.assertIn("Stakeholders::ScrubNurse", view["elements"])
+        self.assertNotIn("Stakeholders::Nurse", view["elements"])
+
+    def test_an_edit_converts_an_older_project_first(self):
+        from system_explorer.element_edit import apply_edit
+        self._copy(REGISTERS)
+        result = apply_edit(self.folder, {"id": self._id("Nurse"), "doc": "Runs it at night."})
+        self.assertTrue(result["ok"], result)
+        self.assertIn("Runs it at night.", self._texts()["stakeholders.sysml"])
+        for name in ("stakeholders", "context", "system_requirements", "architecture", "benchmark"):
+            self.assertFalse((self.folder / "process" / f"{name}.yaml").exists(), name)
+        self.assertFalse([name for name, text in self._texts().items()
+                          if text.startswith("// Generated")])
+
+    def test_an_edit_of_a_project_whose_records_disagree_is_refused(self):
+        from system_explorer.stakeholder_edit import apply_edit
+        self._copy(REGISTERS)
+        path = self.folder / "stakeholders.sysml"
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "part def Nurse :> Customer", "part def Nurse :> RegulatoryStakeholder"),
+            encoding="utf-8")
+        before = {p: p.read_bytes() for p in self.folder.rglob("*") if p.is_file()}
+        result = apply_edit(self.folder, {"action": "add_stakeholder", "name": "Cleaner"})
+        self.assertFalse(result["ok"])
+        self.assertIn("which one is right", result["error"])
+        self.assertEqual({p: p.read_bytes() for p in self.folder.rglob("*") if p.is_file()}, before)
+
+    def test_line_ends_stay_after_an_edit(self):
+        from system_explorer.stakeholder_edit import apply_edit
+        self._copy(self.example)
+        path = self.folder / "stakeholders.sysml"
+        text = path.read_text(encoding="utf-8")
+        path.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+        result = apply_edit(self.folder, {
+            "action": "add_stakeholder", "name": "Cleaner", "category": "other"})
+        self.assertTrue(result["ok"], result)
+        data = path.read_bytes()
+        self.assertIn(b"Cleaner", data)
+        self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
+
+    def test_the_parser_reads_the_forms_the_activities_write(self):
+        model = parse_models([
+            "package C {\n"
+            "    part def Person;\n"
+            "    part def Nurse specializes Person;\n"
+            "    part def Pump { doc /* It pumps. */ }\n"
+            "    part def Context {\n"
+            "        doc Purpose /* Delivers fluid. */\n"
+            "        part system : Pump;\n"
+            "        part nurse : Nurse, Person;\n"
+            "        connection starts connect nurse to system {\n"
+            "            doc /* starts the pump */\n"
+            "            attribute direction : FlowDirection = FlowDirection::intoSystem;\n"
+            "        }\n"
+            "    }\n"
+            "    part def Wider :> Context {\n"
+            "        connection stops connect nurse to system { doc /* stops it */ }\n"
+            "    }\n"
+            "}\n"])
+        self.assertEqual(model["warnings"], [])
+        context = node(model, "Context")
+        self.assertEqual(context["namedDocs"], [{"name": "Purpose", "text": "Delivers fluid."}])
+        self.assertFalse(context["doc"])
+        self.assertIn(("C::Nurse", "C::Person"), {
+            (e["from"], e["to"]) for e in edges_of(model, "specialization")})
+        wires = {(e["from"], e["to"], e["label"]) for e in edges_of(model, "connector")}
+        self.assertIn(("C::Nurse", "C::Pump", "starts the pump (in)"), wires)
+        # the parts a definition inherits can be connected
+        self.assertIn(("C::Nurse", "C::Pump", "stops it"), wires)
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping DOM tests")
+    def test_a_connection_hidden_before_the_change_stays_hidden(self):
+        # Labels lost the full stop the old generated docs ended with.
+        got = run_js(
+            viewer_js("function plainEdgeKey", "\n}\n") + "\n}\n",
+            '[plainEdgeKey("connector|A|B|starts the pump (in)."),'
+            ' plainEdgeKey("connector|A|B|starts the pump (in)")]')
+        self.assertEqual(got, ["connector|A|B|starts the pump (in)"] * 2)
+        source = VIEWER_HTML.read_text(encoding="utf-8")
+        self.assertIn("((v && v.hiddenEdges) || []).map(plainEdgeKey)", source)
+        self.assertIn('id="sheetNamedDocs"', source)
+
+    def test_the_chat_removes_only_what_is_named(self):
+        from assistant.config import load_settings
+        from assistant.tools import run_tool
+        self._copy(self.example)
+        settings = load_settings(environ={
+            "ASSISTANT_BASE_URL": "https://example.test/v1", "ASSISTANT_MODEL": "test-model",
+            "MODEL_FOLDER": str(self.folder)}, files={})
+        report = run_tool("benchmark_apply", {"products": []}, settings)
+        self.assertNotIn("Removed:", report)
+        product = re.search(r"part (?:def )?(\w+) :>? ?CompetingProduct",
+                            self._texts()["benchmark.sysml"]).group(1)
+        unknown = run_tool("benchmark_apply", {"remove": ["Nothing"]}, settings)
+        self.assertIn("Not written.", unknown)
+        report = run_tool("benchmark_apply", {"remove": [product]}, settings)
+        self.assertIn(f"Removed: {product}", report)
+        self.assertNotIn(product, self._texts()["benchmark.sysml"])
 
 
 if __name__ == "__main__":

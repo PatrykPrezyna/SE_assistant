@@ -1,4 +1,6 @@
-// Generated from process/system_requirements.yaml by system_requirements.py. Edit the register and run the tool again. Hand edits to this file are overwritten.
+// What the system shall do, each traced to a stakeholder need. The activity
+// Define system requirements reads and changes this file in place. Edits by
+// hand are kept.
 package SystemRequirements {
     private import RequirementDerivation::*;
     private import Stakeholders::*;

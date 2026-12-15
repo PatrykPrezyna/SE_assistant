@@ -75,6 +75,10 @@ Pragmatic regex/brace-based parser (not a full KerML grammar). Supported:
   compartment text `csfDrain : CsfDrain [0..1]` and a composition edge).
   Each part entry is `{"text": "name : Type", "attrs": [nested redefs]}` so the
   viewer can filter nested attribute lines independently.
+- the word `specializes` for `:>`, `redefines` for `:>>`, a usage with more
+  than one type (`part surgeon : Surgeon, Person;`, one typing edge each),
+  and a `doc` with a name (`doc Purpose /* ... */`), which the detail sheet
+  shows under its name (spec 0113, REQ-SSOT-008)
 - top-level usages (`part robotArm : RobotArmSystem`, requirements with
   `<'REQ-123'>` short names) and their `doc /* ... */` text
 - comments (`//`, `/* */`) are stripped; `doc` bodies are preserved
@@ -132,7 +136,9 @@ Relationships extracted as edges:
 - **connector** (a `connect`/`connection` statement inside a `part def`
   body) — green line, ball at both ends. When the connection has a `doc`,
   that text is the label (the context diagram uses it for the interaction
-  line). Otherwise the label is the connection name and the two port names
+  line), followed by what its attributes `direction`, `kind` and
+  `incidental` say (`Switching signal (signal)`). A definition can connect
+  the parts it inherits. Otherwise the label is the connection name and the two port names
   (`name · fromPort · toPort`). The statement wires
   two *usages* together (e.g. `pump.out to valve.in`), but that's really a
   relationship between the part defs those usages are typed by, so it's
@@ -510,19 +516,18 @@ after a check.
   by**; a list with nothing in it is left out. A drag moves the element.
   The sheet's **Edit** button (spec 0072; hidden when the project is
   read-only or locked) opens a dialog with the element's **Name** and
-  **Description**. OK writes them where the element comes from: for a
-  generated element, the entry in its register (`process/*.yaml`; a
-  need's or requirement's `text`, a context entity's `interaction`,
-  otherwise `description`), after which the activities that read the
-  register run again; for an element in a hand-written `.sysml` file,
-  its `doc` comment and its identifier in every `.sysml` file; for the
+  **Description**. OK writes them into the SysML text, in place: for an
+  element of an activity, the field its description is (a need's or
+  requirement's text, a context entity's interaction, otherwise its
+  `doc`), after which the activities that read the changed files run
+  again; for any other element, its `doc` and its identifier; for the
   project's system, the same edit as the chat's `edit_system` (the
-  project is renamed too and the page reloads). A rename carries into
-  other registers that name the element (a context entity reusing a
-  stakeholder def, `also_stated_by`, interface ends) and renames the
-  element's ids, and those of the usages derived from it, in every view
-  and in `layout.json`, so it keeps its place and documentation link.
-  The dialog starts from the register's value, not the generated `doc`.
+  project is renamed too and the page reloads). A rename goes to every
+  `.sysml` file that names the element, to the parts an activity named
+  after it, to the scenario steps and the reviews that name it, and
+  to the element's ids in every view and in `layout.json`, so it keeps
+  its place and documentation link (spec 0113).
+  The dialog starts from that field.
   A name that is not a SysML name or is taken, or a description with
   `/*` or `*/` (or over 2000 characters), keeps the dialog open with
   the reason. Undo and redo put the files back.
@@ -941,10 +946,9 @@ not let you drop a member from a View, and the element tree is read-only
   View → **Rename…** opens a dialog with its name, **Change
   description…** one with its description. They are shown while the
   project can be edited, and do what the detail sheet's **Edit** does
-  (spec 0072) for that one field: the change goes to the register the
-  element comes from (and its activity runs again) or to the SysML a
-  person writes, renamed ids move in every view, and Undo puts the files
-  back. An element the server will not edit gets its reason as a
+  (spec 0072) for that one field: the change goes into the SysML text,
+  the activity that reads it runs again, renamed ids move in every view,
+  and Undo puts the files back. An element the server will not edit gets its reason as a
   message. A step on an activity diagram is renamed where it is drawn,
   as before.
 - **Documentation links**: right-click an element → **Add documentation
@@ -1016,11 +1020,11 @@ not let you drop a member from a View, and the element tree is read-only
 ## Stakeholders view editing (`viewer.html`, `stakeholder_edit.py`, REQ-ACTV-017)
 
 In both modes, the view whose id is `stakeholders` shows the edit bar at
-the top centre (specs 0037 and 0057). The view is generated from `process/stakeholders.yaml`,
-so every edit changes that register and runs `stakeholder_analysis.py`
-again (Identify stakeholders, and Define stakeholder needs when it has
-started or the edit is about needs). A hand edit of the generated SysML
-would be overwritten; this is not.
+the top centre (specs 0037 and 0057). Every edit changes
+`stakeholders.sysml` and `stakeholder_needs.sysml` in place through
+`stakeholder_analysis.py` (Identify stakeholders, and Define stakeholder
+needs when it has started or the edit is about needs). Text written by
+hand stays (spec 0113).
 
 - **Add stakeholder** — name, optional description, category, and
   relation (both from the methodology, or not set). It goes under the
@@ -1030,19 +1034,21 @@ would be overwritten; this is not.
   after "needs" when left empty). The id is the next free `NEED-<n>`. It
   goes beside its stakeholder.
 - **Connect** — select a stakeholder or a need, press Connect, click the
-  other end. The stakeholder is added to the need's `also_stated_by`.
+  other end. The need gets one more `stakeholder` line.
   Escape cancels.
 - **Delete connection** — select a stakeholder line and press the button,
   or right-click the line. A line to the stakeholder the need is listed
   under moves the need to the next one; the last line of a need is
   refused, since a need is always stated by someone.
 
-Undo puts the register, the SysML, and the state files back. If the
-register is refused or the regenerated model has a new parser warning,
-nothing changes and the bar shows why. A project whose stakeholder SysML
-was written by hand and has no register is not edited; the bar says so.
-Renaming and deleting stakeholders or needs is still done through the
-chat or the register.
+Undo puts the SysML and the state files back. If the change is refused or
+the model gets a new parser warning, nothing changes and the bar shows
+why. A project whose stakeholders were written by hand without the
+definitions of the activity (`Stakeholder`, `StakeholderNeed`) is not
+edited; the bar says so. A project that still has registers is converted
+by the first edit, or refused when the two disagree (see **The model is
+the only record**). Deleting a stakeholder or a need is done through the
+chat or in the SysML text.
 
 ## Use cases and actors (`viewer.html`)
 
@@ -1235,14 +1241,14 @@ is a file-format number and is separate.
   `add_stakeholder` `{name, description?, category?, relation?}`,
   `add_need` `{stakeholder, text, name?, id?}`, `connect` `{a, b}` (a
   stakeholder and a need, by name, either order), `disconnect` `{need,
-  stakeholder}`. Writes the register, runs the stakeholder tool, and
+  stakeholder}`. Runs the stakeholder tool on the changed list, and
   answers like `/api/model/edit` (`files` carries before and after for
   Undo). In hosted mode the changed files are committed as the signed-in
   user.
 - `POST /api/model/edit` — interview quick-add and undo of those writes
   (`src/system_explorer/model_edit.py`). Body `{"action": ...}`:
   - `add_stakeholder` — `{name, description?}`. Adds to the stakeholder
-    register when the project has one, like `POST /api/stakeholders`
+    list when the project has one, like `POST /api/stakeholders`
     (spec 0111). Otherwise writes a `part def` (not
     an `actor def`) into the existing `*Context.sysml` file, or a new
     `SystemContext.sysml`. A phrase such as "the nurse" is stored as
@@ -1256,20 +1262,19 @@ is a file-format number and is separate.
   - `restore_files` — `{files: [{name, text}]}`. Puts named `*.sysml`
     files in the model folder back to an earlier text (empty text deletes
     the file). Used by Undo. Refuses any name that is not a bare
-    `*.sysml` filename, a `process/*.yaml` file (the register and state
-    files a Stakeholders-view edit writes, spec 0037), a `views/*.json`
+    `*.sysml` filename, a `process/*.yaml` file (the state files an
+    edit writes, spec 0037), a `views/*.json`
     file or `layout.json` (an element rename moves ids there, spec 0072;
     their text must be a JSON object). At most 80 files.
   - `edit_element` — `{id, name?, doc?}` (`element_edit.py`, spec 0072).
-    Renames an element and/or sets its description where it comes from
-    (its register and the activities that read it, its hand-written
-    `.sysml` file, or the project's system). The answer adds `id` (the
+    Renames an element and/or sets its description in the `.sysml` text
+    and runs the activities that read it. The answer adds `id` (the
     element's id now), `renamed` (`{oldId: newId}` for every id the
     rename moved in the views and the layout) and `reload` (the system
     was renamed, so the project was too).
 - `GET /api/element?id=<id>` — what the detail sheet's Edit dialog
   starts from: `{editable, reason?, name, doc, source, system}`. `doc`
-  is the register's value for a generated element (spec 0072).
+  is the field of the activity that the dialog changes (spec 0072).
   A write that would add parser warnings is rolled back. On success the
   same save path as a view save runs: the file is written locally, and in
   hosted mode it is committed and pushed as the signed-in user. The
@@ -1324,7 +1329,7 @@ already has `.sysml` files still opens that folder as the one model.
   activities reuse that part def and import its package. Renaming the
   project renames the part def everywhere in the project: identifiers in
   every `.sysml` file (the def, its usage `vaccumCleaner`, and
-  `VaccumCleanerArchitecture`), the registers' `system:` lines, and the
+  `VaccumCleanerArchitecture`), the `system:` lines in `process/`, and the
   ids in the views and `layout.json`. Docs and comments are left as they
   are. A name the model already uses is refused. The page reloads after
   such a rename. The chat can do the same with its `edit_system` tool,
@@ -1726,11 +1731,39 @@ is not counted ("The eight activities are finished"), and finishing it
 offers no next activity. When the core is done, the opening, the
 hand-off and the suggestions name the optional additions still open.
 
+**The model is the only record (spec 0113, REQ-SSOT-001 to
+REQ-SSOT-007).** What the team confirms about the system is in the
+`.sysml` files and nowhere else. An activity reads its list from them and
+changes them in place (`methodology/sysml_text.py`,
+`methodology/model_record.py`). `process/` holds only what tracks the
+work: the state of each activity, and
+`process/system_requirements_review.yaml` (the analysis, the open issues
+and the stakeholders' reviews). Deleting it loses no fact about the
+system.
+
+- *Edits by hand stay.* Comments, the order, the spelling and statements
+  the tool does not know are kept. An apply writes only what changed in
+  the list, and an apply without a change changes no byte of the model.
+- *A change that cannot be made safely is refused.* Examples are removing
+  a definition somebody wrote something into, or a file with an unclosed
+  brace. The report names the file and the line, and nothing is written.
+- *A name that goes.* When a change takes away a name another file still
+  uses, the report names each line. That file is not changed.
+- *An older project* still has its lists in registers (`process/*.yaml`).
+  The first apply moves what only the register holds into the model and
+  deletes the register. An edit in the explorer does the same.
+- *When a register and the model disagree*, nothing is written and the
+  report lists each difference. The team picks: `--keep register` or
+  `--keep model` (`keep` in the chat tools). The tool does not choose.
+- The lists are named below by the fields the tools take. The table in
+  [specs/0113](specs/0113-the-model-is-the-source-of-truth.md) says where
+  each field is in the model. It is standard SysML v2 only.
+
 **Declaration.** Each activity has `methods`, a list. A method has an
 `id`, a `name`, a `source`, `steps`, and `exit` rules, and `choose`, one
 line on when a team picks it. The first method is the default. A method
 with `extends: <id>` is that earlier method plus more: its steps and exit
-rules come after the ones it extends. The words a register may use
+rules come after the ones it extends. The words a list may use
 (categories, relations, kinds, guiding questions, patterns, the
 importance scale) are shared by all methods of an activity. Each activity also has a
 `reference`, which names its sources directly (spec 0095). The ids are
@@ -1751,12 +1784,13 @@ Repository. A
 method whose steps are the tool's own says so in its `source`. The
 older single `method` mapping is still read.
 
-**Every script.** `check` prints the method, what the register or the
-model holds, the exit rules, and notes that do not block. It does not
-write. `apply` writes the model files, that activity's view, and its
-process state. Exit code 0 means every exit rule is met, 2 means the
-activity is open, 1 means the folder, the methodology file, or the
-register is malformed, and then no SysML is written. `--methodology`
+**Every script.** `check` prints the method, what the model holds, the
+exit rules, and notes that do not block. It does not write. `apply`
+writes what changed in the model files, that activity's view, and its
+process state, and says what it added, changed and removed. Exit code 0 means every exit rule is met, 2 means the
+activity is open, 1 means the folder, the methodology file, or the list
+is malformed, a register and the model disagree, or the change cannot be
+made safely, and then nothing is written. `--methodology`
 overrides the activities file. A script reads step text, labels, and
 output paths from the declaration. An exit rule the script does not know
 is an error, rather than a rule that looks enforced and is not. A
@@ -1770,7 +1804,7 @@ REQ-ACTV-015).** The method in use is recorded in the activity's state as
 it. `--method` on `check` reports as if that method were in use and
 writes nothing. An unknown id is refused with the list of ids, and
 nothing is written. The exit rules in use are those of the method in use
-and every method it extends. A switch keeps the register: a more
+and every method it extends. A switch keeps the list: a more
 comprehensive method adds exit rules, and the report lists what is
 missing; a simpler method keeps the extra data and drops the rules. The
 apply that switched says "Method changed from X to Y" and names the rules
@@ -1787,9 +1821,9 @@ Under `five-step`, each primary need is written to
 UpperCamelCase from the phrase, and each need under it has
 `#refinement dependency from <need> to <primary>`. The Stakeholders view
 shows the primary needs in a third column, and the explorer draws the
-refine links. A need's documentation gives its importance
-("Importance: 4 of 5.") and its raw words; its primary need is the
-refine link, not doc text (spec 0071). A primary name
+refine links. A need has its importance and its raw words as the
+attributes `importance` and `statement`; its primary need is the
+refine link, not doc text (specs 0071 and 0113). A primary name
 that collides with a stakeholder, a need, or the system is refused.
 
 **Who defines a name.** A part def is defined once. The stakeholder list
@@ -1800,7 +1834,7 @@ already defined in another file imports that package.
 
 ### Identify stakeholders and Define stakeholder needs (`stakeholder_analysis.py`, REQ-ASSIST-005, REQ-ACTV-002)
 
-Two activities, one script, one register. Identifying the stakeholders
+Two activities, one script, one list. Identifying the stakeholders
 is the first activity. Their needs are the fourth.
 
 ```
@@ -1809,7 +1843,7 @@ python methodology/stakeholder_analysis.py apply <model-folder>
 python methodology/stakeholder_analysis.py apply <model-folder> --activity needs
 ```
 
-**Register.** `<model-folder>/process/stakeholders.yaml`. `system` is an
+**The list**, in `stakeholders.sysml` and `stakeholder_needs.sysml`. `system` is an
 UpperCamelCase name (default `SystemOfInterest` when the key is omitted).
 Each stakeholder has an UpperCamelCase `name`, an optional `description`,
 an optional `category` of `customer`, `internal`, `regulatory`, or
@@ -1819,13 +1853,13 @@ need has an `id` such as `NEED-1`, an UpperCamelCase `name`, and a
 `text`. The order of the list is the order of the stakeholders. Names
 must not collide with each other or with the generated definitions
 `Stakeholder`, `Customer`, `InternalStakeholder`, `RegulatoryStakeholder`,
-`OperationalContext`, and `StakeholderNeed`.
+`OtherStakeholder`, `OperationalContext`, and `StakeholderNeed`.
 
 A need shared by more than one stakeholder stays under the first and adds
 `also_stated_by`, a list of the other names (spec 0037). Each name gets its
 own `stakeholder <role> : <Name>;` line, and each counts as having a
-need. A name that is not on the list is a register error. When the
-assistant rewrites the list it keeps the field and drops names that are no
+need. A name that is not on the list is an error. When the
+assistant changes the list it keeps the field and drops names that are no
 longer on it.
 
 `interacts: true` means this stakeholder interacts with the system (an
@@ -1857,8 +1891,8 @@ written. A missing need leaves the needs activity open and still writes
 the model. A missing category or relation, or the tag `other`, does not.
 An unknown category or relation, a duplicate id or name, a bad
 identifier, `interacts` set to something other than `true` or `false`,
-or a YAML syntax error is a malformed register: nothing is written.
-Empty need text is a wording note, not a malformed register, and that
+or a file that cannot be read is an error: nothing is written.
+Empty need text is a wording note, not an error, and that
 need still counts toward `each-has-need`.
 
 **Internal stakeholders** (category `internal`: the team that develops,
@@ -1871,8 +1905,8 @@ stakeholders, their needs, and the `InternalStakeholder` category; the
 Traceability view leaves them out as well (see Views), and so do the
 context and the assistant's scenario lanes unless the team asks.
 
-**Notes that do not block done.** They are printed when the register
-lists at least one stakeholder, and are not stored in the process state.
+**Notes that do not block done.** They are printed when the list
+names at least one stakeholder, and are not stored in the process state.
 
 - **Who might be missing** (Identify stakeholders). The guiding
   questions that nobody on the list seems to answer. A question looks
@@ -1892,13 +1926,12 @@ lists at least one stakeholder, and are not stored in the process state.
 **apply** writes:
 
 - `stakeholders.sysml` — abstract category definitions, one `part def` per
-  stakeholder specializing its category when that category is `customer`,
-  `internal`, or `regulatory` (or `Stakeholder` when the category is
-  `other` or still unset), the system of interest, and an
+  stakeholder specializing its category (`OtherStakeholder` for `other`,
+  `Stakeholder` while it is unset), the system of interest, and an
   `OperationalContext` that composes them. The doc holds the
-  description and, when set, the relation; it names the category only
-  for `other`, the one category no specialization says (spec 0071). When `interacts` is true or false, the
-  part def also has `attribute interacts : Boolean = true;` or `false`.
+  description. The relation and `interacts` are attributes
+  (`attribute relation : StakeRelation = StakeRelation::affected;`,
+  `attribute interacts : Boolean = true;`), left out while undecided.
 - `stakeholder_needs.sysml` — a `StakeholderNeed` requirement definition
   and one requirement usage per need, with the need text in `doc` and a
   `stakeholder` feature typed by that stakeholder's part def
@@ -1917,9 +1950,9 @@ lists at least one stakeholder, and are not stored in the process state.
   state of the activity that ran: methodology id, activity id, `open` or
   `done`, the outputs, and the exit-rule results.
 
-When the register file is missing, `apply` creates a commented template
-at `process/stakeholders.yaml` and an open state file, and does not
-write SysML. `check` only reports that the register is missing.
+Without a list, `apply` writes the open state file and no SysML. A
+`part def` that specializes one of the categories is on the list, also
+when a person wrote it.
 
 **Names from before the rename (REQ-ACTV-005).** Until spec 0025 a need
 was a "user need": `user_needs.sysml`, package `UserNeeds`, definition
@@ -1933,7 +1966,8 @@ written by hand that names `UserNeeds::...` is not rewritten.
 
 `validate_register(register)` returns the same structural errors `apply`
 would refuse, without writing a file. The assistant uses it before it
-saves a register the team has confirmed.
+writes a list the team has confirmed. `load(folder)` returns the list as
+the model has it.
 
 ### Define the system context (`context_diagram.py`, REQ-CTX)
 
@@ -1966,7 +2000,7 @@ list, or say that there is no list yet. The note never keeps the
 activity open, and it is stored as `hints` in the state. A context with
 no person prints no such note.
 
-**Register.** `<model-folder>/process/context.yaml`. `system` is an
+**The list**, in `context.sysml`. `system` is an
 UpperCamelCase name. `purpose` is one line. Each entity has a `name`, a
 `kind`, an `interaction`, and an optional `direction`.
 
@@ -1975,8 +2009,8 @@ external entity is listed, every entity has a kind, and every entity has
 an interaction line. A missing purpose, kind, or interaction leaves the
 activity open and still writes the model (`ExternalEntity` when the kind
 is unset, and no connection when the interaction is unset). An unknown
-kind, a bad direction, a bad name, or a YAML error is a malformed
-register: no SysML is written.
+kind, a bad direction, or a bad name is an error: nothing is
+written.
 
 **Prompts.** "Who or what supplies power, data, or material?" and "Where
 is it used, stored, or transported?" are printed on every check and
@@ -1990,7 +2024,9 @@ now a guiding question of the stakeholder list.
   defined in another file, specializing its kind; the system part def
   when it is not already defined; and `part def SystemContext` with
   `part system : <System>`, one part per entity, and one `connection` per
-  interaction. The interaction line is the connection's `doc`. Direction
+  interaction. The purpose is `doc Purpose` of `SystemContext`. The
+  interaction line is the connection's `doc`, and the direction its
+  attribute `direction`. Direction
   `out` connects the system to the entity. `in`, `both`, and an omitted
   direction connect the entity to the system. In the example the system
   and all four people are defined in `stakeholders.sysml` and are
@@ -2005,8 +2041,7 @@ now a guiding question of the stakeholder list.
 - `process/context_state.yaml` — open or done, the entities, the notes,
   and the exit-rule results.
 
-When the register is missing, `apply` creates a commented template and an
-open state file, and does not write SysML.
+Without a list, `apply` writes the open state file and no SysML.
 
 **Add an external entity on the diagram (spec 0038, REQ-CTX-008).** SysML
 has no "context element". Something outside the system is an *external
@@ -2015,15 +2050,13 @@ entity*: a `part def` specializing `ExternalEntity` through its kind, a
 modes a context view shows **Add external entity** on its edit bar at the
 top centre (spec 0057), and a right-click on the canvas offers the same. The dialog asks for a
 name, a kind, an optional interaction line, and a direction. The server
-adds the entity to `process/context.yaml` and runs `apply`, so the next
-run keeps it (the register is rewritten without its comments, as the
-chat's apply does). A name already on the context, the system's own
-name, an unknown kind or direction, or a new parser warning is refused
-and writes nothing. A hand-written `context.sysml` (no register, no
-generated header) is not edited. With no register yet, one is started
-with the stakeholder register's system. The entity lands where the
-canvas was right-clicked, or beside the others. Undo restores the
-register, `context.sysml`, the state file, and the view. Routes:
+adds the entity to `context.sysml` through the context tool. A name
+already on the context, the system's own name, an unknown kind or
+direction, or a new parser warning is refused and writes nothing. A
+context written by hand without `SystemContext` is not edited. With no
+context yet, one is started with the system of the stakeholder list. The
+entity lands where the canvas was right-clicked, or beside the others.
+Undo restores `context.sysml`, the state file, and the view. Routes:
 `GET /api/context` (kinds, directions, entity names, whether the
 context can be edited) and `POST /api/context` with
 `{action: "add_entity", name, kind?, interaction?, direction?}`.
@@ -2046,10 +2079,10 @@ in each, pick one, list its
 steps, put them in order with who does each, and walk through the
 result with someone who knows the use.
 
-**No register under the default method.** The team draws the diagram in the explorer, or the
+**The use cases.** The team draws the diagram in the explorer, or the
 assistant does through `edit_activity` (see *Activity diagrams*). This
 script reads the use cases in the model with the explorer's parser. It
-never changes a `.sysml` file.
+never changes a use case.
 
 **Exit rules.** `has-scenario` (one use case has at least one step),
 `each-step-has-performer` (every step is in somebody's lane), and
@@ -2066,12 +2099,12 @@ with steps, or a reason why it does not concern the product. For each
 person who does a step, the team notes what they must know or be able to
 do and what is easy to get wrong. It lists the constraints on the solution
 (or says there are none) and writes the operational concept last, as one
-paragraph. These go into the register `process/life_cycle_concepts.yaml`;
-`scenarios_apply` takes them part by part. The script refuses a register
-that names a stage, a use case or a person that is not there. The register
-is a working record, not a third set of statements. The tool writes no
-SysML from it, and the team turns a constraint into a system requirement
-later. Four exit rules are added: `each-stage-considered`,
+paragraph. These go into `life_cycle.sysml` (spec 0113, which reverses
+the working record of spec 0076): the operational concept as a named
+`doc`, and the rest as metadata on the package and the use cases.
+`scenarios_apply` takes them part by part. The script refuses a stage, a
+use case or a person that is not there. The team turns a constraint into
+a system requirement later. Four exit rules are added: `each-stage-considered`,
 `each-person-has-usability`, `constraints-listed` and
 `has-operational-concept`. The state gets `life_cycle`, a summary.
 
@@ -2093,24 +2126,23 @@ uses are listed, and the activity once one has steps.
 
 **Notes that do not block.** A performer who is neither on the
 stakeholder list nor on the context is listed. The note is left out
-when the folder has neither register. Also listed (spec 0111,
+when the folder has neither list. Also listed (spec 0111,
 REQ-ACTV-039) are a stakeholder who is connected to a use case with steps
 and does none of them, and a stakeholder who interacts with the product
 and is in no use case. Nobody is removed automatically.
 
 **New people in the chat (spec 0111, REQ-ASSIST-031).** In a project with
-a stakeholder or context register, `edit_activity` does not write a lane
+a stakeholder list or a context, `edit_activity` does not write a lane
 for somebody who is not in the model. The assistant asks whether the
 person is new, and passes `newPerson` when the team says so.
 
 **apply** writes `process/scenarios_state.yaml`: open or done, each
 scenario with its number of steps and its performers, the notes, and the exit-rule results.
 
-**Where a new use case is written (REQ-ACTV-007).** A script rewrites the
-file it generates on every apply, so a use case written there would be
-lost. A new use case goes to the first `.sysml` file that no script
-generates. When every file in the folder is generated, it goes to
-`scenarios.sysml`, which imports their packages.
+**Where a new use case is written (REQ-ACTV-007).** A new use case goes
+to the first `.sysml` file that no activity keeps its list in. When there
+is none, it goes to `scenarios.sysml`, which imports the packages of the
+others.
 
 ### Benchmark competitive products (`competitive_benchmarking.py`, REQ-ACTV-020, REQ-ACTV-021)
 
@@ -2132,20 +2164,19 @@ python methodology/competitive_benchmarking.py check <model-folder>
 python methodology/competitive_benchmarking.py apply <model-folder>
 ```
 
-- `process/benchmark.yaml` — the register: `system` and `products`, each
-  with `name` (UpperCamelCase), `description`, and `lesson`. A `ratings`
-  key from an older register is ignored, and the report says so.
-- `benchmark.sysml` — package `CompetitiveBenchmarking`: an abstract
-  `CompetingProduct`, and per product a `part def <Name> :> CompetingProduct`
-  with the description and lesson in its doc. No attributes.
+- `benchmark.sysml` — the list: package `CompetitiveBenchmarking` with an
+  abstract `CompetingProduct`, and per product a
+  `part def <Name> :> CompetingProduct` with the description as its doc
+  and `lesson` as an attribute. `ratings` in an older register are not
+  carried over, and the report says so.
 - `views/benchmark.json` — "Competitive benchmark": `CompetingProduct`
   above, the products in a row below. Saved positions are kept.
 - `process/benchmark_state.yaml` — the state.
 
 The method is "List of competing products" (`competitor-list`): list,
 then learn. Exit rules: `has-product`, `each-product-described`,
-`each-product-has-lesson`. With no register, `check` reports the activity
-open and writes nothing, and `apply` writes a template. A name used
+`each-product-has-lesson`. Without a product, the activity is open and
+`apply` writes only its state. A name used
 twice, and a name the model already uses (the system, a stakeholder,
 `CompetingProduct`) are refused, and nothing is written. The assistant
 tools are `benchmark_check` and `benchmark_apply`; the assistant asks for
@@ -2170,9 +2201,8 @@ state-driven `While ...`, unwanted `If ... then ...`, optional
 `Where ...`). Keep each requirement singular and verifiable, and do not
 prescribe a design. Record the derive trace back to the need.
 
-**Register.** `<model-folder>/process/system_requirements.yaml`. `system`
-is the subject (taken from `process/stakeholders.yaml` when the key is
-omitted). Each requirement has an `id` such as `REQ-1`, an
+**The list**, in `system_requirements.sysml`. `system` is the subject
+(taken from the stakeholder list when it is omitted). Each requirement has an `id` such as `REQ-1`, an
 UpperCamelCase `name`, a `need` id from `stakeholder_needs.sysml`, and a
 `text`. A need that is not a system requirement yet is listed under
 `deferred` with a `reason`. A need cannot be both derived and deferred.
@@ -2181,7 +2211,7 @@ UpperCamelCase `name`, a `need` id from `stakeholder_needs.sysml`, and a
 `each-need-addressed` (every need has at least one system requirement or
 an explicit deferred reason). An untraced need leaves the activity open
 and still writes the requirements that are valid. An unknown need, a
-duplicate id or name, or a YAML error is a malformed register: no SysML
+duplicate id or name, or a file that cannot be read is an error: nothing
 is written.
 
 **Two more methods (specs 0077 and 0078, REQ-ACTV-031, REQ-ACTV-032).**
@@ -2207,10 +2237,12 @@ concepts (spec 0076) is carried (`constraint`) or in
 - a review per stakeholder who has a need (`reviews`, `agreed: true`).
 
 After agreement the assistant suggests a baseline on the Overview.
-Together, the three methods carry out all 18 tasks the reference names (spec 0095). The attributes
-stay in the register, the state and the report; the SysML is the same for
-every method. `system_requirements_apply` keeps a part of the register that
-the call omits.
+Together, the three methods carry out all 18 tasks the reference names
+(spec 0095). The attributes, the deferred steps and constraints and the
+resolved issues are in the model. The analysis, the open issues and the
+reviews are about the work and stay in
+`process/system_requirements_review.yaml`. `system_requirements_apply`
+keeps a part that the call omits.
 
 **Hints.** Missing `shall`, a vague word, `and/or`, and a sentence that
 matches no EARS pattern are printed and do not change the exit code. The
@@ -2225,7 +2257,7 @@ answer** under SE assistant).
 - `system_requirements.sysml` — a `SystemRequirement` requirement
   definition, one requirement usage per requirement (`subject` is the
   system, text in `doc`, and the specification fields as attributes
-  when the register has them), and a book-form derivation connection
+  when they are given), and a book-form derivation connection
   from that requirement to its one need:
   `#derivation connection { end #original ::> need; end #derive ::> req; }`.
   A deferred need is a comment about that need,
@@ -2239,14 +2271,13 @@ answer** under SE assistant).
 - `process/system_requirements_state.yaml` — open or done, the coverage
   of each need, and the hints.
 
-When the register is missing, `apply` creates a commented template that
-lists the need ids already in `stakeholder_needs.sysml`, and an open
-state file. A folder that still has `user_needs.sysml` is read from that
+Without a requirement, `apply` writes the open state file and no SysML.
+A folder that still has `user_needs.sysml` is read from that
 file, and the requirements import the package it defines.
 
 ### Decompose the system and Define the interfaces (`system_architecture.py`, REQ-ACTV-008, REQ-ACTV-009)
 
-The seventh and eighth activities. One script, one register.
+The seventh and eighth activities. One script, one list.
 
 ```
 python methodology/system_architecture.py check <model-folder>
@@ -2267,7 +2298,7 @@ context; and the interactions nobody intended.
 **Words.** A *subsystem* is a part of the system itself; a *component*
 is a part of a subsystem, or of another component (spec 0069).
 
-**Register.** `<model-folder>/process/architecture.yaml`. `system` is
+**The list**, in `architecture.sysml`. `system` is
 taken from the context or the stakeholder list when the key is omitted.
 `subsystems` lists the subsystems. Each has an UpperCamelCase `name`, a
 `description`, and optional `requirements` and `components`. A
@@ -2280,7 +2311,7 @@ of `material`, `energy`, `signal`, or `mechanical` (mounting, support,
 or a force), and an optional `incidental`
 boolean (spec 0100). `from` and `to` are subsystem or component names. One of them
 may be a name on the context. A carrier such as a frame is not given
-one link to every part it holds.
+one link to every part it holds. As the tools take it:
 
 ```yaml
 subsystems:
@@ -2293,10 +2324,9 @@ subsystems:
       - a brush roll
 ```
 
-A register written before spec 0069 (`chunks:`, each with `elements:`)
-is still read: an element that is also a chunk is a part of the chunk
-that lists it (spec 0066). The assistant writes the new form. A register
-with both `subsystems` and `chunks` is refused.
+A register from before spec 0069 (`chunks:`, each with `elements:`)
+is still converted: an element that is also a chunk is a part of the chunk
+that lists it (spec 0066). A register with both `subsystems` and `chunks` is refused.
 
 **Exit rules.** Decompose the system: `has-subsystems` (at least two)
 and `each-part-described` (every subsystem and component). Define the
@@ -2306,8 +2336,8 @@ interface, its own or one of its components') and
 has an interaction line appears in an interface with a subsystem or
 component). A folder with no system context, or a context with no
 external entities, does not meet this rule (spec 0097, REQ-ACTV-036).
-The team records `context: none` on the architecture register when the
-system really has none; `interfaces_apply` takes that as `context`. A
+The team records `context: none` (`doc NoExternalEntities` in the
+architecture) when the system really has none; `interfaces_apply` takes that as `context`. A
 context that does name entities is still checked, note or not.
 A gap leaves the activity open and still writes the model. A name that
 is already a part def in another file, or the name of a requirement, a
@@ -2316,7 +2346,7 @@ need, or any other definition there (spec 0067; the report suggests
 requirement id that is not in `system_requirements.sysml`, an interface
 end that is neither a subsystem, a component, nor a name on the
 context, an interface with both ends outside the system, a part
-connected to itself, or a bad kind is a malformed register: no SysML is
+connected to itself, or a bad kind is an error: nothing is
 written.
 
 **Note that does not block** (Decompose the system). Requirements that
@@ -2328,17 +2358,18 @@ components).
 - `architecture.sysml` — a `part def` per subsystem and component, and
   `part def <System>Architecture` that specializes the system, holds one
   part per subsystem, and has one `connection` per interface inside the
-  system, with the item as its `doc`. A component is a `part` of its
+  system, with the item as its `doc` and the kind and `incidental` as
+  attributes. A component is a `part` of its
   subsystem's def, and a connection names it by its path
   (`cleaningMechanism.vacuumMotor`). The doc of a subsystem or component
   is its description, plus its components not modeled yet. It does not
   repeat what the model already holds (spec 0092, REQ-ACTV-035): the
   requirements it covers are `satisfy` relations, and are named in the
   text ("Covers: ...") only when no satisfy can be written for them. An
-  interface to something outside the system is not drawn as a
-  connection (the outside thing belongs to the context, not to the
-  system) and is kept in the register. When no other file defines the
-  system, this file does.
+  interface to something outside the system is a connection in
+  `part def <System>InContext :> SystemContext`, between a part of the
+  context and a part of the architecture (spec 0113). When no other file
+  defines the system, this file does.
   Each part def also has one `satisfy '<REQ-id>';` per requirement it
   covers that `system_requirements.sysml` defines, and the package then
   imports that file's package, so the Traceability view draws the part
@@ -2352,14 +2383,12 @@ components).
   and components that a connection inside the system touches, on a
   circle; while there is no such connection yet, all of them (spec 0074).
   The explorer draws each connection between them with its
-  label, which includes the kind (`Mounts the motor (mechanical).`),
+  label, which includes the kind (`Mounts the motor (mechanical)`),
   and no composition line from a subsystem to its components (spec 0068).
   The legend stays the legend of arrow styles.
 - `process/decomposition_state.yaml` or `process/interfaces_state.yaml`.
 
-When the register is missing, `apply` creates a commented template that
-lists the requirement ids and the names on the context, and an open
-state file.
+Without a subsystem, `apply` writes the open state file and no SysML.
 
 ## SE assistant (`src/assistant/`, REQ-ASSIST)
 
@@ -2473,12 +2502,12 @@ it leaves a draft in the input box alone.
 the assistant writes each entry as soon as the team confirms it: a
 stakeholder, a need, an entity of the context, a requirement, a
 subsystem, an interface, a product. It calls the activity's apply in
-that turn with every entry confirmed so far, then asks for the next
+that turn with what is new, then asks for the next
 one, so the diagram grows during the conversation instead of at the
 end of the list. An apply that leaves the activity open is expected
 meanwhile, and its open exit rules are not read out after each entry.
-When the team says the list is complete, the assistant applies the
-whole list once more and ends without a question. For a scenario,
+When the team says the list is complete, the assistant applies once
+more with `complete` and ends without a question. For a scenario,
 `scenarios_apply` runs right after the use case is added, so its
 activity view exists, and each confirmed step appears on it. The
 explorer's closing line ("… is complete. Please read the diagram …
@@ -2601,22 +2630,30 @@ unless the team asks (spec 0102).
 The tool list, the notes, the hand-off, the opening, and the prompt
 rules are built from one list, `src/assistant/activities.py` (the
 registry that spec 0020 asks for). `check` does not write. `apply` with
-arguments validates them, writes the register, then generates the SysML
-files. A register that fails validation is not written. `apply` without
-arguments regenerates from the register already in the folder. The
+arguments validates them and changes the SysML files. A list that fails
+validation is not written. `apply` without arguments reads the model and
+updates the view and the state. The
 prompt tells the model to call `apply` only after the team confirms the
 list, and not when the folder already has a SysML model to edit.
 
-Two pairs of tools share a register. `stakeholder_apply` writes the
-list and keeps the needs already recorded for a stakeholder.
-`needs_apply` takes the whole list of needs, each with its stakeholder,
-and refuses a need for someone who is not on the list. In the same way
+**Adding, changing, removing (spec 0113, REQ-SSOT-006).** An entry passed
+to an apply is added or changed, and an entry left out stays. `remove`
+names the entries to take out. The report lists what was added, changed
+and removed. After a reported conflict between a register and the model,
+`keep` (`register` or `model`) says which one is right; the assistant asks
+the team and does not choose.
+
+Two pairs of tools share a list. `stakeholder_apply` changes the
+stakeholders and keeps the needs already recorded for them.
+`needs_apply` takes needs, each with its stakeholder, and refuses a need
+for someone who is not on the list. In the same way
 `decomposition_apply` writes the subsystems, each with its
 `components` (and `unmodeled` words), and keeps the interfaces whose
 ends still exist; `chunks` is refused with a pointer to `subsystems`
 (spec 0069). `interfaces_apply` writes the interfaces and leaves the
-subsystems as they are. `scenarios_apply` takes no arguments: the
-diagram is changed with `edit_activity`, and the tool records the state.
+subsystems as they are. The diagram of a use case is changed with
+`edit_activity`; `scenarios_apply` records the state, and takes the life
+cycle concepts.
 
 The prompt lists the state of each activity in order, names the current
 one, and carries the rules of every activity. It tells the model to say
@@ -2629,7 +2666,7 @@ tool rounds without a final answer, the turn stops.
 
 **Methods (spec 0027).** Where an activity has more than one method,
 its check and apply tools take `method`, one of its method ids. An apply
-with only `method` switches and regenerates from the saved register. The
+with only `method` switches and leaves the model as it is. The
 offer of such an activity names each method and its `choose` line, and
 an open activity's opening names the method in use. The prompt tells the
 assistant to name the methods before the first apply, to recommend the
@@ -2652,9 +2689,9 @@ REQ-ASSIST-023).**
 - A turn has eight rounds of tool calls. When they run out, the model is
   asked for a short answer on what changed; a tool call in that answer
   is not run. With no answer, the reply lists the changes.
-- The prompt says an apply replaces the whole list and must carry every
-  detail the team gave in the conversation, and that a change may be
-  claimed only when a tool did it in that turn.
+- The prompt says an apply changes only the entries it is given and must
+  carry every detail the team gave about them in the conversation, and
+  that a change may be claimed only when a tool did it in that turn.
 
 **Methodology file.** The prompt reads `methodology/product-development.yaml`
 from this tool, not from the model folder. Hosted mode clones only the
@@ -2665,7 +2702,7 @@ instead of dropping the HTTP connection.
 
 **Model writes.** When the assistant generates or updates `.sysml` files,
 they go into the explorer's model folder. In hosted mode, those files,
-the `process/*.yaml` registers and state, and the view of each activity
+the state in `process/*.yaml`, a register the apply removed, and the view of each activity
 (`views/stakeholders.json`, `context.json`, `system-requirements.json`,
 `decomposition.json`, and `interconnections.json`) when that file
 exists, are committed
@@ -2677,8 +2714,7 @@ no new definition, such as a new connection, still shows up. A one-off
 `add_model_element` still adds the new definition to the view that is
 already open. A node that already has a saved position stays there, so
 the circle the context tool wrote is not moved. Drag a box to keep its
-position; the next apply leaves that position in place. The requirement
-text is edited in the register, then applied again.
+position; the next apply leaves that position in place.
 
 **Next activity.** When an apply reports `Status: done` and the next
 activity is not already done, the reply offers it, in the order of the

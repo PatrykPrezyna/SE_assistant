@@ -49,8 +49,8 @@
   <rect x="810" y="64" width="200" height="148" rx="10" fill="#ffffff" stroke="#d5d8de"/>
   <text class="box-title" x="826" y="90">Model folder</text>
   <text class="line" x="826" y="114">*.sysml</text>
-  <text class="line" x="826" y="136">process/stakeholders.yaml</text>
-  <text class="line" x="826" y="158">process/state.yaml</text>
+  <text class="line" x="826" y="136">views/*.json</text>
+  <text class="line" x="826" y="158">process/*_state.yaml</text>
   <text class="small" x="826" y="184">documents the team shares</text>
 
   <!-- explorer -->

@@ -1,4 +1,5 @@
-// Generated from process/stakeholders.yaml by stakeholder_analysis.py. Edit the register and run the tool again. Hand edits are overwritten.
+// What each stakeholder needs. The activity Define stakeholder needs reads and
+// changes this file in place. Edits by hand are kept.
 package StakeholderNeeds {
     private import Stakeholders::*;
 

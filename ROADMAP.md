@@ -162,7 +162,7 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 
 - **Priority:** P1
 - **Traces:** AB1. R7. REQ-STK-007.
-- **Requirements:** REQ-ACT-002, REQ-VAL-003. Bug: BUG-062. Done part: REQ-PARSE-011, BUG-004.
+- **Requirements:** REQ-ACT-012, REQ-VAL-013. Builds on REQ-ACT-002 and REQ-VAL-003. Bug: BUG-062. Done part: REQ-PARSE-011, BUG-004.
 - **Rationale:** `ibd def` and `use case useDiagram` are gone. Spec 0102 made `actor def` and an unquoted hyphenated `satisfy` warn with the standard spelling. It also found that the old `perform action` block passes the pilot parser, so that block is no longer listed as a dialect. Spec 0105 moved the editor's decision guards and added its `Boolean` import. What is left is a new use case with no subject, and unquoted hyphenated `verify` and trace references (BUG-062). The difference list is NOTATION.md and FEATURES.md, Dialect notes.
 
 ### FEAT-019 — String-aware block scanner
@@ -232,9 +232,9 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 
 - **Priority:** P2
 - **Traces:** AB9. R8. REQ-STK-008.
-- **Requirements:** REQ-VAL-005, REQ-VAL-007. Bug: BUG-012.
+- **Requirements:** REQ-VAL-005, REQ-VAL-007, REQ-VAL-012. Bug: BUG-012.
 - **Spec:** specs/0018 (proposed) covers the suite and the packaged-model checks. The linter half stays FEAT-025.
-- **Rationale:** The unittest suite, and later the pilot parser plus the linter, never run on a pull request. On 2026-12-01 `main` had a test that failed only on Windows (BUG-023, fixed). The code review recommends doing this before the items under Tool foundations.
+- **Rationale:** The unittest suite, and later the pilot parser plus the linter, never run on a pull request. On 2026-12-01 `main` had a test that failed only on Windows (BUG-023, fixed). The code review recommends doing this before the items under Tool foundations. The pilot parser is too slow for every pull request, so it runs in a nightly run of the suite, on the models that the guided activities write (REQ-VAL-012). That run fails on a new use case until BUG-062 is fixed.
 
 ## Hosting the models
 
@@ -331,8 +331,8 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Priority:** P2
 - **Traces:** AB8. R7. REQ-STK-007.
 - **Requirements:** REQ-VIEW-047 (rename and document, spec 0072). Delete: none yet.
-- **Status:** Rename and document are done: the detail sheet's **Edit** button writes the register or the SysML and reruns the method (spec 0072). Delete is still open.
-- **Rationale:** Standard mode (spec 0044) is meant for renaming elements, changing their `doc` text, and adding or removing elements. Before spec 0072 only activity steps could be renamed or deleted, and only documentation links could be edited. Stakeholders, needs, and external entities come from method registers, so a rename, doc change, or delete has to change the register and rerun the method, as the Stakeholders-view bar does for adds (spec 0037).
+- **Status:** Rename and document are done: the detail sheet's **Edit** button changes the SysML in place and reruns the method (specs 0072 and 0113). Delete is still open.
+- **Rationale:** Standard mode (spec 0044) is meant for renaming elements, changing their `doc` text, and adding or removing elements. Before spec 0072 only activity steps could be renamed or deleted, and only documentation links could be edited. Stakeholders, needs, and external entities belong to an activity, so a delete has to go through its script, which reports what still names the element, as the Stakeholders-view bar does for adds (spec 0037).
 
 ## Later, or waiting on a thesis decision
 
@@ -434,7 +434,7 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Choosing and changing a method.** Spec 0027. The method in use is recorded per activity, its exit rules decide whether the activity is done, and a more comprehensive method extends a simpler one, so a switch keeps the artifact and adds to it. Identify stakeholders offers classify-and-rank, and Define stakeholder needs offers the five-step method of Ulrich and Eppinger, which writes primary needs and their refine links (REQ-ACTV-011 to REQ-ACTV-015). Other activities have one method each; adding a second is a methodology decision.
 - **A live run of the seven activities.** Spec 0029, with `docs/examples/vaccine-carrier-test-example.md`. Seven defects found and fixed, including claims of writes that did not happen (REQ-ASSIST-021) and a scenario without a view (REQ-ACTV-016).
 - **Views in activity order.** Spec 0030. The view list and the API listing follow the order the guided activities make their views, then the team's own views in creation order, instead of the alphabet (REQ-VIEW-015).
-- **Editing the Stakeholders view.** Spec 0037. The Stakeholders view adds a stakeholder or a need, connects a need to another stakeholder, and deletes a connection, through the register so the next run keeps the change (REQ-ACTV-017, REQ-ACTV-018). Renaming and deleting stakeholders or needs from the diagram is not offered yet.
+- **Editing the Stakeholders view.** Spec 0037. The Stakeholders view adds a stakeholder or a need, connects a need to another stakeholder, and deletes a connection, in the model text (REQ-ACTV-017, REQ-ACTV-018). Deleting stakeholders or needs from the diagram is not offered yet.
 - **Standard and Expert mode.** Spec 0044. The page opens in Standard mode, which edits (drag, the edit bars, the right-click menu, Chat, Undo/Redo); the Expert button adds the tree, Display, More, Save, Revert, and new view (REQ-VIEW-003, REQ-VIEW-025). Renaming, documenting, and deleting any element is FEAT-046.
 - **Interface polish.** Spec 0046. One look for the controls with hover and focus states, a zoom readout and zoom limits, keys for zoom, fit and delete with a key list, toasts in place of status flashes, the page's own confirm dialog instead of the browser's, an Open Chat button on an empty project, and the detail sheet as a card in a wide window (REQ-VIEW-027 to REQ-VIEW-031).
 - **Standard mode on every open.** Spec 0047. The page always opens in Standard mode; Expert is a choice for the open page and is no longer saved in `layout.json` (REQ-VIEW-032).

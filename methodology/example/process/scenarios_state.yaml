@@ -7,9 +7,9 @@ scenarios:
   - name: DeliverInfusion
     steps: 4
     performers:
+      - InfusionPump
       - Surgeon
       - Nurse
-      - InfusionPump
 hints:
   - Patient interacts with the product and takes part in no use case.
   - ServiceTechnician interacts with the product and takes part in no use case.

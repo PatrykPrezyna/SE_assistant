@@ -1093,6 +1093,7 @@
   <button type="button" id="closeSheet" aria-label="Close">×</button>
   <h2 id="sheetName"></h2>
   <p class="doc" id="sheetDoc"></p>
+  <div id="sheetNamedDocs"></div>
   <a id="docLink" target="_blank" rel="noopener">Open documentation</a>
   <h3 id="stkHead">Stakeholders</h3>
   <ul id="stkList"></ul>
@@ -1544,8 +1545,13 @@ const FLASH_MS = 2500;
 
 // ---------------------------------------------------------------- visibility
 
+// A hidden connection is remembered by this key. The full stop at the end
+// of a label does not count: files from before spec 0113 have one.
+function plainEdgeKey(key) {
+  return String(key).replace(/\.$/, "");
+}
 function edgeKey(d) {
-  return d.kind + "|" + d.from + "|" + d.to + "|" + (d.label || "");
+  return plainEdgeKey(d.kind + "|" + d.from + "|" + d.to + "|" + (d.label || ""));
 }
 
 // every package path an element belongs to, plus all of its ancestor
@@ -2554,7 +2560,7 @@ function applyViewKind(v) {
   } else {
     mode = "bdd";
     activityOwner = null;
-    hiddenEdges = new Set((v && v.hiddenEdges) || []);
+    hiddenEdges = new Set(((v && v.hiddenEdges) || []).map(plainEdgeKey));
   }
   connectFrom = null;
 }
@@ -5274,6 +5280,14 @@ function showSheet(id) {
   const doc = document.getElementById("sheetDoc");
   doc.textContent = n.doc || "";
   doc.classList.toggle("hidden", !n.doc);
+  // `doc Purpose /* ... */`: what else is said about it, under its name
+  const named = document.getElementById("sheetNamedDocs");
+  if (named) named.replaceChildren(...(n.namedDocs || []).map(d => {
+    const p = document.createElement("p");
+    p.className = "doc";
+    p.textContent = shownName(d.name.replace(/\d+$/, "")) + (d.text ? ": " + d.text : "");
+    return p;
+  }));
   const link = document.getElementById("docLink");
   const href = (layout.docs || {})[id];
   if (href) {
@@ -5299,9 +5313,9 @@ function showSheet(id) {
 }
 
 // ------------------------------------------------- edit name and description
-// The sheet's Edit button (spec 0072). The server writes the change where
-// the element comes from: a register (and runs its activity again), the
-// SysML a person writes, or the project's system. A rename moves the ids
+// The sheet's Edit button (spec 0072). The server writes the change in the
+// SysML text, where the element is declared, and runs the activities that
+// read it (spec 0113). A rename moves the ids
 // in the views; the page moves its own copy the same way.
 async function editSheetElement() {
   if (sheetId) await editElement(sheetId);
@@ -7190,7 +7204,8 @@ const ATTR_LABELS = {
   ideal: "ideal", criticality: "criticality",
   verificationMethod: "verification method",
   successCriterion: "success criterion", rationale: "rationale",
-  constraint: "constraint", scenarioSteps: "scenario steps",
+  constraint: "constraint", solutionConstraint: "constraint",
+  scenarioSteps: "scenario steps",
 };
 
 function showField(text, limit) {
@@ -8577,9 +8592,9 @@ async function commitModelEdit(body) {
 // ---------------------------------------------------------------- stakeholder edits
 //
 // Stakeholders view: add a stakeholder or a need, connect a need
-// to another stakeholder, and delete a connection. The edits change
-// process/stakeholders.yaml and the stakeholder tool writes the SysML and
-// the state files again, so a later run does not undo them. Spec 0037.
+// to another stakeholder, and delete a connection. The stakeholder tool
+// changes stakeholders.sysml and stakeholder_needs.sysml in place.
+// Specs 0037 and 0113.
 
 const STAKEHOLDER_VIEW_ID = "stakeholders";
 let stakeholderInfo = null;     // GET /api/stakeholders for the open project
@@ -8596,7 +8611,7 @@ function stakeholderEditing() {
     && stakeholderInfo && stakeholderInfo.editable);
 }
 
-// "person" or "need" for a node on the view, by its name in the register
+// "person" or "need" for a node on the view, by its name on the list
 function stakeholderEnd(id) {
   const n = nodes[id];
   if (!n || !stakeholderInfo) return null;
@@ -8836,8 +8851,7 @@ wireStakeholderEditing();
 // SysML has no "context element". Something outside the system is an
 // external entity: a part def specializing ExternalEntity through its
 // kind, a part in SystemContext, and a connection to the system. The
-// server adds it to process/context.yaml and runs the context tool again,
-// so the next run of the activity keeps it.
+// context tool adds it to context.sysml in place (spec 0113).
 const CONTEXT_IDLE_HINT = "Right-click the canvas to add an entity there";
 function setContextHint(text, isErr) {
   const el = document.getElementById("contextHint");

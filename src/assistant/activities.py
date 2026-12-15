@@ -30,6 +30,7 @@ class Activity:
         apply_schema=None,
         script_activity=None,
         register_file=None,
+        removes="",
         view_id="",
         legacy_state_file=None,
         writes_activity_views=False,
@@ -42,7 +43,11 @@ class Activity:
         self.script_activity = script_activity
         self.state_file = state_file
         self.legacy_state_file = legacy_state_file
+        # A project from before spec 0113 has the list here too, until the
+        # first apply moves it to the model.
         self.register_file = register_file
+        # What the `remove` argument of the apply tool takes out; "" for none
+        self.removes = removes
         self.view_id = view_id
         # True for the activity that writes one activity view per use case
         self.writes_activity_views = writes_activity_views
@@ -94,8 +99,26 @@ class Activity:
             apply_schema["properties"]["method"] = dict(choice, description=(
                 f"Optional. The method the team chose ({listed}); the first is "
                 "the default. Omit it to keep the method in use. Pass only "
-                "method to change it and regenerate from the saved register."
+                "method to change it and keep the list as it is."
             ))
+        if self.removes:
+            apply_schema["properties"].setdefault("remove", {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": (
+                    f"{self.removes} to take out. Only what the team said should go. "
+                    "An entry you leave out of the list stays."
+                ),
+            })
+        if self.register_file:
+            apply_schema["properties"]["keep"] = {
+                "type": "string",
+                "enum": ["register", "model"],
+                "description": (
+                    "Only after a call reported that the register and the model do "
+                    "not say the same, and the team said which one is right."
+                ),
+            }
         apply_schema["properties"]["complete"] = {
             "type": "boolean",
             "description": (
@@ -184,22 +207,23 @@ ACTIVITIES = [
         state_file="process/stakeholders_state.yaml",
         legacy_state_file="process/state.yaml",
         register_file="process/stakeholders.yaml",
+        removes="Names of stakeholders",
         view_id="stakeholders",
         offer="who has a stake in the product? Start with the people who use it.",
         check_description=(
-            "Read the stakeholder register and report whether the list is done. "
+            "Read the stakeholders in the model and report whether the list is done. "
             "Also reports guiding questions that nobody on the list seems to "
             "answer; those notes do not mean the activity is open. "
             "Does not write files."
         ),
         apply_description=(
-            "Write the confirmed stakeholder list and generate the SysML model "
-            "and the Stakeholders view. Call this as soon as the team "
-            "confirms a stakeholder, with every stakeholder confirmed so far. "
+            "Write confirmed stakeholders into the SysML model and update the "
+            "Stakeholders view. Call this as soon as the team confirms a "
+            "stakeholder. A stakeholder you pass is added or changed; one you "
+            "leave out stays as they are; to take one out, name them in remove. "
             "Needs are not part of this activity: omit "
             "them, and needs already recorded for a stakeholder are kept. "
-            "Omit the arguments to regenerate from the register already saved "
-            "in the model folder."
+            "Omit the arguments to check the model and update the view and the state."
         ),
         apply_schema={
             "type": "object",
@@ -207,7 +231,10 @@ ACTIVITIES = [
                 "system": _SYSTEM,
                 "stakeholders": {
                     "type": "array",
-                    "description": "The whole list, in order: the end users first.",
+                    "description": (
+                        "The stakeholders to add or change. To set the order, pass "
+                        "the whole list: the end users first."
+                    ),
                     "items": {
                         "type": "object",
                         "properties": {
@@ -263,10 +290,9 @@ ACTIVITIES = [
 - Do not ask for needs in this activity. Needs come in Define stakeholder needs.
 - Use stakeholder_check to see whether the list is done and which guiding
   questions look unanswered.
-- Call stakeholder_apply as soon as the team confirms a stakeholder, with
-  every stakeholder confirmed so far, and only when they are building that
-  register rather than editing a model that
-  already has .sysml files.
+- Call stakeholder_apply as soon as the team confirms a stakeholder, and only
+  when they are building that list rather than editing a model that
+  already has .sysml files of its own.
 - Two methods: guiding-questions (the default, the list) and
   classify-and-rank (adds a relation for every stakeholder, the order, and
   conflicts and agents in the descriptions). Under classify-and-rank the
@@ -279,23 +305,25 @@ ACTIVITIES = [
         script="context_diagram.py",
         state_file="process/context_state.yaml",
         register_file="process/context.yaml",
+        removes="Names of entities",
         view_id="context",
         offer=(
             "what is the system for, in one line, and what is outside it and "
             "interacts with it? The people come from the stakeholder list."
         ),
         check_description=(
-            "Read the context register and report which exit rules are "
+            "Read the context in the model and report which exit rules are "
             "still open. Also prints prompts about power and place, and the "
             "people on the context who are not on the stakeholder list. "
             "Those notes do not mean the activity is open. Does not write files."
         ),
         apply_description=(
-            "Write the confirmed context register and generate the SysML "
-            "context diagram plus the Context view. Call this as soon as "
-            "the team confirms the purpose or an entity, with everything "
-            "confirmed so far. Omit the arguments to "
-            "regenerate from the register already saved in the model folder."
+            "Write the confirmed context into the SysML model and update the "
+            "Context view. Call this as soon as "
+            "the team confirms the purpose or an entity. An entity you pass is "
+            "added or changed; one you leave out stays as it is; to take one "
+            "out, name it in remove. Omit the arguments to "
+            "check the model and update the view and the state."
         ),
         apply_schema={
             "type": "object",
@@ -307,6 +335,7 @@ ACTIVITIES = [
                 },
                 "entities": {
                     "type": "array",
+                    "description": "The entities to add or change.",
                     "items": {
                         "type": "object",
                         "properties": {
@@ -322,6 +351,13 @@ ACTIVITIES = [
                             "direction": {
                                 "type": "string",
                                 "enum": ["in", "out", "both"],
+                            },
+                            "description": {
+                                "type": "string",
+                                "description": (
+                                    "Optional. What it is, when the name does not say it. "
+                                    "Not for a person on the stakeholder list."
+                                ),
                             },
                         },
                         "required": ["name", "kind", "interaction"],
@@ -354,8 +390,7 @@ ACTIVITIES = [
 - A person already defined by the stakeholder list is defined once. The
   context reuses that part def. Do not define it again.
 - Use context_check to see which exit rules are still open.
-- Call context_apply as soon as the team confirms the purpose or an entity,
-  with everything confirmed so far.""",
+- Call context_apply as soon as the team confirms the purpose or an entity.""",
     ),
     Activity(
         id="define-operational-scenarios",
@@ -386,7 +421,8 @@ ACTIVITIES = [
             "life-cycle-concepts it also writes the life cycle concepts the "
             "team confirmed: the stages and their scenarios, a usability note "
             "per person, the constraints on the solution, and the operational "
-            "concept. Each part you pass replaces that part; a part you omit "
+            "concept, into life_cycle.sysml. Each part you pass replaces that "
+            "part, so pass it whole; a part you omit "
             "is kept. With no arguments it only records the state."
         ),
         apply_schema={
@@ -519,32 +555,34 @@ ACTIVITIES = [
         state_file="process/needs_state.yaml",
         legacy_state_file="process/state.yaml",
         register_file="process/stakeholders.yaml",
+        removes="Ids of needs",
         view_id="stakeholders",
         offer=(
             "for each stakeholder on the list outside the team, why do they "
             "care? At least one need each."
         ),
         check_description=(
-            "Read the stakeholder register and report which stakeholders have "
+            "Read the stakeholder needs in the model and report which stakeholders have "
             "no stakeholder need yet (internal stakeholders are not asked). "
             "Also reports need-wording notes; those "
             "notes do not mean the activity is open. Does not write files."
         ),
         apply_description=(
-            "Write the confirmed stakeholder needs and generate "
-            "stakeholder_needs.sysml and the Stakeholders view. Pass the whole "
-            "list of needs, each with the stakeholder it belongs to. A "
+            "Write confirmed stakeholder needs into stakeholder_needs.sysml and "
+            "update the Stakeholders view. Pass each need with its id and the "
+            "stakeholder it belongs to. A "
             "stakeholder who is not on the list is refused: add them with "
             "stakeholder_apply first. Call this as soon as the team "
-            "confirms a need, with every need confirmed so far. Omit the arguments to regenerate from the "
-            "register already saved in the model folder."
+            "confirms a need. A need you pass is added or changed; one you leave "
+            "out stays as it is; to take one out, name its id in remove. "
+            "Omit the arguments to check the model and update the view and the state."
         ),
         apply_schema={
             "type": "object",
             "properties": {
                 "needs": {
                     "type": "array",
-                    "description": "Every stakeholder need, not only the new ones.",
+                    "description": "The stakeholder needs to add or change.",
                     "items": {
                         "type": "object",
                         "properties": {
@@ -603,13 +641,12 @@ ACTIVITIES = [
 - Need names are UpperCamelCase. Need ids look like NEED-1.
 - Do not invent a need, and do not add or remove a stakeholder here. A new
   stakeholder goes on the list with stakeholder_apply first.
-- needs_apply takes the whole list of needs. Include the needs that were
-  already recorded, or they are removed.
+- needs_apply changes the needs you pass. The others stay as they are.
 - Need-wording notes do not mean the activity is still open.
 - Use needs_check to see which stakeholders have no need yet.
-- Call needs_apply as soon as the team confirms a need, with every need
-  confirmed so far: go through the stakeholders one by one, and write each
-  one's needs before you ask about the next stakeholder.
+- Call needs_apply as soon as the team confirms a need: go through the
+  stakeholders one by one, and write each one's needs before you ask about
+  the next stakeholder.
 - Two methods: need-per-stakeholder (the default) and five-step (Ulrich and
   Eppinger). Five-step adds, for every need, the primary need it is grouped
   under (a short phrase) and its importance from 1 to 5, and keeps the
@@ -625,22 +662,24 @@ ACTIVITIES = [
         script="system_requirements.py",
         state_file="process/system_requirements_state.yaml",
         register_file="process/system_requirements.yaml",
+        removes="Ids of requirements",
         view_id="system-requirements",
         offer="pick a stakeholder need and write what the system shall do.",
         check_description=(
-            "Read the system-requirements register and report which exit "
+            "Read the system requirements in the model and report which exit "
             "rules are still open, plus quality hints. Does not write files. "
             "Hints do not block a later apply."
         ),
         apply_description=(
-            "Write the confirmed system-requirements register and generate "
+            "Write confirmed system requirements into "
             "system_requirements.sysml. Call this as soon as the team "
-            "confirms a requirement, with every requirement confirmed so far. "
-            "Pass the whole list of requirements, with "
-            "their attributes. A part of the register you omit (requirements, "
-            "deferred, deferred_steps, deferred_constraints, analysis, issues, "
-            "reviews) is kept as saved. Omit the arguments to regenerate from "
-            "the register already saved in the model folder."
+            "confirms a requirement. A requirement you pass is added or changed "
+            "by its id, and an attribute you leave out stays; one you leave out "
+            "stays as it is; to take one out, name its id in remove. Another "
+            "part (deferred, deferred_steps, deferred_constraints, analysis, "
+            "issues, reviews) is replaced when you pass it, so pass it whole, "
+            "and kept when you omit it. Omit the arguments to check the model "
+            "and update the view and the state."
         ),
         apply_schema={
             "type": "object",
@@ -797,7 +836,7 @@ ACTIVITIES = [
   need, and writes the verification method, success criterion, rationale
   and the other specification fields into the requirement.
 - Call system_requirements_apply as soon as the team confirms a
-  requirement, with every requirement confirmed so far.
+  requirement.
 - Use system_requirements_check to see open exit rules and hints. A hint
   does not block apply.
 - Do not call stakeholder_apply or needs_apply while writing system
@@ -828,27 +867,29 @@ ACTIVITIES = [
         script_activity="decompose-the-system",
         state_file="process/decomposition_state.yaml",
         register_file="process/architecture.yaml",
+        removes="Names of subsystems or components",
         view_id="decomposition",
         offer=(
             "which elements does the system need, and how do they group into "
             "a few subsystems? One line on what each subsystem and component does."
         ),
         check_description=(
-            "Read the architecture register and report whether the system has "
+            "Read the architecture in the model and report whether the system has "
             "at least two subsystems and each subsystem and component has a "
             "description. Also reports which system requirements nothing "
             "covers; that note does not mean the activity is open. Does not "
             "write files."
         ),
         apply_description=(
-            "Write the confirmed subsystems, each with its components, and "
-            "generate architecture.sysml and the Decomposition view. Pass the "
-            "whole list of subsystems. A component is a part of its subsystem "
-            "and is drawn below it. Interfaces already recorded are kept when "
+            "Write confirmed subsystems, each with its components, into "
+            "architecture.sysml and update the Decomposition view. A subsystem "
+            "or component you pass is added or changed; one you leave out stays "
+            "as it is; to take one out, name it in remove. A component is a "
+            "part of its subsystem and is drawn below it; passed under another "
+            "subsystem, it moves there. Interfaces already recorded are kept when "
             "both ends still exist. Call this as soon as the team "
-            "confirms a subsystem, with every subsystem confirmed so far. "
-            "Omit the arguments to regenerate from "
-            "the register already saved in the model folder."
+            "confirms a subsystem. "
+            "Omit the arguments to check the model and update the view and the state."
         ),
         apply_schema={
             "type": "object",
@@ -856,7 +897,7 @@ ACTIVITIES = [
                 "system": _SYSTEM,
                 "subsystems": {
                     "type": "array",
-                    "description": "Every subsystem of the system. At least two.",
+                    "description": "The subsystems to add or change. A system has at least two.",
                     "items": {
                         "type": "object",
                         "properties": {
@@ -901,7 +942,8 @@ ACTIVITIES = [
                                 "description": (
                                     "Other elements grouped into this subsystem that are "
                                     "not components of their own yet, as words (a function, "
-                                    "a part nobody has named). They go into its text."
+                                    "a part nobody has named). Pass all of them: the "
+                                    "list replaces the one recorded."
                                 ),
                             },
                         },
@@ -931,9 +973,8 @@ ACTIVITIES = [
 - A requirement nothing covers is a note. It does not keep the activity open.
 - Use decomposition_check to see which exit rules are still open.
 - Call decomposition_apply as soon as the team confirms a subsystem (with
-  the components confirmed for it so far), with every subsystem confirmed so
-  far. One subsystem can be written; the activity stays open until there are
-  two.""",
+  the components confirmed for it so far). One subsystem can be written; the
+  activity stays open until there are two.""",
     ),
     Activity(
         id="define-the-interfaces",
@@ -949,24 +990,26 @@ ACTIVITIES = [
             "pair exchange? Then which one carries each interaction of the context."
         ),
         check_description=(
-            "Read the architecture register and report which subsystems have no "
+            "Read the architecture in the model and report which subsystems have no "
             "interface and which interactions of the context nothing carries. "
             "Does not write files."
         ),
         apply_description=(
-            "Write the confirmed interfaces and generate architecture.sysml "
-            "and the Interconnections view. Pass the whole list of interfaces. "
+            "Write confirmed interfaces into architecture.sysml "
+            "and update the Interconnections view. An interface is known by its "
+            "from, to and item together: one you pass is added, or changed when "
+            "it is there; one you leave out stays. To change the item of one, "
+            "pass the new one and the old one in remove. "
             "The subsystems are kept as they are. Call this as soon as the team "
-            "confirms an interface, with every interface confirmed so far. "
-            "Omit the arguments to regenerate "
-            "from the register already saved in the model folder."
+            "confirms an interface. "
+            "Omit the arguments to check the model and update the view and the state."
         ),
         apply_schema={
             "type": "object",
             "properties": {
                 "interfaces": {
                     "type": "array",
-                    "description": "Every interface, not only the new ones.",
+                    "description": "The interfaces to add or change.",
                     "items": {
                         "type": "object",
                         "properties": {
@@ -998,6 +1041,22 @@ ACTIVITIES = [
                         "required": ["from", "to", "item"],
                     },
                 },
+                "remove": {
+                    "type": "array",
+                    "description": (
+                        "Interfaces to take out, each with its from, to and item as "
+                        "recorded. Only what the team said should go."
+                    ),
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "from": {"type": "string"},
+                            "to": {"type": "string"},
+                            "item": {"type": "string"},
+                        },
+                        "required": ["from", "to", "item"],
+                    },
+                },
                 "context": {
                     "type": "string",
                     "enum": ["none"],
@@ -1024,11 +1083,10 @@ ACTIVITIES = [
   between neighbouring parts. Mark those incidental.
 - Do not invent an interface, an item, or a kind the team did not state, and
   do not add or remove a subsystem or component here.
-- interfaces_apply takes the whole list. Include the interfaces that were
-  already recorded, or they are removed.
+- interfaces_apply changes the interfaces you pass. The others stay as they
+  are.
 - Use interfaces_check to see which exit rules are still open.
-- Call interfaces_apply as soon as the team confirms an interface, with
-  every interface confirmed so far.
+- Call interfaces_apply as soon as the team confirms an interface.
 - An empty system context does not finish this activity. Define the system
   context first. If the team says the system has no external entities, pass
   context "none".""",
@@ -1040,6 +1098,7 @@ ACTIVITIES = [
         script="competitive_benchmarking.py",
         state_file="process/benchmark_state.yaml",
         register_file="process/benchmark.yaml",
+        removes="Names of products",
         view_id="benchmark",
         optional=True,
         offer=(
@@ -1047,17 +1106,16 @@ ACTIVITIES = [
             "would use instead? And what do you take from each one?"
         ),
         check_description=(
-            "Read the benchmark register and report which exit rules are "
+            "Read the benchmark in the model and report which exit rules are "
             "still open: a product, and a description and a lesson for each. "
             "Does not write files."
         ),
         apply_description=(
-            "Write the confirmed competing products and "
-            "generate benchmark.sysml and the Competitive benchmark view. "
-            "Pass the whole list of products. Call this as soon as the team "
-            "confirms a product, with every product confirmed so far. "
-            "Omit the arguments to regenerate from the "
-            "register already saved in the model folder."
+            "Write confirmed competing products into benchmark.sysml and "
+            "update the Competitive benchmark view. A product you pass is added "
+            "or changed; one you leave out stays as it is; to take one out, name "
+            "it in remove. Call this as soon as the team confirms a product. "
+            "Omit the arguments to check the model and update the view and the state."
         ),
         apply_schema={
             "type": "object",
@@ -1065,7 +1123,7 @@ ACTIVITIES = [
                 "system": _SYSTEM,
                 "products": {
                     "type": "array",
-                    "description": "Every competing product, not only the new ones.",
+                    "description": "The competing products to add or change.",
                     "items": {
                         "type": "object",
                         "properties": {
@@ -1099,12 +1157,10 @@ ACTIVITIES = [
   measures of merit yet; comparing products and concepts against them is
   future work. If the team asks for scores, say so.
 - Do not invent a product or a lesson the team did not state.
-- benchmark_apply takes the whole list. Include the products already
-  recorded, or they are removed.
+- benchmark_apply changes the products you pass. The others stay as they are.
 - Use benchmark_check to see which exit rules are still open.
-- Call benchmark_apply as soon as the team confirms a product, with every
-  product confirmed so far. A lesson the team gives later is added with the
-  next apply.""",
+- Call benchmark_apply as soon as the team confirms a product. A lesson the
+  team gives later is added with the next apply.""",
     ),
 ]
 

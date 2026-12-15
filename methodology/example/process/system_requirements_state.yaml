@@ -1,9 +1,8 @@
-# Written by system_requirements.py. Re-run the tool after editing the register.
+# Written by system_requirements.py: where the activity stands. The requirements themselves are in the SysML model.
 methodology: product-development
 activity: define-system-requirements
 method: ears
 status: done
-register: process/system_requirements.yaml
 system: InfusionPump
 outputs:
   - system_requirements.sysml

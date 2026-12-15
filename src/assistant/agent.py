@@ -161,7 +161,7 @@ _MODEL_TOOLS.append({
             "The system is the part def named in the open project's rules "
             "below; its doc is the description shown on the project overview. "
             "A rename changes the part def everywhere in the project (model, "
-            "registers, views) and the project's name. Call it only after the "
+            "views) and the project's name. Call it only after the "
             "team said the new name or confirmed the description."
         ),
         "parameters": {
@@ -816,24 +816,32 @@ Rules for all activities:
 - Write as you go. As soon as the team confirms one entry (a stakeholder,
   a need, an entity of the context, a requirement, a subsystem, an
   interface, a product), call the activity's apply tool in that same turn
-  with every entry confirmed so far, then ask for the next entry. Do not
+  with what is new, then ask for the next entry. Do not
   wait for the whole list: the diagram grows while the team talks. An
   apply that reports the activity still open is expected while the list
   grows; do not read out its open exit rules after each entry.
 - When the team says the list is complete, call the apply tool once more
-  with the whole list and with complete set to true, and end that reply
-  without a question.
-- An apply replaces the whole list it is given. Put in every entry, and for
-  each entry every detail the team gave anywhere in this conversation, not
-  only in the last message (a direction, a category, a description, an
-  item). Leaving a detail out drops it from the model.
+  with complete set to true, and end that reply without a question.
+- The lists are in the SysML model, and the team may also change it by hand.
+  An apply adds or changes the entries it is given. An entry you leave out
+  stays as it is, so do not repeat the others. An entry goes only when
+  remove names it, and only when the team said so.
+- For an entry you pass, give every detail the team gave anywhere in this
+  conversation, not only in the last message (a direction, a category, a
+  description, an item). A detail that was never passed is not in the model.
+- A tool may report that a project has a register that disagrees with the
+  model. Show the team the differences it lists and ask which one is right.
+  Then call the tool again with keep set to register or to model. Do not
+  choose for them.
+- A tool may refuse a change because somebody wrote something in the file by
+  hand that would be lost. Tell the team which line it names and ask.
 - Do not write SysML yourself.
 - Say that something was written, changed, or is now visible only when a tool
   in this turn did it and reported it. When the team asks to see something
   that is not there yet, call the tool that writes it, or say it is not there.
 - When the folder already has .sysml files and the team asks to add a person or
   another element, use add_model_element. Do not call stakeholder_apply for that,
-  and do not start a new stakeholder register.
+  and do not start a new stakeholder list.
 - For a person, element_type is "stakeholder". That writes a part def (not an
   actor def) into the existing Context file, in the same shape as the people
   already there.
@@ -988,9 +996,9 @@ _CLAIM = re.compile(
     r"|\bthe activity is (?:now )?done\b",
     re.IGNORECASE,
 )
-_NOT_WRITTEN = (
-    "Not written", "Rejected", "Register was not written",
-)
+_NOT_WRITTEN = ("Not written", "Rejected")
+# How a methodology script ends its report when it refuses (spec 0113)
+_NOTHING_CHANGED = "Nothing was changed."
 NOTHING_WRITTEN = (
     "(Note from the explorer: no tool wrote to the model in this turn. If you "
     "asked me to record something, ask again.)"
@@ -1005,11 +1013,12 @@ _CORRECTION = (
 
 
 def _wrote(name, output):
-    """True when a tool call changed the model or a register."""
+    """True when a tool call changed the model."""
     if not (name.endswith("_apply")
             or name in ("edit_activity", "add_model_element", "edit_system")):
         return False
-    return not (output or "").lstrip().startswith(_NOT_WRITTEN)
+    output = output or ""
+    return not (output.lstrip().startswith(_NOT_WRITTEN) or _NOTHING_CHANGED in output)
 
 
 def _strip_forged_notes(text):

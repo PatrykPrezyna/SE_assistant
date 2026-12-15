@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "name": "System requirements",
+  "description": "Each stakeholder need, and the system requirements derived from it.",
+  "elements": [
+    "StakeholderNeeds::SetTargetTemperature",
+    "SystemRequirements::SetTemperatureInTheField",
+    "StakeholderNeeds::StableTemperature",
+    "SystemRequirements::HoldSetTemperature",
+    "StakeholderNeeds::StopWithoutDelay",
+    "SystemRequirements::StopOnCommand",
+    "StakeholderNeeds::SafeTissueTemperature",
+    "SystemRequirements::KeepTissueTemperatureSafe",
+    "StakeholderNeeds::TraceableNeeds",
+    "SystemRequirements::ShowDerivedNeed",
+    "StakeholderNeeds::ShownConformity",
+    "SystemRequirements::KeepConformityEvidence",
+    "StakeholderNeeds::ReachWearParts"
+  ],
+  "nodes": {
+    "StakeholderNeeds::SetTargetTemperature": {
+      "x": 40,
+      "y": 40
+    },
+    "SystemRequirements::SetTemperatureInTheField": {
+      "x": 480,
+      "y": 40
+    },
+    "StakeholderNeeds::StableTemperature": {
+      "x": 40,
+      "y": 220
+    },
+    "SystemRequirements::HoldSetTemperature": {
+      "x": 480,
+      "y": 220
+    },
+    "StakeholderNeeds::StopWithoutDelay": {
+      "x": 40,
+      "y": 400
+    },
+    "SystemRequirements::StopOnCommand": {
+      "x": 480,
+      "y": 400
+    },
+    "StakeholderNeeds::SafeTissueTemperature": {
+      "x": 40,
+      "y": 580
+    },
+    "SystemRequirements::KeepTissueTemperatureSafe": {
+      "x": 480,
+      "y": 580
+    },
+    "StakeholderNeeds::TraceableNeeds": {
+      "x": 40,
+      "y": 760
+    },
+    "SystemRequirements::ShowDerivedNeed": {
+      "x": 480,
+      "y": 760
+    },
+    "StakeholderNeeds::ShownConformity": {
+      "x": 40,
+      "y": 940
+    },
+    "SystemRequirements::KeepConformityEvidence": {
+      "x": 480,
+      "y": 940
+    },
+    "StakeholderNeeds::ReachWearParts": {
+      "x": 40,
+      "y": 1120
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
+}

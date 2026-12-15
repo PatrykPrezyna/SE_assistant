@@ -1,9 +1,8 @@
-# Written by system_architecture.py. Re-run the tool after editing the register.
+# Written by system_architecture.py. The parts and interfaces are in architecture.sysml.
 methodology: product-development
 activity: define-the-interfaces
 method: interactions
 status: done
-register: process/architecture.yaml
 system: InfusionPump
 outputs:
   - architecture.sysml

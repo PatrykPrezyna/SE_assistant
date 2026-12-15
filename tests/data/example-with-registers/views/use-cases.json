@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "name": "Use cases",
+  "description": "Each use of the product and who takes part in it. A stakeholder with no line is in no use case yet.",
+  "elements": [
+    "Stakeholders::Surgeon",
+    "Stakeholders::Nurse",
+    "Stakeholders::Patient",
+    "Stakeholders::ServiceTechnician",
+    "Scenarios::DeliverInfusion"
+  ],
+  "nodes": {
+    "Stakeholders::Surgeon": {
+      "x": 40,
+      "y": 40
+    },
+    "Stakeholders::Nurse": {
+      "x": 40,
+      "y": 200
+    },
+    "Stakeholders::Patient": {
+      "x": 40,
+      "y": 360
+    },
+    "Stakeholders::ServiceTechnician": {
+      "x": 40,
+      "y": 520
+    },
+    "Scenarios::DeliverInfusion": {
+      "x": 480,
+      "y": 40
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
+}

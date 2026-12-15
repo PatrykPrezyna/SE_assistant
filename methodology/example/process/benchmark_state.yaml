@@ -1,9 +1,8 @@
-# Written by competitive_benchmarking.py. Re-run the tool after editing the register.
+# Written by competitive_benchmarking.py. The products are in benchmark.sysml.
 methodology: product-development
 activity: benchmark-competitive-products
 method: competitor-list
 status: done
-register: process/benchmark.yaml
 system: InfusionPump
 outputs:
   - benchmark.sysml

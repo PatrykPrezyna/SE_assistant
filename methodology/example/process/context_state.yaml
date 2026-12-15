@@ -1,9 +1,8 @@
-# Written by context_diagram.py. Re-run the tool after editing the register.
+# Written by context_diagram.py: where the activity stands. The context itself is in the SysML model.
 methodology: product-development
 activity: define-system-context
 method: context-diagram
 status: done
-register: process/context.yaml
 system: InfusionPump
 purpose: Delivers temperature-controlled fluid to a patient during a procedure.
 outputs:

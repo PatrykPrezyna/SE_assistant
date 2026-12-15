@@ -1,9 +1,15 @@
-// Generated from process/context.yaml by context_diagram.py. Edit the register and run the tool again. Hand edits to this file are overwritten.
-// SystemContext is the boundary. OperationalContext, written by
-// stakeholder analysis, lists who has a stake. A part def that
-// already exists is reused here and is not defined again.
+// What is outside the system and interacts with it. The activity Define the
+// system context reads and changes this file in place. Edits by hand are kept.
+// SystemContext is the boundary. OperationalContext lists who has a stake.
 package Context {
     private import Stakeholders::*;
+
+    enum def FlowDirection {
+        doc /* Which way an interaction crosses the boundary of the system. */
+        enum intoSystem;
+        enum outOfSystem;
+        enum bothWays;
+    }
 
     abstract part def ExternalEntity {
         doc /* Something outside the system of interest that interacts with it. */
@@ -22,48 +28,53 @@ package Context {
     }
 
     part def PowerSupply :> ExternalSystem {
-        doc /* supplies power (in). */
     }
 
     part def HospitalNetwork :> ExternalSystem {
-        doc /* exchanges the procedure record with the EHR (both). */
     }
 
     part def OperatingRoom :> Environment {
-        doc /* ambient heat (in). */
     }
 
     part def SystemContext {
-        doc /* Delivers temperature-controlled fluid to a patient during a procedure. The system of interest and the people, systems, and places that interact with it. OperationalContext lists who has a stake, including roles that do not cross this boundary. */
+        doc Purpose /* Delivers temperature-controlled fluid to a patient during a procedure. */
+        doc /* The system of interest and the people, systems, and places that interact with it. OperationalContext lists who has a stake, including roles that do not cross this boundary. */
         part system : InfusionPump;
-        part surgeon : Surgeon;
-        part patient : Patient;
-        part nurse : Nurse;
+        part surgeon : Surgeon, Person;
+        part patient : Patient, Person;
+        part nurse : Nurse, Person;
         part powerSupply : PowerSupply;
         part hospitalNetwork : HospitalNetwork;
         part operatingRoom : OperatingRoom;
-        part serviceTechnician : ServiceTechnician;
+        part serviceTechnician : ServiceTechnician, Person;
 
         connection setsTemperature connect surgeon to system {
-            doc /* sets temperature (in). */
+            doc /* sets temperature */
+            attribute direction : FlowDirection = FlowDirection::intoSystem;
         }
         connection receivesTheInfusion connect system to patient {
-            doc /* receives the infusion (out). */
+            doc /* receives the infusion */
+            attribute direction : FlowDirection = FlowDirection::outOfSystem;
         }
         connection startsAndStopsThePump connect nurse to system {
-            doc /* starts and stops the pump (both). */
+            doc /* starts and stops the pump */
+            attribute direction : FlowDirection = FlowDirection::bothWays;
         }
         connection suppliesPower connect powerSupply to system {
-            doc /* supplies power (in). */
+            doc /* supplies power */
+            attribute direction : FlowDirection = FlowDirection::intoSystem;
         }
         connection exchangesTheProcedureRecordWithTheEHR connect hospitalNetwork to system {
-            doc /* exchanges the procedure record with the EHR (both). */
+            doc /* exchanges the procedure record with the EHR */
+            attribute direction : FlowDirection = FlowDirection::bothWays;
         }
         connection ambientHeat connect operatingRoom to system {
-            doc /* ambient heat (in). */
+            doc /* ambient heat */
+            attribute direction : FlowDirection = FlowDirection::intoSystem;
         }
         connection maintainsThePump connect serviceTechnician to system {
-            doc /* maintains the pump (both). */
+            doc /* maintains the pump */
+            attribute direction : FlowDirection = FlowDirection::bothWays;
         }
     }
 }

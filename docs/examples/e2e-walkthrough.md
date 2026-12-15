@@ -109,7 +109,6 @@ After you confirm the list, the assistant writes:
 
 | File | What it is |
 | --- | --- |
-| `process/stakeholders.yaml` | The list you confirmed |
 | `process/stakeholders_state.yaml` | `status: done` |
 | `stakeholders.sysml` | Roles that have a stake, and the system |
 | `views/stakeholders.json` | The Stakeholders view |
@@ -132,7 +131,6 @@ After you confirm the list, the assistant writes:
 
 | File | What it is |
 | --- | --- |
-| `process/context.yaml` | The list you confirmed |
 | `process/context_state.yaml` | `status: done` |
 | `context.sysml` | The SysML context |
 | `views/context.json` | The Context view |
@@ -198,7 +196,6 @@ After you confirm the needs, the assistant writes:
 
 | File | What it is |
 | --- | --- |
-| `process/stakeholders.yaml` | The list, now with the needs |
 | `process/needs_state.yaml` | `status: done` |
 | `stakeholder_needs.sysml` | One requirement per need |
 | `views/stakeholders.json` | The Stakeholders view, now with the needs |
@@ -225,7 +222,6 @@ After you confirm the list, the assistant writes:
 
 | File | What it is |
 | --- | --- |
-| `process/system_requirements.yaml` | The list you confirmed |
 | `process/system_requirements_state.yaml` | `status: done` |
 | `system_requirements.sysml` | The shall-statements |
 | `views/system-requirements.json` | The System requirements view |
@@ -252,7 +248,6 @@ After you confirm the chunks, the assistant writes:
 
 | File | What it is |
 | --- | --- |
-| `process/architecture.yaml` | The chunks you confirmed |
 | `process/decomposition_state.yaml` | `status: done` |
 | `architecture.sysml` | The chunks as parts of the system |
 | `views/decomposition.json` | The Decomposition view |
@@ -279,17 +274,16 @@ After you confirm the interfaces, the assistant writes:
 
 | File | What it is |
 | --- | --- |
-| `process/architecture.yaml` | The chunks, now with the interfaces |
 | `process/interfaces_state.yaml` | `status: done` |
-| `architecture.sysml` | Gains one connection per interface between chunks |
+| `architecture.sysml` | Gains one connection per interface |
 | `views/interconnections.json` | The Interconnections view |
 
 The Interconnections view shows **Controller** and **Heater** with the
 line "Switching signal (signal)". An interface between two chunks is a
 `connection`. An interface to something outside the system (the
-gardener, the weather station, the potting bench) is written into the
-chunk's text and is not drawn as a connection: the outside thing
-belongs to the context, not to the system.
+gardener, the weather station, the potting bench) is a `connection` in
+`part def GreenhouseBoxInContext`. This view does not show it: the outside
+thing belongs to the context, not to the system.
 
 The activity is done when every chunk has an interface and every
 interaction of the context is carried by a chunk.
@@ -311,13 +305,13 @@ After you confirm the list, the assistant writes:
 
 | File | What it is |
 | --- | --- |
-| `process/benchmark.yaml` | The products and what you take from each |
 | `process/benchmark_state.yaml` | `status: done` |
 | `benchmark.sysml` | One `part def` per product |
 | `views/benchmark.json` | The Competitive benchmark view |
 
 The view shows **CompetingProduct** above **GardenFrame**. The
-description and what you take from it are in the product's doc. The
+description is the product's doc, and what you take from it its attribute
+`lesson`. The
 benchmark has no scores for now: measures of merit, to compare products
 and concepts, are future work (spec 0093).
 

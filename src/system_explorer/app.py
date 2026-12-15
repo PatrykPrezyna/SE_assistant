@@ -62,22 +62,30 @@ from .version import __version__
 
 
 def _extract_docs(text, docs):
-    """Replace `doc /* ... */` blocks with `doc §N§;` markers."""
+    """Replace `doc /* ... */` blocks with `doc §N§;` markers.
+
+    A doc may have a name, `doc Purpose /* ... */` (spec 0113). The marker
+    keeps it: `doc Purpose §N§;`.
+    """
 
     def repl(m):
-        body = re.sub(r"\s+", " ", m.group(1)).strip()
+        body = re.sub(r"\s+", " ", m.group(2)).strip()
         docs.append(body)
+        name = f" {m.group(1)}" if m.group(1) else ""
         # trailing newlines keep line numbers stable for brace warnings
-        return f"doc §{len(docs) - 1}§;" + "\n" * m.group(1).count("\n")
+        return f"doc{name} §{len(docs) - 1}§;" + "\n" * m.group(0).count("\n")
 
-    return re.sub(r"\bdoc\s*/\*(.*?)\*/", repl, text, flags=re.S)
+    return re.sub(r"\bdoc(?:\s+(\w+|'[^'\n]+'))?\s*/\*(.*?)\*/", repl, text, flags=re.S)
 
 
 # `comment Name about Target /* body */` — the body would otherwise be
 # stripped with every other block comment. Spec 0098 keeps a deferred
-# need's reason this way.
+# need's reason this way. The name and `about` are optional, and `about`
+# may name several elements.
+_TARGET = r"(?:'[^']+'|[A-Za-z_][\w:.]*)"
 _ABOUT_COMMENT = re.compile(
-    r"\bcomment\s+(\w+)\s+about\s+(?:'([^']+)'|([A-Za-z_][\w:.]*))\s*"
+    r"\bcomment(?:\s+(?!about\b)(\w+))?"
+    rf"(?:\s+about\s+({_TARGET}(?:\s*,\s*{_TARGET})*))?\s*"
     r"/\*(.*?)\*/\s*;?",
     re.S,
 )
@@ -92,18 +100,20 @@ def _extract_about_comments(text, bodies):
 
     The body is kept in `bodies` and the statement points at it with
     `§N§`, the same trick `_extract_docs` uses, so `_strip_comments`
-    does not drop the reason.
+    does not drop the reason. A comment about nothing is about the element
+    around it and leaves no statement.
     """
 
     def repl(match):
-        body = re.sub(r"\s+", " ", match.group(4)).strip()
-        bodies.append(body)
-        target = match.group(2) or match.group(3)
         # trailing newlines keep later line numbers right (spec 0102)
-        return (
-            f"comment {match.group(1)} about {target} §{len(bodies) - 1}§;"
-            + "\n" * match.group(0).count("\n")
-        )
+        newlines = "\n" * match.group(0).count("\n")
+        if not match.group(2):
+            return newlines
+        bodies.append(re.sub(r"\s+", " ", match.group(3)).strip())
+        return "".join(
+            f"comment {match.group(1) or 'note'} about {target} §{len(bodies) - 1}§;"
+            for target in re.findall(_TARGET, match.group(2))
+        ) + newlines
 
     return _ABOUT_COMMENT.sub(repl, text)
 
@@ -285,19 +295,22 @@ RE_PACKAGE = re.compile(r"^package\s+(?:<'([^']*)'>\s*)?(\w+)$")
 RE_PART_DEF = re.compile(
     r"^(abstract\s+)?(part|requirement|verification|item|action|port|actor|use\s+case)\s+def\s+"
     r"(?:<'([^']*)'>\s*)?(\w+)"
-    r"(?:\s*:>\s*(.+))?$"
+    r"(?:\s*(?::>|\bspecializes\b)\s*(.+))?$"
 )
+# A usage may have more than one type, `part surgeon : Surgeon, Person;`.
+# The first one is what it is; _more_types reads the others (spec 0113).
 RE_USAGE = re.compile(
-    r"^(part|requirement|item|action|port)\s+(:>>\s*)?(?:<'([^']*)'>\s*)?(\w+)"
-    r"(?:\s*:\s*([\w][\w:]*))?"
+    r"^(part|requirement|item|action|port)\s+(:>>\s*|redefines\s+)?(?:<'([^']*)'>\s*)?(\w+)"
+    r"(?:\s*:\s*([\w][\w:]*)(?:\s*,\s*[\w][\w:]*)*)?"
     r"(?:\s*(\[[^\]]+\]))?$"
 )
 RE_ATTR = re.compile(
-    r"^attribute\s+(:>>\s*)?(\w+)"
+    r"^attribute\s+(:>>\s*|redefines\s+)?(\w+)"
     r"(?:\s*:\s*([\w][\w:]*))?"
     r"(?:\s+default\s+(.+?)|\s*=\s*(.+?))?$"
 )
 RE_DOC = re.compile(r"^doc\s+§(\d+)§$")
+RE_NAMED_DOC = re.compile(r"^doc\s+(\w+|'[^']+')\s+§(\d+)§$")
 # The statement `_extract_about_comments` leaves behind.
 RE_ABOUT_COMMENT = re.compile(
     r"^comment\s+(\w+)\s+about\s+(?:'([^']+)'|([A-Za-z_][\w:.]*))\s+§(\d+)§$"
@@ -577,6 +590,41 @@ def _collect_doc(children, model):
         if m:
             return model.docs[int(m.group(1))]
     return None
+
+
+def _add_named_docs(node, children, model):
+    """`doc Purpose /* ... */` as node["namedDocs"], when there is one."""
+    found = []
+    for child in children or []:
+        m = RE_NAMED_DOC.match(child["header"])
+        if m:
+            found.append({"name": m.group(1).strip("'"), "text": model.docs[int(m.group(2))]})
+    if found:
+        node["namedDocs"] = found
+
+
+def _more_types(header):
+    """The types of `part surgeon : Surgeon, Person` after the first."""
+    _, _, types = header.partition(":" if ":>>" not in header else " :")
+    return [name.strip() for name in re.sub(r"\[[^\]]*\]", "", types).split(",")[1:]
+            if name.strip()]
+
+
+# How the diagram shows what an attribute of a connection says (spec 0113)
+_FLOW_WORDS = {"intoSystem": "in", "outOfSystem": "out", "bothWays": "both"}
+
+
+def _connection_tags(children):
+    """What passes and which way: the attributes direction, kind and incidental."""
+    said = {}
+    for child in children or []:
+        m = RE_ATTR.match(child["header"])
+        if m:
+            value = (m.group(4) or m.group(5) or "").strip()
+            said[m.group(2)] = value.split("::")[-1]
+    tags = [_FLOW_WORDS.get(said.get("direction"), ""), said.get("kind", ""),
+            "incidental" if said.get("incidental") == "true" else ""]
+    return [tag for tag in tags if re.fullmatch(r"\w+", tag)]
 
 
 def _lanes_in(children):
@@ -899,6 +947,7 @@ def _interpret_def(block, model, pkg_path, warn):
         "parts": [],
         "doc": _collect_doc(block["children"], model),
     }
+    _add_named_docs(node, block["children"], model)
     super_names = [s.strip() for s in (supers or "").split(",") if s.strip()]
     model.add_node(node, warn)
     if keyword == "actor":
@@ -1009,7 +1058,7 @@ def _interpret_def(block, model, pkg_path, warn):
                     _warn_if_unknown(sub["header"], warn)
             model.connections.append(
                 {"owner_id": node["id"], "name": cname, "from": cfrom, "to": cto,
-                 "doc": doc}
+                 "doc": doc, "tags": _connection_tags(child["children"])}
             )
             continue
         asu = RE_REFERENCE_USAGE.match(header)
@@ -1087,10 +1136,11 @@ def _interpret_def(block, model, pkg_path, warn):
                     {"kind": "composition", "from": node["id"],
                      "to_name": usage_id, "label": ""}
                 )
-                model.edges.append(
-                    {"kind": "typing", "from": usage_id,
-                     "to_name": utype, "label": ""}
-                )
+                for name_ in [utype] + _more_types(header):
+                    model.edges.append(
+                        {"kind": "typing", "from": usage_id,
+                         "to_name": name_, "label": ""}
+                    )
             continue
         _warn_if_unknown(header, warn)
 
@@ -1133,6 +1183,7 @@ def _interpret_usage(header, children, model, pkg_path, warn):
         "parts": [],
         "doc": _collect_doc(children, model),
     }
+    _add_named_docs(node, children, model)
     model.add_node(node, warn)
     if typ:
         model.edges.append(
@@ -1347,7 +1398,7 @@ def parse_models(texts, names=None):
 
     connections = [
         {"owner": c["owner_id"], "name": c["name"], "from": c["from"], "to": c["to"],
-         "doc": c.get("doc") or ""}
+         "doc": c.get("doc") or "", "tags": c.get("tags") or []}
         for c in model.connections
     ]
 
@@ -1366,6 +1417,21 @@ def parse_models(texts, names=None):
                 role_usages_by_owner.setdefault(e["from"], {})[e["label"]] = (
                     e["usageId"]
                 )
+    supers_of = {}
+    for e in edges:
+        if e["kind"] == "specialization":
+            supers_of.setdefault(e["from"], []).append(e["to"])
+
+    def _roles(owner, by_owner, seen=()):
+        """The parts of a definition by name, its own before the inherited ones."""
+        if not supers_of.get(owner) or owner in seen:
+            return by_owner.get(owner, {})
+        found = {}
+        for above in reversed(supers_of[owner]):
+            found.update(_roles(above, by_owner, (*seen, owner)))
+        found.update(by_owner.get(owner, {}))
+        return found
+
     def _end(owner, path):
         """(type id, usage id, port rest) for one end of a connect path.
 
@@ -1380,12 +1446,12 @@ def parse_models(texts, names=None):
         if not segments:
             return None, None, ""
         for index, role in enumerate(segments):
-            types = role_types_by_owner.get(type_id, {})
+            types = _roles(type_id, role_types_by_owner)
             if role not in types:
                 if index == 0:
                     return None, None, ""
                 return type_id, usage_id, ".".join(segments[index:])
-            usage_id = role_usages_by_owner.get(type_id, {}).get(role)
+            usage_id = _roles(type_id, role_usages_by_owner).get(role)
             type_id = types[role]
         return type_id, usage_id, ""
 
@@ -1396,7 +1462,7 @@ def parse_models(texts, names=None):
             continue
         doc = (c.get("doc") or "").strip()
         if doc:
-            label = doc
+            label = doc + (f" ({', '.join(c['tags'])})" if c["tags"] else "")
         else:
             label = " · ".join(filter(None, [c["name"], from_rest, to_rest]))
         # the same wire, once between the types and once between the two
@@ -3053,6 +3119,8 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     self.send_error(503, "Assistant not available")
                     return
                 request_settings = self._assistant_for_request()
+                process = self.model_folder / "process"
+                before = [*self.model_folder.glob("*.sysml"), *process.glob("*.yaml")]
                 try:
                     payload = chat_payload(body, request_settings, self._assistant_complete)
                 except Exception as exc:
@@ -3067,9 +3135,10 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 # folder, or the workspace root while Cool Spine is open.
                 if cloud is not None and payload.get("notes"):
                     sysml_files = list(self.model_folder.glob("*.sysml"))
-                    process = self.model_folder / "process"
                     if process.is_dir():
                         sysml_files.extend(sorted(process.glob("*.yaml")))
+                    # a register that went into the model is gone (spec 0113)
+                    sysml_files.extend(p for p in before if not p.exists())
                     # The views the activities own, and the activity views
                     # a scenario writes for a new use case. Other views are
                     # the team's own diagrams and are not part of this save.
@@ -3129,7 +3198,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                            status=200 if result.get("ok") else 400)
                 return
             if path == "/api/stakeholders":
-                # The Stakeholders view edits the register (spec 0037).
+                # The Stakeholders view edits the list (spec 0037).
                 from .stakeholder_edit import apply_edit as stakeholder_edit
                 try:
                     result = stakeholder_edit(self.model_folder, body)
@@ -3147,8 +3216,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                            status=200 if result.get("ok") else 400)
                 return
             if path == "/api/context":
-                # The Context view adds external entities to the register
-                # (spec 0038).
+                # The Context view adds external entities (spec 0038).
                 from .context_edit import apply_edit as context_edit
                 try:
                     result = context_edit(self.model_folder, body)

@@ -469,6 +469,7 @@ ATTR_LABELS = {
     "successCriterion": "success criterion",
     "rationale": "rationale",
     "constraint": "constraint",
+    "solutionConstraint": "constraint",
     "scenarioSteps": "scenario steps",
 }
 
@@ -1324,7 +1325,7 @@ def system_info(folder, model):
     if doc is None:
         return None
     return {"name": name, "doc": doc,
-            "editable": bool(system_element.defined_by_hand(folder, name))}
+            "editable": system_element.describable(folder, name)}
 
 
 def project_description(folder, model=None):

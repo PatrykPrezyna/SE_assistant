@@ -32,7 +32,7 @@ python -m system_explorer local-model --port 8202 --no-open
 
 ## A session
 
-A new folder starts with the stakeholders: the system name and who has a stake in it. After the team confirms the list, the assistant writes `process/stakeholders.yaml`, `stakeholders.sysml`, and `views/stakeholders.json`, and offers the system context. Each later activity works the same way: the team confirms a list, the assistant writes the register, the SysML, and the view, and offers the next activity when this one is done. The order and the files are in [FEATURES.md](../../FEATURES.md) under *Guided activities*.
+A new folder starts with the stakeholders: the system name and who has a stake in it. After the team confirms the list, the assistant writes `stakeholders.sysml` and `views/stakeholders.json`, and offers the system context. Each later activity works the same way: the team confirms a list, the assistant changes the SysML and the view, and offers the next activity when this one is done. The order and the files are in [FEATURES.md](../../FEATURES.md) under *Guided activities*.
 
 Text files (`.txt`, `.md`, `.csv`) dropped in the model folder are read. PDFs are listed and not parsed. The activities are walked in order, and the first one that is not done is the current one. An open state file under `process/` continues that activity and names the unmet rule. When the current activity has not started, the opening offers it.
 

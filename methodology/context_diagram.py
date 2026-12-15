@@ -1,9 +1,11 @@
-"""Context diagram: check a register and write the SysML it implies.
+"""Context diagram: read the context from the model and write it there.
 
 The activity is defined in product-development.yaml (steps, kinds, prompts,
-exit rules, output paths). The team fills in process/context.yaml in a
-model folder. This script does not invent entities. It checks the register
-and, on `apply`, writes a context part plus a view.
+exit rules, output paths). The context is in context.sysml (spec 0113):
+this script reads it from there, also after an edit by hand, and checks it
+against the exit rules. `apply` with a changed list changes the file in
+place, keeps everything else in it, and writes the Context view. It does
+not invent entities.
 
 A part def that stakeholder analysis (or another file) already wrote is
 reused. This file does not define it again. OperationalContext stays the
@@ -13,9 +15,14 @@ what crosses it.
     python methodology/context_diagram.py check <model-folder>
     python methodology/context_diagram.py apply <model-folder>
 
+A project from before spec 0113 has the context in process/context.yaml as
+well. The first `apply` moves what only that file has into the model and
+deletes it. When the two disagree, nothing is written until the team picks
+one: `--keep register` or `--keep model`.
+
 Exit codes: 0 when every exit rule is met, 2 when the activity is still
-open, 1 when the register or the methodology file is malformed. The
-prompts never change that code.
+open, 1 when the list, the model or the methodology file cannot be used.
+The prompts never change that code.
 """
 
 import argparse
@@ -26,11 +33,17 @@ import re
 import sys
 from pathlib import Path
 
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.append(_HERE)
+import model_record as record  # noqa: E402
+import sysml_text as st  # noqa: E402
+
 ACTIVITY_ID = "define-system-context"
-STAKEHOLDER_REGISTER = "process/stakeholders.yaml"
 DEFAULT_METHODOLOGY = Path(__file__).resolve().parent / "product-development.yaml"
 SYSTEM_DEFAULT = "SystemOfInterest"
 PACKAGE = "Context"
+CONTEXT_FILE = "context.sysml"
 BASE_DEF = "ExternalEntity"
 CONTEXT_DEF = "SystemContext"
 SYSTEM_ROLE = "system"
@@ -39,10 +52,18 @@ IDENT = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 EXIT_IDS = ("has-system", "has-entity", "each-has-kind", "each-has-interaction")
 PROMPT_IDS = ("power-data-material", "place")
 DIRECTIONS = ("in", "out", "both")
+# `in` and `out` are words of the language, so the model spells them out.
+FLOW_DEF = "FlowDirection"
+FLOWS = {"in": "intoSystem", "out": "outOfSystem", "both": "bothWays"}
+BOUNDARY = (
+    "The system of interest and the people, systems, and places that interact with it. "
+    "OperationalContext lists who has a stake, including roles that do not cross this boundary."
+)
 
-GENERATED_NOTE = (
-    "Generated from process/context.yaml by context_diagram.py. "
-    "Edit the register and run the tool again. Hand edits to this file are overwritten."
+HEADER = (
+    "// What is outside the system and interacts with it. The activity Define the\n"
+    "// system context reads and changes this file in place. Edits by hand are kept.\n"
+    "// SystemContext is the boundary. OperationalContext lists who has a stake.\n"
 )
 
 VIEW_NAME = "Context"
@@ -56,17 +77,16 @@ BOX_W = 200
 BOX_H = 96
 RADIUS = 340
 
-_PART_DEF = re.compile(r"(?m)^[ \t]*part def ([A-Z][A-Za-z0-9]*)\b")
-_PACKAGE = re.compile(r"(?m)^[ \t]*package\s+(\w+)\b")
 
 _SA = None
 
 
 class Result:
-    def __init__(self, code, report, files):
+    def __init__(self, code, report, files, removed=None):
         self.code = code
         self.report = report
-        self.files = files
+        self.files = files  # list of (relative Path, text) to write on apply
+        self.removed = removed or []  # relative Paths to delete on apply
 
 
 def _sa():
@@ -244,11 +264,14 @@ def validate_register(register, methodology_path=None):
     return errors
 
 
-def execute(command, model_folder, methodology_path=None, method=None):
+def execute(command, model_folder, methodology_path=None, method=None,
+            register=None, keep=None):
     """Run `check` or `apply`. `apply` writes Result.files; `check` does not.
 
     `method` picks one of the activity's methods; None keeps the recorded
-    one (spec 0027).
+    one (spec 0027). `register` is the context as it should be; None keeps
+    what the model says. `keep` says which one is right when a project
+    still has a register that disagrees with the model (spec 0113).
     """
     if command not in ("check", "apply"):
         raise _sa().MethodologyError(f"unknown command '{command}'")
@@ -261,78 +284,312 @@ def execute(command, model_folder, methodology_path=None, method=None):
         _sa().choose_method(
             activity, methodology_path, model_folder, method, EXIT_IDS
         )
-        result = _analyse(model_folder, methodology_id, activity, command)
-    except (_sa().YamlError, _sa().MethodologyError) as exc:
+        result = _analyse(model_folder, methodology_path, methodology_id, activity,
+                          command, register, keep)
+    except st.SysmlTextError as exc:
+        return Result(1, f"{exc}\nNothing was changed.\n", [])
+    except (_sa().YamlError, _sa().MethodologyError, ValueError) as exc:
         return Result(1, f"{exc}\n", [])
     if command == "apply":
-        for relative, text in result.files:
-            _write(model_folder / relative, text)
+        record.write(model_folder, result.files, result.removed)
     return result
 
 
-def _analyse(model_folder, methodology_id, activity, command):
-    register_rel = _relative_path(activity["register"], "register")
-    register_path = model_folder / register_rel
-    if not register_path.is_file():
-        return _missing_register(methodology_id, activity, register_rel, command)
-    try:
-        register = load_yaml_file(register_path)
-    except _sa().YamlError as exc:
-        return Result(1, f"{exc}\nModel files were not changed.\n", [])
+def load(model_folder, methodology_path=None, keep=None):
+    """The context as a mapping, or None before there is one (spec 0113)."""
+    _mid, activity = load_methodology(methodology_path or DEFAULT_METHODOLOGY)
+    current, _conflicts, _found, _rel = _current(Path(model_folder), activity, keep)
+    return current
+
+
+def _current(model_folder, activity, keep=None):
+    """(the context to go on with, conflict lines, what the model says, register path)."""
+    model = st.Model(model_folder)
+    found = read_model(model, activity)
+    relative = _relative_path(activity["register"], "register")
+    if not (model_folder / relative).is_file():
+        return (found.register if found else None), [], found, None
+    register = load_yaml_file(model_folder / relative)
+    if not isinstance(register, dict):
+        raise _sa().MethodologyError(f"{relative.as_posix()}: the register must be a mapping")
+    if found is None:
+        return register, [], found, relative
     errors, entities, system, purpose = _read_register(activity, register)
     if errors:
-        lines = [f"{activity['name']} was not applied.", "", "The register has errors:"]
+        return register, [], found, relative
+    _mark_owners(entities, system, _defined_elsewhere(model))
+    text = _context_sysml(activity, entities, system, purpose,
+                          prose=st.is_generated(model.texts[CONTEXT_FILE]))
+    expected = read_model(st.Model(model_folder, {CONTEXT_FILE: text}), activity)
+    current, conflicts = record.settle(register, expected.register, found.register, keep)
+    return current, conflicts, found, relative
+
+
+# Every field a list before spec 0113 could have
+REGISTER_FIELDS = ("system", "purpose", "entities", "name", "kind", "interaction", "direction",
+                   "description")
+
+
+def _analyse(model_folder, methodology_path, methodology_id, activity, command,
+             register=None, keep=None):
+    current, conflicts, found, register_rel = _current(model_folder, activity, keep)
+    if conflicts and keep is None and command == "apply":
+        return Result(1, record.Conflict(register_rel.as_posix(), conflicts)
+                      .report(activity["name"]), [])
+    desired = current if register is None else register
+    errors, entities, system, purpose = _read_register(
+        activity, desired if desired is not None else {})
+    if errors:
+        lines = [f"{activity['name']} was not applied.", "", "The list has errors:"]
         lines.extend(f"  - {error}" for error in errors)
         lines.append("")
-        lines.append("Model files were not changed.")
+        lines.append("Nothing was changed.")
         return Result(1, "\n".join(lines) + "\n", [])
-    defined = _defined_elsewhere(model_folder)
-    _mark_owners(entities, system, defined)
-    rules = _exit_rules(activity, entities, system, purpose)
+    model = st.Model(model_folder)
+    _mark_owners(entities, system, _defined_elsewhere(model))
+    rules = _exit_rules(activity, entities, system if desired is not None else None, purpose)
     status = "done" if all(rule["met"] for rule in rules) else "open"
-    notes = _people_notes(model_folder, entities)
+    notes = _people_notes(model_folder, methodology_path, entities)
     outputs = activity["outputs"]
-    sysml_rel = _relative_path(outputs["context"], "outputs.context")
     view_rel = _relative_path(outputs["view"], "outputs.view")
     state_rel = _relative_path(outputs["state"], "outputs.state")
-    files = [
-        (sysml_rel, _context_sysml(activity, entities, system, purpose)),
-        (view_rel, _view_text(model_folder / view_rel, entities, system)),
-        (state_rel, _state_text(_state(
-            methodology_id, activity, status, system, purpose,
-            entities, rules, True, notes,
-        ))),
-    ]
-    report = _report(activity, status, entities, rules, files, command, notes=notes)
+    files = []
+    seen = list(found.notes) if found else []
+    seen += record.unknown_fields(model_folder, register_rel, load_yaml_file, REGISTER_FIELDS)
+    if desired is not None:
+        text, more = _merged(model, activity, found, entities, system, purpose)
+        seen += more
+        _check_read_back(activity, model_folder, text, entities, system, purpose)
+        if text != model.texts.get(CONTEXT_FILE):
+            files.append((_relative_path(outputs["context"], "outputs.context"), text))
+        files.append((view_rel, _view_text(model_folder / view_rel, entities, system)))
+    files.append((state_rel, _state_text(_state(
+        methodology_id, activity, status, system if desired is not None else None, purpose,
+        entities, rules, desired is not None, notes,
+    ))))
+    removed = [register_rel] if register_rel is not None else []
+    changes = (record.change_lines(found.register if found else None,
+                                   to_register(entities, system, purpose))
+               if desired is not None else [])
+    seen += record.dangling(model_folder, files, removed)
+    report = _report(activity, status, entities, rules, files, command, notes=notes,
+                     removed=removed, changes=changes, seen=seen,
+                     conflicts=conflicts if command == "check" else [])
     code = 0 if status == "done" else 2
-    return Result(code, report, files)
+    return Result(code, report, files, removed)
 
 
-def _missing_register(methodology_id, activity, register_rel, command):
-    rules = []
-    for rule in activity["method"]["exit"]:
-        if rule["id"] == "has-system":
-            detail = ["The register file is missing."]
-        elif rule["id"] == "has-entity":
-            detail = ["The register file is missing."]
-        else:
-            detail = ["Waiting for a list of external entities."]
-        rules.append({
-            "id": rule["id"],
-            "met": False,
-            "text": rule["text"],
-            "detail": detail,
-        })
-    state = _state(methodology_id, activity, "open", None, "", [], rules, False)
-    files = [
-        (register_rel, _register_template(activity)),
-        (_relative_path(activity["outputs"]["state"], "outputs.state"), _state_text(state)),
-    ]
-    report = _report(activity, "open", [], rules, files, command, missing=True)
-    return Result(2, report, files)
+def to_register(entities, system, purpose):
+    """The validated context as the plain mapping the tools pass around."""
+    rows = []
+    for entity in entities:
+        row = {"name": entity["name"], "kind": entity["kind_id"],
+               "interaction": entity["interaction"]}
+        for field in ("direction", "description"):
+            if entity.get(field):
+                row[field] = entity[field]
+        rows.append(row)
+    return {"system": system["name"] if system else SYSTEM_DEFAULT,
+            "purpose": purpose, "entities": rows}
 
 
-def _people_notes(model_folder, entities):
+# ------------------------------------------------------------ reading the model
+
+class Found:
+    """The context as the model has it, and how the file spells it."""
+
+    def __init__(self, register, roles, connections, notes):
+        self.register = register
+        self.roles = roles              # entity or system -> its part in SystemContext
+        self.connections = connections  # entity -> (connection name, interaction)
+        self.notes = notes              # what was seen and not read
+
+
+def read_model(model, activity):
+    """What context.sysml says as a Found, or None without a package Context."""
+    document = model.document(CONTEXT_FILE)
+    package = document.package(PACKAGE) if document else None
+    if package is None:
+        return None
+    prose = st.is_generated(model.texts[CONTEXT_FILE])
+    kinds = {item["sysml"]: item["id"] for item in activity["method"]["kinds"]}
+    defs, supers = {}, {}
+    for file, _package, statement in model.definitions("part def"):
+        name = statement.info.name
+        if name not in defs or file == CONTEXT_FILE and defs[name][0] != CONTEXT_FILE:
+            defs[name] = (file, statement)
+            supers[name] = [st.last(n) for n in statement.info.supers]
+    context = defs.get(CONTEXT_DEF)
+    if context is None or context[0] != CONTEXT_FILE:
+        return None
+    context = context[1]
+    notes, roles, entities, system_name = [], {}, [], ""
+    by_role = {}
+
+    def kind_of(names):
+        for name in names:
+            chain = [name] + _ancestors(name, supers)
+            kind = next((kinds[n] for n in chain if n in kinds), None)
+            if kind:
+                return kind
+        return None
+
+    for part in st.members(context, "part"):
+        types = [st.last(n) for n in part.info.types]
+        if not types:
+            continue
+        if part.info.said_name == SYSTEM_ROLE or (
+                not system_name and not kind_of(types) and not entities):
+            system_name = types[0]
+            roles[system_name] = part.info.said_name
+            continue
+        if types[0] in kinds or types[0] in [e["name"] for e in entities]:
+            notes.append(f"{CONTEXT_FILE} line {part.line}: {part.info.name} is not read, because "
+                         "it has no definition of its own.")
+            continue
+        entity = {"name": types[0], "kind": kind_of(types)}
+        roles[types[0]] = part.info.name
+        by_role[part.info.name] = entity
+        entities.append(entity)
+    for name, (file, statement) in defs.items():
+        if (file == CONTEXT_FILE and name not in roles and name not in kinds
+                and "abstract" not in statement.info.prefixes
+                and BASE_DEF in _ancestors(name, supers)):
+            entities.append({"name": name, "kind": kind_of([name])})
+    connections = {}
+    for statement in st.members(context, "connection"):
+        ends = statement.info.ends
+        where = f"{CONTEXT_FILE} line {statement.line}"
+        system_role = roles.get(system_name, SYSTEM_ROLE)
+        others = [e for e in ends if e != system_role]
+        entity = by_role.get(others[0]) if len(ends) == 2 and len(others) == 1 else None
+        if entity is None:
+            notes.append(f"{where}: {statement.info.label} does not join the system and one "
+                         "entity, so it is not read.")
+            continue
+        if entity["name"] in connections:
+            notes.append(f"{where}: {statement.info.label} is a second interaction of "
+                         f"{entity['name']}. The list holds one for each.")
+            continue
+        words = st.docs(statement).get("", "")
+        direction = {v: k for k, v in FLOWS.items()}.get(
+            st.word_value(st.attribute(statement, "direction")))
+        if prose:
+            match = re.match(r"^(.*?)\s*\((in|out|both)\)\.?$", words, re.S)
+            if match:
+                words, direction = match.group(1), direction or match.group(2)
+            words = words[:-1] if words.endswith(".") else words
+        if direction is None and ends[0] == system_role:
+            direction = "out"
+        if words:
+            entity["interaction"] = words
+        if direction:
+            entity["direction"] = direction
+        connections[entity["name"]] = (statement.info.name, words)
+    for entity in entities:
+        file, statement = defs.get(entity["name"], ("", None))
+        if file != CONTEXT_FILE:
+            continue
+        text = st.docs(statement).get("", "")
+        if prose:  # the old tool repeated the interaction here
+            said = {"kind_id": entity["kind"], "interaction": entity.get("interaction", ""),
+                    "direction": entity.get("direction")}
+            if text == _entity_doc(said):
+                text = ""
+        if text:
+            entity["description"] = text
+    words = st.docs(context)
+    purpose = words.get("Purpose", "")
+    if prose and not purpose:
+        plain = words.get("", "")
+        if plain.endswith(BOUNDARY) and plain != BOUNDARY:
+            purpose = plain[:-len(BOUNDARY)].strip()
+        elif defs.get(system_name, ("",))[0] == CONTEXT_FILE:
+            purpose = st.docs(defs[system_name][1]).get("", "")
+            purpose = "" if purpose == _system_doc("") else purpose
+    for file, problem in model.unreadable.items():
+        notes.append(f"{file} was not read: {problem}")
+    return Found({"system": system_name or SYSTEM_DEFAULT, "purpose": purpose,
+                  "entities": entities}, roles, connections, notes)
+
+
+def _ancestors(name, supers):
+    """The supertypes of a definition, the nearest first."""
+    found, queue = [], list(supers.get(name, ()))
+    while queue:
+        parent = queue.pop(0)
+        if parent not in found:
+            found.append(parent)
+            queue.extend(supers.get(parent, ()))
+    return found
+
+
+def _merged(model, activity, found, entities, system, purpose, before=None):
+    """(the new text of context.sysml, notes). ``before`` is the model the list is from."""
+    text = model.texts.get(CONTEXT_FILE)
+    if found is None:
+        new = _context_sysml(activity, entities, system, purpose)
+        return st.merge(None if st.is_generated(text) else text, new, new, CONTEXT_FILE)
+    errors, was, was_system, was_purpose = _read_register(activity, found.register)
+    if errors:
+        raise _sa().MethodologyError(
+            "The context in the model has errors:\n  - " + "\n  - ".join(errors))
+    _mark_owners(was, was_system, _defined_elsewhere(before or model))
+    base = _context_sysml(activity, was, was_system, was_purpose, found,
+                          prose=st.is_generated(text))
+    new = _context_sysml(activity, entities, system, purpose, found)
+    return st.merge(text, base, new, CONTEXT_FILE)
+
+
+def _check_read_back(activity, model_folder, text, entities, system, purpose):
+    """Refuse when the changed file does not say the context that was asked for."""
+    found = read_model(st.Model(model_folder, {CONTEXT_FILE: text}), activity)
+    record.check_read_back(to_register(entities, system, purpose),
+                           found.register if found else None, "The context")
+
+
+def follow(model_folder, methodology_path, texts):
+    """({file: text}, {old id: new id}) after the stakeholder list changed.
+
+    A person on the list is defined in stakeholders.sysml, one who is only
+    on the context is defined here. When somebody joins or leaves the list,
+    the definition moves and the part here names it where it is.
+    """
+    model = st.Model(model_folder)
+    _mid, activity = load_methodology(Path(methodology_path or DEFAULT_METHODOLOGY))
+    found = read_model(model, activity)
+    if found is None:
+        return {}, {}
+    after = st.Model(model_folder, texts)
+    errors, entities, system, purpose = _read_register(activity, found.register)
+    if errors:
+        return {}, {}
+    old = _defined_elsewhere(model)
+    new = _defined_elsewhere(after)
+    names = [entity["name"] for entity in entities] + ([system["name"]] if system else [])
+    moved = [n for n in names if old.get(n, "") != new.get(n, "")]
+    if not moved:
+        return {}, {}
+    prose = st.is_generated(model.texts[CONTEXT_FILE])
+    _mark_owners(entities, system, old)
+    base = _context_sysml(activity, entities, system, purpose, found, prose=prose)
+    _mark_owners(entities, system, new)
+    wanted = _context_sysml(activity, entities, system, purpose, found, prose=prose)
+    text, _notes = st.merge(model.texts[CONTEXT_FILE], base, wanted, CONTEXT_FILE,
+                            keep_header=True)
+    ids = {_element_id(n, old.get(n, "")): _element_id(n, new.get(n, "")) for n in moved}
+    return {CONTEXT_FILE: text}, ids
+
+
+def descriptions(model_folder, methodology_path=None):
+    """{name: description} of the entities this file describes."""
+    _mid, activity = load_methodology(Path(methodology_path or DEFAULT_METHODOLOGY))
+    found = read_model(st.Model(model_folder), activity)
+    return {e["name"]: e["description"] for e in (found.register["entities"] if found else [])
+            if e.get("description")}
+
+
+def _people_notes(model_folder, methodology_path, entities):
     """People on the context who are not on the stakeholder list (spec 0025).
 
     A person who interacts with the system is a stakeholder, so the context
@@ -343,45 +600,25 @@ def _people_notes(model_folder, entities):
     people = [entity["name"] for entity in entities if entity["kind_id"] == "person"]
     if not people:
         return None
-    path = Path(model_folder) / STAKEHOLDER_REGISTER
-    listed = None
-    if path.is_file():
-        try:
-            data = load_yaml_file(path)
-        except _sa().YamlError:
-            data = None
-        rows = data.get("stakeholders") if isinstance(data, dict) else None
-        if isinstance(rows, list):
-            listed = {
-                row.get("name") for row in rows
-                if isinstance(row, dict) and isinstance(row.get("name"), str)
-            }
-    if listed is None:
+    try:
+        data = _sa().load(model_folder, methodology_path)
+    except (_sa().YamlError, _sa().MethodologyError, ValueError):
+        data = None
+    if data is None:
         return ["There is no stakeholder list yet. Identify stakeholders comes first."]
+    listed = {row.get("name") for row in data.get("stakeholders") or [] if isinstance(row, dict)}
     return [
         f"{name} is on the context and not on the stakeholder list."
         for name in people if name not in listed
     ]
 
 
-def _defined_elsewhere(model_folder):
-    """part def name -> package, from .sysml files other than context.sysml.
-
-    context.sysml is about to be rewritten, so names that exist only there
-    are defined again by this apply.
-    """
+def _defined_elsewhere(model):
+    """part def name -> package, from .sysml files other than context.sysml."""
     found = {}
-    for path in sorted(model_folder.glob("*.sysml"), key=lambda item: item.name):
-        if path.name == "context.sysml":
-            continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except OSError:
-            continue
-        package = _PACKAGE.search(text)
-        package_name = package.group(1) if package else ""
-        for name in _PART_DEF.findall(text):
-            found.setdefault(name, package_name)
+    for file, package, statement in model.definitions("part def"):
+        if file != CONTEXT_FILE:
+            found.setdefault(statement.info.name, package)
     return found
 
 
@@ -391,35 +628,16 @@ def _mark_owners(entities, system, defined):
         system["defined_in"] = defined.get(system["name"]) or ""
     for entity in entities:
         entity["defined_in"] = defined.get(entity["name"]) or ""
-
-
-def _register_template(activity):
-    kinds = ", ".join(item["id"] for item in activity["method"]["kinds"])
-    directions = ", ".join(DIRECTIONS)
-    return (
-        "# Context register for Define the system context.\n"
-        "# Edit this file, then run:\n"
-        "#   python methodology/context_diagram.py apply <model-folder>\n"
-        "#\n"
-        f"# kind is one of: {kinds}\n"
-        f"# direction is optional: {directions}\n"
-        "# name is UpperCamelCase (Surgeon, PowerSupply, OperatingRoom).\n"
-        "# interaction is one short line about what crosses the boundary.\n"
-        "# purpose is one line. A part def already in the model is reused.\n"
-        "# People come from the stakeholder list (process/stakeholders.yaml).\n"
-        "\n"
-        f"system: {SYSTEM_DEFAULT}\n"
-        'purpose: ""\n'
-        "entities: []\n"
-    )
+        if entity["defined_in"]:
+            entity["description"] = ""  # described where it is defined
 
 
 def _read_register(activity, register):
     errors = []
     if not isinstance(register, dict):
-        return ["the register must be a mapping"], [], None, ""
+        return ["the list must be a mapping"], [], None, ""
     kinds = {item["id"]: item for item in activity["method"]["kinds"]}
-    reserved = {BASE_DEF, CONTEXT_DEF, PACKAGE}
+    reserved = {BASE_DEF, CONTEXT_DEF, PACKAGE, FLOW_DEF}
     reserved.update(item["sysml"] for item in kinds.values())
     system_name = register.get("system", SYSTEM_DEFAULT)
     system = {"name": system_name, "defined_in": ""}
@@ -495,6 +713,16 @@ def _read_register(activity, register):
         if interaction and not re.search(r"[A-Za-z]", interaction):
             errors.append(f"{name}.interaction must contain a word")
             interaction = ""
+        description = raw.get("description") or ""
+        if not isinstance(description, str):
+            errors.append(f"{name}.description must be a string")
+            description = ""
+        else:
+            description = " ".join(description.split())
+            try:
+                _reject_doc(description, f"{name}.description")
+            except _sa().MethodologyError as exc:
+                errors.append(str(exc))
         direction = raw.get("direction", None)
         if direction in (None, ""):
             direction = None
@@ -514,6 +742,7 @@ def _read_register(activity, register):
             "kind": kind,
             "interaction": interaction,
             "direction": direction,
+            "description": description,
             "defined_in": "",
         })
     if errors:
@@ -533,7 +762,7 @@ def _exit_rules(activity, entities, system, purpose):
         "has-system": (named, purpose_detail),
         "has-entity": (
             bool(entities),
-            [] if entities else ["The register has no external entities."],
+            [] if entities else ["The context has no external entities."],
         ),
         "each-has-kind": (
             bool(entities) and not unkind,
@@ -593,8 +822,17 @@ def _connection_name(interaction, used):
     return name
 
 
-def _context_sysml(activity, entities, system, purpose):
+def _context_sysml(activity, entities, system, purpose, found=None, prose=False):
+    """The text of context.sysml for a context.
+
+    ``found`` gives the names the file already uses for its parts and
+    connections. ``prose`` gives the text the tool wrote before spec 0113,
+    with the purpose and the direction inside other sentences. It is what a
+    converted file is compared with.
+    """
+    roles = dict(found.roles) if found else {}
     system_name = system["name"] if system else SYSTEM_DEFAULT
+    system_role = roles.get(system_name) or SYSTEM_ROLE
     owns_system = not (system and system.get("defined_in"))
     imports = []
     if system and system.get("defined_in"):
@@ -603,17 +841,16 @@ def _context_sysml(activity, entities, system, purpose):
         package = entity.get("defined_in") or ""
         if package and package not in imports:
             imports.append(package)
-    lines = [
-        f"// {GENERATED_NOTE}",
-        "// SystemContext is the boundary. OperationalContext, written by",
-        "// stakeholder analysis, lists who has a stake. A part def that",
-        "// already exists is reused here and is not defined again.",
-        f"package {PACKAGE} {{",
-    ]
+    lines = [(st.GENERATED if prose else HEADER).rstrip("\n"), f"package {PACKAGE} {{"]
     for package in imports:
         lines.append(f"    private import {package}::*;")
     if imports:
         lines.append("")
+    if not prose and any(entity["direction"] for entity in entities):
+        lines.append(f"    enum def {FLOW_DEF} {{")
+        lines.append("        doc /* Which way an interaction crosses the boundary of the system. */")
+        lines += [f"        enum {name};" for name in FLOWS.values()]
+        lines += ["    }", ""]
     lines.append(f"    abstract part def {BASE_DEF} {{")
     lines.append("        doc /* Something outside the system of interest that interacts with it. */")
     lines.append("    }")
@@ -627,13 +864,14 @@ def _context_sysml(activity, entities, system, purpose):
     for entity in entities:
         if entity.get("defined_in"):
             continue
-        if entity["kind"] is None:
-            super_name = BASE_DEF
+        super_name = entity["kind"]["sysml"] if entity["kind"] else BASE_DEF
+        doc = entity.get("description") or (_entity_doc(entity) if prose else "")
+        if doc:
+            lines.append(f"    part def {entity['name']} :> {super_name} {{")
+            lines.append(f"        doc /* {doc} */")
+            lines.append("    }")
         else:
-            super_name = entity["kind"]["sysml"]
-        lines.append(f"    part def {entity['name']} :> {super_name} {{")
-        lines.append(f"        doc /* {_entity_doc(entity)} */")
-        lines.append("    }")
+            lines.append(f"    part def {entity['name']} :> {super_name};")
         lines.append("")
     if owns_system:
         lines.append(f"    part def {system_name} {{")
@@ -641,27 +879,51 @@ def _context_sysml(activity, entities, system, purpose):
         lines.append("    }")
         lines.append("")
     lines.append(f"    part def {CONTEXT_DEF} {{")
-    lines.append(f"        doc /* {_context_doc(purpose, owns_system)} */")
-    lines.append(f"        part {SYSTEM_ROLE} : {system_name};")
+    if prose:
+        lines.append(f"        doc /* {_context_doc(purpose, owns_system)} */")
+    else:
+        if purpose:
+            lines.append(f"        doc Purpose /* {purpose} */")
+        lines.append(f"        doc /* {BOUNDARY} */")
+    lines.append(f"        part {system_role} : {system_name};")
     for entity in entities:
-        lines.append(f"        part {_role(entity['name'])} : {entity['name']};")
-    used = {SYSTEM_ROLE}
-    used.update(_role(entity["name"]) for entity in entities)
+        types = [entity["name"]]
+        if entity.get("defined_in") and entity["kind"] and not prose:
+            types.append(entity["kind"]["sysml"])
+        role = roles.get(entity["name"]) or _role(entity["name"])
+        lines.append(f"        part {role} : {', '.join(types)};")
+    used = {SYSTEM_ROLE, system_role}
+    used.update(roles.get(e["name"]) or _role(e["name"]) for e in entities)
+    known = {}
+    for entity in entities:
+        name, words = (found.connections if found else {}).get(entity["name"], ("", None))
+        if name and words == entity["interaction"]:
+            known[entity["name"]] = name
+    used.update(known.values())
     connections = []
     for entity in entities:
-        if not entity["interaction"]:
+        if not entity["interaction"] and (prose or not entity["direction"]):
             continue
-        connections.append((entity, _connection_name(entity["interaction"], used)))
+        connections.append((entity, known.get(entity["name"])
+                            or _connection_name(entity["interaction"], used)))
     if connections:
         lines.append("")
     for entity, cname in connections:
-        role = _role(entity["name"])
+        role = roles.get(entity["name"]) or _role(entity["name"])
         if entity["direction"] == "out":
-            left, right = SYSTEM_ROLE, role
+            left, right = system_role, role
         else:
-            left, right = role, SYSTEM_ROLE
+            left, right = role, system_role
         lines.append(f"        connection {cname} connect {left} to {right} {{")
-        lines.append(f"            doc /* {_sentence(entity['interaction'], entity['direction'])} */")
+        if prose:
+            lines.append(
+                f"            doc /* {_sentence(entity['interaction'], entity['direction'])} */")
+        else:
+            if entity["interaction"]:
+                lines.append(f"            doc /* {entity['interaction']} */")
+            if entity["direction"]:
+                lines.append(f"            attribute direction : {FLOW_DEF} = "
+                             f"{FLOW_DEF}::{FLOWS[entity['direction']]};")
         lines.append("        }")
     lines.append("    }")
     lines.append("}")
@@ -687,13 +949,10 @@ def _system_doc(purpose):
 
 
 def _context_doc(purpose, owns_system):
-    boundary = (
-        "The system of interest and the people, systems, and places that interact with it. "
-        "OperationalContext lists who has a stake, including roles that do not cross this boundary."
-    )
+    """The doc of SystemContext as it was before spec 0113."""
     if purpose and not owns_system:
-        return f"{_sentence(purpose)} {boundary}"
-    return boundary
+        return f"{_sentence(purpose)} {BOUNDARY}"
+    return BOUNDARY
 
 
 def _view_text(path, entities, system):
@@ -799,7 +1058,6 @@ def _state(methodology_id, activity, status, system, purpose, entities, rules, w
         "activity": activity["id"],
         "method": activity["method"]["chosen"],
         "status": status,
-        "register": activity["register"],
     }
     if system:
         state["system"] = system["name"]
@@ -830,13 +1088,14 @@ def _state(methodology_id, activity, status, system, purpose, entities, rules, w
 
 def _state_text(state):
     return (
-        "# Written by context_diagram.py. "
-        "Re-run the tool after editing the register.\n"
+        "# Written by context_diagram.py: where the activity stands. "
+        "The context itself is in the SysML model.\n"
         + dump_yaml(state)
     )
 
 
-def _report(activity, status, entities, rules, files, command, missing=False, notes=None):
+def _report(activity, status, entities, rules, files, command, notes=None,
+            removed=(), changes=(), seen=(), conflicts=()):
     lines = [f"{activity['name']} is {status}.", ""]
     summary = activity.get("summary")
     if isinstance(summary, str) and summary:
@@ -853,9 +1112,7 @@ def _report(activity, status, entities, rules, files, command, missing=False, no
             suffix = f" (reuses {where})" if where else ""
             lines.append(f"  {entity['name']} — {kind} — {direction} — {interaction}{suffix}")
         lines.append("")
-    elif missing:
-        lines.append("Register: missing.")
-        lines.append("")
+    lines.extend(record.report_lines(changes, seen, conflicts, removed))
     lines.append("Exit:")
     for rule in rules:
         mark = "met" if rule["met"] else "open"
@@ -880,16 +1137,9 @@ def _report(activity, status, entities, rules, files, command, missing=False, no
             lines.append(f"Wrote {written}.")
         else:
             lines.append(f"apply would write {written}.")
+    lines.extend(record.removed_lines(removed, command))
     lines.append(f"Status: {status}")
     return "\n".join(lines) + "\n"
-
-
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
-        if not text.endswith("\n"):
-            handle.write("\n")
 
 
 def main(argv=None):
@@ -909,8 +1159,15 @@ def main(argv=None):
         default=None,
         help="the activity's method to use; apply records it (default: the recorded one)",
     )
+    parser.add_argument(
+        "--keep",
+        choices=record.KEEP,
+        default=None,
+        help="which one is right when process/context.yaml and the model disagree",
+    )
     args = parser.parse_args(argv)
-    result = execute(args.command, args.model_folder, args.methodology, args.method)
+    result = execute(args.command, args.model_folder, args.methodology, args.method,
+                     keep=args.keep)
     sys.stdout.write(result.report)
     return result.code
 

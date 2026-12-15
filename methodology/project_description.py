@@ -96,8 +96,7 @@ def description(model_folder):
 def write_description(model_folder, text):
     """Set the description where the Overview reads it. Returns the file.
 
-    A project with a system part def written by hand gets the doc of that
-    def (spec 0063). Any other project keeps it in overview.json.
+    A project with a system part def gets the doc of that def (spec 0063). Any other project keeps it in overview.json.
     """
     overview, system_element = _explorer()
     folder = Path(model_folder)
@@ -110,7 +109,7 @@ def write_description(model_folder, text):
             "Say it in one or two sentences."
         )
     name = system_element.name_of(folder)
-    if name and system_element.defined_by_hand(folder, name):
+    if name and system_element.describable(folder, name):
         try:
             return system_element.write_doc(folder, name, text)
         except system_element.SystemError_ as exc:

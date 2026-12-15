@@ -4,15 +4,20 @@ The activity is defined in product-development.yaml (steps, exit rules,
 output paths). A scenario is a use case with steps: who does what, and
 in which order. The team draws it in the explorer
 or through the assistant, and both write standard SysML v2 (spec 0002).
-This script has no register of its own. It reads the model, checks it
-against the exit rules, and on `apply` records the process state. It
-never changes a .sysml file. See specs/0026.
+This script reads them, checks them against the exit rules, and on `apply`
+records the process state. It never changes a use case. See specs/0026.
 
-The second method, life-cycle-concepts (spec 0076), adds a register,
-process/life_cycle_concepts.yaml: the life cycle stages and the scenarios
-of each, a usability note for each person who does a step, the
-constraints on the solution, and the operational concept. The script
-checks the register against the model; `apply` rewrites only the state.
+The second method, life-cycle-concepts (spec 0076), adds life_cycle.sysml:
+the life cycle stages and the scenarios of each, a usability note for each
+person who does a step, the constraints on the solution, and the operational
+concept. The script reads them from the model, also after an edit by hand
+(spec 0113). `apply` with a changed list changes the file in place and
+keeps everything else in it.
+
+A project from before spec 0113 has that list in
+process/life_cycle_concepts.yaml. The first `apply` moves it into the model
+and deletes the file. When both say something and disagree, nothing is
+written until the team picks one: `--keep register` or `--keep model`.
 
 `apply` also writes the views the team looks at: one activity view per use
 case (spec 0029), and views/use-cases.json, every use case with who takes
@@ -32,6 +37,12 @@ import re
 import sys
 from pathlib import Path
 
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.append(_HERE)
+import model_record as record  # noqa: E402
+import sysml_text as st  # noqa: E402
+
 ACTIVITY_ID = "define-operational-scenarios"
 DEFAULT_METHODOLOGY = Path(__file__).resolve().parent / "product-development.yaml"
 EXIT_IDS = ("has-scenario", "each-step-has-performer", "steps-are-ordered")
@@ -42,8 +53,22 @@ LIFE_CYCLE_EXIT_IDS = (
 )
 KNOWN_EXIT = EXIT_IDS + LIFE_CYCLE_EXIT_IDS
 REGISTER_KEYS = ("stages", "usability", "constraints", "no_constraints", "operational_concept")
-STAKEHOLDER_REGISTER = "process/stakeholders.yaml"
-CONTEXT_REGISTER = "process/context.yaml"
+LIFE_CYCLE_FILE = "life_cycle.sysml"
+PACKAGE = "LifeCycle"
+CONCEPT_DOC = "OperationalConcept"
+NO_CONSTRAINTS_DOC = "NoConstraints"
+# The stage is a text: `transition` is a word of the language, so the
+# stages cannot be the names of an enumeration.
+STAGE_DEF = "StageScenario"
+NOT_RELEVANT_DEF = "StageNotRelevant"
+USABILITY_DEF = "Usability"
+CONSTRAINT_DEF = "SolutionConstraint"
+HEADER = (
+    "// The life cycle of the system: its stages and their scenarios, what each\n"
+    "// person must know, the constraints on the solution, and the operational\n"
+    "// concept. The activity Define operational scenarios reads and changes this\n"
+    "// file in place. Edits by hand are kept.\n"
+)
 # The overview of the use cases and who takes part (spec 0111)
 USE_CASES_VIEW = "use-cases"
 USE_CASES_NAME = "Use cases"
@@ -55,13 +80,15 @@ USE_CASES_DESCRIPTION = (
 PEOPLE_X, CASES_X, VIEW_TOP, VIEW_ROW = 40, 480, 40, 160
 
 _SA = None
+_CONTEXT = None
 
 
 class Result:
-    def __init__(self, code, report, files):
+    def __init__(self, code, report, files, removed=None):
         self.code = code
         self.report = report
-        self.files = files
+        self.files = files  # list of (relative Path, text) to write on apply
+        self.removed = removed or []  # relative Paths to delete on apply
 
 
 def _sa():
@@ -76,6 +103,18 @@ def _sa():
         spec.loader.exec_module(module)
         _SA = module
     return _SA
+
+
+def _context_tool():
+    """The context is read by the activity that writes it."""
+    global _CONTEXT
+    if _CONTEXT is None:
+        path = Path(__file__).resolve().parent / "context_diagram.py"
+        spec = importlib.util.spec_from_file_location("context_for_scenarios", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _CONTEXT = module
+    return _CONTEXT
 
 
 def load_yaml_file(path):
@@ -161,11 +200,14 @@ def _require_activity(activity, path):
         _relative_path(register, "register")
 
 
-def execute(command, model_folder, methodology_path=None, method=None):
-    """Run `check` or `apply`. `apply` writes the process state; `check` does not.
+def execute(command, model_folder, methodology_path=None, method=None,
+            register=None, keep=None):
+    """Run `check` or `apply`. `apply` writes Result.files; `check` does not.
 
     `method` picks one of the activity's methods; None keeps the recorded
-    one (spec 0027).
+    one (spec 0027). `register` is the life cycle list as it should be;
+    None keeps what the model says. `keep` says which one is right when a
+    project still has a register that disagrees with the model (spec 0113).
     """
     if command not in ("check", "apply"):
         raise _sa().MethodologyError(f"unknown command '{command}'")
@@ -178,13 +220,23 @@ def execute(command, model_folder, methodology_path=None, method=None):
         _sa().choose_method(
             activity, methodology_path, model_folder, method, KNOWN_EXIT
         )
-        result = _analyse(model_folder, methodology_id, activity, command)
-    except (_sa().YamlError, _sa().MethodologyError) as exc:
+        result = _analyse(model_folder, methodology_id, activity, command, register, keep)
+    except st.SysmlTextError as exc:
+        return Result(1, f"{exc}\nNothing was changed.\n", [])
+    except (_sa().YamlError, _sa().MethodologyError, ValueError) as exc:
         return Result(1, f"{exc}\n", [])
     if command == "apply":
-        for relative, text in result.files:
-            _write(model_folder / relative, text)
+        record.write(model_folder, result.files, result.removed)
     return result
+
+
+def load(model_folder, methodology_path=None, keep=None):
+    """The life cycle concepts as a mapping, or None before there are any (spec 0113)."""
+    model_folder = Path(model_folder)
+    _mid, activity = load_methodology(Path(methodology_path or DEFAULT_METHODOLOGY))
+    current, _conflicts, _found, _rel = _current(
+        model_folder, activity, _scenarios(model_folder), keep)
+    return current
 
 
 def _parse_models():
@@ -272,12 +324,20 @@ def _use_cases(model):
 
 
 def _stakeholder_register(model_folder):
-    path = model_folder / STAKEHOLDER_REGISTER
-    if not path.is_file():
-        return {}
+    """The stakeholder list, or {} when there is none to read."""
     try:
-        data = load_yaml_file(path)
-    except _sa().YamlError:
+        data = _sa().load(model_folder)
+    except (_sa().YamlError, _sa().MethodologyError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _context_register(model_folder):
+    """The context, or {} when there is none to read."""
+    tool = _context_tool()
+    try:
+        data = tool.load(model_folder)
+    except (tool._sa().YamlError, tool._sa().MethodologyError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -328,15 +388,9 @@ def _known_names(model_folder):
     """Names on the stakeholder list and on the context, or None when neither exists."""
     names = set()
     found = False
-    for relative, key in ((STAKEHOLDER_REGISTER, "stakeholders"), (CONTEXT_REGISTER, "entities")):
-        path = model_folder / relative
-        if not path.is_file():
-            continue
-        try:
-            data = load_yaml_file(path)
-        except _sa().YamlError:
-            continue
-        if not isinstance(data, dict):
+    for data, key in ((_stakeholder_register(model_folder), "stakeholders"),
+                      (_context_register(model_folder), "entities")):
+        if not data:
             continue
         found = True
         if isinstance(data.get("system"), str):
@@ -384,11 +438,11 @@ def validate_register(register, model_folder, methodology_path=None):
 
 def _register_errors(register, activity, scenarios):
     if not isinstance(register, dict):
-        return ["The life cycle register must be a mapping."]
+        return ["The life cycle list must be a mapping."]
     errors = []
     for key in register:
         if key not in REGISTER_KEYS:
-            errors.append(f"Unknown entry '{key}'. The register holds {', '.join(REGISTER_KEYS)}.")
+            errors.append(f"Unknown entry '{key}'. The list holds {', '.join(REGISTER_KEYS)}.")
     stage_ids = [stage_id for stage_id, _label in _stage_ids(activity)]
     names = {item["name"] for item in scenarios}
     people = {who for item in scenarios for who in item["performer"].values()}
@@ -466,47 +520,193 @@ def _register_errors(register, activity, scenarios):
                 if key not in ("text", "source"):
                     errors.append(f"Unknown entry '{key}' in the constraint '{row['text']}'.")
         if constraints and _text(register.get("no_constraints")):
-            errors.append("The register lists constraints and says there are none. Give one of them.")
+            errors.append("The list has constraints and says there are none. Give one of them.")
     for key in ("no_constraints", "operational_concept"):
         if register.get(key) is not None and not isinstance(register.get(key), str):
             errors.append(f"{key} must be text.")
+        elif "/*" in _text(register.get(key)) or "*/" in _text(register.get(key)):
+            errors.append(f"{key} cannot contain a comment delimiter.")
     return errors
 
 
-def _read_register(model_folder, activity):
-    """The life cycle register, or None when the file does not exist."""
-    relative = activity.get("register")
-    if not isinstance(relative, str):
-        return None
-    path = Path(model_folder) / _relative_path(relative, "register")
-    if not path.is_file():
-        return None
-    data = load_yaml_file(path)
-    return {} if data is None else data
+def _current(model_folder, activity, scenarios, keep=None):
+    """(the list to go on with, conflict lines, what the model says, register path)."""
+    model = st.Model(model_folder)
+    found = read_model(model)
+    relative = _relative_path(
+        activity.get("register") or "process/life_cycle_concepts.yaml", "register")
+
+    def load_register(path):
+        data = load_yaml_file(path)
+        return {} if data is None else data
+
+    def expected(register):
+        # The old tool wrote none of it, so the model holds the whole list
+        # or something else.
+        if _register_errors(register, activity, scenarios):
+            return None
+        text = _life_cycle_sysml(model, register, scenarios)
+        return read_model(st.Model(model_folder, {LIFE_CYCLE_FILE: text})).register
+
+    current, conflicts, legacy = record.resolve(
+        model_folder, relative, load_register, found, expected, keep)
+    return current, conflicts, found, legacy
 
 
-def _is_person(who, model_folder):
-    """A performer is a person unless the context says it is the system,
-    an external system, or an environment."""
-    path = Path(model_folder) / CONTEXT_REGISTER
-    if path.is_file():
-        try:
-            data = load_yaml_file(path)
-        except _sa().YamlError:
-            data = None
-        if isinstance(data, dict):
-            if data.get("system") == who:
-                return False
-            for row in data.get("entities") or []:
-                if isinstance(row, dict) and row.get("name") == who:
-                    return row.get("kind") == "person"
-    return True
+class Found:
+    """The life cycle concepts as the model has them."""
+
+    def __init__(self, register, notes):
+        self.register = register
+        self.notes = notes
+
+
+def read_model(model):
+    """What life_cycle.sysml says as a Found, or None without the package."""
+    document = model.document(LIFE_CYCLE_FILE)
+    package = document.package(PACKAGE) if document else None
+    if package is None:
+        return None
+    stages, usability, constraints, notes = [], [], [], []
+    by_stage = {}
+    for statement in package.children or []:
+        info = statement.info
+        if info.keyword != "metadata" or not info.types:
+            continue
+        kind = st.last(info.types[0])
+        if kind not in (STAGE_DEF, NOT_RELEVANT_DEF, USABILITY_DEF, CONSTRAINT_DEF):
+            continue
+        said = {child.info.said_name: st.text_value(child.info) or ""
+                for child in statement.children or []}
+        about = [st.last(name) for name in info.about]
+        if kind in (STAGE_DEF, NOT_RELEVANT_DEF):
+            row = by_stage.get(said.get("stage"))
+            if row is None:
+                row = by_stage[said.get("stage")] = {"stage": said.get("stage")}
+                stages.append(row)
+            if kind == STAGE_DEF:
+                names = about + [name for name in [said.get("scenario")] if name]
+                row["scenarios"] = row.get("scenarios", []) + names
+            else:
+                row["not_relevant"] = said.get("reason")
+        elif kind == USABILITY_DEF:
+            for who in about + [name for name in [said.get("performer")] if name]:
+                usability.append({"performer": who, "skills": said.get("skills"),
+                                  "pitfalls": said.get("pitfalls")})
+        else:
+            constraints.append({"text": said.get("text"), "source": said.get("source")})
+    texts = st.docs(package)
+    register = {"stages": stages, "usability": usability, "constraints": constraints,
+                "no_constraints": texts.get(NO_CONSTRAINTS_DOC, ""),
+                "operational_concept": texts.get(CONCEPT_DOC, "")}
+    for file, problem in model.unreadable.items():
+        notes.append(f"{file} was not read: {problem}")
+    return Found(record.clean(register), notes)
+
+
+def _life_cycle_sysml(model, register, scenarios):
+    """The text of life_cycle.sysml."""
+    cases = {item["name"]: item["owner"] for item in scenarios
+             if item["owner"] and "::sub::" not in item["owner"]}
+    people = {}
+    for what in ("part def", "item def"):
+        for _file, package, statement in model.definitions(what):
+            people.setdefault(statement.info.name, package)
+    imports, body = [], []
+
+    def need(package):
+        line = f"    private import {st.spell(package)}::*;"
+        if package and package != PACKAGE and line not in imports:
+            imports.append(line)
+
+    def note(kind, about, values):
+        target = " about " + ", ".join(st.spell(name) for name in about) if about else ""
+        said = " ".join(f"{name} = {st.quote(text)};" for name, text in values if text)
+        body.append(f"    @{kind}{target} {{ {said} }}")
+
+    def define(kind, doc, names):
+        attributes = "".join(f"        attribute {name} : String;\n" for name in names)
+        return [f"    metadata def {kind} {{\n        doc /* {doc} */\n{attributes}    }}", ""]
+
+    register = record.clean(register)
+    stages, defs = register.get("stages") or [], []
+    extra = set()  # what the model has no element for is named in words
+    for row in stages:
+        if row.get("not_relevant"):
+            note(NOT_RELEVANT_DEF, [], [("stage", row["stage"]), ("reason", row["not_relevant"])])
+            continue
+        named = []
+        for name in row.get("scenarios") or []:
+            owner = cases.get(name)
+            if owner:
+                need(owner.rpartition("::")[0])
+                named.append(owner.rpartition("::")[2])
+            else:
+                extra.add("scenario")
+        if named:
+            note(STAGE_DEF, named, [("stage", row["stage"])])
+        for name in row.get("scenarios") or []:
+            if name not in cases:
+                note(STAGE_DEF, [], [("stage", row["stage"]), ("scenario", name)])
+    for row in register.get("usability") or []:
+        known = people.get(row["performer"])
+        if known is not None:
+            need(known)
+        else:
+            extra.add("performer")
+        note(USABILITY_DEF, [row["performer"]] if known is not None else [],
+             [("performer", row["performer"] if known is None else ""),
+              ("skills", row.get("skills")), ("pitfalls", row.get("pitfalls"))])
+    for row in register.get("constraints") or []:
+        note(CONSTRAINT_DEF, [], [("text", row.get("text")), ("source", row.get("source"))])
+    if any(not row.get("not_relevant") for row in stages):
+        defs += define(STAGE_DEF, "The scenarios of one stage of the life cycle.",
+                       ["stage"] + (["scenario"] if "scenario" in extra else []))
+    if any(row.get("not_relevant") for row in stages):
+        defs += define(NOT_RELEVANT_DEF, "A stage that does not concern the system, and why.",
+                       ["stage", "reason"])
+    if register.get("usability"):
+        defs += define(USABILITY_DEF, "What a person must know or be able to do to use the "
+                       "system, and what is easy to get wrong.",
+                       (["performer"] if "performer" in extra else []) + ["skills", "pitfalls"])
+    if register.get("constraints"):
+        defs += define(CONSTRAINT_DEF, "A limit on the solution that somebody outside the team "
+                       "sets.", ["text", "source"])
+    if defs:
+        imports.insert(0, "    private import ScalarValues::*;")
+    docs = [f"    doc {name} /* {register[key]} */"
+            for name, key in ((CONCEPT_DOC, "operational_concept"),
+                              (NO_CONSTRAINTS_DOC, "no_constraints")) if register.get(key)]
+    lines = [HEADER.rstrip("\n"), f"package {PACKAGE} {{"]
+    for block in (imports, docs):
+        if block:
+            lines += block + [""]
+    lines += defs + body
+    if lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines + ["}", ""])
+
+
+def _merged(model, found, register, scenarios):
+    """(the new text of life_cycle.sysml, notes): what differs from the model, in place."""
+    text = model.texts.get(LIFE_CYCLE_FILE)
+    new = _life_cycle_sysml(model, register, scenarios)
+    base = new if found is None else _life_cycle_sysml(model, found.register, scenarios)
+    return st.merge(text, base, new, LIFE_CYCLE_FILE)
+
+
+def _not_people(model_folder):
+    """The names on the context that are the system, an external system or a place."""
+    data = _context_register(model_folder)
+    names = {row.get("name") for row in data.get("entities") or []
+             if isinstance(row, dict) and row.get("kind") != "person"}
+    return names | {data.get("system")}
 
 
 def _life_cycle_rules(activity, scenarios, register, model_folder):
     """Met and detail of the four rules of life-cycle-concepts (spec 0076)."""
     if register is None:
-        missing = [f"{activity.get('register')} does not exist yet."]
+        missing = ["The life cycle concepts are not in the model yet."]
         return {rule_id: (False, missing) for rule_id in LIFE_CYCLE_EXIT_IDS}
     with_steps = {item["name"] for item in scenarios if item["steps"]}
     by_stage = {
@@ -528,9 +728,10 @@ def _life_cycle_rules(activity, scenarios, register, model_folder):
     }
     usability_detail = []
     people = 0
+    others = _not_people(model_folder)
     for item in scenarios:
         for who in item["performer"].values():
-            if not _is_person(who, model_folder):
+            if who in others:
                 continue
             people += 1
             line = f"{who} has no note on what they must know or be able to do."
@@ -548,31 +749,54 @@ def _life_cycle_rules(activity, scenarios, register, model_folder):
         "each-stage-considered": (not stage_detail, stage_detail),
         "each-person-has-usability": (not usability_detail, usability_detail),
         "constraints-listed": (listed, [] if listed else [
-            "No constraint is listed, and the register does not say there are none."]),
+            "No constraint is listed, and the list does not say there are none."]),
         "has-operational-concept": (has_concept, [] if has_concept else [
             "The operational concept is not written yet."]),
     }
 
 
-def _analyse(model_folder, methodology_id, activity, command):
+# Every field a list before spec 0113 could have
+REGISTER_FIELDS = REGISTER_KEYS + (
+    "stage", "scenarios", "not_relevant", "performer", "skills", "pitfalls", "text", "source")
+
+
+def _analyse(model_folder, methodology_id, activity, command, register=None, keep=None):
     model = _read_model(model_folder)
     scenarios = _scenarios_in(model)
-    register = _read_register(model_folder, activity)
-    if register is not None:
-        errors = _register_errors(register, activity, scenarios)
+    current, conflicts, found, register_rel = _current(model_folder, activity, scenarios, keep)
+    if conflicts and keep is None and command == "apply":
+        return Result(1, record.Conflict(register_rel.as_posix(), conflicts)
+                      .report(activity["name"]), [])
+    desired = current if register is None else register
+    if desired is not None:
+        errors = _register_errors(desired, activity, scenarios)
         if errors:
-            raise _sa().MethodologyError(
-                f"{activity.get('register')} is not valid:\n"
-                + "\n".join(f"- {error}" for error in errors))
-    rules = _exit_rules(activity, scenarios, register, model_folder)
+            return Result(1, "\n".join(
+                ["The life cycle concepts are not valid:", *(f"- {error}" for error in errors),
+                 "Nothing was changed."]) + "\n", [])
+    files, changes = [], []
+    removed = [register_rel] if register_rel is not None else []
+    seen = list(found.notes) if found else []
+    seen += record.unknown_fields(model_folder, register_rel, load_yaml_file, REGISTER_FIELDS)
+    if desired is not None and (found is not None or record.clean(desired)):
+        text_model = st.Model(model_folder)
+        text, more = _merged(text_model, found, desired, scenarios)
+        seen += more
+        after = read_model(st.Model(model_folder, {LIFE_CYCLE_FILE: text}))
+        record.check_read_back(desired, after.register if after else None,
+                               "The life cycle concepts")
+        if text != text_model.texts.get(LIFE_CYCLE_FILE):
+            files.append((Path(LIFE_CYCLE_FILE), text))
+        changes = record.change_lines(found.register if found else None, desired)
+    rules = _exit_rules(activity, scenarios, desired, model_folder)
     status = "done" if all(rule["met"] for rule in rules) else "open"
     notes = _performer_notes(model_folder, scenarios)
     part_notes = _participation_notes(model_folder, model, scenarios)
     state_rel = _relative_path(activity["outputs"]["state"], "outputs.state")
-    files = [(state_rel, _state_text(_state(
+    files.append((state_rel, _state_text(_state(
         methodology_id, activity, status, scenarios, rules,
-        (notes or []) + part_notes, register,
-    )))]
+        (notes or []) + part_notes, desired,
+    ))))
     new_views = _missing_views(model_folder, scenarios)
     overview = _use_cases_view(model_folder, model)
     # The chat opens the first view named here. While the team lists the
@@ -582,10 +806,13 @@ def _analyse(model_folder, methodology_id, activity, command):
         files.extend(new_views + overview)
     else:
         files.extend(overview + new_views)
+    seen += record.dangling(model_folder, files, removed)
     report = _report(activity, status, scenarios, rules, notes, files, command,
-                     register, part_notes)
+                     desired, part_notes, about=record.report_lines(
+                         changes, seen, conflicts if command == "check" else [], removed),
+                     removed=removed)
     code = 0 if status == "done" else 2
-    return Result(code, report, files)
+    return Result(code, report, files, removed)
 
 
 def _view_slug(name, existing):
@@ -769,7 +996,7 @@ def _exit_rules(activity, scenarios, register=None, model_folder=None):
 def _performer_notes(model_folder, scenarios):
     """Performers that are neither on the stakeholder list nor on the context.
 
-    Returns None when the folder has neither register, so the report does
+    Returns None when the folder has neither list, so the report does
     not suggest a list that does not exist.
     """
     known = _known_names(model_folder)
@@ -788,7 +1015,7 @@ def _performer_notes(model_folder, scenarios):
 
 
 def _life_cycle_summary(activity, register):
-    """The register in a few lines of the state file (spec 0076)."""
+    """The concepts in a few lines of the state file (spec 0076)."""
     stages = {}
     for row in register.get("stages") or []:
         if not isinstance(row, dict):
@@ -853,7 +1080,7 @@ def _state_text(state):
 
 
 def _life_cycle_lines(activity, register):
-    """The register as the report shows it (spec 0076)."""
+    """The concepts as the report shows them (spec 0076)."""
     lines = ["Life cycle concepts:"]
     by_stage = {
         row.get("stage"): row for row in register.get("stages") or []
@@ -887,13 +1114,14 @@ def _life_cycle_lines(activity, register):
 
 
 def _report(activity, status, scenarios, rules, notes, files, command,
-            register=None, part_notes=()):
+            register=None, part_notes=(), about=(), removed=()):
     lines = [f"{activity['name']} is {status}.", ""]
     summary = activity.get("summary")
     if isinstance(summary, str) and summary:
         lines.append(summary)
         lines.append("")
     lines.extend(_sa().method_lines(activity, command))
+    lines.extend(about)
     if scenarios:
         lines.append(f"Scenarios: {len(scenarios)}")
         for item in scenarios:
@@ -935,16 +1163,9 @@ def _report(activity, status, scenarios, rules, notes, files, command,
             lines.append(f"Wrote {written}.")
         else:
             lines.append(f"apply would write {written}.")
+    lines.extend(record.removed_lines(removed, command))
     lines.append(f"Status: {status}")
     return "\n".join(lines) + "\n"
-
-
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
-        if not text.endswith("\n"):
-            handle.write("\n")
 
 
 def main(argv=None):
@@ -964,8 +1185,15 @@ def main(argv=None):
         default=None,
         help="the activity's method to use; apply records it (default: the recorded one)",
     )
+    parser.add_argument(
+        "--keep",
+        choices=record.KEEP,
+        default=None,
+        help="which one is right when process/life_cycle_concepts.yaml and the model disagree",
+    )
     args = parser.parse_args(argv)
-    result = execute(args.command, args.model_folder, args.methodology, args.method)
+    result = execute(args.command, args.model_folder, args.methodology, args.method,
+                     keep=args.keep)
     sys.stdout.write(result.report)
     return result.code
 

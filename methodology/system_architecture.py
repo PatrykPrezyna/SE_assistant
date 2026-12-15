@@ -1,34 +1,37 @@
-"""Decomposition and interfaces: check a register and write the SysML it implies.
+"""Decomposition and interfaces: read them from the model and write them to it.
 
-Two activities share this script and one register, process/architecture.yaml
-(spec 0026). Both are defined in product-development.yaml:
+Two activities share this script and architecture.sysml (specs 0026 and
+0113). Both are defined in product-development.yaml:
 
     decompose-the-system     subsystems and components   (--activity decomposition)
     define-the-interfaces    what they exchange          (--activity interfaces)
 
-The register lists the system's subsystems; each subsystem lists its
-components, which may list components of their own (spec 0069). A
-subsystem is a "chunk" in Ulrich and Eppinger's method; in this file a
-"chunk" is any subsystem or component, flattened into one list with a
-parent. Registers written before spec 0069 (`chunks:` with `elements:`)
-are still read.
+The list has the system's subsystems; each subsystem lists its components,
+which may list components of their own (spec 0069). A subsystem is a
+"chunk" in Ulrich and Eppinger's method; in this file a "chunk" is any
+subsystem or component, flattened into one list with a parent.
 
-The team fills in the register in a model folder. This script does not
-invent a subsystem, a component, or an interface. It checks the register against the exit
-rules of the chosen activity and, on `apply`, writes architecture.sysml,
-that activity's view, and its process state.
+The script reads the list from architecture.sysml, also after an edit by
+hand, and checks it against the exit rules of the chosen activity. `apply`
+with a changed list changes the file in place and keeps everything else in
+it. It does not invent a subsystem, a component, or an interface.
 
     python methodology/system_architecture.py check <model-folder>
     python methodology/system_architecture.py apply <model-folder>
     python methodology/system_architecture.py apply <model-folder> --activity interfaces
 
-Exit codes: 0 when every exit rule is met, 2 when the activity is still
-open, 1 when the register or the methodology file is malformed.
+A project from before spec 0113 has the list in process/architecture.yaml
+as well. The first `apply` moves what only that file has into the model and
+deletes it. When the two disagree, nothing is written until the team picks
+one: `--keep register` or `--keep model`.
 
-An interface between two parts of the system is written as a SysML
-connection. An interface between a part and something outside the system
-is kept in the part's text and in the process state, and is not drawn as a connection:
-the outside thing is part of the context, not of the system.
+Exit codes: 0 when every exit rule is met, 2 when the activity is still
+open, 1 when the list, the model or the methodology file cannot be used.
+
+An interface between two parts of the system is a connection in
+<System>Architecture. An interface between a part and something outside the
+system is a connection in <System>InContext, which is the SystemContext of
+context.sysml with the architecture in the place of the system.
 """
 
 import argparse
@@ -39,6 +42,12 @@ import re
 import sys
 from pathlib import Path
 
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.append(_HERE)
+import model_record as record  # noqa: E402
+import sysml_text as st  # noqa: E402
+
 DECOMPOSITION_ID = "decompose-the-system"
 INTERFACES_ID = "define-the-interfaces"
 PHASES = ("decomposition", "interfaces")
@@ -47,7 +56,11 @@ SYSTEM_DEFAULT = "SystemOfInterest"
 PACKAGE = "Architecture"
 OUTPUT_FILE = "architecture.sysml"
 ARCHITECTURE_SUFFIX = "Architecture"
-CONTEXT_REGISTER = "process/context.yaml"
+IN_CONTEXT_SUFFIX = "InContext"
+KIND_DEF = "InterfaceKind"
+NOT_MODELED = "NotModeledYet"  # doc: a component that is only a word
+NOT_FOUND = "CoversUnknown"  # doc: the id of a requirement the model does not have
+NO_ENTITIES = "NoExternalEntities"  # doc: the team says nothing is outside
 REQUIREMENTS_FILE = "system_requirements.sysml"
 
 IDENT = re.compile(r"^[A-Z][A-Za-z0-9]*$")
@@ -56,9 +69,10 @@ INTERFACES_EXIT_IDS = ("each-subsystem-connected", "each-context-interaction-ass
 KINDS = ("material", "energy", "signal", "mechanical")
 MIN_CHUNKS = 2
 
-GENERATED_NOTE = (
-    "Generated from process/architecture.yaml by system_architecture.py. "
-    "Edit the register and run the tool again. Hand edits to this file are overwritten."
+HEADER = (
+    "// The parts of the system and what they exchange. The activities Decompose\n"
+    "// the system and Define the interfaces read and change this file in place.\n"
+    "// Edits by hand are kept.\n"
 )
 
 VIEW_NAMES = {"decomposition": "Decomposition", "interfaces": "Interconnections"}
@@ -76,23 +90,16 @@ COLUMN = 260
 LEFT = 60
 TOP = 60
 
-_PART_DEF = re.compile(r"(?m)^[ \t]*part def ([A-Z][A-Za-z0-9]*)\b")
-_PACKAGE = re.compile(r"(?m)^[ \t]*package\s+(\w+)\b")
-# Any other named definition, and a requirement usage such as a need:
-# `requirement def X`, `use case def X`, `requirement <'NEED-6'> X : ...`.
-_OTHER_NAME = re.compile(
-    r"(?m)^[ \t]*(?:abstract[ \t]+)?((?:[a-z]+[ \t]+)*?[a-z]+[ \t]+def|requirement)"
-    r"[ \t]+(?:<'[^']*'>[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)\b")
-_REQUIREMENT = re.compile(r"requirement\s+<'([^']+)'>\s+([A-Z][A-Za-z0-9]*)\b")
-
 _SA = None
+_CONTEXT = None
 
 
 class Result:
-    def __init__(self, code, report, files):
+    def __init__(self, code, report, files, removed=None):
         self.code = code
         self.report = report
-        self.files = files
+        self.files = files  # list of (relative Path, text) to write on apply
+        self.removed = removed or []  # relative Paths to delete on apply
 
 
 def _sa():
@@ -107,6 +114,18 @@ def _sa():
         spec.loader.exec_module(module)
         _SA = module
     return _SA
+
+
+def _context_tool():
+    """The context is read by the activity that writes it."""
+    global _CONTEXT
+    if _CONTEXT is None:
+        path = Path(__file__).resolve().parent / "context_diagram.py"
+        spec = importlib.util.spec_from_file_location("context_for_architecture", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _CONTEXT = module
+    return _CONTEXT
 
 
 def load_yaml(text):
@@ -235,109 +254,93 @@ def _require_activity(activity, expected, path):
 # ---------------------------------------------------------------- what the folder already has
 
 
-def _defined_elsewhere(model_folder, own_file):
-    """part def name -> package, from the .sysml files this script does not write."""
-    found = {}
-    for path in sorted(model_folder.glob("*.sysml"), key=lambda item: item.name):
-        if path.name == own_file:
-            continue
+class Facts:
+    """What the other files of the model say that the architecture uses."""
+
+    def __init__(self, model_folder):
+        self.folder = Path(model_folder)
+        self.model = st.Model(self.folder)
+        # part def name -> package, from the files this script does not write
+        self.defined = {}
+        for file, package, statement in self.model.definitions("part def"):
+            if file != OUTPUT_FILE:
+                self.defined.setdefault(statement.info.name, package)
+        self.others = self._other_names()
+        self.requirements, self.requirements_package = self._requirements()
+        self.context_system, self.entities, self.roles, self.system_role = self._context()
+        self.system = self._system()
+
+    def _other_names(self):
+        """Every other named element -> "a kind in package X".
+
+        A chunk must not take one of these names: the explorer would find
+        two elements with one name, and a reference (a need a requirement
+        is derived from) could resolve to the chunk.
+        """
+        found = {}
+        for file, document in self.model.documents():
+            if file == OUTPUT_FILE:
+                continue
+            for package in document.packages():
+                for child in st.nested(package):
+                    info = child.info
+                    named = info.is_def and info.keyword != "part" or info.keyword == "requirement"
+                    if named and info.name:
+                        found.setdefault(
+                            info.name, f"a {info.what} in package {child.parent.info.name}")
+        return found
+
+    def _requirements(self):
+        """({id: name} or None without the file, the package of the file or None)."""
+        if REQUIREMENTS_FILE not in self.model:
+            return None, None
+        found, name = {}, None
+        for package in self.model.document(REQUIREMENTS_FILE).packages():
+            name = name or package.info.name
+            for child in st.nested(package):
+                if child.info.what == "requirement" and child.info.short:
+                    found[child.info.short] = child.info.name
+        return found, name
+
+    def _context(self):
+        """(system, {entity: interaction} or None, {entity: its part}, the part of the system)."""
+        tool = _context_tool()
         try:
-            text = path.read_text(encoding="utf-8")
-        except OSError:
-            continue
-        package = _PACKAGE.search(text)
-        package_name = package.group(1) if package else ""
-        for name in _PART_DEF.findall(text):
-            found.setdefault(name, package_name)
-    return found
+            data = tool.load(self.folder)
+            _mid, activity = tool.load_methodology(DEFAULT_METHODOLOGY)
+            found = tool.read_model(self.model, activity)
+        except (_sa().YamlError, _sa().MethodologyError, tool._sa().YamlError,
+                tool._sa().MethodologyError, ValueError):
+            return None, None, {}, None
+        if not isinstance(data, dict):
+            return None, None, {}, None
+        entities = {}
+        for row in data.get("entities") or []:
+            if isinstance(row, dict) and isinstance(row.get("name"), str):
+                interaction = row.get("interaction")
+                entities[row["name"]] = interaction if isinstance(interaction, str) else ""
+        system = data.get("system") if isinstance(data.get("system"), str) else None
+        roles = dict(found.roles) if found else {}
+        return system, entities, roles, roles.get(system)
 
-
-def _names_elsewhere(model_folder, own_file):
-    """Every other named element -> "kind in package", from files this script does not write.
-
-    A chunk must not take one of these names: the explorer would find two
-    elements with one name, and a reference (a need a requirement is
-    derived from) could resolve to the chunk.
-    """
-    found = {}
-    for path in sorted(model_folder.glob("*.sysml"), key=lambda item: item.name):
-        if path.name == own_file:
-            continue
+    def _system(self):
+        if self.context_system and IDENT.fullmatch(self.context_system):
+            return self.context_system
         try:
-            text = path.read_text(encoding="utf-8")
-        except OSError:
-            continue
-        package = _PACKAGE.search(text)
-        package_name = package.group(1) if package else ""
-        for kind, name in _OTHER_NAME.findall(text):
-            kind = " ".join(kind.split())
-            found.setdefault(name, f"a {kind} in package {package_name or 'another file'}")
-    return found
-
-
-def _context(model_folder):
-    """(system, {entity name: interaction}) from the context register, or (None, None)."""
-    path = model_folder / CONTEXT_REGISTER
-    if not path.is_file():
-        return None, None
-    try:
-        data = load_yaml_file(path)
-    except _sa().YamlError:
-        return None, None
-    if not isinstance(data, dict):
-        return None, None
-    entities = {}
-    for row in data.get("entities") or []:
-        if isinstance(row, dict) and isinstance(row.get("name"), str):
-            interaction = row.get("interaction")
-            entities[row["name"]] = interaction if isinstance(interaction, str) else ""
-    system = data.get("system") if isinstance(data.get("system"), str) else None
-    return system, entities
-
-
-def _requirement_ids(model_folder):
-    """Requirement ids in system_requirements.sysml, or None when it does not exist."""
-    path = model_folder / REQUIREMENTS_FILE
-    if not path.is_file():
-        return None
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return None
-    stripped = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-    stripped = re.sub(r"//[^\n]*", "", stripped)
-    return [match.group(1) for match in _REQUIREMENT.finditer(stripped)]
-
-
-def _requirements_package(model_folder):
-    """The package system_requirements.sysml declares, or None."""
-    path = model_folder / REQUIREMENTS_FILE
-    if not path.is_file():
-        return None
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return None
-    stripped = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-    stripped = re.sub(r"//[^\n]*", "", stripped)
-    match = _PACKAGE.search(stripped)
-    return match.group(1) if match else None
-
-
-def _system_fallback(model_folder):
-    system, _entities = _context(model_folder)
-    if system and IDENT.fullmatch(system):
-        return system
-    path = model_folder / "process" / "stakeholders.yaml"
-    if path.is_file():
-        try:
-            data = load_yaml_file(path)
-        except _sa().YamlError:
+            data = _sa().load(self.folder)
+        except (_sa().YamlError, _sa().MethodologyError, ValueError):
             data = None
-        if isinstance(data, dict) and isinstance(data.get("system"), str):
-            if IDENT.fullmatch(data["system"]):
-                return data["system"]
-    return SYSTEM_DEFAULT
+        name = (data or {}).get("system")
+        return name if isinstance(name, str) and IDENT.fullmatch(name) else SYSTEM_DEFAULT
+
+    def taken_in_context(self):
+        """The names of the features <System>InContext gets from SystemContext."""
+        taken = set(self.roles.values())
+        for _file, _package, statement in self.model.definitions("part def"):
+            if statement.info.name == _context_tool().CONTEXT_DEF:
+                taken.update(child.info.name for child in statement.children or []
+                             if child.info.name)
+        return taken
 
 
 # ---------------------------------------------------------------- run
@@ -356,12 +359,15 @@ def validate_register(register, model_folder, methodology_path=None):
 
 
 def execute(command, model_folder, methodology_path=None, activity_id=None,
-            method=None):
+            method=None, register=None, keep=None):
     """Run `check` or `apply`. `apply` writes Result.files; `check` does not.
 
     `activity_id` is decompose-the-system (the default) or
-    define-the-interfaces. Both read the same register. `method` picks one
+    define-the-interfaces. Both work on the same list. `method` picks one
     of the activity's methods; None keeps the recorded one (spec 0027).
+    `register` is the list as it should be; None keeps what the model says.
+    `keep` says which one is right when a project still has a register that
+    disagrees with the model (spec 0113).
     """
     if command not in ("check", "apply"):
         raise _sa().MethodologyError(f"unknown command '{command}'")
@@ -384,125 +390,334 @@ def execute(command, model_folder, methodology_path=None, activity_id=None,
             method if phase == "interfaces" else None, INTERFACES_EXIT_IDS,
         )
         activity = interfaces if phase == "interfaces" else decomposition
-        result = _analyse(model_folder, methodology_id, activity, phase, command)
-    except (_sa().YamlError, _sa().MethodologyError) as exc:
+        result = _analyse(model_folder, methodology_id, activity, phase, command,
+                          register, keep)
+    except st.SysmlTextError as exc:
+        return Result(1, f"{exc}\nNothing was changed.\n", [])
+    except (_sa().YamlError, _sa().MethodologyError, ValueError) as exc:
         return Result(1, f"{exc}\n", [])
     if command == "apply":
-        for relative, text in result.files:
-            _write(model_folder / relative, text)
+        record.write(model_folder, result.files, result.removed)
     return result
 
 
-def _analyse(model_folder, methodology_id, activity, phase, command):
-    register_rel = _relative_path(activity["register"], "register")
-    register_file = model_folder / register_rel
-    if not register_file.is_file():
-        return _missing_register(model_folder, methodology_id, activity, phase, register_rel, command)
-    try:
-        register = load_yaml_file(register_file)
-    except _sa().YamlError as exc:
-        return Result(1, f"{exc}\nModel files were not changed.\n", [])
-    errors, chunks, interfaces, system = _read_register(register, model_folder)
+def load(model_folder, methodology_path=None, keep=None):
+    """The subsystems and interfaces as a mapping, or None before there are any (spec 0113)."""
+    model_folder = Path(model_folder)
+    _mid, activity = load_methodology(methodology_path or DEFAULT_METHODOLOGY)
+    current, _conflicts, _found, _rel = _current(Facts(model_folder), activity, keep)
+    return current
+
+
+def _current(facts, activity, keep=None):
+    """(the list to go on with, conflict lines, what the model says, register path)."""
+    found = read_model(facts.model, facts)
+
+    def load_register(path):
+        # one shape for a list from before spec 0069 and one from after it
+        register = load_yaml_file(path)
+        if not isinstance(register, dict):
+            return register
+        errors, chunks, interfaces, system = _read_register(register, facts=facts)
+        if errors:
+            return register
+        return to_register(system, chunks, interfaces, _context_none(register))
+
+    def expected(register):
+        errors, chunks, interfaces, system = _read_register(register, facts=facts)
+        if errors:
+            return None
+        prose = st.is_generated(facts.model.texts[OUTPUT_FILE])
+        text = _architecture_sysml(facts, system, chunks, interfaces,
+                                   _context_none(register), prose=prose)
+        return read_model(st.Model(facts.folder, {OUTPUT_FILE: text}), facts).register
+
+    relative = _relative_path(activity["register"], "register")
+    current, conflicts, legacy = record.resolve(
+        facts.folder, relative, load_register, found, expected, keep)
+    return current, conflicts, found, legacy
+
+
+# Every field a list before spec 0113 could have
+REGISTER_FIELDS = ("system", "context", "subsystems", "chunks", "components", "elements", "interfaces",
+                   "name", "description", "requirements", "from", "to", "item", "kind", "incidental")
+
+
+def _analyse(model_folder, methodology_id, activity, phase, command, register=None, keep=None):
+    facts = Facts(model_folder)
+    current, conflicts, found, register_rel = _current(facts, activity, keep)
+    if conflicts and keep is None and command == "apply":
+        return Result(1, record.Conflict(register_rel.as_posix(), conflicts)
+                      .report(activity["name"]), [])
+    desired = current if register is None else register
+    started = desired is not None
+    errors, chunks, interfaces, system = _read_register(desired if started else {}, facts=facts)
     if errors:
-        lines = [f"{activity['name']} was not applied.", "", "The register has errors:"]
-        lines.extend(f"  - {error}" for error in errors)
-        lines.append("")
-        lines.append("Model files were not changed.")
-        return Result(1, "\n".join(lines) + "\n", [])
-    _context_system, entities = _context(model_folder)
-    rules = _exit_rules(
-        activity, chunks, interfaces, entities, _context_none(register))
+        return Result(1, record.refused(activity["name"], errors), [])
+    alone = _context_none(desired)
+    rules = _exit_rules(activity, chunks, interfaces, facts.entities, alone)
     status = "done" if all(rule["met"] for rule in rules) else "open"
-    notes = _notes(phase, chunks, _requirement_ids(model_folder))
+    notes = _notes(phase, chunks, list(facts.requirements or ()))
     outputs = activity["outputs"]
     sysml_rel = _relative_path(outputs["architecture"], "outputs.architecture")
     view_rel = _relative_path(outputs["view"], "outputs.view")
     state_rel = _relative_path(outputs["state"], "outputs.state")
-    defined = _defined_elsewhere(model_folder, sysml_rel.name)
-    files = []
-    wrote_model = False
-    if chunks:
-        files.append((sysml_rel, _architecture_sysml(
-            system, chunks, interfaces, defined,
-            _requirement_ids(model_folder), _requirements_package(model_folder),
-        )))
-        files.append((
-            view_rel,
-            _view_text(model_folder / view_rel, phase, system, chunks, defined, interfaces),
-        ))
-        wrote_model = True
+    files, changes = [], []
+    removed = [register_rel] if register_rel is not None else []
+    seen = list(found.notes) if found else []
+    seen += record.unknown_fields(model_folder, register_rel, load_yaml_file, REGISTER_FIELDS)
+    wrote_model = bool(chunks or found or alone)
+    if wrote_model:
+        wanted = to_register(system, chunks, interfaces, alone)
+        text, more = _merged(facts, found, system, chunks, interfaces, alone)
+        seen += more
+        after = read_model(st.Model(model_folder, {OUTPUT_FILE: text}), facts)
+        record.check_read_back(wanted, after.register if after else None, "The architecture")
+        if text != facts.model.texts.get(OUTPUT_FILE):
+            files.append((sysml_rel, text))
+        whole = after.whole or f"{system}{ARCHITECTURE_SUFFIX}"
+        files.append((view_rel, _view_text(
+            model_folder / view_rel, phase, whole, chunks, interfaces)))
+        changes = record.change_lines(found.register if found else None, wanted)
     files.append((state_rel, _state_text(_state(
         methodology_id, activity, status, system, chunks, interfaces,
         rules, notes, wrote_model,
     ))))
-    report = _report(activity, phase, status, chunks, interfaces, rules, notes, files, command)
+    seen += record.dangling(model_folder, files, removed)
+    report = _report(
+        activity, phase, status, chunks, interfaces, rules, notes, files, command,
+        about=record.report_lines(
+            changes, seen, conflicts if command == "check" else [], removed),
+        removed=removed)
     code = 0 if status == "done" else 2
-    return Result(code, report, files)
+    return Result(code, report, files, removed)
 
 
-def _missing_register(model_folder, methodology_id, activity, phase, register_rel, command):
-    rules = []
-    for rule in activity["method"]["exit"]:
-        rules.append({
-            "id": rule["id"],
-            "met": False,
-            "text": rule["text"],
-            "detail": ["The register file is missing."],
-        })
-    system = _system_fallback(model_folder)
-    state = _state(methodology_id, activity, "open", system, [], [], rules, [], False)
-    files = [
-        (register_rel, _register_template(model_folder, system)),
-        (_relative_path(activity["outputs"]["state"], "outputs.state"), _state_text(state)),
-    ]
-    report = _report(activity, phase, "open", [], [], rules, [], files, command, missing=True)
-    return Result(2, report, files)
+def to_register(system, chunks, interfaces, context_none=False):
+    """The validated list as the plain mapping the tools pass around."""
+    by_name = {chunk["name"]: chunk for chunk in chunks}
+
+    def row(chunk):
+        words = [e for e in chunk["elements"] if e not in chunk["children"]]
+        return record.clean({
+            "name": chunk["name"], "description": chunk["description"],
+            "requirements": list(chunk["requirements"]),
+            "components": [row(by_name[name]) for name in chunk["children"]] + words})
+
+    ordered = sorted(interfaces, key=lambda interface: interface["external"])
+    register = {
+        "system": system,
+        "subsystems": [row(chunk) for chunk in chunks if not chunk["parent"]],
+        "interfaces": [record.clean({
+            "from": interface["from"], "to": interface["to"], "item": interface["item"],
+            "kind": interface["kind"], "incidental": interface["incidental"] or None})
+            for interface in ordered]}
+    if context_none:
+        register["context"] = "none"
+    return register
 
 
-def _register_template(model_folder, system):
-    lines = [
-        "# Architecture register. Two activities read it: Decompose the system",
-        "# and Define the interfaces.",
-        "# Edit this file, then run:",
-        "#   python methodology/system_architecture.py apply <model-folder>",
-        "#   python methodology/system_architecture.py apply <model-folder> --activity interfaces",
-        "#",
-        "# A subsystem has an UpperCamelCase name and a one-line description.",
-        "# requirements (the ids it covers) and components are optional. A component",
-        "# is written like a subsystem and becomes a part of it; a component that is",
-        "# only a word (a thermostat) is noted in the subsystem's text.",
-        "#",
-        "# subsystems:",
-        "#   - name: Heating",
-        "#     description: Keeps the box warm",
-        "#     requirements: [REQ-1]",
-        "#     components:",
-        "#       - name: Heater",
-        "#         description: Turns power into heat",
-        "#       - a thermostat",
-        "#",
-        "# An interface has from, to, and item. from and to are subsystem or",
-        "# component names; one of",
-        "# them may be a name from the context. kind is optional: material, energy,",
-        "# signal, or mechanical (mounting, support, or a force). incidental is",
-        "# optional: true for an interaction nobody intended. A carrier such as a",
-        "# frame is not linked to every part it holds.",
-        "# context: none — only when the team says the system has no external",
-        "# entities. Without a context, Define the interfaces stays open.",
-        "#",
-    ]
-    ids = _requirement_ids(model_folder)
-    if ids:
-        lines.append("# Requirements in system_requirements.sysml: " + ", ".join(ids))
-    _context_system, entities = _context(model_folder)
-    if entities:
-        lines.append("# Names on the context: " + ", ".join(entities))
-    lines.append("")
-    lines.append(f"system: {system}")
-    lines.append("subsystems: []")
-    lines.append("interfaces: []")
-    lines.append("")
-    return "\n".join(lines)
+# ------------------------------------------------------------ reading the model
+
+class Found:
+    """The architecture as the model has it, and how the file spells it."""
+
+    def __init__(self, notes):
+        self.register = None
+        self.notes = notes      # what was seen and is not on the list
+        self.whole = ""         # the name of <System>Architecture
+        self.in_context = ""    # the name of <System>InContext
+        self.owns_system = False  # the system is defined in this file
+        self.imports = set()
+        self.roles = {}         # (parent or None, chunk) -> its part
+        self.connections = {}   # (from, to, item) -> connection name
+        self.satisfies = {}     # (chunk, requirement id) -> the statement as written
+        self.docs = {}          # (chunk, word or unknown requirement id) -> doc name
+
+
+_OLD_DOC = re.compile(r"^(?P<text>.*?)(?:(?:^| )Components not modeled yet: (?P<words>.*?)\.)?"
+                      r"(?:(?:^| )Covers: (?P<covers>[^.]*)\.)?$", re.S)
+_OLD_ITEM = re.compile(r"^(?P<item>.*?)(?: \((?P<tags>[a-z]+(?:, incidental)?)\))?\.?$", re.S)
+
+
+def read_model(model, facts):
+    """What architecture.sysml says as a Found, or None without its package."""
+    document = model.document(OUTPUT_FILE)
+    package = document.package(PACKAGE) if document else None
+    if package is None:
+        return None
+    prose = st.is_generated(model.texts[OUTPUT_FILE])
+    found = Found([])
+    defs = {}
+    for statement in package.children or []:
+        info = statement.info
+        if info.keyword == "import":
+            found.imports.add(info.name.split("::")[0])
+        elif info.what == "part def":
+            defs[info.name] = statement
+    whole = _whole(defs, facts)
+    system = st.last(whole.info.supers[0]) if whole is not None else facts.system
+    found.owns_system = system in defs
+    found.whole = whole.info.name if whole is not None else ""
+    register = {"system": system, "subsystems": [], "interfaces": []}
+    found.register = register
+    if NO_ENTITIES in st.docs(package):
+        register["context"] = "none"
+    placed, children = {}, {}
+
+    def place(owner, parent):
+        rows = []
+        for part in st.members(owner, "part"):
+            types = [st.last(name) for name in part.info.types]
+            where = f"{OUTPUT_FILE} line {part.line}: {part.info.said_name or part.info.label}"
+            name = types[0] if types else ""
+            if name not in defs or name == system:
+                found.notes.append(
+                    f"{where} is not on the list, because "
+                    + (f"{name} is not defined in this file." if name
+                       else "it has no definition of its own."))
+                continue
+            if name in placed:
+                found.notes.append(f"{where} is a second {name}. The list holds each part once.")
+                continue
+            placed[name] = parent
+            found.roles[(parent, name)] = part.info.said_name
+            children.setdefault(parent, {})[part.info.said_name] = name
+            rows.append(_read_chunk(found, defs[name], facts, prose))
+            below = place(defs[name], name)
+            if below or rows[-1].get("components"):
+                rows[-1]["components"] = below + rows[-1].get("components", [])
+        return rows
+
+    if whole is not None:
+        register["subsystems"] = place(whole, None)
+        _read_connections(found, whole, children, {}, prose)
+    in_context = next((s for s in defs.values()
+                       if _context_tool().CONTEXT_DEF in [st.last(n) for n in s.info.supers]), None)
+    if in_context is not None:
+        found.in_context = in_context.info.name
+        role = facts.system_role or "system"
+        outside = {part: name for name, part in facts.roles.items() if part != role}
+        _read_connections(found, in_context, children, outside, prose, role)
+    skip = {system, found.whole, found.in_context}
+    for name, statement in defs.items():
+        if name not in placed and name not in skip and "abstract" not in statement.info.prefixes:
+            found.notes.append(f"{OUTPUT_FILE} line {statement.line}: {name} is defined and is no "
+                               f"part of {system}, so it is not on the list.")
+    for file, problem in model.unreadable.items():
+        found.notes.append(f"{file} was not read: {problem}")
+    return found
+
+
+def _whole(defs, facts):
+    """The statement of <System>Architecture, or None."""
+    candidates = [s for s in defs.values() if s.info.supers
+                  and _context_tool().CONTEXT_DEF not in [st.last(n) for n in s.info.supers]]
+    for statement in candidates:
+        if statement.info.name == st.last(statement.info.supers[0]) + ARCHITECTURE_SUFFIX:
+            return statement
+    return next((s for s in candidates if st.last(s.info.supers[0]) == facts.system), None)
+
+
+def _read_chunk(found, statement, facts, prose):
+    name = statement.info.name
+    said = st.docs(statement)
+    text, words, requirements = said.get("", ""), [], []
+    if prose:
+        match = _OLD_DOC.match(text)
+        text = "" if match["text"].strip() == "Description: not set." else match["text"]
+        words = [word.strip() for word in (match["words"] or "").split(", ") if word.strip()]
+        requirements = [r.strip() for r in (match["covers"] or "").split(", ") if r.strip()]
+    for label, word in said.items():
+        if label.startswith(NOT_MODELED):
+            words.append(word)
+            found.docs[(name, word)] = label
+        elif label.startswith(NOT_FOUND):
+            requirements.append(word)
+            found.docs[(name, word)] = label
+    by_name = {called: rid for rid, called in (facts.requirements or {}).items()}
+    for child in statement.children or []:
+        if not child.info.keyword.startswith("satisfy"):
+            continue
+        info = child.info
+        target = st.last((info.references or info.types or [info.name])[0] or info.short)
+        if target in (facts.requirements or {}):
+            rid = target
+        elif target in by_name:
+            rid = by_name[target]
+        elif target in facts.others:
+            found.notes.append(f"{OUTPUT_FILE} line {child.line}: {name} satisfies {target}, which "
+                               f"is not in {REQUIREMENTS_FILE}, so it is not on the list.")
+            continue
+        else:
+            rid = target
+        if rid not in requirements:
+            requirements.append(rid)
+            found.satisfies[(name, rid)] = " ".join(child.text[child.start:child.end].split())
+    return record.clean({"name": name, "description": text, "requirements": requirements,
+                         "components": words})
+
+
+def _read_connections(found, owner, children, outside, prose, system_role=None):
+    """The connections of <System>Architecture, or of <System>InContext."""
+    def chunk_at(path):
+        steps = re.split(r"::|\.", path)
+        if system_role is not None:
+            if steps[0] != system_role:
+                return outside.get(path)
+            steps = steps[1:]
+        name = None
+        for step in steps:
+            name = children.get(name, {}).get(step)
+            if name is None:
+                return None
+        return name
+
+    for statement in st.members(owner, "connection"):
+        info = statement.info
+        ends = [chunk_at(path) for path in info.ends]
+        item = st.docs(statement).get("", "")
+        kind = st.word_value(st.attribute(statement, "kind"))
+        incidental = st.word_value(st.attribute(statement, "incidental")) == "true"
+        if prose:
+            match = _OLD_ITEM.match(item)
+            tags = (match["tags"] or "").split(", ")
+            if all(tag in KINDS + ("incidental", "") for tag in tags):
+                item = match["item"]
+                kind = kind or next((tag for tag in tags if tag in KINDS), None)
+                incidental = incidental or "incidental" in tags
+            else:
+                item = item[:-1] if item.endswith(".") else item
+        problem = None
+        if len(ends) != 2 or None in ends:
+            problem = "does not join two parts of the list"
+        elif not item:
+            problem = "has no text that says what passes"
+        if problem:
+            found.notes.append(f"{OUTPUT_FILE} line {statement.line}: {info.label} {problem}, so it "
+                               "is not on the list.")
+            continue
+        found.register["interfaces"].append(record.clean({
+            "from": ends[0], "to": ends[1], "item": item, "kind": kind,
+            "incidental": incidental or None}))
+        found.connections[(ends[0], ends[1], item)] = info.name
+
+
+def _merged(facts, found, system, chunks, interfaces, alone):
+    """(the new text of the file, notes): what differs from the model, in place."""
+    text = facts.model.texts.get(OUTPUT_FILE)
+    new = _architecture_sysml(facts, system, chunks, interfaces, alone, found)
+    if found is None:
+        return st.merge(None if st.is_generated(text) else text, new, new, OUTPUT_FILE)
+    errors, was, was_interfaces, was_system = _read_register(
+        found.register, facts=facts, lenient=True)
+    if errors:
+        raise _sa().MethodologyError(
+            "The architecture in the model has errors:\n  - " + "\n  - ".join(errors))
+    base = _architecture_sysml(facts, was_system, was, was_interfaces,
+                               _context_none(found.register), found,
+                               prose=st.is_generated(text), base=True)
+    return st.merge(text, base, new, OUTPUT_FILE)
 
 
 # ---------------------------------------------------------------- register
@@ -525,28 +740,30 @@ def _one_line(value, where, errors, required=False):
     return text
 
 
-def _read_register(register, model_folder):
+def _read_register(register, model_folder=None, facts=None, lenient=False):
+    """(errors, chunks, interfaces, system). `lenient` takes a requirement or a
+    name outside the system as it is: the model may say what is gone elsewhere."""
     if not isinstance(register, dict):
-        return ["the register must be a mapping"], [], [], None
+        return ["the list must be a mapping"], [], [], None
+    facts = facts or Facts(model_folder)
     errors = []
     raw_system = register.get("system", None)
     if raw_system in (None, ""):
-        system = _system_fallback(model_folder)
+        system = facts.system
     elif not isinstance(raw_system, str) or not IDENT.fullmatch(raw_system):
         errors.append(f"system must be an UpperCamelCase name, got {raw_system!r}")
         system = None
     else:
         system = raw_system
-    defined = _defined_elsewhere(model_folder, OUTPUT_FILE)
-    others = _names_elsewhere(model_folder, OUTPUT_FILE)
-    requirement_ids = _requirement_ids(model_folder)
-    _context_system, entities = _context(model_folder)
-    entities = entities or {}
-    reserved = {PACKAGE}
+    defined = facts.defined
+    others = facts.others
+    requirement_ids = None if lenient else facts.requirements
+    entities = facts.entities or {}
+    reserved = {PACKAGE, KIND_DEF}
     if system:
-        reserved.update({system, system + ARCHITECTURE_SUFFIX})
+        reserved.update({system, system + ARCHITECTURE_SUFFIX, system + IN_CONTEXT_SUFFIX})
     if "subsystems" in register and "chunks" in register:
-        errors.append("the register has both subsystems and chunks: keep subsystems")
+        errors.append("the list has both subsystems and chunks: keep subsystems")
     if "subsystems" in register or "chunks" not in register:
         raw_chunks = _flatten(register.get("subsystems", []), errors)
         list_key = "components"
@@ -648,7 +865,7 @@ def _read_register(register, model_folder):
                     f"{where}.{key} must name a subsystem, a component, or something on the context")
                 bad = True
                 continue
-            if end not in chunk_names and end not in entities:
+            if end not in chunk_names and end not in entities and not lenient:
                 errors.append(
                     f"{where}.{key} {end!r} is neither a subsystem, a component, nor a name on the context"
                 )
@@ -664,6 +881,12 @@ def _read_register(register, model_folder):
         if source not in chunk_names and target not in chunk_names:
             errors.append(
                 f"{where} has no part of the system: {source} and {target} are both outside it")
+            continue
+        outside = source if source not in chunk_names else target
+        if outside not in chunk_names and outside not in facts.roles and not lenient:
+            errors.append(
+                f"{where}: {outside} has no part in the SystemContext of the model yet. Apply "
+                "Define the system context first.")
             continue
         item = _one_line(raw.get("item"), f"{where}.item", errors, required=True)
         if item and not re.search(r"[A-Za-z]", item):
@@ -789,15 +1012,19 @@ def _nest(chunks, errors):
         chunk["kind"] = "subsystem" if depth == 0 else "component"
 
 
-def _path(chunk_name, chunks):
+def _path(chunk_name, chunks, roles):
     """The usage path of a chunk inside the whole: cleaningMechanism.vacuumMotor."""
     by_name = {chunk["name"]: chunk for chunk in chunks}
     names = []
     current = by_name.get(chunk_name)
     while current is not None:
-        names.append(_role(current["name"]))
+        names.append(_part_name(current["name"], current.get("parent"), roles))
         current = by_name.get(current.get("parent"))
     return ".".join(reversed(names))
+
+
+def _part_name(name, parent, roles):
+    return roles.get((parent, name)) or _role(name)
 
 
 # ---------------------------------------------------------------- rules and notes
@@ -854,9 +1081,9 @@ def _exit_rules(activity, chunks, interfaces, entities, context_none=False):
         count_detail = []
     elif subsystems:
         count_detail = [
-            f"The register has one subsystem. A decomposition has at least {MIN_CHUNKS}."]
+            f"The list has one subsystem. A decomposition has at least {MIN_CHUNKS}."]
     else:
-        count_detail = ["The register has no subsystems."]
+        count_detail = ["The list has no subsystems."]
     nothing = ["There are no subsystems to check."]
     checks = {
         "has-subsystems": (len(subsystems) >= MIN_CHUNKS, count_detail),
@@ -949,86 +1176,182 @@ def _connection_name(item, used):
     return name
 
 
-def _chunk_doc(chunk, satisfied):
-    """The part's text is its description (spec 0092). What the model
-    already holds is not repeated: a covered requirement that is written
-    as a satisfy, and the interfaces, which the register and the views
-    hold. Only what the model cannot hold yet stays in the text."""
+def _connection_names(interfaces, found, used):
+    """A name for each interface: the one the file has, or a new one from the item.
+
+    An interface whose item changed keeps its name when nothing else joins
+    the same two parts.
+    """
+    known = dict(found.connections) if found else {}
+    keys = [(i["from"], i["to"], i["item"]) for i in interfaces]
+    names = {key: known.pop(key) for key in keys if key in known}
+    left = [key for key in keys if key not in names]
+    for key in left:
+        same = [k for k in known if k[:2] == key[:2]]
+        if len(same) == 1 and sum(k[:2] == key[:2] for k in left) == 1:
+            names[key] = known.pop(same[0])
+    used = used | set(names.values()) | set(known.values())
+    for key in keys:
+        if not names.get(key):
+            names[key] = _connection_name(key[2], used)
+    return [names[key] for key in keys]
+
+
+def _old_doc(chunk, satisfied):
+    """The text of a part as it was before spec 0113."""
     bits = [_sentence(chunk["description"]) if chunk["description"] else "Description: not set."]
-    # components with a name are parts of this one; the others are words
     others = [e for e in chunk["elements"] if e not in chunk.get("children", [])]
     if others:
         bits.append("Components not modeled yet: " + ", ".join(others) + ".")
-    # a requirement no satisfy can name (no system_requirements.sysml, or an unknown id)
     unsatisfied = [r for r in chunk["requirements"] if r not in satisfied]
     if unsatisfied:
         bits.append("Covers: " + ", ".join(unsatisfied) + ".")
     return " ".join(bits)
 
 
-def _architecture_sysml(system, chunks, interfaces, defined,
-                        requirement_ids=None, requirements_package=None):
-    """The text of architecture.sysml. A part that covers a requirement of
-    system_requirements.sysml satisfies it, so the Traceability view draws
-    the line from the requirement to the part (spec 0088)."""
+def _numbered(chunk, words, label, found):
+    """The doc lines for words that have no element of their own."""
+    known = found.docs if found else {}
+    used = {name for (owner, _word), name in known.items() if owner == chunk["name"]}
+    lines, number = [], 1
+    for word in words:
+        name = known.get((chunk["name"], word))
+        while name is None or name not in used:
+            name = f"{label}{number}"
+            number += 1
+            if name in used:
+                name = None
+                continue
+            used.add(name)
+        lines.append(f"        doc {name} /* {word} */")
+    return lines
+
+
+def _architecture_sysml(facts, system, chunks, interfaces, context_none=False,
+                        found=None, prose=False, base=False):
+    """The text of architecture.sysml.
+
+    A part that covers a requirement of system_requirements.sysml satisfies
+    it, so the Traceability view draws the line from the requirement to the
+    part (spec 0088). `found` gives the names the file already uses. `prose`
+    gives the form from before spec 0113, and `base` what the file holds now:
+    both are only compared with.
+    """
     system_name = system or SYSTEM_DEFAULT
-    owner = defined.get(system_name)
-    known = set(requirement_ids or ()) if requirements_package else set()
+    owner = facts.defined.get(system_name)
+    if base and found.owns_system:
+        owner = None
+    known = set(facts.requirements or ()) if facts.requirements_package else set()
+    if base:
+        known = {rid for _chunk, rid in found.satisfies}
 
     def satisfied(chunk):
+        if base:
+            return [r for r in chunk["requirements"] if (chunk["name"], r) in found.satisfies]
         return [r for r in chunk["requirements"] if r in known]
-    lines = [
-        f"// {GENERATED_NOTE}",
-        f"// {system_name}{ARCHITECTURE_SUFFIX} is {system_name} with its subsystems; a subsystem holds its",
-        "// components. An interface inside the system is a connection. An interface to something",
-        "// outside the system is kept in the register (process/architecture.yaml).",
-        f"package {PACKAGE} {{",
-    ]
+
+    roles = found.roles if found else {}
+    same_system = found is not None and found.register["system"] == system_name
+    whole = same_system and found.whole or system_name + ARCHITECTURE_SUFFIX
+    in_context = same_system and found.in_context or system_name + IN_CONTEXT_SUFFIX
+    internal = [interface for interface in interfaces if not interface["external"]]
+    external = [interface for interface in interfaces if interface["external"]]
+    if prose:
+        external = []
+    kinds = not prose and any(i["kind"] for i in interfaces)
     satisfies = any(satisfied(chunk) for chunk in chunks)
+    imports = []
+    if not prose and any(i["incidental"] for i in interfaces):
+        imports.append("ScalarValues")
     if owner:
-        lines.append(f"    private import {owner}::*;")
-    if satisfies and requirements_package != owner:
-        lines.append(f"    private import {requirements_package}::*;")
-    if owner or satisfies:
+        imports.append(owner)
+    if satisfies:
+        imports.append(facts.requirements_package)
+    if external:
+        imports.append(facts.defined.get(_context_tool().CONTEXT_DEF) or _context_tool().PACKAGE)
+    imports = [name for n, name in enumerate(imports) if name and name not in imports[:n]]
+    if base:
+        imports = [name for name in imports if name in found.imports]
+    lines = [(st.GENERATED if prose else HEADER).rstrip("\n"), f"package {PACKAGE} {{"]
+    lines += [f"    private import {name}::*;" for name in imports]
+    if imports:
         lines.append("")
+    if context_none and not prose:
+        lines += [f"    doc {NO_ENTITIES} /* The team says the system has no external entities. */",
+                  ""]
+    if kinds:
+        lines += [f"    enum def {KIND_DEF} {{", "        doc /* What passes through an interface. */"]
+        lines += [f"        enum {kind};" for kind in KINDS]
+        lines += ["    }", ""]
     if not owner:
-        lines.append(f"    part def {system_name} {{")
-        lines.append("        doc /* System of interest named in the architecture register. */")
-        lines.append("    }")
-        lines.append("")
+        said = "System of interest named in the architecture register." if prose \
+            else "The system of interest."
+        lines += [f"    part def {system_name} {{", f"        doc /* {said} */", "    }", ""]
     for chunk in chunks:
         lines.append(f"    part def {chunk['name']} {{")
-        lines.append(f"        doc /* {_chunk_doc(chunk, satisfied(chunk))} */")
+        covered = satisfied(chunk)
+        if prose:
+            lines.append(f"        doc /* {_old_doc(chunk, covered)} */")
+        else:
+            if chunk["description"]:
+                lines.append(f"        doc /* {chunk['description']} */")
+            words = [e for e in chunk["elements"] if e not in chunk["children"]]
+            lines += _numbered(chunk, words, NOT_MODELED, found)
+            lines += _numbered(chunk, [r for r in chunk["requirements"] if r not in covered],
+                               NOT_FOUND, found)
         # its components are parts of it
         for child in chunk.get("children", []):
-            lines.append(f"        part {_role(child)} : {child};")
-        for requirement in satisfied(chunk):
-            lines.append(f"        satisfy '{requirement}';")
-        lines.append("    }")
-        lines.append("")
-    lines.append(f"    part def {system_name}{ARCHITECTURE_SUFFIX} :> {system_name} {{")
+            lines.append(f"        part {_part_name(child, chunk['name'], roles)} : {child};")
+        for requirement in covered:
+            spelled = found.satisfies.get((chunk["name"], requirement)) if found else None
+            lines.append("        " + (spelled or f"satisfy '{requirement}';"))
+        lines += ["    }", ""]
+    lines.append(f"    part def {whole} :> {system_name} {{")
     lines.append(
         f"        doc /* The subsystems of {system_name} and the interfaces between its parts. */"
     )
     top = [chunk for chunk in chunks if not chunk.get("parent")]
+    used = {_part_name(chunk["name"], None, roles) for chunk in top}
     for chunk in top:
-        lines.append(f"        part {_role(chunk['name'])} : {chunk['name']};")
-    used = {_role(chunk["name"]) for chunk in top}
-    internal = [interface for interface in interfaces if not interface["external"]]
+        lines.append(f"        part {_part_name(chunk['name'], None, roles)} : {chunk['name']};")
+
+    def connect(interface, name, start, end):
+        lines.append(f"        connection {name} connect {start} to {end} {{")
+        if prose:
+            lines.append(f"            doc /* {_interface_text(interface)} */")
+        else:
+            lines.append(f"            doc /* {interface['item']} */")
+            if interface["kind"]:
+                lines.append(f"            attribute kind : {KIND_DEF} = "
+                             f"{KIND_DEF}::{interface['kind']};")
+            if interface["incidental"]:
+                lines.append("            attribute incidental : Boolean = true;")
+        lines.append("        }")
+
     if internal:
         lines.append("")
-    for interface in internal:
-        cname = _connection_name(interface["item"], used)
-        lines.append(
-            f"        connection {cname} connect {_path(interface['from'], chunks)} "
-            f"to {_path(interface['to'], chunks)} {{"
-        )
-        lines.append(f"            doc /* {_interface_text(interface)} */")
-        lines.append("        }")
+    for interface, name in zip(internal, _connection_names(internal, found, used)):
+        connect(interface, name, _path(interface["from"], chunks, roles),
+                _path(interface["to"], chunks, roles))
     lines.append("    }")
-    lines.append("}")
-    lines.append("")
-    return "\n".join(lines)
+    if external:
+        role = facts.system_role or "system"
+        names = {chunk["name"] for chunk in chunks}
+
+        def end(name):
+            if name in names:
+                return f"{role}.{_path(name, chunks, roles)}"
+            return facts.roles.get(name) or _role(name)
+
+        lines += [
+            "", f"    part def {in_context} :> {_context_tool().CONTEXT_DEF} {{",
+            "        doc /* The system in its context: which part takes part in each interaction. */",
+            f"        part :>> {role} : {whole};", ""]
+        for interface, name in zip(external, _connection_names(
+                external, found, facts.taken_in_context())):
+            connect(interface, name, end(interface["from"]), end(interface["to"]))
+        lines.append("    }")
+    return "\n".join(lines + ["}", ""])
 
 
 # ---------------------------------------------------------------- views
@@ -1041,15 +1364,14 @@ def _top_left(center_x, center_y):
     }
 
 
-def _view_text(path, phase, system, chunks, defined, interfaces=None):
-    system_name = system or SYSTEM_DEFAULT
+def _view_text(path, phase, whole_name, chunks, interfaces=None):
     elements = []
     positions = {}
     count = len(chunks)
     if phase == "decomposition":
         # a tree: the whole on top, its chunks below it, and the parts of
         # a chunk below that chunk
-        whole = f"{PACKAGE}::{system_name}{ARCHITECTURE_SUFFIX}"
+        whole = f"{PACKAGE}::{whole_name}"
         elements.append(whole)
         children = {}
         for chunk in chunks:
@@ -1166,7 +1488,6 @@ def _state(methodology_id, activity, status, system, chunks, interfaces, rules, 
         "activity": activity["id"],
         "method": activity["method"]["chosen"],
         "status": status,
-        "register": activity["register"],
     }
     if system:
         state["system"] = system
@@ -1219,18 +1540,20 @@ def _state(methodology_id, activity, status, system, chunks, interfaces, rules, 
 def _state_text(state):
     return (
         "# Written by system_architecture.py. "
-        "Re-run the tool after editing the register.\n"
+        "The parts and interfaces are in architecture.sysml.\n"
         + dump_yaml(state)
     )
 
 
-def _report(activity, phase, status, chunks, interfaces, rules, notes, files, command, missing=False):
+def _report(activity, phase, status, chunks, interfaces, rules, notes, files, command,
+            about=(), removed=()):
     lines = [f"{activity['name']} is {status}.", ""]
     summary = activity.get("summary")
     if isinstance(summary, str) and summary:
         lines.append(summary)
         lines.append("")
     lines.extend(_sa().method_lines(activity, command))
+    lines.extend(about)
     if chunks:
         subsystems = [chunk for chunk in chunks if not chunk.get("parent")]
         components = len(chunks) - len(subsystems)
@@ -1241,9 +1564,6 @@ def _report(activity, phase, status, chunks, interfaces, rules, notes, files, co
             described = chunk["description"] or "no description"
             indent = "  " * (chunk.get("depth", 0) + 1)
             lines.append(f"{indent}{chunk['name']} — {described} — {covers}")
-        lines.append("")
-    elif missing:
-        lines.append("Register: missing.")
         lines.append("")
     if interfaces:
         lines.append(f"Interfaces: {len(interfaces)}")
@@ -1273,16 +1593,9 @@ def _report(activity, phase, status, chunks, interfaces, rules, notes, files, co
             lines.append(f"Wrote {written}.")
         else:
             lines.append(f"apply would write {written}.")
+    lines.extend(record.removed_lines(removed, command))
     lines.append(f"Status: {status}")
     return "\n".join(lines) + "\n"
-
-
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
-        if not text.endswith("\n"):
-            handle.write("\n")
 
 
 def main(argv=None):
@@ -1311,10 +1624,17 @@ def main(argv=None):
         default=None,
         help="the activity's method to use; apply records it (default: the recorded one)",
     )
+    parser.add_argument(
+        "--keep",
+        choices=record.KEEP,
+        default=None,
+        help="which one is right when process/architecture.yaml and the model disagree",
+    )
     args = parser.parse_args(argv)
     activity_id = INTERFACES_ID if args.activity == "interfaces" else DECOMPOSITION_ID
     result = execute(
-        args.command, args.model_folder, args.methodology, activity_id, args.method
+        args.command, args.model_folder, args.methodology, activity_id, args.method,
+        keep=args.keep,
     )
     sys.stdout.write(result.report)
     return result.code

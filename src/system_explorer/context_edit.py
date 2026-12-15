@@ -6,10 +6,10 @@ specializes `ExternalEntity` through its kind (`Person`,
 `ExternalSystem`, `Environment`), a `part` inside `SystemContext`, and a
 `connection` to the system for its interaction.
 
-context.sysml and the Context view are generated from process/context.yaml
-by methodology/context_diagram.py. A hand edit of context.sysml is
-overwritten on the next run, so the diagram adds the entity to the
-register and runs the tool again, the same way the chat does.
+The context is in context.sysml (spec 0113). An edit reads it with
+methodology/context_diagram.py, adds the entity, and applies it with the
+same tool, the same way the chat does. The tool changes the file in place,
+so what a person wrote there stays.
 
 Edit:
 
@@ -19,39 +19,17 @@ The result has the shape of model_edit.apply_edit, so the viewer's undo
 can put every written file back.
 """
 
-import os
 from pathlib import Path
 
-REGISTER = "process/context.yaml"
-REGISTER_HEADER = "# Written by the SE assistant after the team confirmed the list.\n"
-STAKEHOLDER_REGISTER = "process/stakeholders.yaml"
+from . import activity_files as af
+
+SCRIPT = "context_diagram.py"
+ACTIVITY = "define-system-context"
 CONTEXT_FILE = "context.sysml"
 
 
-class ContextEditError(Exception):
+class ContextEditError(af.ActivityFileError):
     """The edit cannot be applied. The message is safe to show."""
-
-
-def _tool():
-    """methodology/context_diagram.py, loaded through the assistant."""
-    try:
-        from assistant.tools import context_module
-        return context_module()
-    except (ImportError, RuntimeError, OSError) as exc:
-        raise ContextEditError(
-            "The context tool is not available, so the register cannot be edited."
-        ) from exc
-
-
-def _methodology():
-    path = os.environ.get("ASSISTANT_METHODOLOGY")
-    if path:
-        return Path(path)
-    try:
-        from assistant.config import default_methodology
-    except ImportError as exc:
-        raise ContextEditError("The methodology file is not available.") from exc
-    return Path(default_methodology())
 
 
 def _kinds(tool, methodology, folder):
@@ -72,17 +50,15 @@ def options(folder):
     """What the view needs to offer the edit: kinds, directions, names."""
     folder = Path(folder)
     try:
-        tool = _tool()
-        kinds = _kinds(tool, _methodology(), folder)
-    except ContextEditError as exc:
+        tool = af.module(SCRIPT)
+        kinds = _kinds(tool, af.methodology(), folder)
+    except af.ActivityFileError as exc:
         return {"editable": False, "reason": str(exc)}
-    reason = _not_editable(folder)
-    entities = []
-    if not reason:
-        try:
-            entities = [e["name"] for e in _entities(_load(tool, folder))]
-        except ContextEditError as exc:
-            reason = str(exc)
+    reason, entities = "", []
+    try:
+        entities = [e["name"] for e in _entities(_load(folder))]
+    except af.ActivityFileError as exc:
+        reason = str(exc)
     return {
         "editable": not reason,
         "reason": reason,
@@ -99,7 +75,7 @@ def apply_edit(folder, body):
         return _err("Request body must be a JSON object.")
     try:
         return _apply(folder, body)
-    except ContextEditError as exc:
+    except af.ActivityFileError as exc:
         return _err(str(exc))
 
 
@@ -107,15 +83,12 @@ def _apply(folder, body):
     action = (body.get("action") or "").strip()
     if action != "add_entity":
         raise ContextEditError("Unknown edit.")
-    tool = _tool()
-    methodology = _methodology()
-    reason = _not_editable(folder)
-    if reason:
-        raise ContextEditError(reason)
-    register = _load(tool, folder)
+    tool = af.module(SCRIPT)
+    methodology = af.methodology()
+    register = _load(folder)
     if register is None:
         register = {
-            "system": _stakeholder_system(tool, folder) or tool.SYSTEM_DEFAULT,
+            "system": _system(folder) or tool.SYSTEM_DEFAULT,
             "purpose": "",
             "entities": [],
         }
@@ -130,8 +103,7 @@ def _apply(folder, body):
     if errors:
         raise ContextEditError(errors[0])
     name = entity["name"]
-    return _regenerate(tool, methodology, folder, register,
-                       f"Add external entity {name}", name)
+    return _write(folder, register, f"Add external entity {name}", name)
 
 
 def _new_entity(tool, methodology, folder, register, entities, body):
@@ -160,31 +132,22 @@ def _new_entity(tool, methodology, folder, register, entities, body):
 
 # ---------------------------------------------------------------- writing
 
-def _regenerate(tool, methodology, folder, register, message, name):
+def _write(folder, register, message, name):
     from .model_edit import _ids_for, _warnings
-    before = _snapshot(folder)
+    before = af.Snapshot(folder)
     before_warnings = _warnings(folder)
-    path = folder / REGISTER
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write(REGISTER_HEADER + tool.dump_yaml(register))
-    result = tool.execute("apply", folder, methodology)
-    if result.code == 1:
-        _restore(folder, before)
-        lines = [line.strip() for line in result.report.splitlines() if line.strip()]
-        listed = [line[2:] for line in lines if line.startswith("- ")]
-        raise ContextEditError(
-            (listed or lines or ["The context tool refused the register."])[0])
-    extra = [w for w in _warnings(folder) if w not in before_warnings]
-    if extra:
-        _restore(folder, before)
-        raise ContextEditError(extra[0])
-    after = _snapshot(folder)
-    files = [
-        {"name": n, "before": before.get(n, ""), "after": after.get(n, "")}
-        for n in sorted(set(before) | set(after))
-        if before.get(n, "") != after.get(n, "")
-    ]
+    try:
+        for activity in af.activities():
+            if activity.id == ACTIVITY:
+                af.run(folder, activity, register)
+        extra = [w for w in _warnings(folder) if w not in before_warnings]
+        if extra:
+            raise ContextEditError(extra[0])
+    except Exception:
+        before.restore()
+        raise
+    # The open view is left out: the viewer owns it and saves it after the edit.
+    files = [row for row in before.changed() if not row["name"].startswith("views/")]
     if not files:
         return _err("No change.")
     # The tool reuses a part def another file already has (a stakeholder),
@@ -200,82 +163,33 @@ def _regenerate(tool, methodology, folder, register, message, name):
     }
 
 
-def _snapshot(folder):
-    """The files a regeneration can write, by relative name.
-
-    The view file is left out: the viewer owns the open view and saves it
-    after the edit.
-    """
-    texts = {}
-    for path in folder.glob("*.sysml"):
-        if path.is_file():
-            texts[path.name] = path.read_text(encoding="utf-8")
-    process = folder / "process"
-    if process.is_dir():
-        for path in process.glob("*.yaml"):
-            if path.is_file():
-                texts[f"process/{path.name}"] = path.read_text(encoding="utf-8")
-    return texts
-
-
-def _restore(folder, before):
-    after = _snapshot(folder)
-    for name in set(before) | set(after):
-        path = folder / name
-        if name not in before:
-            try:
-                path.unlink()
-            except OSError:
-                pass
-        elif after.get(name) != before[name]:
-            with path.open("w", encoding="utf-8", newline="\n") as handle:
-                handle.write(before[name])
-
-
 # ---------------------------------------------------------------- helpers
 
-def _not_editable(folder):
-    """Why the register cannot be edited here, or ''.
+def _load(folder):
+    """The context, or None before there is one.
 
-    A context written by hand has no register. Generating one would write
-    a second context next to it, so the edit is refused.
+    Refused for a context.sysml in another form. An edit would add a
+    second context next to the one that is there.
     """
-    if (folder / REGISTER).is_file():
-        return ""
-    path = folder / CONTEXT_FILE
-    if path.is_file():
-        first = path.read_text(encoding="utf-8").split("\n", 1)[0]
-        if "context_diagram.py" not in first:
-            return (f"{CONTEXT_FILE} was written by hand, so this view cannot "
-                    "edit it. Edit the SysML text instead.")
-    return ""
+    register = af.load(SCRIPT, folder)
+    if register is None and (folder / CONTEXT_FILE).is_file():
+        raise ContextEditError(
+            f"{CONTEXT_FILE} has no SystemContext in a package Context, so this "
+            "view cannot edit it. Edit the SysML text instead.")
+    return register
 
 
-def _load(tool, folder):
-    path = folder / REGISTER
-    if not path.is_file():
-        return None
-    sa = tool._sa()
+def _system(folder):
+    """The system the project or the stakeholder list names, so all agree."""
+    from . import system_element
+    own = system_element.name_of(folder)
+    if own:
+        return own
     try:
-        data = tool.load_yaml_file(path)
-    except sa.YamlError as exc:
-        raise ContextEditError(f"{REGISTER} cannot be read: {exc}") from exc
-    if not isinstance(data, dict):
-        raise ContextEditError(f"{REGISTER} must be a mapping.")
-    return data
-
-
-def _stakeholder_system(tool, folder):
-    """The system the stakeholder register names, so both agree."""
-    path = folder / STAKEHOLDER_REGISTER
-    if not path.is_file():
+        people = af.load("stakeholder_analysis.py", folder)
+    except af.ActivityFileError:
         return ""
-    try:
-        data = tool.load_yaml_file(path)
-    except tool._sa().YamlError:
-        return ""
-    system = data.get("system") if isinstance(data, dict) else None
-    return system if isinstance(system, str) else ""
+    return (people or {}).get("system") or ""
 
 
 def _entities(register):
