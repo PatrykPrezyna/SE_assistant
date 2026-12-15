@@ -8,6 +8,8 @@
 
 **Superseded in part:** spec 0031 removes item flows (`flow`, the dashed arrow, the Item flow button, `add-flow`). Its rules win where this spec says otherwise.
 
+**Superseded in part:** spec 0092 stops copying an interface to something outside the system into the part's doc. Since then that interface stays in `process/architecture.yaml` (BUG-031). Spec 0100 adds the interface kind `mechanical`. Spec 0097 keeps Define the interfaces open on an empty context unless the register says `context: none`.
+
 Depends on spec 0025 (four activities, methods with a source) and on
 specs 0019 and 0020. Carries out part of FEAT-005 (guided methods
 beyond stakeholder analysis) and FEAT-010 (architecture and interfaces).

@@ -254,17 +254,18 @@ confirms the proposal.
    brings one tool and the same loop. The provider client and the chat
    page stay as they are.
 
-*Status 2026-11-28:* steps 1–5 run inside the explorer. The chat panel
+*Status 2026-12:* steps 1–5 run inside the explorer. The chat panel
 is on the same page as the diagram (spec 0001), and a tool that writes
 the model updates the open view without a separate reload. `python -m
 assistant` is still there for a local provider check. The provider
 speaks OpenAI chat completions, including tool calls.
 `ASSISTANT_AUTH=api-key` covers subscriptions that do not use a bearer
 token. Step 5 reads `.txt`, `.md`, and `.csv` files already in the model
-folder; PDFs are listed and not parsed. The model may call
-`stakeholder_check`, `stakeholder_apply`, `system_requirements_check`,
-and `system_requirements_apply`. `apply` writes the register the team
-confirmed, then the SysML. System requirements is the second activity
+folder; PDFs are listed and not parsed. The model may call the check
+and apply tool of each guided activity, including `description_apply`,
+`stakeholder_apply`, and `system_requirements_apply`. `apply` writes
+the register the team confirmed, then the SysML. Describe the project
+is the first activity (spec 0083). System requirements is the sixth
 (spec 0013).
 
 ## Next steps (in order)
@@ -272,11 +273,14 @@ confirmed, then the SysML. System requirements is the second activity
 1. **Migrate the model dialect to pure standard SysML v2** (drop `ibd def`
    / `use case useDiagram` forms; use `connect` + `view def`/`view`).
    Cheapest now, expensive later. (See `ROADMAP.md`, FEAT-018.)
-   *Status 2026-11:* the explorer no longer parses either form and the
-   CoolSpine example no longer uses them; still to do is getting the
-   official parser green on the example.
+   *Status 2026-11:* the explorer no longer parses either form. The
+   Cool Spine example this note referred to is no longer on GitHub
+   (`cool-spine-model` returns 404). The packaged examples are the
+   insulin pump and the Masterclass infusion pump. Still to do is
+   getting the official parser green on a full example.
    *Status 2026-12-14:* `actor def` and `satisfy REQ-201;` warn with the
-   standard spelling (spec 0102). The older `perform action` block passes
+   standard spelling (`specs/0102-warn-on-non-standard-dialect.md`;
+   that number is also the what-changed spec). The older `perform action` block passes
    the pilot parser. The activity editor's decision guards and its use
    cases without a subject do not (BUG-062).
 2. **Stage 1 — validation hook:** after any `.sysml` edit by the coding
@@ -288,21 +292,20 @@ confirmed, then the SysML. System requirements is the second activity
 4. **CI validation:** run parser + linter + consistency checks (unresolved
    refs, trace gaps, stale views) on every commit/PR.
 5. **Methodology Agent v1:** encode one methodology as a YAML checklist
-   with process state in the model folder. Eight activities exist, in
-   the order of the INCOSE handbook (`methodology/product-development.yaml`;
-   FEATURES.md, *Guided activities*). The first identifies the
-   stakeholders (`methodology/stakeholder_analysis.py`): a register of
-   stakeholders with optional tags, written out as standard SysML v2.
-   The context, one operational scenario, and the stakeholder needs
-   follow, then a benchmark of competitive products
-   (`methodology/competitive_benchmarking.py`). System requirements
-   (`methodology/system_requirements.py`)
-   writes one or more shall-statements per stakeholder need, with a
-   derive link back to that need. The decomposition and the interfaces
-   (`methodology/system_architecture.py`) come last. Each activity names
-   the source of its method. Later
-   activities (tradespace runner, risk, verification) follow the same
-   shape.
+   with process state in the model folder. This is in place.
+   Nine activities are declared in `methodology/product-development.yaml`
+   (FEATURES.md, *Guided activities*). Eight are core. The first records
+   what the project is about (`methodology/project_description.py`).
+   Then, in the handbook's order: stakeholders
+   (`methodology/stakeholder_analysis.py`), the context, one operational
+   scenario, the stakeholder needs, system requirements
+   (`methodology/system_requirements.py`, one or more shall-statements
+   per need with a derive link), the decomposition, and the interfaces
+   (`methodology/system_architecture.py`). Benchmark competitive products
+   (`methodology/competitive_benchmarking.py`) is last and optional, and
+   it is never the current activity. Each activity names the source of
+   its method. Later activities (tradespace runner, risk, verification)
+   follow the same shape.
    The chatbot is the panel in the explorer; the plan and the provider
    settings are under "Assistant and viewer".
 6. **Stage 2 — structured edits:** small write-side MCP server
@@ -311,7 +314,10 @@ confirmed, then the SysML. System requirements is the second activity
    operations. Read/query side: reuse the JamieD (`daltskin/sysml-v2-lsp`)
    MCP server rather than building one.
 7. **Change-awareness briefing** at session start (element-level diff +
-   rationale from commit messages). See ROADMAP FEAT-001.
+   rationale from commit messages). The Overview now shows one sentence
+   from the element diff since this person's last open, or since a
+   baseline (FEAT-001, done, `specs/0102-what-changed-since-last-opened.md`).
+   A briefing taken from commit messages is not built.
 8. **Later / optional:** stand up the pilot `SysML-v2-API-Services` server
    as a *derived read-only index* (republished from git by CI) only when a
    second consumer needs to query the live model via the standard API.

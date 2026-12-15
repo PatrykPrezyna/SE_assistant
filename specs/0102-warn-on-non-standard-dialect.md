@@ -1,5 +1,7 @@
 # Spec 0102: Warn on the dialect the official parser rejects
 
+**Number:** This file and `0102-what-changed-since-last-opened.md` both use 0102. They were not renamed, so existing links keep working. This file is the dialect warning (REQ-PARSE-011), dated 2026-12-14. The other file is the Overview sentence (REQ-VIEW-060).
+
 **Status:** Implemented
 **Date:** 2026-12-14
 

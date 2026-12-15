@@ -1,6 +1,9 @@
 # Spec 0059: Any activity at any time, the benchmark optional, and a free chat
 
-**Status:** Implemented
+**Status:** Implemented. Spec 0083 later added Describe the project as a
+core activity, so the core count is eight and the finished line says
+"The eight activities are finished." The "seven" below is the count on
+this date.
 **Date:** 2026-12-09
 
 Requirements: REQ-ACTV-021, REQ-ACTV-024, REQ-ACTV-025, REQ-VIEW-035,

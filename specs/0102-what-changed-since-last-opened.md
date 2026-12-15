@@ -1,5 +1,7 @@
 # Spec 0102: What changed, in one or two sentences
 
+**Number:** This file and `0102-warn-on-non-standard-dialect.md` both use 0102. They were not renamed, so existing links keep working. This file is the Overview sentence (REQ-VIEW-060). The page shows one sentence; the title says one or two because that sentence can carry a count, a field change, and a connection. The other file is the dialect warning (REQ-PARSE-011), written later (2026-12-14).
+
 **Status:** Implemented
 **Date:** 2026-12-12
 

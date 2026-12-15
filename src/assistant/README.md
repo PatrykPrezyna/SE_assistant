@@ -1,6 +1,6 @@
 # SE assistant
 
-Local chat for a small engineering team. A new project starts with the stakeholders and walks seven activities in the order of the INCOSE handbook: the stakeholders, the system context, operational scenarios, stakeholder needs, system requirements, the decomposition, and the interfaces. The assistant writes a standard SysML v2 model. [System Explorer](../../README.md) only draws that model.
+Local chat for a small engineering team. A new project starts with a short description of what it is about, then walks seven activities in the order of the INCOSE handbook: the stakeholders, the system context, operational scenarios, stakeholder needs, system requirements, the decomposition, and the interfaces. Benchmark competitive products is an optional addition, listed last, and is never the current activity. The assistant writes a standard SysML v2 model. [System Explorer](../../README.md) only draws that model.
 
 ![Repository architecture](architecture.png)
 
@@ -32,7 +32,7 @@ python -m system_explorer local-model --port 8202 --no-open
 
 ## A session
 
-A new folder starts with the stakeholders: the system name and who has a stake in it. After the team confirms the list, the assistant writes `process/stakeholders.yaml`, `stakeholders.sysml`, and `views/stakeholders.json`, and offers the system context. Each later activity works the same way: the team confirms a list, the assistant writes the register, the SysML, and the view, and offers the next activity when this one is done. The order and the files are in [FEATURES.md](../../FEATURES.md) under *Guided activities*.
+A new folder starts with the description of the project: what the product is, who it is for, and what it does for them. After the team confirms that text, the assistant writes it as the doc of the system part def and records `process/description_state.yaml`, then offers the stakeholders. Each later activity works the same way: the team confirms an entry, the assistant writes the register, the SysML, and the view, and offers the next core activity when this one is done. The order and the files are in [FEATURES.md](../../FEATURES.md) under *Guided activities*.
 
 Text files (`.txt`, `.md`, `.csv`) dropped in the model folder are read. PDFs are listed and not parsed. The activities are walked in order, and the first one that is not done is the current one. An open state file under `process/` continues that activity and names the unmet rule. When the current activity has not started, the opening offers it.
 
@@ -49,8 +49,8 @@ python -m assistant say "We are at the beginning. The product is a portable infu
 | `server.py` | Local page on port 8201 |
 | `agent.py` | Greeting, prompt, and tool loop |
 | `provider.py` | Chat request to the configured model |
-| `activities.py` | The seven guided activities in order: script, tools, files, view, prompt rules, and the sentence that offers each |
-| `tools.py` | A check tool and an apply tool per activity (`stakeholder_`, `context_`, `scenarios_`, `needs_`, `system_requirements_`, `decomposition_`, `interfaces_`), `add_model_element`, `edit_activity` |
+| `activities.py` | The nine guided activities in order (eight core, then the optional benchmark): script, tools, files, view, prompt rules, and the sentence that offers each |
+| `tools.py` | A check tool and an apply tool per activity (`description_`, `stakeholder_`, `context_`, `scenarios_`, `needs_`, `system_requirements_`, `decomposition_`, `interfaces_`, `benchmark_`), `add_model_element`, `edit_activity` |
 | `chat.html` | The page the team uses |
 | `architecture.png` | The picture above |
 | `architecture.svg` | The same drawing, for editing |

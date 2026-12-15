@@ -3,7 +3,10 @@
 **Status:** Proposed. Spec 0095 removed the Cool Spine listing and the
 PeritasAI project this spec names, so that half no longer needs
 environment variables. What remains is keeping any later deployment
-name out of the package (FEAT-041).
+name out of the package (FEAT-041). The constants named in the summary
+below (`COOL_SPINE_NAME`, `PERITASAI_ID`, `cool_spine_password`, and
+`ensure_hosted_projects`) are not in `src/` anymore. Comments still say
+Cool Spine (BUG-063).
 **Date:** 2026-12-01
 
 Depends on spec 0011 (project passwords). Changes no behavior for the

@@ -1,6 +1,6 @@
 # SE assistant (AI chat)
 
-The SE assistant is integrated into the System Explorer viewer as a chat panel. It guides teams through eight activities, from the stakeholders to the interfaces, and generates SysML models.
+The SE assistant is integrated into the System Explorer viewer as a chat panel. It guides teams through eight core activities, starting with a short description of the project and ending with the interfaces, then one optional activity, Benchmark competitive products. It generates SysML models. The list is in [docs/guided-activities.md](guided-activities.md).
 
 **How it works:**
 - Click the "Chat" button in the toolbar to open the assistant panel

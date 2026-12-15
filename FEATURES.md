@@ -745,7 +745,9 @@ same product are.
   after 30 minutes away, a reload keeps the list, the reader's own edits
   count, and a first visit for that key has nothing to compare with.
   **Since <baseline>** compares with a baseline.
-  **One sentence** (`#ovChangeBrief`, spec 0102) sits above the list and
+  **One sentence** (`#ovChangeBrief`, spec file
+  `0102-what-changed-since-last-opened.md`; the same number is also
+  the dialect-warning spec) sits above the list and
   describes the same comparison: "Since you last opened the project on
   10 Dec, 2 requirements were added and REQ-3's verification changed;
   Cleaning mechanism gained a connection to Frame." A baseline starts
@@ -1686,8 +1688,8 @@ Environment variables:
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `GITHUB_REPO` | yes | `owner/name` of the repo holding the model |
-| `MODEL_PATH` | yes | model folder inside the repo; `.` when the model is at the repo root |
+| `GITHUB_REPO` | yes | `owner/name` of the repository the server clones and uses as the workspace. On this deployment that is the tool repository. New project repositories are separate |
+| `MODEL_PATH` | yes | folder inside `GITHUB_REPO` used as the workspace. `.` is the repository root. A new project's model is `model/` in its own repository, not this path |
 | `GITHUB_TOKEN` | yes | fine-grained PAT: All repositories, Administration read/write (create a project repository), Contents read/write. A classic token with the `repo` scope also works |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | yes* | the GitHub OAuth app used for sign-in |
 | `SESSION_SECRET` | yes* | long random string that signs session cookies |
@@ -1701,6 +1703,8 @@ Environment variables:
 | `GUEST_SIGN_IN` | no | `0` turns guest sign-in off, leaving GitHub sign-in only. Default on |
 | `ALLOW_ANONYMOUS` | no | `1` turns sign-in off (*not needed then). Local testing only |
 | `REVIEW_EMAIL` | no | the address the **Review** form's answers are e-mailed to (spec 0081); unset means `DEFAULT_ADDRESS` in `review.py`, `off` hides the form |
+| `AUTOSAVE_MINUTES` | no | minutes between hosted autosave commits. Default `0`, which commits every save. The Render blueprint sets `5`. Not a number is treated as the default |
+| `REMIND_MINUTES` | no | minutes of unnamed hosted changes before the page asks for a commit message. Default `5`. Not a number is treated as the default |
 | `PROJECT_PASSWORD_<ID>` | no | locks that project until this password is entered. `<ID>` is the project id in uppercase with hyphens as underscores. Unset or blank leaves it unlocked. Never commit the value |
 | `LEASE_TTL_SECONDS` | no | seconds without a heartbeat before an edit lease expires. Default `60`. Blank, zero, or not a number keeps the default. The lease is in this process only (spec 0101) |
 | `LEASE_IDLE_SECONDS` | no | seconds without a model change before an edit lease expires, even if the page is still heartbeating. Default `900`. Blank, zero, or not a number keeps the default |
@@ -1809,7 +1813,9 @@ the other methods with their `choose` line.
 | Activity | Default method | More comprehensive method | It adds |
 | --- | --- | --- | --- |
 | Identify stakeholders | `guiding-questions` | `classify-and-rank` | a `relation` for every stakeholder (exit rule `each-has-relation`), the order, conflicts and agents in the descriptions |
+| Define operational scenarios | `process-flow` | `life-cycle-concepts` | the stages transition, operation, maintenance, and disposal, a usability note for each person, the constraints on the solution, and the operational concept (exit rules `each-stage-considered`, `each-person-has-usability`, `constraints-listed`, `has-operational-concept`). The extra record is `process/life_cycle_concepts.yaml`. The script writes no SysML from it |
 | Define stakeholder needs | `need-per-stakeholder` | `five-step` (Ulrich and Eppinger, pp. 75-88) | on every need `primary` (a short phrase) and `importance` 1 to 5 (exit rules `each-need-has-primary`, `each-need-has-importance`), and optionally `statement`, the stakeholder's own words |
+| Define system requirements | `ears` | `specified`, then `agreed` (which extends `specified`) | a kind, targets, criticality, verification, and a rationale (`specified`, spec 0077); then an analysis, resolved issues, and each stakeholder's agreement (`agreed`, spec 0078) |
 
 Under `five-step`, each primary need is written to
 `stakeholder_needs.sysml` as a requirement of its own, named in
@@ -1830,7 +1836,8 @@ already defined in another file imports that package.
 ### Identify stakeholders and Define stakeholder needs (`stakeholder_analysis.py`, REQ-ASSIST-005, REQ-ACTV-002)
 
 Two activities, one script, one register. Identifying the stakeholders
-is the first activity. Their needs are the fourth.
+is the second activity, after the description of the project. Their
+needs are the fifth.
 
 ```
 python methodology/stakeholder_analysis.py check <model-folder>
@@ -1966,7 +1973,7 @@ saves a register the team has confirmed.
 
 ### Define the system context (`context_diagram.py`, REQ-CTX)
 
-The second activity. It names the system of interest and lists the
+The third activity. It names the system of interest and lists the
 people, external systems, and places that interact with it. One line
 says what crosses the boundary. The result is the context diagram.
 
@@ -2059,7 +2066,7 @@ context can be edited) and `POST /api/context` with
 
 ### Define operational scenarios (`operational_scenarios.py`, REQ-ACTV-006)
 
-The third activity. A scenario is one use of the product as an activity
+The fourth activity. A scenario is one use of the product as an activity
 diagram: a use case with steps, a lane for whoever does each step, and
 the order. It does not record what is handed from one step to the next
 (spec 0031).
@@ -2217,9 +2224,7 @@ concepts (spec 0076) is carried (`constraint`) or in
 - a review per stakeholder who has a need (`reviews`, `agreed: true`).
 
 After agreement the assistant suggests a baseline on the Overview.
-Together, the three methods carry out all 18 tasks the reference names (spec 0095). The attributes
-stay in the register, the state and the report; the SysML is the same for
-every method. `system_requirements_apply` keeps a part of the register that
+Together, the three methods carry out all 18 tasks the reference names (spec 0095). A field the register holds (kind, verification, the success criterion, the rationale, and the others in spec 0098) is an attribute on the requirement in `system_requirements.sysml`. A method that leaves a field empty writes no attribute for it. `system_requirements_apply` keeps a part of the register that
 the call omits.
 
 **Hints.** Missing `shall`, a vague word, `and/or`, and a sentence that

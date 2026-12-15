@@ -1,5 +1,7 @@
 # Spec 0095: Guided activities name their sources directly
 
+**Number:** This file and `0095-a-repository-per-project.md` both use 0095. They were not renamed, so existing links keep working. This file is how a guided activity names its sources. The other is one GitHub repository per hosted project.
+
 **Status:** Implemented
 **Author:** Patryk Prezyna (decision of 2026-12-12), written up by Claude
 **Date:** 2026-12-12

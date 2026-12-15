@@ -8,7 +8,15 @@ number so the two branches can merge without renaming each other.
 **Status:** Accepted. Spec 0095 keeps this layout for projects already in
 the checkout, and for `PROJECTS_STORAGE=legacy`. A new hosted project is
 its own repository, and the app's files in that repository live in
-`model/`. The workspace root is not a project.
+`model/`. The workspace root is not a project. Spec 0100 names a new
+project's files `Project.sysml` and `ProjectContext.sysml`. The tree in
+the decision below is the layout this note first wrote
+(`NewProject.sysml`, `NewProjectContext.sysml`); those names still open,
+and a new project does not use them. The service clones
+`PatrykPrezyna/SE_assistant`. It does not create Cool Spine or PeritasAI.
+The "one repo per project" alternative below was the reason this
+decision kept every project in one clone; spec 0095 uses a repository
+per new hosted project, with a token that can create repositories.
 **Date:** 2026-11-28
 
 ## Context
