@@ -28,10 +28,10 @@ variable; the value is never written into the repo.
 ### BUG-062 — The activity editor writes guards the official parser rejects
 
 - **Severity:** medium
-- **Description:** Found while checking spec 0102 with the pilot parser (2026-12-14). (1) A decision is written as `first <step> then decide1;` followed by `if <guard> then <step>;` and `else <step>;`. The pilot parser rejects the `if` there (`mismatched input 'then' expecting '?'`). It accepts the guards directly after `decide decide1;`. The packaged insulin pump (`InsulinPumpUseCases.sysml`, line 84) fails the same way. (2) A use case def made by the editor has actors and no subject, which the pilot parser rejects (`Subject must be first parameter`). (3) `attribute <guard> : Boolean;` has no `ScalarValues` import, so `Boolean` does not resolve. (4) `verify`, `#derivation`, `#refinement`, and `#trace` references with an unquoted hyphen are read with no warning, through the same pattern `satisfy` used. The explorer reads all of these and `--check` is clean.
+- **Description:** Found while checking `specs/0102-warn-on-non-standard-dialect.md` with the pilot parser (2026-12-14). That file shares the number 0102 with the what-changed spec. (1) A decision is written as `first <step> then decide1;` followed by `if <guard> then <step>;` and `else <step>;`. The pilot parser rejects the `if` there (`mismatched input 'then' expecting '?'`). It accepts the guards directly after `decide decide1;`. The packaged insulin pump (`InsulinPumpUseCases.sysml`, line 84) fails the same way. (2) A use case def made by the editor has actors and no subject, which the pilot parser rejects (`Subject must be first parameter`). (3) `attribute <guard> : Boolean;` has no `ScalarValues` import, so `Boolean` does not resolve. (4) `verify`, `#derivation`, `#refinement`, and `#trace` references with an unquoted hyphen are read with no warning, through the same pattern `satisfy` used. The explorer reads all of these and `--check` is clean.
 - **Workaround:** Run `python -m system_explorer.official_check` before handing a model on. Move each `if` / `else` line directly under its `decide` line, give each use case a `subject`, add `private import ScalarValues::*;`, and quote hyphenated references.
 - **Requirements:** REQ-ACT-002, REQ-VAL-003
-- **Source:** spec 0102, Not in scope. Tests: none.
+- **Source:** `specs/0102-warn-on-non-standard-dialect.md`, Not in scope. That file shares the number 0102 with the what-changed spec. Tests: none.
 
 ### BUG-005 — Constraint and objective bodies are not parsed
 
@@ -155,13 +155,13 @@ variable; the value is never written into the repo.
 - **Requirements:** REQ-ACTV-005
 - **Source:** specs/0025; FEATURES.md, Guided activities. Tests: none for hand-made views.
 
-### BUG-033 — The seven guided activities are a provisional list
+### BUG-033 — The guided activities are a provisional list
 
 - **Severity:** low
-- **Description:** The list of guided activities was set for testing before the selection for thesis Chapter 4 was made. Three methods are the tool's own steps and have no source in the INCOSE handbook or in Ulrich and Eppinger (the context diagram, the stakeholder needs, and the EARS statements). The method for operational scenarios is one the textbook gives for services. The mapping of each activity to the Reference Activity Repository has not been reviewed by the author.
+- **Description:** The list was set for testing before the selection for thesis Chapter 4 was made. There are eight core activities and one optional addition, Benchmark competitive products, which is last and never the current activity. Describe the project names no source activity (EC1). Several default methods are the tool's own steps: the short description, the context diagram, the process flow of one use, one need per stakeholder, and the EARS statements. The operational-scenarios method no longer follows the textbook's service process-flow diagram (PDD6-M33); that source activity is excluded (EC3, spec 0095). There is no combined Reference Activity Repository between the sources and `product-development.yaml`. Each activity names its source activities directly. The author has not reviewed that mapping for the thesis selection.
 - **Workaround:** None needed to use the tool. The `source` of each method in `methodology/product-development.yaml` says what it rests on.
 - **Requirements:** REQ-ACTV-001, REQ-STK-002
-- **Source:** specs/0025; specs/0026
+- **Source:** specs/0025; specs/0026; specs/0083; specs/0095-guided-activities-name-their-sources-directly.md
 
 ### BUG-041 — The methodology example no longer matches its tests
 
@@ -195,6 +195,14 @@ variable; the value is never written into the repo.
 - **Requirements:** REQ-HOST-023
 - **Source:** spec 0101. Accepted for a single instance. Not a CRDT and not stored.
 
+### BUG-063 — Comments still call the workspace root Cool Spine
+
+- **Severity:** low
+- **Description:** Spec 0095 stopped listing the workspace root as a project, and the server no longer reads `COOL_SPINE_PASSWORD` or creates PeritasAI. `repository_entry` returns nothing, so the root model is not in the Projects menu. Comments and one error string still say Cool Spine: `projects.py` (`assert_repository_file`, `list_projects`), `app.py` (the password note, the save path, and "repository model is read-only"), and `cloud.py`. Those comments are not the running behavior. Cleaning them up is a code change, so this documentation pass left them.
+- **Workaround:** Ignore the name Cool Spine in those comments. A project password is `PROJECT_PASSWORD_<ID>`.
+- **Requirements:** REQ-HOST-013
+- **Source:** documentation pass, 2026-12-15. Spec 0021 still describes the old constants; they are not in `src/` anymore.
+
 ## Fixed
 
 ### BUG-004 — Dialect the official parser rejects
@@ -202,7 +210,7 @@ variable; the value is never written into the repo.
 - **Status:** fixed
 - **Description:** The explorer read `actor def` and an unquoted hyphenated `satisfy` reference (`satisfy REQ-201;`) with no warning, and the pilot parser rejects both. Both are still read, so existing projects draw the same, and each one is now a validation warning with the file, the line, and the standard spelling. The third item, the older `perform action` swimlane block, was checked with the pilot parser and is accepted, so it is no longer listed as a dialect and does not warn. An activity edit of an older block no longer leaves `perform go.step;` in a subject, and no longer drops the use case's other older blocks. What the pilot parser still rejects in the editor's output is BUG-062.
 - **Requirements:** REQ-PARSE-011, REQ-PARSE-008, REQ-ACT-009
-- **Source:** specs/0102
+- **Source:** `specs/0102-warn-on-non-standard-dialect.md`
 
 ### BUG-053 — Interconnections showed the parts and none of the connections
 

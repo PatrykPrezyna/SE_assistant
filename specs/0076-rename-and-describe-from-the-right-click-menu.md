@@ -1,5 +1,7 @@
 # Spec 0076: Rename and describe from the right-click menu
 
+**Number:** This file and `0076-operational-and-other-life-cycle-concepts.md` both use 0076. They were not renamed, so existing links keep working. This file is rename and describe from the right-click menu (REQ-VIEW-049). The other is the life-cycle method on operational scenarios (REQ-ACTV-030).
+
 **Status:** Implemented
 **Date:** 2026-12-10
 

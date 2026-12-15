@@ -8,7 +8,12 @@ src/system_explorer/
   activity_edit.py   writes use-case activities as SysML (diagram and chat)
   request_guard.py   host, origin and body checks for every route
   publish.py         --publish: static view-only Viewer site
-  cloud.py           hosted mode (system-explorer-cloud)
+  cloud.py           hosted mode (system-explorer-cloud); binds 0.0.0.0:$PORT
+  edit_lease.py      one editor at a time on a hosted project
+  overview.py        the Overview page, what changed, and the one-sentence brief
+  project_store.py   one GitHub repository per hosted project
+  local_git.py       local baseline commits
+  review.py          the Review form
   viewer.html        the Explorer UI
   assistant_panel.js/.css  the chat panel
   publish_viewer.html  the view-only Viewer page (--publish fills it in)

@@ -4,10 +4,10 @@ A short conversation that builds a model from nothing. The product is a
 **greenhouse box**, not the infusion pump. It keeps seedlings at a
 temperature the gardener sets.
 
-The assistant walks eight activities: first a short description of the
-project (spec 0083), then seven in the order of the INCOSE handbook
-(specs 0025 and 0026), then the optional benchmark of Ulrich and
-Eppinger (specs 0042 and 0059):
+The assistant walks eight core activities, then one optional addition:
+first a short description of the project (spec 0083), then seven in the
+order of the INCOSE handbook (specs 0025 and 0026), then the optional
+benchmark of Ulrich and Eppinger (specs 0042 and 0059):
 
 1. Describe the project. What the product is, who it is for, and what
    it does for them.
@@ -286,15 +286,18 @@ After you confirm the interfaces, the assistant writes:
 The Interconnections view shows **Controller** and **Heater** with the
 line "Switching signal (signal)". An interface between two chunks is a
 `connection`. An interface to something outside the system (the
-gardener, the weather station, the potting bench) is written into the
-chunk's text and is not drawn as a connection: the outside thing
-belongs to the context, not to the system.
+gardener, the weather station, the potting bench) stays in
+`process/architecture.yaml`. It is not copied into the chunk's text,
+and it is not drawn: the outside thing belongs to the context, not to
+the system. The kind on an internal interface may be material, energy,
+signal, or mechanical.
 
 The activity is done when every chunk has an interface and every
-interaction of the context is carried by a chunk.
+interaction of the context is carried by a chunk. An empty context
+keeps it open unless the register says `context: none`.
 
-The reply should say the seven activities are complete, name the
-optional benchmark that is still open, and ask if you want to start it,
+The reply should say the eight activities for this pass are done, name
+the optional benchmark that is still open, and ask if you want to start it,
 or review or change an activity. It should not start a later activity
 (tradespace, risk, verification). Those are not guided yet.
 
@@ -350,6 +353,7 @@ systems-engineering-task-map, spec 0095), and each method names its source:
 
 | Activity | Source activities | Source of the method |
 | --- | --- | --- |
+| Describe the project | none (EC1) | the tool's own steps |
 | Identify stakeholders | TP02-A01 | INCOSE handbook, p. 110; Ulrich and Eppinger, p. 68 |
 | Define the system context | TP02-A02, TP04-A01, TP04-A02 | the tool's own steps |
 | Define operational scenarios | TP02-A02 | the tool's own steps (INCOSE handbook, p. 108) |

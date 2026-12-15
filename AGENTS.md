@@ -5,8 +5,11 @@ These instructions apply to any coding agent working in this repository.
 The **System Explorer** (`system-explorer`) Python package: an interactive
 SysML v2 model explorer (manual element placement, curated Views) plus
 model validation. This repo contains only the tool. Models live in their own repos and use it after
-`pip install`; the reference example is the CoolSpine model,
-https://github.com/PatrykPrezyna/cool-spine-model.
+`pip install`. The packaged examples are the insulin pump and the
+Masterclass infusion pump under `src/system_explorer/examples/`. The
+worked guided-activity model is `methodology/example`. The Cool Spine
+repository `cool-spine-model` is no longer on GitHub, and this tool
+does not create a Cool Spine or PeritasAI project.
 
 Layout: `pyproject.toml` at the root; the package is in
 `src/system_explorer/` (`app.py` = parser + local server + CLI, `cloud.py` =

@@ -450,7 +450,7 @@ Tool notes: *Updated the activity in the SysML model.*; *Updated the model: Defi
 
 ## Variant of 7: interfaces with the kinds stated
 
-Transcript: [`transcripts/07-interfaces-with-kinds.json`](transcripts/07-interfaces-with-kinds.json). Model after it: [`model-after/07-interfaces-with-kinds/`](model-after/07-interfaces-with-kinds/).
+Transcript: [`variants/07-interfaces-with-kinds.json`](variants/07-interfaces-with-kinds.json). The register it wrote: [`variants/07-interfaces-with-kinds.architecture.yaml`](variants/07-interfaces-with-kinds.architecture.yaml). There is no `model-after` folder for this variant.
 
 **Assistant (opening)**
 

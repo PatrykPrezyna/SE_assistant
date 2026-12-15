@@ -11,6 +11,14 @@ This folder is the dry run, played on 2026-12-04 with the model
 what it wrote. The capture for the thesis is a separate, later run of
 the lines in [`script/`](script/).
 
+The tool's activity list has grown since this run. A new project now
+starts with Describe the project, and Benchmark competitive products is
+an optional last activity. This capture is the seven handbook activities
+only. The `architecture.sysml` files under `model-after/` still say an
+external interface is in the chunk's text. The current generator keeps
+that interface in `process/architecture.yaml` and does not copy it into
+the doc.
+
 ## Contents
 
 | Path | What it is |

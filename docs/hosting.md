@@ -137,8 +137,10 @@ Living with it:
   waits about a minute for it to wake. Render's *Starter* plan keeps it
   awake. Before it sleeps, Render stops the server, which autosaves and
   pushes what is pending, so nothing is lost.
-- **Several models.** Create one service per model, each with its own
-  `GITHUB_REPO`/`MODEL_PATH`, URL, and OAuth app.
+- **Several projects.** One service lists every repository whose name
+  starts with `se-project-` and opens each from its `model/` folder.
+  A second service is a separate deployment (its own URL and OAuth
+  app), not a second model on this one.
 
 ## Moving a project that is already here
 

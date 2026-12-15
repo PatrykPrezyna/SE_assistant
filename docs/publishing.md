@@ -15,10 +15,12 @@ system-explorer <folder> --publish docs
 folder. Open `index.html` through any static host. Activity Views are left
 out; block Views are published.
 
-On each push of the model repository, GitHub Actions can run that command
-and deploy the folder to GitHub Pages. The workflow lives in the model
-repo at `.github/workflows/viewer.yml` (added in `spine-cooling`). It
-installs this package from a pinned ref, so a later Explorer change does
-not rebuild the site until that ref moves. An `http(s)` documentation link
+On each push of a model repository, GitHub Actions can run that command
+and deploy the folder to GitHub Pages. This repository has no
+`.github/workflows/viewer.yml`. The workflow lives in the model
+repository. `PatrykPrezyna/spine-cooling-model` has one at
+`.github/workflows/viewer.yml`. It installs this package from a pinned
+ref, so a later Explorer change does not rebuild the site until that
+ref moves. An `http(s)` documentation link
 opens as-is. A path outside the model folder is listed in `docs.json`
 under `omitted` and is not copied.

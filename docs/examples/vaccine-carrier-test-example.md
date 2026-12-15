@@ -7,6 +7,10 @@ second run gives the same answers. It is not a model of a real product
 or a real organization.
 
 Written 2026-12-02 for the test run described under *Test plan*.
+That run walked the seven handbook activities. The tool now starts
+with Describe the project and lists Benchmark competitive products
+last, as an optional activity. See
+[docs/guided-activities.md](../guided-activities.md).
 
 ## The product in one paragraph
 

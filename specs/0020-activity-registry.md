@@ -1,6 +1,9 @@
 # Spec 0020: One place to register an activity
 
-**Status:** Proposed
+**Status:** Proposed. `assistant/activities.py` is now the list the
+assistant builds its tools, opening, and hand-off from. The acceptance
+checkboxes below were not ticked, and this documentation pass did not
+verify them, so FEAT-040 stays open.
 **Date:** 2026-12-01
 
 Depends on spec 0019 (the methodology is a package). Do this before the
