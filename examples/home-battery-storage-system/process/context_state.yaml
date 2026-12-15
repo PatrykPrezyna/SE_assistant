@@ -1,0 +1,68 @@
+# Written by context_diagram.py: where the activity stands. The context itself is in the SysML model.
+methodology: product-development
+activity: define-system-context
+method: context-diagram
+status: done
+system: HomeBatteryStorageSystem
+purpose: Store surplus solar energy and power the home during evening, night, and outages; participate in demand-response programs.
+outputs:
+  - context.sysml
+  - views/context.json
+entities:
+  - name: Homeowner
+    kind: person
+    direction: unset
+    definedIn: Stakeholders
+  - name: Installer
+    kind: person
+    direction: unset
+    definedIn: Stakeholders
+  - name: ServiceTechnician
+    kind: person
+    direction: unset
+    definedIn: Stakeholders
+  - name: FireDepartmentAndBuildingInspector
+    kind: person
+    direction: unset
+    definedIn: Stakeholders
+  - name: GridOperator
+    kind: system
+    direction: unset
+    definedIn: Stakeholders
+  - name: UtilityGrid
+    kind: system
+    direction: both
+  - name: RooftopPVArray
+    kind: system
+    direction: in
+  - name: HomeElectricalPanel
+    kind: system
+    direction: out
+  - name: MobileAppAndCloudService
+    kind: system
+    direction: both
+  - name: UtilityDemandResponseServer
+    kind: system
+    direction: both
+  - name: SmartEnergyMeter
+    kind: system
+    direction: in
+  - name: InstallationEnvironment
+    kind: environment
+    direction: unset
+  - name: WeatherForecastService
+    kind: system
+    direction: in
+exit:
+  - id: has-system
+    met: true
+    text: The system is named and has a one-line purpose.
+  - id: has-entity
+    met: true
+    text: At least one external entity is listed.
+  - id: each-has-kind
+    met: true
+    text: Every entity is tagged as person, system, or environment.
+  - id: each-has-interaction
+    met: true
+    text: Every entity has an interaction line.

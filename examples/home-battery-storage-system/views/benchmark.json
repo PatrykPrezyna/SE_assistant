@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "name": "Competitive benchmark",
+  "description": "The products the team competes with, and what the team takes from each.",
+  "elements": [
+    "CompetitiveBenchmarking::CompetingProduct",
+    "CompetitiveBenchmarking::TeslaPowerwall3",
+    "CompetitiveBenchmarking::EnphaseIQBattery5P",
+    "CompetitiveBenchmarking::LGRESUPrime10H",
+    "CompetitiveBenchmarking::SonnenBatterie10",
+    "CompetitiveBenchmarking::GasolineGenerator"
+  ],
+  "nodes": {
+    "CompetitiveBenchmarking::CompetingProduct": {
+      "x": 680,
+      "y": 40
+    },
+    "CompetitiveBenchmarking::TeslaPowerwall3": {
+      "x": 40,
+      "y": 300
+    },
+    "CompetitiveBenchmarking::EnphaseIQBattery5P": {
+      "x": 360,
+      "y": 300
+    },
+    "CompetitiveBenchmarking::LGRESUPrime10H": {
+      "x": 680,
+      "y": 300
+    },
+    "CompetitiveBenchmarking::SonnenBatterie10": {
+      "x": 1000,
+      "y": 300
+    },
+    "CompetitiveBenchmarking::GasolineGenerator": {
+      "x": 1320,
+      "y": 300
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

@@ -1,0 +1,216 @@
+# Written by system_architecture.py. The parts and interfaces are in architecture.sysml.
+methodology: product-development
+activity: define-the-interfaces
+method: interactions
+status: done
+system: HomeBatteryStorageSystem
+outputs:
+  - architecture.sysml
+  - views/interconnections.json
+subsystems:
+  - name: BatteryModuleStack
+    described: true
+    requirements:
+      - REQ-1
+      - REQ-9
+      - REQ-10
+  - name: BatteryManagementSystem
+    described: true
+    requirements:
+      - REQ-8
+      - REQ-9
+      - REQ-10
+  - name: HybridInverterPowerConversionUnit
+    described: true
+    requirements:
+      - REQ-1
+      - REQ-2
+      - REQ-4
+      - REQ-5
+      - REQ-14
+      - REQ-15
+  - name: GridInterfaceAndBackupSwitch
+    described: true
+    requirements:
+      - REQ-2
+      - REQ-3
+      - REQ-14
+      - REQ-20
+  - name: EnergyManagementController
+    described: true
+    requirements:
+      - REQ-6
+      - REQ-7
+      - REQ-13
+      - REQ-14
+      - REQ-15
+      - REQ-16
+  - name: CommunicationGateway
+    described: true
+    requirements:
+      - REQ-6
+      - REQ-7
+      - REQ-13
+      - REQ-16
+      - REQ-17
+  - name: ThermalManagementSystem
+    described: true
+    requirements:
+      - REQ-5
+      - REQ-21
+  - name: EnclosureAndMounting
+    described: true
+    requirements:
+      - REQ-11
+      - REQ-12
+      - REQ-18
+      - REQ-19
+      - REQ-20
+interfaces:
+  - from: BatteryModuleStack
+    to: BatteryManagementSystem
+    item: cell voltages and temperatures
+    kind: signal
+  - from: BatteryModuleStack
+    to: HybridInverterPowerConversionUnit
+    item: DC power 48-400 V bus
+    kind: energy
+  - from: BatteryManagementSystem
+    to: EnergyManagementController
+    item: SoC, limits and alarms over CAN
+    kind: signal
+  - from: HybridInverterPowerConversionUnit
+    to: GridInterfaceAndBackupSwitch
+    item: AC power 230/240 V
+    kind: energy
+  - from: EnergyManagementController
+    to: HybridInverterPowerConversionUnit
+    item: power setpoints and mode commands
+    kind: signal
+  - from: EnergyManagementController
+    to: CommunicationGateway
+    item: telemetry and commands
+    kind: signal
+  - from: EnergyManagementController
+    to: GridInterfaceAndBackupSwitch
+    item: relay open/close commands and grid status
+    kind: signal
+  - from: ThermalManagementSystem
+    to: BatteryModuleStack
+    item: heat removal and cell heating
+    kind: energy
+  - from: ThermalManagementSystem
+    to: HybridInverterPowerConversionUnit
+    item: heat removal
+    kind: energy
+  - from: EnclosureAndMounting
+    to: BatteryModuleStack
+    item: mounting and fire barrier
+    kind: mechanical
+  - from: EnclosureAndMounting
+    to: BatteryManagementSystem
+    item: mounting
+    kind: mechanical
+  - from: EnclosureAndMounting
+    to: HybridInverterPowerConversionUnit
+    item: mounting
+    kind: mechanical
+  - from: EnclosureAndMounting
+    to: GridInterfaceAndBackupSwitch
+    item: mounting
+    kind: mechanical
+  - from: EnclosureAndMounting
+    to: EnergyManagementController
+    item: mounting
+    kind: mechanical
+  - from: EnclosureAndMounting
+    to: CommunicationGateway
+    item: mounting
+    kind: mechanical
+  - from: EnclosureAndMounting
+    to: ThermalManagementSystem
+    item: mounting
+    kind: mechanical
+  - from: RooftopPVArray
+    to: HybridInverterPowerConversionUnit
+    item: DC solar power
+    kind: energy
+    external: true
+  - from: UtilityGrid
+    to: GridInterfaceAndBackupSwitch
+    item: AC grid power
+    kind: energy
+    external: true
+  - from: GridInterfaceAndBackupSwitch
+    to: HomeElectricalPanel
+    item: AC power to household and critical loads
+    kind: energy
+    external: true
+  - from: CommunicationGateway
+    to: MobileAppAndCloudService
+    item: Wi-Fi telemetry, settings, firmware
+    kind: signal
+    external: true
+  - from: CommunicationGateway
+    to: UtilityDemandResponseServer
+    item: DR dispatch and reports
+    kind: signal
+    external: true
+  - from: CommunicationGateway
+    to: SmartEnergyMeter
+    item: Modbus measurements
+    kind: signal
+    external: true
+  - from: EnclosureAndMounting
+    to: InstallationEnvironment
+    item: heat rejection and mechanical wall mount
+    kind: energy
+    external: true
+  - from: CommunicationGateway
+    to: Homeowner
+    item: app status display and user settings
+    kind: signal
+    external: true
+  - from: EnclosureAndMounting
+    to: Installer
+    item: wall mount and commissioning interface
+    kind: mechanical
+    external: true
+  - from: EnergyManagementController
+    to: Installer
+    item: commissioning parameters via app
+    kind: signal
+    external: true
+  - from: CommunicationGateway
+    to: ServiceTechnician
+    item: remote diagnostics and fault codes
+    kind: signal
+    external: true
+  - from: BatteryModuleStack
+    to: ServiceTechnician
+    item: module replacement access
+    kind: mechanical
+    external: true
+  - from: EnclosureAndMounting
+    to: FireDepartmentAndBuildingInspector
+    item: emergency stop, fire barrier, and safety labels
+    kind: mechanical
+    external: true
+  - from: GridInterfaceAndBackupSwitch
+    to: GridOperator
+    item: grid connection and anti-islanding compliance
+    kind: energy
+    external: true
+  - from: EnergyManagementController
+    to: GridOperator
+    item: demand-response dispatch handling
+    kind: signal
+    external: true
+hints: []
+exit:
+  - id: each-subsystem-connected
+    met: true
+    text: Every subsystem has at least one interface, its own or one of its components'.
+  - id: each-context-interaction-assigned
+    met: true
+    text: Every interaction of the context is carried by a subsystem or component.

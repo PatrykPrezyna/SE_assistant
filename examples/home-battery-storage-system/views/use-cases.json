@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "name": "Use cases",
+  "description": "Each use of the product and who takes part in it. A stakeholder with no line is in no use case yet.",
+  "elements": [
+    "Context::UtilityGrid",
+    "Stakeholders::Homeowner",
+    "Project::GridOutageBackup",
+    "Context::RooftopPVArray",
+    "Context::HomeElectricalPanel",
+    "Project::DailySolarSelfConsumption",
+    "Context::UtilityDemandResponseServer",
+    "Project::DemandResponseEvent"
+  ],
+  "nodes": {
+    "Context::UtilityGrid": {
+      "x": 40,
+      "y": 40
+    },
+    "Stakeholders::Homeowner": {
+      "x": 40,
+      "y": 200
+    },
+    "Project::GridOutageBackup": {
+      "x": 480,
+      "y": 40
+    },
+    "Context::RooftopPVArray": {
+      "x": 40,
+      "y": 360
+    },
+    "Context::HomeElectricalPanel": {
+      "x": 40,
+      "y": 520
+    },
+    "Project::DailySolarSelfConsumption": {
+      "x": 480,
+      "y": 200
+    },
+    "Context::UtilityDemandResponseServer": {
+      "x": 40,
+      "y": 680
+    },
+    "Project::DemandResponseEvent": {
+      "x": 480,
+      "y": 360
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

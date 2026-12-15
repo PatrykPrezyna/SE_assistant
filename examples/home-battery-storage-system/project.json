@@ -1,0 +1,15 @@
+{
+  "id": "p20261215211926-63a0",
+  "name": "Home Battery Storage System",
+  "created": "2026-12-15T21:19:26Z",
+  "owner": "",
+  "kind": "empty",
+  "system": "HomeBatteryStorageSystem",
+  "people": [
+    {
+      "name": "Grok Tester",
+      "first": "2026-12-15T21:21:19Z",
+      "last": "2026-12-15T21:35:59Z"
+    }
+  ]
+}

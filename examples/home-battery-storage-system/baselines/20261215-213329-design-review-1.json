@@ -1,0 +1,1258 @@
+{
+ "version": 1,
+ "name": "Design review 1",
+ "at": "2026-12-15T21:33:29Z",
+ "status": {
+  "elements": 84,
+  "stakeholders": {
+   "total": 8,
+   "done": 8
+  },
+  "needs": {
+   "total": 13,
+   "done": 13
+  },
+  "satisfied": {
+   "total": 22,
+   "done": 22
+  },
+  "verified": {
+   "total": 22,
+   "done": 0
+  },
+  "warnings": 0
+ },
+ "snapshot": {
+  "Project::HomeBatteryStorageSystem": [
+   "HomeBatteryStorageSystem",
+   "part def",
+   "24d4389e3a",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "connected to FireDepartmentAndBuildingInspector",
+    "connected to GridOperator",
+    "connected to HomeElectricalPanel",
+    "connected to Homeowner",
+    "connected to InstallationEnvironment",
+    "connected to Installer"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem stores 10 kWh of surplus solar energy in a wall-mounted battery for single-family homes. It powers the house at night, provides backup during outages, and enables demand-response participation, helping homeowners save on electricity bills and gain energy independence.",
+    "attrs": {},
+    "qualified": "Project::HomeBatteryStorageSystem"
+   }
+  ],
+  "Project::GridOutageBackup": [
+   "GridOutageBackup",
+   "use case def",
+   "631403adca",
+   [
+    "involves HomeBatteryStorageSystem",
+    "involves Homeowner",
+    "involves UtilityGrid"
+   ],
+   {
+    "doc": "",
+    "attrs": {},
+    "qualified": "Project::GridOutageBackup"
+   }
+  ],
+  "Project::DailySolarSelfConsumption": [
+   "DailySolarSelfConsumption",
+   "use case def",
+   "a19927c0a8",
+   [
+    "involves HomeBatteryStorageSystem",
+    "involves HomeElectricalPanel",
+    "involves Homeowner",
+    "involves RooftopPVArray"
+   ],
+   {
+    "doc": "",
+    "attrs": {},
+    "qualified": "Project::DailySolarSelfConsumption"
+   }
+  ],
+  "Project::DemandResponseEvent": [
+   "DemandResponseEvent",
+   "use case def",
+   "0fa0e779e8",
+   [
+    "involves HomeBatteryStorageSystem",
+    "involves Homeowner",
+    "involves UtilityDemandResponseServer",
+    "involves UtilityGrid"
+   ],
+   {
+    "doc": "",
+    "attrs": {},
+    "qualified": "Project::DemandResponseEvent"
+   }
+  ],
+  "Architecture::BatteryModuleStack": [
+   "BatteryModuleStack",
+   "part def",
+   "cefa7ec700",
+   [
+    "satisfies CalendarLife",
+    "satisfies CycleLife",
+    "satisfies ModularCapacityExtension",
+    "satisfies UsableEnergyCapacity",
+    "part of HomeBatteryStorageSystemArchitecture",
+    "connected to BatteryManagementSystem",
+    "connected to EnclosureAndMounting",
+    "connected to HybridInverterPowerConversionUnit"
+   ],
+   {
+    "doc": "LFP cells in 2.5 kWh modules, 4 modules stacked in series for 10 kWh usable capacity",
+    "attrs": {},
+    "qualified": "Architecture::BatteryModuleStack"
+   }
+  ],
+  "Architecture::BatteryManagementSystem": [
+   "BatteryManagementSystem",
+   "part def",
+   "1b6160f140",
+   [
+    "satisfies CalendarLife",
+    "satisfies CycleLife",
+    "satisfies ThermalRunawayContainment",
+    "part of HomeBatteryStorageSystemArchitecture",
+    "connected to BatteryModuleStack",
+    "connected to EnclosureAndMounting",
+    "connected to EnergyManagementController"
+   ],
+   {
+    "doc": "Monitors individual cells, performs balancing, enforces protection limits, and detects thermal runaway.",
+    "attrs": {},
+    "qualified": "Architecture::BatteryManagementSystem"
+   }
+  ],
+  "Architecture::HybridInverterPowerConversionUnit": [
+   "HybridInverterPowerConversionUnit",
+   "part def",
+   "972834b2ba",
+   [
+    "satisfies BackupContinuousPower",
+    "satisfies BackupPeakPower",
+    "satisfies ContinuousDischargepower",
+    "satisfies DemandResponseDispatchResponse",
+    "satisfies GridCodeCompliance",
+    "satisfies UsableEnergyCapacity",
+    "part of HomeBatteryStorageSystemArchitecture",
+    "connected to BatteryModuleStack"
+   ],
+   {
+    "doc": "Bidirectional DC/AC conversion, MPPT for PV input, supplies AC power to home and grid.",
+    "attrs": {},
+    "qualified": "Architecture::HybridInverterPowerConversionUnit"
+   }
+  ],
+  "Architecture::GridInterfaceAndBackupSwitch": [
+   "GridInterfaceAndBackupSwitch",
+   "part def",
+   "805282e890",
+   [
+    "satisfies ContinuousDischargepower",
+    "satisfies EmergencyShutdownSwitch",
+    "satisfies GridCodeCompliance",
+    "satisfies GridLossTransferTime",
+    "part of HomeBatteryStorageSystemArchitecture",
+    "connected to EnclosureAndMounting",
+    "connected to EnergyManagementController",
+    "connected to GridOperator"
+   ],
+   {
+    "doc": "Anti-islanding relay, automatic transfer switch for grid loss detection, emergency stop disconnect.",
+    "attrs": {},
+    "qualified": "Architecture::GridInterfaceAndBackupSwitch"
+   }
+  ],
+  "Architecture::EnergyManagementController": [
+   "EnergyManagementController",
+   "part def",
+   "17100e6e0a",
+   [
+    "satisfies AppBackupTimeEstimate",
+    "satisfies AppCommissioningParameters",
+    "satisfies AppPowerFlowDisplay",
+    "satisfies DemandResponseDispatchResponse",
+    "satisfies GridCodeCompliance",
+    "satisfies RemoteDiagnostics",
+    "part of HomeBatteryStorageSystemArchitecture",
+    "connected to BatteryManagementSystem"
+   ],
+   {
+    "doc": "Control logic, scheduling, demand-response event handling, state-of-charge management.",
+    "attrs": {},
+    "qualified": "Architecture::EnergyManagementController"
+   }
+  ],
+  "Architecture::CommunicationGateway": [
+   "CommunicationGateway",
+   "part def",
+   "98d71f2106",
+   [
+    "satisfies AppBackupTimeEstimate",
+    "satisfies AppCommissioningParameters",
+    "satisfies AppPowerFlowDisplay",
+    "satisfies ModuleReplacementTime",
+    "satisfies RemoteDiagnostics",
+    "part of HomeBatteryStorageSystemArchitecture",
+    "connected to EnclosureAndMounting",
+    "connected to EnergyManagementController"
+   ],
+   {
+    "doc": "Wi-Fi, Bluetooth, and Modbus interfaces for app communication, cloud telemetry, and smart meter integration.",
+    "attrs": {},
+    "qualified": "Architecture::CommunicationGateway"
+   }
+  ],
+  "Architecture::ThermalManagementSystem": [
+   "ThermalManagementSystem",
+   "part def",
+   "709f87135a",
+   [
+    "satisfies BackupPeakPower",
+    "satisfies NoiseLevel",
+    "part of HomeBatteryStorageSystemArchitecture",
+    "connected to BatteryModuleStack",
+    "connected to EnclosureAndMounting",
+    "connected to HybridInverterPowerConversionUnit"
+   ],
+   {
+    "doc": "Heat sinks, fan, and cell heaters to maintain optimal battery temperature and reject system heat.",
+    "attrs": {},
+    "qualified": "Architecture::ThermalManagementSystem"
+   }
+  ],
+  "Architecture::EnclosureAndMounting": [
+   "EnclosureAndMounting",
+   "part def",
+   "a2f5d6452f",
+   [
+    "satisfies CommissioningTime",
+    "satisfies EmergencyShutdownSwitch",
+    "satisfies IEC62619Certification",
+    "satisfies InstallationWeight",
+    "satisfies ModularCapacityExtension",
+    "satisfies UL9540Certification",
+    "part of HomeBatteryStorageSystemArchitecture",
+    "connected to BatteryManagementSystem"
+   ],
+   {
+    "doc": "IP55 wall-mount housing with fire barrier between modules",
+    "attrs": {},
+    "qualified": "Architecture::EnclosureAndMounting"
+   }
+  ],
+  "Architecture::HomeBatteryStorageSystemArchitecture": [
+   "HomeBatteryStorageSystemArchitecture",
+   "part def",
+   "4182bd5d50",
+   [
+    "part of HomeBatteryStorageSystemInContext",
+    "specializes HomeBatteryStorageSystem",
+    "has part batteryManagementSystem",
+    "has part batteryModuleStack",
+    "has part communicationGateway",
+    "has part enclosureAndMounting",
+    "has part energyManagementController",
+    "has part gridInterfaceAndBackupSwitch"
+   ],
+   {
+    "doc": "The subsystems of HomeBatteryStorageSystem and the interfaces between its parts.",
+    "attrs": {},
+    "qualified": "Architecture::HomeBatteryStorageSystemArchitecture"
+   }
+  ],
+  "Architecture::HomeBatteryStorageSystemInContext": [
+   "HomeBatteryStorageSystemInContext",
+   "part def",
+   "db6b75942c",
+   [
+    "specializes SystemContext",
+    "has part system"
+   ],
+   {
+    "doc": "The system in its context: which part takes part in each interaction.",
+    "attrs": {},
+    "qualified": "Architecture::HomeBatteryStorageSystemInContext"
+   }
+  ],
+  "CompetitiveBenchmarking::CompetingProduct": [
+   "CompetingProduct",
+   "part def",
+   "fb6f5e0e07",
+   [],
+   {
+    "doc": "A product the team competes with, or that a customer would use instead.",
+    "attrs": {},
+    "qualified": "CompetitiveBenchmarking::CompetingProduct"
+   }
+  ],
+  "CompetitiveBenchmarking::TeslaPowerwall3": [
+   "TeslaPowerwall3",
+   "part def",
+   "0ed9f397d3",
+   [
+    "specializes CompetingProduct"
+   ],
+   {
+    "doc": "13.5 kWh, 11.5 kW continuous, integrated solar inverter, whole-home backup.",
+    "attrs": {
+     "lesson": "Integrated hybrid inverter reduces installation cost; whole-home backup is a market expectation."
+    },
+    "qualified": "CompetitiveBenchmarking::TeslaPowerwall3"
+   }
+  ],
+  "CompetitiveBenchmarking::EnphaseIQBattery5P": [
+   "EnphaseIQBattery5P",
+   "part def",
+   "ea5ee4f12e",
+   [
+    "specializes CompetingProduct"
+   ],
+   {
+    "doc": "5 kWh modular, AC-coupled microinverters, 3.84 kW.",
+    "attrs": {
+     "lesson": "Modularity lets customers start small and grow; AC coupling eases retrofits."
+    },
+    "qualified": "CompetitiveBenchmarking::EnphaseIQBattery5P"
+   }
+  ],
+  "CompetitiveBenchmarking::LGRESUPrime10H": [
+   "LGRESUPrime10H",
+   "part def",
+   "a097e5b23f",
+   [
+    "specializes CompetingProduct"
+   ],
+   {
+    "doc": "9.6 kWh, DC-coupled, needs separate inverter.",
+    "attrs": {
+     "lesson": "A separate inverter adds installation time; a gap we fill with an integrated inverter."
+    },
+    "qualified": "CompetitiveBenchmarking::LGRESUPrime10H"
+   }
+  ],
+  "CompetitiveBenchmarking::SonnenBatterie10": [
+   "SonnenBatterie10",
+   "part def",
+   "9a8147dcc7",
+   [
+    "specializes CompetingProduct"
+   ],
+   {
+    "doc": "5.5-22 kWh, strong in Germany, virtual power plant community.",
+    "attrs": {
+     "lesson": "Virtual power plant and community programs add value beyond self-consumption."
+    },
+    "qualified": "CompetitiveBenchmarking::SonnenBatterie10"
+   }
+  ],
+  "CompetitiveBenchmarking::GasolineGenerator": [
+   "GasolineGenerator",
+   "part def",
+   "caf8a81f08",
+   [
+    "specializes CompetingProduct"
+   ],
+   {
+    "doc": "Standby generator for backup only.",
+    "attrs": {
+     "lesson": "Backup only, noisy and needs fuel; a gap we fill with silent, instant backup."
+    },
+    "qualified": "CompetitiveBenchmarking::GasolineGenerator"
+   }
+  ],
+  "Context::ExternalEntity": [
+   "ExternalEntity",
+   "part def",
+   "c6230d3fed",
+   [],
+   {
+    "doc": "Something outside the system of interest that interacts with it.",
+    "attrs": {},
+    "qualified": "Context::ExternalEntity"
+   }
+  ],
+  "Context::Person": [
+   "Person",
+   "part def",
+   "6c5fcf4f0e",
+   [
+    "specializes ExternalEntity"
+   ],
+   {
+    "doc": "A person or role outside the system of interest.",
+    "attrs": {},
+    "qualified": "Context::Person"
+   }
+  ],
+  "Context::ExternalSystem": [
+   "ExternalSystem",
+   "part def",
+   "8b1dffc670",
+   [
+    "specializes ExternalEntity"
+   ],
+   {
+    "doc": "A device, software system, or utility outside the system of interest.",
+    "attrs": {},
+    "qualified": "Context::ExternalSystem"
+   }
+  ],
+  "Context::Environment": [
+   "Environment",
+   "part def",
+   "358501e74d",
+   [
+    "specializes ExternalEntity"
+   ],
+   {
+    "doc": "A place or surroundings the system is used, stored, or transported in.",
+    "attrs": {},
+    "qualified": "Context::Environment"
+   }
+  ],
+  "Context::UtilityGrid": [
+   "UtilityGrid",
+   "part def",
+   "10939918bc",
+   [
+    "part of SystemContext",
+    "specializes ExternalSystem",
+    "connected to GridInterfaceAndBackupSwitch",
+    "connected to HomeBatteryStorageSystem"
+   ],
+   {
+    "doc": "",
+    "attrs": {},
+    "qualified": "Context::UtilityGrid"
+   }
+  ],
+  "Context::RooftopPVArray": [
+   "RooftopPVArray",
+   "part def",
+   "672881b346",
+   [
+    "part of SystemContext",
+    "specializes ExternalSystem",
+    "connected to HomeBatteryStorageSystem",
+    "connected to HybridInverterPowerConversionUnit"
+   ],
+   {
+    "doc": "",
+    "attrs": {},
+    "qualified": "Context::RooftopPVArray"
+   }
+  ],
+  "Context::HomeElectricalPanel": [
+   "HomeElectricalPanel",
+   "part def",
+   "98c97b6bef",
+   [
+    "part of SystemContext",
+    "specializes ExternalSystem",
+    "connected to GridInterfaceAndBackupSwitch",
+    "connected to HomeBatteryStorageSystem"
+   ],
+   {
+    "doc": "Household loads and critical loads",
+    "attrs": {},
+    "qualified": "Context::HomeElectricalPanel"
+   }
+  ],
+  "Context::MobileAppAndCloudService": [
+   "MobileAppAndCloudService",
+   "part def",
+   "4e938312db",
+   [
+    "part of SystemContext",
+    "specializes ExternalSystem",
+    "connected to CommunicationGateway",
+    "connected to HomeBatteryStorageSystem"
+   ],
+   {
+    "doc": "",
+    "attrs": {},
+    "qualified": "Context::MobileAppAndCloudService"
+   }
+  ],
+  "Context::UtilityDemandResponseServer": [
+   "UtilityDemandResponseServer",
+   "part def",
+   "0ceb5b6559",
+   [
+    "part of SystemContext",
+    "specializes ExternalSystem",
+    "connected to CommunicationGateway",
+    "connected to HomeBatteryStorageSystem"
+   ],
+   {
+    "doc": "",
+    "attrs": {},
+    "qualified": "Context::UtilityDemandResponseServer"
+   }
+  ],
+  "Context::SmartEnergyMeter": [
+   "SmartEnergyMeter",
+   "part def",
+   "5582884f8c",
+   [
+    "part of SystemContext",
+    "specializes ExternalSystem",
+    "connected to CommunicationGateway",
+    "connected to HomeBatteryStorageSystem"
+   ],
+   {
+    "doc": "",
+    "attrs": {},
+    "qualified": "Context::SmartEnergyMeter"
+   }
+  ],
+  "Context::InstallationEnvironment": [
+   "InstallationEnvironment",
+   "part def",
+   "1f357cbf8e",
+   [
+    "part of SystemContext",
+    "specializes Environment",
+    "connected to EnclosureAndMounting",
+    "connected to HomeBatteryStorageSystem"
+   ],
+   {
+    "doc": "Garage or utility room with ambient temperature -20 to 50\u00b0C, humidity, dust",
+    "attrs": {},
+    "qualified": "Context::InstallationEnvironment"
+   }
+  ],
+  "Context::SystemContext": [
+   "SystemContext",
+   "part def",
+   "ff6724bfd9",
+   [
+    "has part fireDepartmentAndBuildingInspector",
+    "has part gridOperator",
+    "has part homeElectricalPanel",
+    "has part homeowner",
+    "has part installationEnvironment",
+    "has part installer",
+    "has part mobileAppAndCloudService",
+    "has part rooftopPVArray"
+   ],
+   {
+    "doc": "The system of interest and the people, systems, and places that interact with it. OperationalContext lists who has a stake, including roles that do not cross this boundary.",
+    "attrs": {},
+    "qualified": "Context::SystemContext"
+   }
+  ],
+  "StakeholderNeeds::StakeholderNeed": [
+   "StakeholderNeed",
+   "requirement def",
+   "c1cb802272",
+   [],
+   {
+    "doc": "A need stated by one stakeholder, before it is turned into a system requirement.",
+    "attrs": {},
+    "qualified": "StakeholderNeeds::StakeholderNeed"
+   }
+  ],
+  "NEED-1": [
+   "CoverEveningConsumption",
+   "requirement",
+   "a03e079333",
+   [
+    "need of Homeowner"
+   ],
+   {
+    "doc": "The system shall cover most of the evening household consumption from stored solar energy.",
+    "attrs": {},
+    "qualified": "StakeholderNeeds::CoverEveningConsumption"
+   }
+  ],
+  "NEED-2": [
+   "SeamlessOutageBackup",
+   "requirement",
+   "a620994eb5",
+   [
+    "need of Homeowner"
+   ],
+   {
+    "doc": "Critical loads shall stay powered during a grid outage without the homeowner noticing the switch.",
+    "attrs": {},
+    "qualified": "StakeholderNeeds::SeamlessOutageBackup"
+   }
+  ],
+  "NEED-3": [
+   "MonitorEnergyOnPhone",
+   "requirement",
+   "75042f3c7b",
+   [
+    "need of Homeowner"
+   ],
+   {
+    "doc": "The homeowner shall see energy flows, savings and backup time on the phone.",
+    "attrs": {},
+    "qualified": "StakeholderNeeds::MonitorEnergyOnPhone"
+   }
+  ],
+  "NEED-4": [
+   "SafeWithNoFireRisk",
+   "requirement",
+   "ae1632d0e1",
+   [
+    "need of Homeowner"
+   ],
+   {
+    "doc": "The system shall be safe in the home with no fire risk.",
+    "attrs": {},
+    "qualified": "StakeholderNeeds::SafeWithNoFireRisk"
+   }
+  ],
+  "NEED-5": [
+   "LongServiceLife",
+   "requirement",
+   "484c379e49",
+   [
+    "need of Homeowner"
+   ],
+   {
+    "doc": "The system shall have a long service life of at least 10 years with a warranty.",
+    "attrs": {},
+    "qualified": "StakeholderNeeds::LongServiceLife"
+   }
+  ],
+  "NEED-6": [
+   "QuickInstallation",
+   "requirement",
+   "f287ffdcf0",
+   [
+    "need of Installer"
+   ],
+   {
+    "doc": "One installer shall install and commission the system in under 4 hours.",
+    "attrs": {},
+    "qualified": "StakeholderNeeds::QuickInstallation"
+   }
+  ],
+  "NEED-7": [
+   "ConfigureWithApp",
+   "requirement",
+   "af793ac562",
+   [
+    "need of Installer"
+   ],
+   {
+    "doc": "The installer shall configure the system with the mobile app without a laptop.",
+    "attrs": {},
+    "qualified": "StakeholderNeeds::ConfigureWithApp"
+   }
+  ],
+  "NEED-8": [
+   "FollowGridCodesAndDR",
+   "requirement",
+   "8d99b59953",
+   [
+    "need of GridOperator"
+   ],
+   {
+    "doc": "The system shall follow grid codes (IEEE 1547 / VDE-AR-N 4105) and respond to demand-response dispatch.",
+    "attrs": {},
+    "qualified": "StakeholderNeeds::FollowGridCodesAndDR"
+   }
+  ],
+  "NEED-9": [
+   "RemoteDiagnosisAndModuleReplacement",
+   "requirement",
+   "6d30924162",
+   [
+    "need of ServiceTechnician"
+   ],
+   {
+    "doc": "The service technician shall diagnose faults remotely and replace a battery module in under 1 hour.",
+    "attrs": {},
+    "qualified": "StakeholderNeeds::RemoteDiagnosisAndModuleReplacement"
+   }
+  ],
+  "NEED-10": [
+   "ComplianceEvidence",
+   "requirement",
+   "0d9726525f",
+   [
+    "need of CertificationBody"
+   ],
+   {
+    "doc": "The certification body needs evidence of compliance with UL 9540 and IEC 62619.",
+    "attrs": {},
+    "qualified": "StakeholderNeeds::ComplianceEvidence"
+   }
+  ],
+  "NEED-11": [
+   "EmergencyShutdownAndThermalContainment",
+   "requirement",
+   "8d79e7b400",
+   [
+    "need of FireDepartmentAndBuildingInspector"
+   ],
+   {
+    "doc": "The system shall have a clearly labeled emergency shutdown and thermal runaway containment.",
+    "attrs": {},
+    "qualified": "StakeholderNeeds::EmergencyShutdownAndThermalContainment"
+   }
+  ],
+  "NEED-14": [
+   "ModularSKUForInventoryEfficiency",
+   "requirement",
+   "4f5dcf9241",
+   [
+    "need of SolarDistributorAndReseller"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall offer one base SKU that covers 10 to 20 kWh usable capacity with add-on modules, so the distributor and reseller can keep inventory low.",
+    "attrs": {},
+    "qualified": "StakeholderNeeds::ModularSKUForInventoryEfficiency"
+   }
+  ],
+  "NEED-12": [
+   "QuietOperation",
+   "requirement",
+   "1afa464735",
+   [
+    "need of Neighbors"
+   ],
+   {
+    "doc": "The system shall be quiet, below 35 dB(A) at 1 m.",
+    "attrs": {},
+    "qualified": "StakeholderNeeds::QuietOperation"
+   }
+  ],
+  "Stakeholders::Stakeholder": [
+   "Stakeholder",
+   "part def",
+   "bc16dab734",
+   [],
+   {
+    "doc": "A role with a stake in the system of interest.",
+    "attrs": {},
+    "qualified": "Stakeholders::Stakeholder"
+   }
+  ],
+  "Stakeholders::Customer": [
+   "Customer",
+   "part def",
+   "31471f0345",
+   [
+    "specializes Stakeholder"
+   ],
+   {
+    "doc": "A person or organization who uses the product or is directly affected by it.",
+    "attrs": {},
+    "qualified": "Stakeholders::Customer"
+   }
+  ],
+  "Stakeholders::InternalStakeholder": [
+   "InternalStakeholder",
+   "part def",
+   "0fcbf23812",
+   [
+    "specializes Stakeholder"
+   ],
+   {
+    "doc": "A role inside the team that develops the product.",
+    "attrs": {},
+    "qualified": "Stakeholders::InternalStakeholder"
+   }
+  ],
+  "Stakeholders::RegulatoryStakeholder": [
+   "RegulatoryStakeholder",
+   "part def",
+   "b54e9e68fe",
+   [
+    "specializes Stakeholder"
+   ],
+   {
+    "doc": "A body that decides whether the product may be placed on the market.",
+    "attrs": {},
+    "qualified": "Stakeholders::RegulatoryStakeholder"
+   }
+  ],
+  "Stakeholders::Homeowner": [
+   "Homeowner",
+   "part def",
+   "68395fb0b5",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "specializes Customer",
+    "connected to CommunicationGateway",
+    "connected to HomeBatteryStorageSystem"
+   ],
+   {
+    "doc": "Buys and lives with the system, wants lower electricity bills and backup power during outages.",
+    "attrs": {},
+    "qualified": "Stakeholders::Homeowner"
+   }
+  ],
+  "Stakeholders::Installer": [
+   "Installer",
+   "part def",
+   "f2aae47f5f",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "specializes Customer",
+    "connected to EnclosureAndMounting",
+    "connected to EnergyManagementController",
+    "connected to HomeBatteryStorageSystem"
+   ],
+   {
+    "doc": "Certified electrician who mounts, wires, and commissions the system.",
+    "attrs": {},
+    "qualified": "Stakeholders::Installer"
+   }
+  ],
+  "Stakeholders::GridOperator": [
+   "GridOperator",
+   "part def",
+   "b7b1c821f8",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "specializes RegulatoryStakeholder",
+    "connected to EnergyManagementController",
+    "connected to GridInterfaceAndBackupSwitch",
+    "connected to HomeBatteryStorageSystem"
+   ],
+   {
+    "doc": "Utility company that approves the grid connection and runs demand-response programs.",
+    "attrs": {},
+    "qualified": "Stakeholders::GridOperator"
+   }
+  ],
+  "Stakeholders::ServiceTechnician": [
+   "ServiceTechnician",
+   "part def",
+   "f6c1e729d0",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "specializes Customer",
+    "connected to BatteryModuleStack",
+    "connected to CommunicationGateway",
+    "connected to HomeBatteryStorageSystem"
+   ],
+   {
+    "doc": "Diagnoses faults and replaces battery modules during maintenance.",
+    "attrs": {},
+    "qualified": "Stakeholders::ServiceTechnician"
+   }
+  ],
+  "Stakeholders::ProductDevelopmentTeam": [
+   "ProductDevelopmentTeam",
+   "part def",
+   "8ee9bc85ea",
+   [
+    "part of OperationalContext",
+    "specializes InternalStakeholder"
+   ],
+   {
+    "doc": "Designs and builds the product.",
+    "attrs": {},
+    "qualified": "Stakeholders::ProductDevelopmentTeam"
+   }
+  ],
+  "Stakeholders::CertificationBody": [
+   "CertificationBody",
+   "part def",
+   "d1b6de8637",
+   [
+    "part of OperationalContext",
+    "specializes RegulatoryStakeholder"
+   ],
+   {
+    "doc": "Certifies safety compliance to UL 9540 and IEC 62619 standards.",
+    "attrs": {},
+    "qualified": "Stakeholders::CertificationBody"
+   }
+  ],
+  "Stakeholders::FireDepartmentAndBuildingInspector": [
+   "FireDepartmentAndBuildingInspector",
+   "part def",
+   "e363e9d326",
+   [
+    "part of OperationalContext",
+    "part of SystemContext",
+    "specializes RegulatoryStakeholder",
+    "connected to EnclosureAndMounting",
+    "connected to HomeBatteryStorageSystem"
+   ],
+   {
+    "doc": "Approves the installation for fire safety and building code compliance.",
+    "attrs": {},
+    "qualified": "Stakeholders::FireDepartmentAndBuildingInspector"
+   }
+  ],
+  "Stakeholders::ContractManufacturer": [
+   "ContractManufacturer",
+   "part def",
+   "6bf4becae3",
+   [
+    "part of OperationalContext",
+    "specializes InternalStakeholder"
+   ],
+   {
+    "doc": "",
+    "attrs": {},
+    "qualified": "Stakeholders::ContractManufacturer"
+   }
+  ],
+  "Stakeholders::SolarDistributorAndReseller": [
+   "SolarDistributorAndReseller",
+   "part def",
+   "f30db66c92",
+   [
+    "part of OperationalContext",
+    "specializes Customer"
+   ],
+   {
+    "doc": "",
+    "attrs": {},
+    "qualified": "Stakeholders::SolarDistributorAndReseller"
+   }
+  ],
+  "Stakeholders::Neighbors": [
+   "Neighbors",
+   "part def",
+   "2dfc8bb4b4",
+   [
+    "part of OperationalContext",
+    "specializes Customer"
+   ],
+   {
+    "doc": "",
+    "attrs": {},
+    "qualified": "Stakeholders::Neighbors"
+   }
+  ],
+  "Stakeholders::OperationalContext": [
+   "OperationalContext",
+   "part def",
+   "cf95f95329",
+   [
+    "has part certificationBody",
+    "has part contractManufacturer",
+    "has part fireDepartmentAndBuildingInspector",
+    "has part gridOperator",
+    "has part homeBatteryStorageSystem",
+    "has part homeowner",
+    "has part installer",
+    "has part neighbors"
+   ],
+   {
+    "doc": "The system of interest and the stakeholders around it.",
+    "attrs": {},
+    "qualified": "Stakeholders::OperationalContext"
+   }
+  ],
+  "SystemRequirements::SystemRequirement": [
+   "SystemRequirement",
+   "requirement def",
+   "585026292f",
+   [],
+   {
+    "doc": "An observable property of the system of interest, derived from a stakeholder need.",
+    "attrs": {},
+    "qualified": "SystemRequirements::SystemRequirement"
+   }
+  ],
+  "REQ-1": [
+   "UsableEnergyCapacity",
+   "requirement",
+   "a903da05a4",
+   [
+    "derived from CoverEveningConsumption"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall store a usable energy capacity of at least 10 kWh at 25 \u00b0C ambient temperature.",
+    "attrs": {},
+    "qualified": "SystemRequirements::UsableEnergyCapacity"
+   }
+  ],
+  "REQ-2": [
+   "ContinuousDischargepower",
+   "requirement",
+   "3cd173d0cc",
+   [
+    "derived from CoverEveningConsumption"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall deliver continuous discharge power of at least 5 kW.",
+    "attrs": {},
+    "qualified": "SystemRequirements::ContinuousDischargepower"
+   }
+  ],
+  "REQ-3": [
+   "GridLossTransferTime",
+   "requirement",
+   "89eab4c2ab",
+   [
+    "derived from SeamlessOutageBackup"
+   ],
+   {
+    "doc": "When grid voltage is lost, the HomeBatteryStorageSystem shall transfer to backup mode and supply critical loads within 20 milliseconds.",
+    "attrs": {},
+    "qualified": "SystemRequirements::GridLossTransferTime"
+   }
+  ],
+  "REQ-4": [
+   "BackupContinuousPower",
+   "requirement",
+   "aa5a151817",
+   [
+    "derived from SeamlessOutageBackup"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall supply critical loads at 5 kW continuous power during backup mode.",
+    "attrs": {},
+    "qualified": "SystemRequirements::BackupContinuousPower"
+   }
+  ],
+  "REQ-5": [
+   "BackupPeakPower",
+   "requirement",
+   "63aba564b5",
+   [
+    "derived from SeamlessOutageBackup"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall supply critical loads at 7.5 kW peak power for at least 10 seconds during backup mode.",
+    "attrs": {},
+    "qualified": "SystemRequirements::BackupPeakPower"
+   }
+  ],
+  "REQ-6": [
+   "AppPowerFlowDisplay",
+   "requirement",
+   "c86b255700",
+   [
+    "derived from MonitorEnergyOnPhone"
+   ],
+   {
+    "doc": "While the system is operating, the app shall display power flows updated at least every 5 seconds.",
+    "attrs": {},
+    "qualified": "SystemRequirements::AppPowerFlowDisplay"
+   }
+  ],
+  "REQ-7": [
+   "AppBackupTimeEstimate",
+   "requirement",
+   "e7a1d37c70",
+   [
+    "derived from MonitorEnergyOnPhone"
+   ],
+   {
+    "doc": "While the system is operating, the app shall display the estimated backup time.",
+    "attrs": {},
+    "qualified": "SystemRequirements::AppBackupTimeEstimate"
+   }
+  ],
+  "REQ-8": [
+   "ThermalRunawayContainment",
+   "requirement",
+   "41d30d023b",
+   [
+    "derived from SafeWithNoFireRisk"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall contain thermal runaway in one battery cell such that it does not propagate to adjacent modules, per UL 9540A.",
+    "attrs": {},
+    "qualified": "SystemRequirements::ThermalRunawayContainment"
+   }
+  ],
+  "REQ-9": [
+   "CycleLife",
+   "requirement",
+   "2d73cccd61",
+   [
+    "derived from LongServiceLife"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall retain at least 70% of its initial capacity after 6000 charge-discharge cycles.",
+    "attrs": {},
+    "qualified": "SystemRequirements::CycleLife"
+   }
+  ],
+  "REQ-10": [
+   "CalendarLife",
+   "requirement",
+   "2d6c6609ca",
+   [
+    "derived from LongServiceLife"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall maintain usable capacity for a calendar life of at least 10 years.",
+    "attrs": {},
+    "qualified": "SystemRequirements::CalendarLife"
+   }
+  ],
+  "REQ-11": [
+   "InstallationWeight",
+   "requirement",
+   "14ddb2e444",
+   [
+    "derived from QuickInstallation"
+   ],
+   {
+    "doc": "Each wall-mounted piece of the HomeBatteryStorageSystem shall weigh no more than 30 kg.",
+    "attrs": {},
+    "qualified": "SystemRequirements::InstallationWeight"
+   }
+  ],
+  "REQ-12": [
+   "CommissioningTime",
+   "requirement",
+   "42815e8736",
+   [
+    "derived from QuickInstallation"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall be commissioned via the mobile app in 30 minutes or less.",
+    "attrs": {},
+    "qualified": "SystemRequirements::CommissioningTime"
+   }
+  ],
+  "REQ-13": [
+   "AppCommissioningParameters",
+   "requirement",
+   "d8c0fd2caa",
+   [
+    "derived from ConfigureWithApp"
+   ],
+   {
+    "doc": "Where commissioning is performed, all parameters shall be settable over Bluetooth or Wi-Fi from the app.",
+    "attrs": {},
+    "qualified": "SystemRequirements::AppCommissioningParameters"
+   }
+  ],
+  "REQ-14": [
+   "GridCodeCompliance",
+   "requirement",
+   "440da2c37d",
+   [
+    "derived from FollowGridCodesAndDR"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall comply with IEEE 1547-2018 and VDE-AR-N 4105 grid connection standards.",
+    "attrs": {},
+    "qualified": "SystemRequirements::GridCodeCompliance"
+   }
+  ],
+  "REQ-15": [
+   "DemandResponseDispatchResponse",
+   "requirement",
+   "a39b54de95",
+   [
+    "derived from FollowGridCodesAndDR"
+   ],
+   {
+    "doc": "When a demand-response dispatch is received, the system shall respond within 2 seconds.",
+    "attrs": {},
+    "qualified": "SystemRequirements::DemandResponseDispatchResponse"
+   }
+  ],
+  "REQ-16": [
+   "RemoteDiagnostics",
+   "requirement",
+   "90fa98b9b9",
+   [
+    "derived from RemoteDiagnosisAndModuleReplacement"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall report fault codes to the cloud within 60 seconds of detection.",
+    "attrs": {},
+    "qualified": "SystemRequirements::RemoteDiagnostics"
+   }
+  ],
+  "REQ-17": [
+   "ModuleReplacementTime",
+   "requirement",
+   "9bfb7475d3",
+   [
+    "derived from RemoteDiagnosisAndModuleReplacement"
+   ],
+   {
+    "doc": "A battery module of the HomeBatteryStorageSystem shall be replaceable with standard tools in 1 hour or less.",
+    "attrs": {},
+    "qualified": "SystemRequirements::ModuleReplacementTime"
+   }
+  ],
+  "REQ-18": [
+   "UL9540Certification",
+   "requirement",
+   "1560fc79fe",
+   [
+    "derived from ComplianceEvidence"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall be certified to UL 9540.",
+    "attrs": {},
+    "qualified": "SystemRequirements::UL9540Certification"
+   }
+  ],
+  "REQ-19": [
+   "IEC62619Certification",
+   "requirement",
+   "23cbaa04fc",
+   [
+    "derived from ComplianceEvidence"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall be certified to IEC 62619.",
+    "attrs": {},
+    "qualified": "SystemRequirements::IEC62619Certification"
+   }
+  ],
+  "REQ-20": [
+   "EmergencyShutdownSwitch",
+   "requirement",
+   "22d3429d18",
+   [
+    "derived from EmergencyShutdownAndThermalContainment"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall have an external emergency stop switch that disconnects all DC and AC power within 1 second.",
+    "attrs": {},
+    "qualified": "SystemRequirements::EmergencyShutdownSwitch"
+   }
+  ],
+  "REQ-21": [
+   "NoiseLevel",
+   "requirement",
+   "c208faa5c9",
+   [
+    "derived from QuietOperation"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall produce noise no greater than 35 dB(A) at 1 meter distance at full power output.",
+    "attrs": {},
+    "qualified": "SystemRequirements::NoiseLevel"
+   }
+  ],
+  "REQ-22": [
+   "ModularCapacityExtension",
+   "requirement",
+   "141e698466",
+   [
+    "derived from ModularSKUForInventoryEfficiency"
+   ],
+   {
+    "doc": "The HomeBatteryStorageSystem shall be extendable from 10 kWh to 20 kWh usable capacity by adding up to four battery modules without replacing the inverter.",
+    "attrs": {},
+    "qualified": "SystemRequirements::ModularCapacityExtension"
+   }
+  ]
+ }
+}

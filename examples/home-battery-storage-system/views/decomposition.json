@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "name": "Decomposition",
+  "description": "The system, its subsystems, and their components.",
+  "elements": [
+    "Architecture::HomeBatteryStorageSystemArchitecture",
+    "Architecture::BatteryModuleStack",
+    "Architecture::BatteryManagementSystem",
+    "Architecture::HybridInverterPowerConversionUnit",
+    "Architecture::GridInterfaceAndBackupSwitch",
+    "Architecture::EnergyManagementController",
+    "Architecture::CommunicationGateway",
+    "Architecture::ThermalManagementSystem",
+    "Architecture::EnclosureAndMounting"
+  ],
+  "nodes": {
+    "Architecture::HomeBatteryStorageSystemArchitecture": {
+      "x": 970,
+      "y": 60
+    },
+    "Architecture::BatteryModuleStack": {
+      "x": 60,
+      "y": 380
+    },
+    "Architecture::BatteryManagementSystem": {
+      "x": 320,
+      "y": 380
+    },
+    "Architecture::HybridInverterPowerConversionUnit": {
+      "x": 580,
+      "y": 380
+    },
+    "Architecture::GridInterfaceAndBackupSwitch": {
+      "x": 840,
+      "y": 380
+    },
+    "Architecture::EnergyManagementController": {
+      "x": 1100,
+      "y": 380
+    },
+    "Architecture::CommunicationGateway": {
+      "x": 1360,
+      "y": 380
+    },
+    "Architecture::ThermalManagementSystem": {
+      "x": 1620,
+      "y": 380
+    },
+    "Architecture::EnclosureAndMounting": {
+      "x": 1880,
+      "y": 380
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

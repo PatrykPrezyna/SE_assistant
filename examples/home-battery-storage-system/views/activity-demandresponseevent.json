@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "Activity \u2014 DemandResponseEvent",
+  "kind": "activity",
+  "activityOwner": "Project::DemandResponseEvent",
+  "description": "Swimlane activity diagram.",
+  "elements": [],
+  "nodes": {},
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

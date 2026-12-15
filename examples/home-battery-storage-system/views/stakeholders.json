@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "name": "Stakeholders",
+  "description": "Each stakeholder, and the stakeholder needs they stated. A need says why they care. It is not yet a system requirement.",
+  "elements": [
+    "Stakeholders::Stakeholder",
+    "Stakeholders::Customer",
+    "Stakeholders::RegulatoryStakeholder",
+    "Stakeholders::Homeowner",
+    "StakeholderNeeds::CoverEveningConsumption",
+    "StakeholderNeeds::SeamlessOutageBackup",
+    "StakeholderNeeds::MonitorEnergyOnPhone",
+    "StakeholderNeeds::SafeWithNoFireRisk",
+    "StakeholderNeeds::LongServiceLife",
+    "Stakeholders::Installer",
+    "StakeholderNeeds::QuickInstallation",
+    "StakeholderNeeds::ConfigureWithApp",
+    "Stakeholders::GridOperator",
+    "StakeholderNeeds::FollowGridCodesAndDR",
+    "Stakeholders::ServiceTechnician",
+    "StakeholderNeeds::RemoteDiagnosisAndModuleReplacement",
+    "Stakeholders::CertificationBody",
+    "StakeholderNeeds::ComplianceEvidence",
+    "Stakeholders::FireDepartmentAndBuildingInspector",
+    "StakeholderNeeds::EmergencyShutdownAndThermalContainment",
+    "Stakeholders::SolarDistributorAndReseller",
+    "StakeholderNeeds::ModularSKUForInventoryEfficiency",
+    "Stakeholders::Neighbors",
+    "StakeholderNeeds::QuietOperation"
+  ],
+  "nodes": {
+    "Stakeholders::Stakeholder": {
+      "x": -840,
+      "y": 1390
+    },
+    "Stakeholders::Customer": {
+      "x": -400,
+      "y": 1300
+    },
+    "Stakeholders::RegulatoryStakeholder": {
+      "x": -400,
+      "y": 1480
+    },
+    "Stakeholders::Homeowner": {
+      "x": 40,
+      "y": 40
+    },
+    "StakeholderNeeds::CoverEveningConsumption": {
+      "x": 480,
+      "y": 40
+    },
+    "StakeholderNeeds::SeamlessOutageBackup": {
+      "x": 480,
+      "y": 220
+    },
+    "StakeholderNeeds::MonitorEnergyOnPhone": {
+      "x": 480,
+      "y": 400
+    },
+    "StakeholderNeeds::SafeWithNoFireRisk": {
+      "x": 480,
+      "y": 580
+    },
+    "StakeholderNeeds::LongServiceLife": {
+      "x": 480,
+      "y": 760
+    },
+    "Stakeholders::Installer": {
+      "x": 40,
+      "y": 220
+    },
+    "StakeholderNeeds::QuickInstallation": {
+      "x": 480,
+      "y": 940
+    },
+    "StakeholderNeeds::ConfigureWithApp": {
+      "x": 480,
+      "y": 1120
+    },
+    "Stakeholders::GridOperator": {
+      "x": 40,
+      "y": 400
+    },
+    "StakeholderNeeds::FollowGridCodesAndDR": {
+      "x": 480,
+      "y": 1300
+    },
+    "Stakeholders::ServiceTechnician": {
+      "x": 40,
+      "y": 580
+    },
+    "StakeholderNeeds::RemoteDiagnosisAndModuleReplacement": {
+      "x": 480,
+      "y": 1480
+    },
+    "Stakeholders::CertificationBody": {
+      "x": 40,
+      "y": 940
+    },
+    "StakeholderNeeds::ComplianceEvidence": {
+      "x": 480,
+      "y": 1840
+    },
+    "Stakeholders::FireDepartmentAndBuildingInspector": {
+      "x": 40,
+      "y": 1120
+    },
+    "StakeholderNeeds::EmergencyShutdownAndThermalContainment": {
+      "x": 480,
+      "y": 2020
+    },
+    "Stakeholders::SolarDistributorAndReseller": {
+      "x": 40,
+      "y": 1480
+    },
+    "StakeholderNeeds::ModularSKUForInventoryEfficiency": {
+      "x": 480,
+      "y": 2020
+    },
+    "Stakeholders::Neighbors": {
+      "x": 40,
+      "y": 1660
+    },
+    "StakeholderNeeds::QuietOperation": {
+      "x": 480,
+      "y": 2560
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

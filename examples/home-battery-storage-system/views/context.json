@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "name": "Context",
+  "description": "The system of interest in the middle, and the people, systems, and places that interact with it.",
+  "elements": [
+    "Project::HomeBatteryStorageSystem",
+    "Stakeholders::Homeowner",
+    "Stakeholders::Installer",
+    "Stakeholders::ServiceTechnician",
+    "Stakeholders::FireDepartmentAndBuildingInspector",
+    "Stakeholders::GridOperator",
+    "Context::UtilityGrid",
+    "Context::RooftopPVArray",
+    "Context::HomeElectricalPanel",
+    "Context::MobileAppAndCloudService",
+    "Context::UtilityDemandResponseServer",
+    "Context::SmartEnergyMeter",
+    "Context::InstallationEnvironment",
+    "Context::WeatherForecastService"
+  ],
+  "nodes": {
+    "Project::HomeBatteryStorageSystem": {
+      "x": 540,
+      "y": 372
+    },
+    "Stakeholders::Homeowner": {
+      "x": 540,
+      "y": 32
+    },
+    "Stakeholders::Installer": {
+      "x": 710,
+      "y": 78
+    },
+    "Stakeholders::ServiceTechnician": {
+      "x": 834,
+      "y": 202
+    },
+    "Stakeholders::FireDepartmentAndBuildingInspector": {
+      "x": 880,
+      "y": 372
+    },
+    "Stakeholders::GridOperator": {
+      "x": 834,
+      "y": 542
+    },
+    "Context::UtilityGrid": {
+      "x": 710,
+      "y": 666
+    },
+    "Context::RooftopPVArray": {
+      "x": 540,
+      "y": 712
+    },
+    "Context::HomeElectricalPanel": {
+      "x": 370,
+      "y": 666
+    },
+    "Context::MobileAppAndCloudService": {
+      "x": 246,
+      "y": 542
+    },
+    "Context::UtilityDemandResponseServer": {
+      "x": 200,
+      "y": 372
+    },
+    "Context::SmartEnergyMeter": {
+      "x": 246,
+      "y": 202
+    },
+    "Context::InstallationEnvironment": {
+      "x": 370,
+      "y": 78
+    },
+    "Context::WeatherForecastService": {
+      "x": 585.5,
+      "y": 798
+    }
+  },
+  "hiddenEdges": [],
+  "view": {
+    "tx": -115.05470401691332,
+    "ty": 228.48636363636365,
+    "s": 0.7829809725158562
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
+}
