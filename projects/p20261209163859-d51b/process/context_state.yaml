@@ -1,9 +1,8 @@
-# Written by context_diagram.py. Re-run the tool after editing the register.
+# Written by context_diagram.py: where the activity stands. The context itself is in the SysML model.
 methodology: product-development
 activity: define-system-context
 method: context-diagram
 status: done
-register: process/context.yaml
 system: DayCareVacuumCleaner
 purpose: An autonomous robotic system designed to clean day care classroom environments efficiently, detect and segregate small objects, identify safety hazards and equipment defects, and provide facility managers with comprehensive environmental monitoring and compliance documentation.
 outputs:

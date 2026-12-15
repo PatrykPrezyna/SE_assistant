@@ -31,7 +31,9 @@ package NewProject {
             perform DispatchVacuum;
             perform SendEmailToService;
         }
-        actor cleaningPersonnel : CleaningPersonnel;
+        actor cleaningPersonnel : CleaningPersonnel {
+            perform ReviewCleaningReport;
+        }
         actor toys : Toys;
         action DetectOpenDoor;
         action CheckCleaningTime;
@@ -52,6 +54,7 @@ package NewProject {
         action CheckFloorIsClear;
         action ReturnToChargingStation;
         action UploadReport;
+        action ReviewCleaningReport;
         decide decide1;
         if timeIsGood then DispatchVacuum;
         else merge3;
@@ -100,8 +103,9 @@ package NewProject {
         first merge2 then CheckFloorIsClear;
         first CheckFloorIsClear then decide6;
         first ReturnToChargingStation then UploadReport;
-        first UploadReport then merge3;
         first merge3 then done;
+        first UploadReport then ReviewCleaningReport;
+        first ReviewCleaningReport then merge3;
     }
 
     use case def LearnEnvironment {

@@ -5,19 +5,15 @@
   "elements": [
     "StakeholderNeeds::ReducedWorkload",
     "SystemRequirements::EfficientCleaning",
+    "StakeholderNeeds::ToysPutAway",
+    "SystemRequirements::ToyReturn",
     "StakeholderNeeds::QuickCleanup",
     "SystemRequirements::AutonomousCleanup",
     "SystemRequirements::ToyDetection",
-    "StakeholderNeeds::ChildSafety",
-    "SystemRequirements::SafetyHazardDetection",
-    "StakeholderNeeds::ComplianceDocumentation",
-    "SystemRequirements::DefectDocumentation",
-    "StakeholderNeeds::CostEffectiveness",
-    "SystemRequirements::CostEffective",
-    "StakeholderNeeds::MaintenanceCostReduction",
-    "SystemRequirements::ToolFreeWearParts",
-    "StakeholderNeeds::TeacherSatisfaction",
-    "SystemRequirements::TeacherWorkloadReduction",
+    "StakeholderNeeds::QuietOperation",
+    "SystemRequirements::QuietOperationLevel",
+    "StakeholderNeeds::SafeAroundChildren",
+    "SystemRequirements::ChildProximityStop",
     "StakeholderNeeds::IntuitiveMaintenance",
     "SystemRequirements::IntuitiveParts",
     "SystemRequirements::QuarterlyMaintenance",
@@ -32,7 +28,17 @@
     "StakeholderNeeds::RemoteGuidance",
     "SystemRequirements::RemoteTroubleshooting",
     "StakeholderNeeds::RemoteMonitoring",
-    "SystemRequirements::RemoteStatusReporting"
+    "SystemRequirements::RemoteStatusReporting",
+    "StakeholderNeeds::ChildSafety",
+    "SystemRequirements::SafetyHazardDetection",
+    "StakeholderNeeds::ComplianceDocumentation",
+    "SystemRequirements::DefectDocumentation",
+    "StakeholderNeeds::CostEffectiveness",
+    "SystemRequirements::CostEffective",
+    "StakeholderNeeds::MaintenanceCostReduction",
+    "SystemRequirements::ToolFreeWearParts",
+    "StakeholderNeeds::TeacherSatisfaction",
+    "SystemRequirements::TeacherWorkloadReduction"
   ],
   "nodes": {
     "StakeholderNeeds::ReducedWorkload": {
@@ -42,6 +48,14 @@
     "SystemRequirements::EfficientCleaning": {
       "x": 480,
       "y": 40
+    },
+    "StakeholderNeeds::ToysPutAway": {
+      "x": 40,
+      "y": 220
+    },
+    "SystemRequirements::ToyReturn": {
+      "x": 480,
+      "y": 220
     },
     "StakeholderNeeds::QuickCleanup": {
       "x": 40,
@@ -55,45 +69,21 @@
       "x": 480,
       "y": 400
     },
-    "StakeholderNeeds::ChildSafety": {
-      "x": 40,
-      "y": 580
-    },
-    "SystemRequirements::SafetyHazardDetection": {
-      "x": 480,
-      "y": 580
-    },
-    "StakeholderNeeds::ComplianceDocumentation": {
+    "StakeholderNeeds::QuietOperation": {
       "x": 40,
       "y": 760
     },
-    "SystemRequirements::DefectDocumentation": {
+    "SystemRequirements::QuietOperationLevel": {
       "x": 480,
       "y": 760
     },
-    "StakeholderNeeds::CostEffectiveness": {
+    "StakeholderNeeds::SafeAroundChildren": {
       "x": 40,
       "y": 940
     },
-    "SystemRequirements::CostEffective": {
+    "SystemRequirements::ChildProximityStop": {
       "x": 480,
       "y": 940
-    },
-    "StakeholderNeeds::MaintenanceCostReduction": {
-      "x": 40,
-      "y": 1120
-    },
-    "SystemRequirements::ToolFreeWearParts": {
-      "x": 480,
-      "y": 1120
-    },
-    "StakeholderNeeds::TeacherSatisfaction": {
-      "x": 40,
-      "y": 1300
-    },
-    "SystemRequirements::TeacherWorkloadReduction": {
-      "x": 480,
-      "y": 1300
     },
     "StakeholderNeeds::IntuitiveMaintenance": {
       "x": 40,
@@ -154,6 +144,46 @@
     "SystemRequirements::RemoteStatusReporting": {
       "x": 480,
       "y": 2740
+    },
+    "StakeholderNeeds::ChildSafety": {
+      "x": 40,
+      "y": 580
+    },
+    "SystemRequirements::SafetyHazardDetection": {
+      "x": 480,
+      "y": 580
+    },
+    "StakeholderNeeds::ComplianceDocumentation": {
+      "x": 40,
+      "y": 760
+    },
+    "SystemRequirements::DefectDocumentation": {
+      "x": 480,
+      "y": 760
+    },
+    "StakeholderNeeds::CostEffectiveness": {
+      "x": 40,
+      "y": 940
+    },
+    "SystemRequirements::CostEffective": {
+      "x": 480,
+      "y": 940
+    },
+    "StakeholderNeeds::MaintenanceCostReduction": {
+      "x": 40,
+      "y": 1120
+    },
+    "SystemRequirements::ToolFreeWearParts": {
+      "x": 480,
+      "y": 1120
+    },
+    "StakeholderNeeds::TeacherSatisfaction": {
+      "x": 40,
+      "y": 1300
+    },
+    "SystemRequirements::TeacherWorkloadReduction": {
+      "x": 480,
+      "y": 1300
     }
   },
   "hiddenEdges": [],

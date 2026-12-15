@@ -5,9 +5,138 @@
   "activityOwner": "NewProject::CleanClassroom",
   "description": "Swimlane activity diagram.",
   "elements": [],
-  "nodes": {},
+  "nodes": {
+    "NewProject::CleanClassroom::act::decide1": {
+      "x": 326,
+      "y": 291
+    },
+    "NewProject::CleanClassroom::act::DispatchVacuum": {
+      "x": 268,
+      "y": 376
+    },
+    "NewProject::CleanClassroom::act::merge3": {
+      "x": 332,
+      "y": 2222
+    },
+    "NewProject::CleanClassroom::act::decide2": {
+      "x": 106,
+      "y": 526
+    },
+    "NewProject::CleanClassroom::act::MoveOutOfCloset": {
+      "x": 48,
+      "y": 611
+    },
+    "NewProject::CleanClassroom::act::StayInStation": {
+      "x": 48,
+      "y": 686
+    },
+    "NewProject::CleanClassroom::act::decide3": {
+      "x": 106,
+      "y": 1059
+    },
+    "NewProject::CleanClassroom::act::ScanToy": {
+      "x": 48,
+      "y": 1144
+    },
+    "NewProject::CleanClassroom::act::merge2": {
+      "x": 112,
+      "y": 1764
+    },
+    "NewProject::CleanClassroom::act::decide4": {
+      "x": 106,
+      "y": 1219
+    },
+    "NewProject::CleanClassroom::act::CheckForDamage": {
+      "x": 48,
+      "y": 1379
+    },
+    "NewProject::CleanClassroom::act::BringToUnknownShelf": {
+      "x": 44,
+      "y": 1304
+    },
+    "NewProject::CleanClassroom::act::decide5": {
+      "x": 106,
+      "y": 1454
+    },
+    "NewProject::CleanClassroom::act::SendPictureToDirector": {
+      "x": 43,
+      "y": 1614
+    },
+    "NewProject::CleanClassroom::act::BringToShelf": {
+      "x": 48,
+      "y": 1539
+    },
+    "NewProject::CleanClassroom::act::decide6": {
+      "x": 106,
+      "y": 1912
+    },
+    "NewProject::CleanClassroom::act::ReturnToChargingStation": {
+      "x": 34,
+      "y": 1997
+    },
+    "NewProject::CleanClassroom::act::merge1": {
+      "x": 112,
+      "y": 911
+    },
+    "NewProject::CleanClassroom::act::start": {
+      "x": 442,
+      "y": 68
+    },
+    "NewProject::CleanClassroom::act::DetectOpenDoor": {
+      "x": 268,
+      "y": 141
+    },
+    "NewProject::CleanClassroom::act::CheckCleaningTime": {
+      "x": 268,
+      "y": 216
+    },
+    "NewProject::CleanClassroom::act::InitialCheck": {
+      "x": 48,
+      "y": 451
+    },
+    "NewProject::CleanClassroom::act::ReportFaultToStation": {
+      "x": 48,
+      "y": 761
+    },
+    "NewProject::CleanClassroom::act::SendEmailToService": {
+      "x": 268,
+      "y": 836
+    },
+    "NewProject::CleanClassroom::act::ScanClassroom": {
+      "x": 48,
+      "y": 836
+    },
+    "NewProject::CleanClassroom::act::CleanFloor": {
+      "x": 48,
+      "y": 984
+    },
+    "NewProject::CleanClassroom::act::BringToDangerousShelf": {
+      "x": 40,
+      "y": 1689
+    },
+    "NewProject::CleanClassroom::act::CheckFloorIsClear": {
+      "x": 48,
+      "y": 1837
+    },
+    "NewProject::CleanClassroom::act::UploadReport": {
+      "x": 48,
+      "y": 2072
+    },
+    "NewProject::CleanClassroom::act::done": {
+      "x": 440,
+      "y": 2295
+    },
+    "NewProject::CleanClassroom::act::ReviewCleaningReport": {
+      "x": 485,
+      "y": 2147
+    }
+  },
   "hiddenEdges": [],
-  "view": null,
+  "view": {
+    "tx": 76.56279863481228,
+    "ty": 222.54895477815694,
+    "s": 0.9549061433447099
+  },
   "options": {
     "attrs": true,
     "parts": false,

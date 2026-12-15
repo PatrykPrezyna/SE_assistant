@@ -1,9 +1,8 @@
-# Written by system_architecture.py. Re-run the tool after editing the register.
+# Written by system_architecture.py. The parts and interfaces are in architecture.sysml.
 methodology: product-development
 activity: define-the-interfaces
 method: interactions
-status: open
-register: process/architecture.yaml
+status: done
 system: DayCareVacuumCleaner
 outputs:
   - architecture.sysml
@@ -14,28 +13,35 @@ subsystems:
     requirements:
       - REQ-1
       - REQ-2
+      - REQ-6
+      - REQ-7
+      - REQ-15
+      - REQ-17
     components:
       - name: VacuumMotor
         described: true
         requirements:
-          - REQ-1
           - REQ-2
+          - REQ-17
       - name: BrushAssembly
         described: true
         requirements:
-          - REQ-1
           - REQ-2
+          - REQ-15
       - name: DustBin
         described: true
         requirements:
-          - REQ-1
-          - REQ-2
+          - REQ-6
+          - REQ-7
+          - REQ-15
   - name: DetectionSystem
     described: true
     requirements:
       - REQ-3
       - REQ-4
       - REQ-5
+      - REQ-18
+      - REQ-19
     components:
       - name: Camera
         described: true
@@ -46,30 +52,27 @@ subsystems:
       - name: LidarSensor
         described: true
         requirements:
-          - REQ-3
-          - REQ-4
-          - REQ-5
+          - REQ-18
       - name: ProcessingUnit
         described: true
         requirements:
           - REQ-3
           - REQ-4
-          - REQ-5
+          - REQ-19
       - name: ImageDatabase
         described: true
         requirements:
           - REQ-3
-          - REQ-4
-          - REQ-5
   - name: NavigationSystem
     described: true
     requirements:
       - REQ-1
+      - REQ-18
     components:
       - name: WheelMotors
         described: true
         requirements:
-          - REQ-1
+          - REQ-18
       - name: PositioningSystem
         described: true
         requirements:
@@ -81,49 +84,67 @@ subsystems:
   - name: ControlSystem
     described: true
     requirements:
-      - REQ-6
-      - REQ-7
+      - REQ-5
       - REQ-8
       - REQ-9
       - REQ-10
       - REQ-11
       - REQ-12
+      - REQ-13
+      - REQ-14
     components:
       - name: DecisionEngine
         described: true
         requirements:
-          - REQ-6
-          - REQ-7
-          - REQ-8
-          - REQ-9
-          - REQ-10
-          - REQ-11
           - REQ-12
       - name: MaintenanceInterface
         described: true
         requirements:
-          - REQ-6
-          - REQ-7
           - REQ-8
           - REQ-9
-          - REQ-10
-          - REQ-11
-          - REQ-12
       - name: RemoteSupportModule
         described: true
         requirements:
-          - REQ-6
-          - REQ-7
-          - REQ-8
-          - REQ-9
           - REQ-10
-          - REQ-11
-          - REQ-12
+          - REQ-13
+      - name: WirelessModule
+        described: true
+        requirements:
+          - REQ-5
+          - REQ-13
+          - REQ-14
+  - name: PowerSystem
+    described: true
+    requirements:
+      - REQ-1
+      - REQ-16
+    components:
+      - name: Battery
+        described: true
+        requirements:
+          - REQ-1
+      - name: ChargingContacts
+        described: true
+        requirements:
+          - REQ-16
+      - name: PowerManagement
+        described: true
+        requirements:
+          - REQ-16
+  - name: ToyHandling
+    described: true
+    requirements:
+      - REQ-19
+    components:
+      - name: GripperArm
+        described: true
+        requirements:
+          - REQ-19
+      - name: ObjectTray
+        described: true
+        requirements:
+          - REQ-19
 interfaces:
-  - from: CleaningMechanism
-    to: ControlSystem
-    item: Control signals to start/stop vacuum and brush
-    kind: signal
   - from: DetectionSystem
     to: ControlSystem
     item: Sensor data (toys, hazards, defects detected)
@@ -140,6 +161,30 @@ interfaces:
     to: NavigationSystem
     item: Object locations to guide navigation
     kind: signal
+  - from: PowerSystem
+    to: ControlSystem
+    item: Electrical power
+    kind: energy
+  - from: PowerSystem
+    to: CleaningMechanism
+    item: Electrical power
+    kind: energy
+  - from: PowerSystem
+    to: NavigationSystem
+    item: Electrical power
+    kind: energy
+  - from: ControlSystem
+    to: ToyHandling
+    item: Grip and place commands
+    kind: signal
+  - from: DetectionSystem
+    to: ToyHandling
+    item: Object position and type
+    kind: signal
+  - from: ControlSystem
+    to: CleaningMechanism
+    item: Start and stop commands
+    kind: signal
   - from: CleaningMechanism
     to: Classroom
     item: Debris removed from floor
@@ -155,9 +200,9 @@ interfaces:
     item: Visual/sensor scanning of environment
     kind: signal
     external: true
-  - from: ControlSystem
-    to: ChargingStation
-    item: Power received
+  - from: ChargingStation
+    to: PowerSystem
+    item: Charging current
     kind: energy
     external: true
   - from: ControlSystem
@@ -170,20 +215,51 @@ interfaces:
     item: Collected debris disposed
     kind: material
     external: true
+  - from: CleaningPersonnel
+    to: ControlSystem
+    item: start and stop commands and cleaning schedule in, status and alerts out
+    kind: signal
+    external: true
+  - from: Teacher
+    to: ControlSystem
+    item: quiet mode and no-go zone settings in, hazard alerts out
+    kind: signal
+    external: true
+  - from: FacilityTechnician
+    to: CleaningMechanism
+    item: dust bin emptied, filters and brushes replaced
+    kind: material
+    external: true
+  - from: ServiceTeam
+    to: ControlSystem
+    item: diagnostic reports out, software updates in
+    kind: signal
+    external: true
+  - from: Storage
+    to: NavigationSystem
+    item: the closet where the robot is parked between cleaning runs
+    kind: mechanical
+    external: true
+  - from: Hallway
+    to: NavigationSystem
+    item: driving route between classrooms
+    kind: mechanical
+    external: true
+  - from: Toys
+    to: ToyHandling
+    item: toys picked up from the floor
+    kind: material
+    external: true
+  - from: Shelves
+    to: ToyHandling
+    item: toys and unknown objects placed on the shelves
+    kind: material
+    external: true
 hints: []
 exit:
   - id: each-subsystem-connected
     met: true
     text: Every subsystem has at least one interface, its own or one of its components'.
   - id: each-context-interaction-assigned
-    met: false
+    met: true
     text: Every interaction of the context is carried by a subsystem or component.
-    detail:
-      - No subsystem or component carries the interaction with CleaningPersonnel.
-      - No subsystem or component carries the interaction with Teacher.
-      - No subsystem or component carries the interaction with FacilityTechnician.
-      - No subsystem or component carries the interaction with ServiceTeam.
-      - No subsystem or component carries the interaction with Storage.
-      - No subsystem or component carries the interaction with Hallway.
-      - No subsystem or component carries the interaction with Toys.
-      - No subsystem or component carries the interaction with Shelves.

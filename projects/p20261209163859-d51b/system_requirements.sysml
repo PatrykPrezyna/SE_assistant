@@ -1,4 +1,6 @@
-// Generated from process/system_requirements.yaml by system_requirements.py. Edit the register and run the tool again. Hand edits to this file are overwritten.
+// What the system shall do, each traced to a stakeholder need. The activity
+// Define system requirements reads and changes this file in place. Edits by
+// hand are kept.
 package SystemRequirements {
     private import RequirementDerivation::*;
     private import Stakeholders::*;
@@ -21,7 +23,7 @@ package SystemRequirements {
 
     requirement <'REQ-2'> EfficientCleaning : SystemRequirement {
         subject system : DayCareVacuumCleaner;
-        doc /* The DayCareVacuumCleaner shall clean classroom floors with at least 90% efficiency to reduce cleaning personnel workload. */
+        doc /* The DayCareVacuumCleaner shall pick up at least 90% of the test dust on hard floors, measured as in IEC 62929. */
     }
 
     #derivation connection {
@@ -61,7 +63,7 @@ package SystemRequirements {
 
     requirement <'REQ-6'> IntuitiveParts : SystemRequirement {
         subject system : DayCareVacuumCleaner;
-        doc /* The DayCareVacuumCleaner shall have intuitive, easy-to-replace parts for maintenance by facility personnel. */
+        doc /* The DayCareVacuumCleaner shall let the FacilityTechnician empty the dust bin and change the filter and brushes in less than 5 minutes, guided only by the markings on the device. */
     }
 
     #derivation connection {
@@ -111,7 +113,7 @@ package SystemRequirements {
 
     requirement <'REQ-11'> CostEffective : SystemRequirement {
         subject system : DayCareVacuumCleaner;
-        doc /* The DayCareVacuumCleaner shall be cost-effective to operate and maintain within day care budget constraints. */
+        doc /* The DayCareVacuumCleaner shall cost no more than 600 EUR per classroom and year to operate and maintain, including consumables. */
     }
 
     #derivation connection {
@@ -121,7 +123,7 @@ package SystemRequirements {
 
     requirement <'REQ-12'> TeacherWorkloadReduction : SystemRequirement {
         subject system : DayCareVacuumCleaner;
-        doc /* The DayCareVacuumCleaner shall reduce teacher workload by at least 50% compared to manual cleaning. */
+        doc /* The DayCareVacuumCleaner shall clean the classroom outside teaching hours without any action by the teacher. */
     }
 
     #derivation connection {
@@ -167,5 +169,35 @@ package SystemRequirements {
     #derivation connection {
         end #original ::> ApplianceSafetyCompliance;
         end #derive ::> ApplianceSafetyStandard;
+    }
+
+    requirement <'REQ-17'> QuietOperationLevel : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall emit no more than 55 dB(A) sound power level in its quiet mode. */
+    }
+
+    #derivation connection {
+        end #original ::> QuietOperation;
+        end #derive ::> QuietOperationLevel;
+    }
+
+    requirement <'REQ-18'> ChildProximityStop : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall stop moving within 0.5 s when a person comes within 0.3 m of it, and shall not move faster than 0.3 m/s while people are in the room. */
+    }
+
+    #derivation connection {
+        end #original ::> SafeAroundChildren;
+        end #derive ::> ChildProximityStop;
+    }
+
+    requirement <'REQ-19'> ToyReturn : SystemRequirement {
+        subject system : DayCareVacuumCleaner;
+        doc /* The DayCareVacuumCleaner shall place every recognised toy on its assigned shelf and every unrecognised object on the unknown-objects shelf before it vacuums the floor. */
+    }
+
+    #derivation connection {
+        end #original ::> ToysPutAway;
+        end #derive ::> ToyReturn;
     }
 }

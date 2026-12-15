@@ -8,97 +8,112 @@
     "Stakeholders::RegulatoryStakeholder",
     "Stakeholders::CleaningPersonnel",
     "StakeholderNeeds::ReducedWorkload",
+    "StakeholderNeeds::ToysPutAway",
     "Stakeholders::Teacher",
     "StakeholderNeeds::QuickCleanup",
-    "Stakeholders::ShoolDirectors",
+    "StakeholderNeeds::QuietOperation",
+    "StakeholderNeeds::SafeAroundChildren",
+    "Stakeholders::FacilityTechnician",
+    "StakeholderNeeds::IntuitiveMaintenance",
+    "Stakeholders::ProductSafetyAuthority",
+    "StakeholderNeeds::ApplianceSafetyCompliance",
+    "Stakeholders::SchoolDirector",
     "StakeholderNeeds::ChildSafety",
     "StakeholderNeeds::ComplianceDocumentation",
     "StakeholderNeeds::CostEffectiveness",
     "StakeholderNeeds::MaintenanceCostReduction",
-    "StakeholderNeeds::TeacherSatisfaction",
-    "Stakeholders::FacilityTechnician",
-    "StakeholderNeeds::IntuitiveMaintenance",
-    "Stakeholders::ProductSafetyAuthority",
-    "StakeholderNeeds::ApplianceSafetyCompliance"
+    "StakeholderNeeds::TeacherSatisfaction"
   ],
   "nodes": {
     "Stakeholders::Stakeholder": {
-      "x": -840,
-      "y": 760
+      "x": -760,
+      "y": 938
     },
     "Stakeholders::Customer": {
-      "x": -448,
-      "y": 396
+      "x": -380,
+      "y": 685
     },
     "Stakeholders::RegulatoryStakeholder": {
-      "x": -400,
-      "y": 1480
+      "x": -380,
+      "y": 1466
     },
     "Stakeholders::CleaningPersonnel": {
-      "x": 40,
-      "y": 40
+      "x": 60,
+      "y": 87
     },
     "StakeholderNeeds::ReducedWorkload": {
-      "x": 471,
-      "y": 56
+      "x": 480,
+      "y": 40
+    },
+    "StakeholderNeeds::ToysPutAway": {
+      "x": 480,
+      "y": 150
     },
     "Stakeholders::Teacher": {
-      "x": 40,
-      "y": 220
+      "x": 60,
+      "y": 394
     },
     "StakeholderNeeds::QuickCleanup": {
-      "x": 474,
-      "y": 247
-    },
-    "Stakeholders::ShoolDirectors": {
-      "x": 40,
-      "y": 400
-    },
-    "StakeholderNeeds::ChildSafety": {
       "x": 480,
-      "y": 400
+      "y": 300
     },
-    "StakeholderNeeds::ComplianceDocumentation": {
+    "StakeholderNeeds::QuietOperation": {
       "x": 480,
-      "y": 580
+      "y": 410
     },
-    "StakeholderNeeds::CostEffectiveness": {
+    "StakeholderNeeds::SafeAroundChildren": {
       "x": 480,
-      "y": 760
-    },
-    "StakeholderNeeds::MaintenanceCostReduction": {
-      "x": 480,
-      "y": 940
-    },
-    "StakeholderNeeds::TeacherSatisfaction": {
-      "x": 480,
-      "y": 1120
+      "y": 504
     },
     "Stakeholders::FacilityTechnician": {
-      "x": 69,
-      "y": 1259
+      "x": 60,
+      "y": 1228
     },
     "StakeholderNeeds::IntuitiveMaintenance": {
       "x": 480,
-      "y": 1300
+      "y": 1252
     },
     "Stakeholders::ProductSafetyAuthority": {
       "x": 60,
-      "y": 1488
+      "y": 1442
     },
     "StakeholderNeeds::ApplianceSafetyCompliance": {
-      "x": 469,
-      "y": 1540
+      "x": 480,
+      "y": 1458
+    },
+    "Stakeholders::SchoolDirector": {
+      "x": 60,
+      "y": 858
+    },
+    "StakeholderNeeds::ChildSafety": {
+      "x": 480,
+      "y": 654
+    },
+    "StakeholderNeeds::ComplianceDocumentation": {
+      "x": 480,
+      "y": 764
+    },
+    "StakeholderNeeds::CostEffectiveness": {
+      "x": 480,
+      "y": 874
+    },
+    "StakeholderNeeds::MaintenanceCostReduction": {
+      "x": 480,
+      "y": 968
+    },
+    "StakeholderNeeds::TeacherSatisfaction": {
+      "x": 480,
+      "y": 1062
     }
   },
   "hiddenEdges": [],
   "view": {
-    "tx": 66.77479613304314,
-    "ty": 107.8644938469406,
-    "s": 1.2124154004993069
+    "tx": 464.66158415841585,
+    "ty": 104.53623762376233,
+    "s": 0.526930693069307
   },
   "options": {
-    "attrs": true,
+    "attrs": false,
     "parts": false,
     "keywords": false,
     "edgeLabels": true,

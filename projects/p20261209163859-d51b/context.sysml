@@ -1,9 +1,15 @@
-// Generated from process/context.yaml by context_diagram.py. Edit the register and run the tool again. Hand edits to this file are overwritten.
-// SystemContext is the boundary. OperationalContext, written by
-// stakeholder analysis, lists who has a stake. A part def that
-// already exists is reused here and is not defined again.
+// What is outside the system and interacts with it. The activity Define the
+// system context reads and changes this file in place. Edits by hand are kept.
+// SystemContext is the boundary. OperationalContext lists who has a stake.
 package Context {
     private import Stakeholders::*;
+
+    enum def FlowDirection {
+        doc /* Which way an interaction crosses the boundary of the system. */
+        enum intoSystem;
+        enum outOfSystem;
+        enum bothWays;
+    }
 
     abstract part def ExternalEntity {
         doc /* Something outside the system of interest that interacts with it. */
@@ -22,44 +28,37 @@ package Context {
     }
 
     part def Classroom :> Environment {
-        doc /* Primary operational environment; robot navigates, cleans surfaces, detects hazards (both). */
     }
 
     part def Storage :> Environment {
-        doc /* Source of replacement components and maintenance supplies (in). */
     }
 
     part def Hallway :> Environment {
-        doc /* Transit route between classrooms; charging location (both). */
     }
 
     part def ChargingStation :> ExternalSystem {
-        doc /* Supplies electrical power for battery charging (in). */
     }
 
     part def MaintenanceApp :> ExternalSystem {
-        doc /* Receives system status data; sends maintenance alerts and schedules (both). */
     }
 
     part def WasteDisposal :> ExternalSystem {
-        doc /* Receives collected dust and debris for disposal (out). */
     }
 
     part def Toys :> Environment {
-        doc /* Objects detected, photographed, and segregated by the robot (in). */
     }
 
     part def Shelves :> Environment {
-        doc /* Storage locations for sorted and unknown objects (out). */
     }
 
     part def SystemContext {
-        doc /* An autonomous robotic system designed to clean day care classroom environments efficiently, detect and segregate small objects, identify safety hazards and equipment defects, and provide facility managers with comprehensive environmental monitoring and compliance documentation. The system of interest and the people, systems, and places that interact with it. OperationalContext lists who has a stake, including roles that do not cross this boundary. */
+        doc Purpose /* An autonomous robotic system designed to clean day care classroom environments efficiently, detect and segregate small objects, identify safety hazards and equipment defects, and provide facility managers with comprehensive environmental monitoring and compliance documentation. */
+        doc /* The system of interest and the people, systems, and places that interact with it. OperationalContext lists who has a stake, including roles that do not cross this boundary. */
         part system : DayCareVacuumCleaner;
-        part cleaningPersonnel : CleaningPersonnel;
-        part teacher : Teacher;
-        part facilityTechnician : FacilityTechnician;
-        part serviceTeam : ServiceTeam;
+        part cleaningPersonnel : CleaningPersonnel, Person;
+        part teacher : Teacher, Person;
+        part facilityTechnician : FacilityTechnician, Person;
+        part serviceTeam : ServiceTeam, Person;
         part classroom : Classroom;
         part storage : Storage;
         part hallway : Hallway;
@@ -70,40 +69,52 @@ package Context {
         part shelves : Shelves;
 
         connection initiatesCleaningCyclesMonitorsOperationRetrievesSortedObjects connect cleaningPersonnel to system {
-            doc /* Initiates cleaning cycles, monitors operation, retrieves sorted objects (both). */
+            doc /* Initiates cleaning cycles, monitors operation, retrieves sorted objects */
+            attribute direction : FlowDirection = FlowDirection::bothWays;
         }
         connection providesFeedbackOnCleaningQualityAndClassroomSafetyObservations connect teacher to system {
-            doc /* Provides feedback on cleaning quality and classroom safety observations (in). */
+            doc /* Provides feedback on cleaning quality and classroom safety observations */
+            attribute direction : FlowDirection = FlowDirection::intoSystem;
         }
         connection performsRoutineMaintenanceTroubleshootsFaultsAccessesDiagnosticData connect facilityTechnician to system {
-            doc /* Performs routine maintenance, troubleshoots faults, accesses diagnostic data (both). */
+            doc /* Performs routine maintenance, troubleshoots faults, accesses diagnostic data */
+            attribute direction : FlowDirection = FlowDirection::bothWays;
         }
         connection receivesDiagnosticReportsPerformsRepairsUpdatesSystemSoftware connect serviceTeam to system {
-            doc /* Receives diagnostic reports, performs repairs, updates system software (both). */
+            doc /* Receives diagnostic reports, performs repairs, updates system software */
+            attribute direction : FlowDirection = FlowDirection::bothWays;
         }
         connection primaryOperationalEnvironmentRobotNavigatesCleansSurfacesDetectsHazards connect classroom to system {
-            doc /* Primary operational environment; robot navigates, cleans surfaces, detects hazards (both). */
+            doc /* Primary operational environment; robot navigates, cleans surfaces, detects hazards */
+            attribute direction : FlowDirection = FlowDirection::bothWays;
         }
         connection sourceOfReplacementComponentsAndMaintenanceSupplies connect storage to system {
-            doc /* Source of replacement components and maintenance supplies (in). */
+            doc /* Source of replacement components and maintenance supplies */
+            attribute direction : FlowDirection = FlowDirection::intoSystem;
         }
         connection transitRouteBetweenClassroomsChargingLocation connect hallway to system {
-            doc /* Transit route between classrooms; charging location (both). */
+            doc /* Transit route between classrooms; charging location */
+            attribute direction : FlowDirection = FlowDirection::bothWays;
         }
         connection suppliesElectricalPowerForBatteryCharging connect chargingStation to system {
-            doc /* Supplies electrical power for battery charging (in). */
+            doc /* Supplies electrical power for battery charging */
+            attribute direction : FlowDirection = FlowDirection::intoSystem;
         }
         connection receivesSystemStatusDataSendsMaintenanceAlertsAndSchedules connect maintenanceApp to system {
-            doc /* Receives system status data; sends maintenance alerts and schedules (both). */
+            doc /* Receives system status data; sends maintenance alerts and schedules */
+            attribute direction : FlowDirection = FlowDirection::bothWays;
         }
         connection receivesCollectedDustAndDebrisForDisposal connect system to wasteDisposal {
-            doc /* Receives collected dust and debris for disposal (out). */
+            doc /* Receives collected dust and debris for disposal */
+            attribute direction : FlowDirection = FlowDirection::outOfSystem;
         }
         connection objectsDetectedPhotographedAndSegregatedByTheRobot connect toys to system {
-            doc /* Objects detected, photographed, and segregated by the robot (in). */
+            doc /* Objects detected, photographed, and segregated by the robot */
+            attribute direction : FlowDirection = FlowDirection::intoSystem;
         }
         connection storageLocationsForSortedAndUnknownObjects connect system to shelves {
-            doc /* Storage locations for sorted and unknown objects (out). */
+            doc /* Storage locations for sorted and unknown objects */
+            attribute direction : FlowDirection = FlowDirection::outOfSystem;
         }
     }
 }

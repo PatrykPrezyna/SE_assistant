@@ -5,7 +5,9 @@
   "elements": [
     "CompetitiveBenchmarking::CompetingProduct",
     "CompetitiveBenchmarking::TraditionalManualCleaning",
-    "CompetitiveBenchmarking::CommercialVacuumCleaner"
+    "CompetitiveBenchmarking::CommercialVacuumCleaner",
+    "CompetitiveBenchmarking::ConsumerRobotVacuum",
+    "CompetitiveBenchmarking::CommercialCleaningRobot"
   ],
   "nodes": {
     "CompetitiveBenchmarking::CompetingProduct": {
@@ -19,13 +21,21 @@
     "CompetitiveBenchmarking::CommercialVacuumCleaner": {
       "x": 360,
       "y": 279
+    },
+    "CompetitiveBenchmarking::ConsumerRobotVacuum": {
+      "x": 680,
+      "y": 300
+    },
+    "CompetitiveBenchmarking::CommercialCleaningRobot": {
+      "x": 1000,
+      "y": 300
     }
   },
   "hiddenEdges": [],
   "view": {
-    "tx": 114.65730757928247,
-    "ty": 103.6452875458935,
-    "s": 1.2891485809682806
+    "tx": 117.10858695652166,
+    "ty": 361.2677173913043,
+    "s": 1.038913043478261
   },
   "options": {
     "attrs": true,
