@@ -71,8 +71,6 @@ The warnings button follows them when there are warnings.
   **More**, Expert mode).
 - The Overview page's own content (specs 0048 and 0049).
 - Links: `?view=` opens that view; no `view` opens the Overview page.
-- The published read-only viewer (`publish_viewer.html`) keeps its own
-  header.
 
 ## Verification
 

@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "name": "Stakeholders",
+  "description": "Each stakeholder, and the stakeholder needs they stated. A need says why they care. It is not yet a system requirement.",
+  "elements": [
+    "Stakeholders::Stakeholder",
+    "Stakeholders::Customer",
+    "Stakeholders::RegulatoryStakeholder",
+    "Stakeholders::CleaningPersonnel",
+    "StakeholderNeeds::ReducedWorkload",
+    "Stakeholders::Teacher",
+    "StakeholderNeeds::QuickCleanup",
+    "Stakeholders::ShoolDirectors",
+    "StakeholderNeeds::ChildSafety",
+    "StakeholderNeeds::ComplianceDocumentation",
+    "StakeholderNeeds::CostEffectiveness",
+    "StakeholderNeeds::MaintenanceCostReduction",
+    "StakeholderNeeds::TeacherSatisfaction",
+    "Stakeholders::FacilityTechnician",
+    "StakeholderNeeds::IntuitiveMaintenance",
+    "Stakeholders::ProductSafetyAuthority",
+    "StakeholderNeeds::ApplianceSafetyCompliance"
+  ],
+  "nodes": {
+    "Stakeholders::Stakeholder": {
+      "x": -840,
+      "y": 760
+    },
+    "Stakeholders::Customer": {
+      "x": -448,
+      "y": 396
+    },
+    "Stakeholders::RegulatoryStakeholder": {
+      "x": -400,
+      "y": 1480
+    },
+    "Stakeholders::CleaningPersonnel": {
+      "x": 40,
+      "y": 40
+    },
+    "StakeholderNeeds::ReducedWorkload": {
+      "x": 471,
+      "y": 56
+    },
+    "Stakeholders::Teacher": {
+      "x": 40,
+      "y": 220
+    },
+    "StakeholderNeeds::QuickCleanup": {
+      "x": 474,
+      "y": 247
+    },
+    "Stakeholders::ShoolDirectors": {
+      "x": 40,
+      "y": 400
+    },
+    "StakeholderNeeds::ChildSafety": {
+      "x": 480,
+      "y": 400
+    },
+    "StakeholderNeeds::ComplianceDocumentation": {
+      "x": 480,
+      "y": 580
+    },
+    "StakeholderNeeds::CostEffectiveness": {
+      "x": 480,
+      "y": 760
+    },
+    "StakeholderNeeds::MaintenanceCostReduction": {
+      "x": 480,
+      "y": 940
+    },
+    "StakeholderNeeds::TeacherSatisfaction": {
+      "x": 480,
+      "y": 1120
+    },
+    "Stakeholders::FacilityTechnician": {
+      "x": 69,
+      "y": 1259
+    },
+    "StakeholderNeeds::IntuitiveMaintenance": {
+      "x": 480,
+      "y": 1300
+    },
+    "Stakeholders::ProductSafetyAuthority": {
+      "x": 60,
+      "y": 1488
+    },
+    "StakeholderNeeds::ApplianceSafetyCompliance": {
+      "x": 469,
+      "y": 1540
+    }
+  },
+  "hiddenEdges": [],
+  "view": {
+    "tx": 328.5669307946857,
+    "ty": 165.2737133446986,
+    "s": 0.6299824138630676
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
+}

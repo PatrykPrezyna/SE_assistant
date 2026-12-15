@@ -76,4 +76,4 @@ project shows its conversation again.
 - `ExpertModeRenderingTests.test_toggle_button_present_and_reflects_state`
 - `ExpertModeRenderingTests.test_edit_bars_show_in_standard_mode`
 - `ContextEditDomTests.test_context_view_in_standard_mode_shows_the_bar`
-- `ServerTests.test_reader_chrome_matches_the_published_viewer`
+- `ServerTests.test_reader_chrome`

@@ -24,16 +24,8 @@ where = ["src"]
 [tool.setuptools.package-data]
 system_explorer = [
     "viewer.html",
-    "publish_viewer.html",
     "assistant_panel.js",
     "assistant_panel.css",
-    "examples/insulin-pump/*.sysml",
-    "examples/insulin-pump/*.json",
-    "examples/insulin-pump/views/*.json",
-    "examples/infusion-pump/*.sysml",
-    "examples/infusion-pump/*.json",
-    "examples/infusion-pump/views/*.json",
-    "examples/infusion-pump/NOTICE",
-    "examples/infusion-pump/LICENSE",
+    "user-interface.png",
 ]
 assistant = ["chat.html"]

@@ -9,7 +9,7 @@ Everything stays plain text in your folder: the model is `.sysml`, and each
 diagram (a **View**) is a small JSON file next to it. You can keep the model
 and its diagrams in git together.
 
-![The System Explorer user interface, with each part numbered](docs/images/user-interface.png)
+![The System Explorer user interface, with each part numbered](src/system_explorer/user-interface.png)
 
 <details>
 <summary>What each numbered part does</summary>
@@ -18,20 +18,22 @@ and its diagrams in git together.
 |---|------|--------------|
 | 1 | Project name | Click to rename the project. |
 | 2 | Projects | Open another project or one of the examples. |
-| 3 | Copy link | Copy a link to the current view, to share or bookmark it. |
-| 4 | Undo / Redo | Undo and redo edits (Ctrl+Z, Ctrl+Shift+Z). |
-| 5 | Save status | Shows that changes are saved. Saving is automatic. |
-| 6 | Review | Answer the review questions and send them by e-mail. |
-| 7 | Chat | Open or close the assistant (16). It reads **Close** while the chat is open. |
-| 8 | Expert | Switch to Expert mode, which adds the element tree, Save and Revert, Display and More. |
-| 9 | Overview | The project page: status, connected models and recent changes. |
-| 10 | Views | Every View of the project. Click one to open it. |
-| 11 | Edit bar | Adds elements for this kind of View. In a use-case View: stakeholders, use cases and actors. |
-| 12 | Diagram canvas | Drag elements to place them, right-click for actions, drag the background to pan, scroll to zoom. |
-| 13 | Zoom controls | Zoom in and out, 100 %, **Fit** the whole diagram, **?** for keyboard shortcuts. |
-| 14 | Legend | What the line styles in this View mean. |
-| 15 | Detail sheet | The selected element: its description and related requirements. **Edit** changes its name and description. |
-| 16 | Assistant | A chat that asks questions, then edits the model. |
+| 3 | Undo / Redo | Undo and redo edits (Ctrl+Z, Ctrl+Shift+Z). |
+| 4 | Review | Answer the review questions and send them by e-mail. |
+| 5 | Help | What each function does, how to share a view, and the keyboard shortcuts. |
+| 6 | Chat | Open or close the SE Assistant (15). |
+| 7 | Expert | Switch to Expert mode, which adds the element tree, Save and Revert, Display and More. |
+| 8 | Overview | The project page: the guided activities, what needs attention, recent changes and connected models. |
+| 9 | Views | Every View of the project. Click one to open it. |
+| 10 | Edit bar | Adds elements for this kind of View. In a use-case View: stakeholders, use cases and actors. |
+| 11 | Diagram canvas | Drag elements to place them, right-click for actions, drag the background to pan, scroll to zoom. |
+| 12 | Zoom controls | Zoom in and out, 100 %, **Fit** the whole diagram. |
+| 13 | Legend | What the line styles in this View mean. |
+| 14 | Detail sheet | The selected element: its description and related requirements. **Edit** changes its name and description. |
+| 15 | SE Assistant | A chat that asks questions, then edits the model. The line at its top says which guided activity you are in, or that it is a free conversation. |
+
+Saving is automatic. The header shows **Changes not saved** only when a
+save failed.
 
 The picture shows Standard mode, the mode the page always opens in.
 
@@ -48,22 +50,15 @@ dependencies.
 pip install "git+https://github.com/PatrykPrezyna/SE_assistant.git"
 ```
 
-**2. Try an example.** Start the explorer on an empty folder:
+**2. Start a project.** Start the explorer on an empty folder:
 
 ```
 mkdir my-models
 system-explorer my-models
 ```
 
-Your browser opens at `http://127.0.0.1:8199/`. Click **Projects** and pick
-**Insulin pump** under **Examples**. It has stakeholders, needs,
-requirements, use cases and an activity, so you can click around right
-away. The examples are never changed: your first edit saves your own copy.
-
-The second example, **Infusion pump (SysML v2 Masterclass)**, is the
-infusion-pump use case from Bruce Powel Douglass's companion repository
-(Apache License 2.0, `ch5/InfusionPumpExample.sysml`), with an attribution
-comment at the top. See `src/system_explorer/examples/infusion-pump/NOTICE`.
+Your browser opens at `http://127.0.0.1:8199/`. Click **Projects**, then
+**New project**, and give it a name.
 
 **3. Open your own model.** Point the explorer at any folder with `.sysml`
 files:
@@ -85,7 +80,8 @@ Every `.sysml` file directly in that folder is read as one model
   to. **Right-click** for more actions.
 - **Add things** with the bar at the top of the canvas, or ask the
   **Chat** assistant to do it for you (see [Optional extras](#optional-extras)).
-- **Share a view** with **Copy link**.
+- **Share a view**: open it, then copy the address from the browser.
+- **Help**, in the header, explains each function.
 - Need more control? Press **Expert** for the element tree, display
   options, and view management.
 
@@ -98,7 +94,6 @@ Every `.sysml` file directly in that folder is read as one model
 | `system-explorer <folder> --no-open` | Start without opening the browser. |
 | `system-explorer <folder> --workspace` | Treat the folder as a workspace with several projects under `projects/`. |
 | `system-explorer <folder> --check` | Check the model and list any problems. Exits nonzero if there are problems, so it works in CI. |
-| `system-explorer <folder> --publish docs` | Build a read-only website of the diagrams, for example for GitHub Pages. |
 
 To update the tool later, run the install command again with `--upgrade`.
 
@@ -116,7 +111,6 @@ it are left alone. The site starts with no project and offers **New
 project**. A folder already under `projects/` stays where it is. The token
 permissions, the environment variables, and how to move an existing
 project are in [docs/hosting.md](docs/hosting.md).
-| Publish read-only diagrams for phones | [docs/publishing.md](docs/publishing.md) |
 | Check the model with the official SysML v2 parser | [docs/validation.md](docs/validation.md) |
 | Follow the guided systems-engineering activities | [docs/guided-activities.md](docs/guided-activities.md) |
 | Fix a problem | [docs/troubleshooting.md](docs/troubleshooting.md) |

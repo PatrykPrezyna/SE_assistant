@@ -13,8 +13,8 @@ sessions. See `ROADMAP.md` for the backlog (`TODO.md` points there).
 2. **`system_explorer` shows the model and can edit it.** It simplifies
    the graphical notation — curated views, manual placement — so
    non-modelers can read the model. Interview quick-add and the activity
-   diagram write `.sysml`. The published Viewer (`--publish`) stays
-   view-only. The explorer is not a full commercial modeling platform.
+   diagram write `.sysml`. The explorer is not a full commercial modeling
+   platform.
 3. **A deterministic parser guards model validity.** The official OMG pilot
    parser validates every change — interactively while the agent works, and
    again in CI on every commit. The agent never relies on its own idea of
@@ -88,8 +88,7 @@ justification when a rule genuinely shouldn't apply.
 
 ### system_explorer
 Browser views of the model, plus the edits that page can make (quick-add,
-activity editing, view layout). The published site is view-only. Views
-are sidecars next to the model.
+activity editing, view layout). Views are sidecars next to the model.
 
 ### Change awareness (later phase)
 Because everything is text in git: on session start, diff the model since
@@ -186,8 +185,7 @@ flowchart TB
 The chat is a panel in the explorer (spec 0001). The same server writes
 `.sysml` for quick-add, activity edits, and assistant tools, and in
 hosted mode it commits those writes. The API key stays on the server.
-The published Viewer (`--publish`) has no chat and no key. `python -m
-assistant` remains for a local check of the provider. An earlier plan
+`python -m assistant` remains for a local check of the provider. An earlier plan
 kept the chat on its own port; that is not how the team uses it now.
 
 ### Model provider
@@ -277,8 +275,10 @@ confirmed, then the SysML. System requirements is the second activity
    official parser green on the example.
    *Status 2026-12-14:* `actor def` and `satisfy REQ-201;` warn with the
    standard spelling (spec 0102). The older `perform action` block passes
-   the pilot parser. The activity editor's decision guards and its use
-   cases without a subject do not (BUG-062).
+   the pilot parser. A use case the activity editor creates has no
+   subject, and does not (BUG-062).
+   *Status 2026-12-15:* both projects in `projects/` pass the pilot parser
+   (spec 0105).
 2. **Stage 1 — validation hook:** after any `.sysml` edit by the coding
    agent, automatically run the pilot parser and feed errors back. Direct
    edits stay allowed, but a syntax break can never go unnoticed.

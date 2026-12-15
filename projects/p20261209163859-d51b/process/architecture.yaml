@@ -1,0 +1,158 @@
+# Written by the SE assistant after the team confirmed the list.
+system: DayCareVacuumCleaner
+subsystems:
+  - name: CleaningMechanism
+    description: Vacuums debris and cleans floors
+    requirements:
+      - REQ-1
+      - REQ-2
+    components:
+      - name: VacuumMotor
+        description: Generates suction
+        requirements:
+          - REQ-1
+          - REQ-2
+      - name: BrushAssembly
+        description: Agitates and collects debris
+        requirements:
+          - REQ-1
+          - REQ-2
+      - name: DustBin
+        description: Stores collected debris
+        requirements:
+          - REQ-1
+          - REQ-2
+  - name: DetectionSystem
+    description: Identifies toys, hazards, and defects
+    requirements:
+      - REQ-3
+      - REQ-4
+      - REQ-5
+    components:
+      - name: Camera
+        description: Captures visual data
+        requirements:
+          - REQ-3
+          - REQ-4
+          - REQ-5
+      - name: LidarSensor
+        description: Maps environment and detects objects
+        requirements:
+          - REQ-3
+          - REQ-4
+          - REQ-5
+      - name: ProcessingUnit
+        description: Analyzes sensor data and identifies toys/hazards
+        requirements:
+          - REQ-3
+          - REQ-4
+          - REQ-5
+      - name: ImageDatabase
+        description: Stores reference images for comparison
+        requirements:
+          - REQ-3
+          - REQ-4
+          - REQ-5
+  - name: NavigationSystem
+    description: Moves autonomously and maps the environment
+    requirements:
+      - REQ-1
+    components:
+      - name: WheelMotors
+        description: Propels the system
+        requirements:
+          - REQ-1
+      - name: PositioningSystem
+        description: Tracks location and orientation
+        requirements:
+          - REQ-1
+      - name: MappingAlgorithm
+        description: Creates and updates environment map
+        requirements:
+          - REQ-1
+  - name: ControlSystem
+    description: Coordinates all functions and makes decisions
+    requirements:
+      - REQ-6
+      - REQ-7
+      - REQ-8
+      - REQ-9
+      - REQ-10
+      - REQ-11
+      - REQ-12
+    components:
+      - name: DecisionEngine
+        description: Coordinates all functions
+        requirements:
+          - REQ-6
+          - REQ-7
+          - REQ-8
+          - REQ-9
+          - REQ-10
+          - REQ-11
+          - REQ-12
+      - name: MaintenanceInterface
+        description: Provides diagnostics and logging
+        requirements:
+          - REQ-6
+          - REQ-7
+          - REQ-8
+          - REQ-9
+          - REQ-10
+          - REQ-11
+          - REQ-12
+      - name: RemoteSupportModule
+        description: Enables remote troubleshooting
+        requirements:
+          - REQ-6
+          - REQ-7
+          - REQ-8
+          - REQ-9
+          - REQ-10
+          - REQ-11
+          - REQ-12
+interfaces:
+  - from: CleaningMechanism
+    to: ControlSystem
+    item: Control signals to start/stop vacuum and brush
+    kind: signal
+  - from: DetectionSystem
+    to: ControlSystem
+    item: Sensor data (toys, hazards, defects detected)
+    kind: signal
+  - from: NavigationSystem
+    to: ControlSystem
+    item: Navigation commands and location feedback
+    kind: signal
+  - from: CleaningMechanism
+    to: NavigationSystem
+    item: Coordination signals for movement during cleaning
+    kind: signal
+  - from: DetectionSystem
+    to: NavigationSystem
+    item: Object locations to guide navigation
+    kind: signal
+  - from: CleaningMechanism
+    to: Classroom
+    item: Debris removed from floor
+    kind: material
+  - from: NavigationSystem
+    to: Classroom
+    item: Movement through space
+    kind: energy
+  - from: DetectionSystem
+    to: Classroom
+    item: Visual/sensor scanning of environment
+    kind: signal
+  - from: ControlSystem
+    to: ChargingStation
+    item: Power received
+    kind: energy
+  - from: ControlSystem
+    to: MaintenanceApp
+    item: Diagnostic data and remote commands
+    kind: signal
+  - from: CleaningMechanism
+    to: WasteDisposal
+    item: Collected debris disposed
+    kind: material

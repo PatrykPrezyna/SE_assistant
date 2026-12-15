@@ -62,8 +62,7 @@ Refused, with the reason shown in the dialog and nothing written:
 - a register the activity's tool refuses, or an edit that adds a model
   warning.
 
-A project that is read-only or locked has no Edit button. The published
-Viewer has none.
+A project that is read-only or locked has no Edit button.
 
 ## Not in scope
 
@@ -83,5 +82,5 @@ Viewer has none.
 - `ElementEditTests.test_element_info_and_edit_over_http`
 - `DetailSheetEditTests.test_sheet_has_an_edit_button` (DOM)
 - `DetailSheetEditTests.test_remap_moves_ids_keys_and_hidden_edges` (DOM)
-- `ServerTests.test_reader_chrome_matches_the_published_viewer` now looks
+- `ServerTests.test_reader_chrome` now looks
   for an Edit mode switch only in the header.

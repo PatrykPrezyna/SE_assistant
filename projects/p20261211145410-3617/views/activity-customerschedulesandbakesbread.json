@@ -11,51 +11,51 @@
       "y": 68
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::DecideToBakeBread": {
-      "x": 48,
+      "x": 268,
       "y": 141
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::CheckAvailableBreadTypes": {
-      "x": 36,
+      "x": 256,
       "y": 216
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::shoiw type": {
-      "x": 268,
+      "x": 48,
       "y": 291
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::LearnAboutBreadTypes": {
-      "x": 46,
+      "x": 266,
       "y": 366
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::SelectBreadType": {
-      "x": 48,
+      "x": 268,
       "y": 441
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::SetReadyTime": {
-      "x": 48,
+      "x": 268,
       "y": 516
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::TakeIngredientsInOrder": {
-      "x": 265,
+      "x": 45,
       "y": 591
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::MixIngredients": {
-      "x": 268,
+      "x": 48,
       "y": 666
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::BakeBread": {
-      "x": 268,
+      "x": 48,
       "y": 741
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::OpenToCool": {
-      "x": 268,
+      "x": 48,
       "y": 816
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::CutFirstSlice": {
-      "x": 268,
+      "x": 48,
       "y": 891
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::SendNotification": {
-      "x": 268,
+      "x": 48,
       "y": 966
     },
     "NewProject::CustomerSchedulesAndBakesBread::act::done": {

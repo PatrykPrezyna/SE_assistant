@@ -333,7 +333,9 @@ def _analyse(model_folder, methodology_id, activity, command):
     needs_package = needs[0]["package"] if needs else NEEDS_PACKAGE_DEFAULT
     files = [
         (sysml_rel, _requirements_sysml(
-            system, requirements, need_names, needs_package, deferred)),
+            system, requirements, need_names, needs_package, deferred,
+            _stakeholder().package_defining(
+                model_folder, system or SYSTEM_DEFAULT, skip=(sysml_rel.name,)))),
         (view_rel, _view_text(model_folder / view_rel, needs, requirements)),
         (state_rel, _state_text(_state(
             methodology_id, activity, status, system, needs,
@@ -932,11 +934,23 @@ def _attribute_lines(item):
 
 
 def _requirements_sysml(system, requirements, need_names, needs_package=NEEDS_PACKAGE_DEFAULT,
-                        deferred=None):
+                        deferred=None, system_package=""):
+    """The text of system_requirements.sysml.
+
+    `#derivation` and the subject's type resolve in the official parser
+    only through their own imports: an import in the Stakeholders file is
+    private to it (spec 0105).
+    """
     subject = system or SYSTEM_DEFAULT
     lines = [
         f"// {GENERATED_NOTE}",
         f"package {PACKAGE} {{",
+    ]
+    if requirements:
+        lines.append("    private import RequirementDerivation::*;")
+    if system_package not in ("", PACKAGE, "Stakeholders", needs_package):
+        lines.append(f"    private import {system_package}::*;")
+    lines += [
         "    private import Stakeholders::*;",
         f"    private import {needs_package}::*;",
         "",

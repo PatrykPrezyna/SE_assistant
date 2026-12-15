@@ -8,8 +8,9 @@ its own clone, attached here with ``attach``, and is committed to that
 repository instead. The workspace root is not itself a project. A save while a project is
 open stays inside that project's folder.
 
-The insulin-pump example and the Masterclass infusion-pump example ship
-in this package. Neither is copied into the workspace until someone edits it.
+No example model ships in this package (spec 0105). One listed in
+``bundled_examples`` would be read-only, and copied into the workspace when
+someone edits it.
 """
 
 import json
@@ -25,12 +26,6 @@ EXAMPLE_ID = "example"
 INFUSION_ID = "infusion"
 REPOSITORY_ID = "repository"
 PROJECT_COOKIE = "sx_project"
-EXAMPLE_NAME = "Insulin pump"
-INFUSION_NAME = "Infusion pump (SysML v2 Masterclass)"
-# Display name of the project created by copying an example on first edit.
-# The SysML packages stay as shipped; see specs/0005-project-naming.md.
-EXAMPLE_COPY_NAME = "Insulin Pump Example"
-INFUSION_COPY_NAME = "Infusion pump (SysML v2 Masterclass)"
 DEFAULT_PROJECT_NAME = "New project"
 NAME_MAX = 80
 # Who opened a project from a link (spec 0080).
@@ -134,8 +129,7 @@ def _model_sources(package, system=None):
         "\n"
         "    doc /*\n"
         "    People and organizations around the system. Add each one as a part def\n"
-        "    in this file, the same way the insulin pump example defines Patient\n"
-        "    and Caregiver.\n"
+        "    in this file, for example: part def Operator;\n"
         "    */\n"
         "}\n"
     )
@@ -145,32 +139,14 @@ def _model_sources(package, system=None):
     }
 
 
-def example_dir() -> Path:
-    """The bundled insulin-pump model. Present after pip install."""
-    return Path(__file__).resolve().parent / "examples" / "insulin-pump"
-
-
-def infusion_dir() -> Path:
-    """The bundled Masterclass infusion-pump model. Present after pip install."""
-    return Path(__file__).resolve().parent / "examples" / "infusion-pump"
-
-
 def bundled_examples():
-    """The examples the Projects menu lists, insulin pump first."""
-    return (
-        {
-            "id": EXAMPLE_ID,
-            "name": EXAMPLE_NAME,
-            "copyName": EXAMPLE_COPY_NAME,
-            "dir": example_dir(),
-        },
-        {
-            "id": INFUSION_ID,
-            "name": INFUSION_NAME,
-            "copyName": INFUSION_COPY_NAME,
-            "dir": infusion_dir(),
-        },
-    )
+    """The examples the Projects menu lists. None ships (spec 0105).
+
+    An entry is ``id`` (one of the reserved example ids), ``name``,
+    ``copyName`` (the project its first edit makes) and ``dir``. With no
+    entry the menu and the project list show no Examples heading.
+    """
+    return ()
 
 
 def example_by_id(example_id):
@@ -391,8 +367,7 @@ class ProjectLibrary:
     def copy_example(self, owner=None, example_id=None):
         """Copy a packaged example into a new writable project.
 
-        ``example_id`` defaults to the insulin pump, which is what the
-        Example action opened before the Masterclass model was added.
+        ``example_id`` defaults to ``EXAMPLE_ID``.
         """
         spec = example_by_id(example_id or EXAMPLE_ID)
         if spec is None:

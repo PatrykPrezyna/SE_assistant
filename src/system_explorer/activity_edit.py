@@ -77,6 +77,7 @@ def apply_edit(folder, command):
         text = _rewrite_nested(text, owner, behavior)
     else:
         text = _rewrite_definition(text, owner, behavior)
+    text = _with_boolean_import(text)
     text, extras = _ensure_part_defs(folder, path, text, behavior, command)
     path.write_text(text, encoding="utf-8", newline="\n")
     written = [path, *extras]
@@ -1043,6 +1044,12 @@ def _render_behavior(behavior, indent="    "):
                 lines.append(f"{indent}{kind};")
             else:
                 lines.append(f"{indent}{kind} {q(cname)};")
+            if kind == "decide":
+                # The guards stand right after their `decide`: the only
+                # place the official parser accepts them (spec 0105).
+                lines.extend(_guard_lines(
+                    [e for e in behavior["edges"]
+                     if e["from"] == cname and e.get("label")], indent))
     guards = []
     for edge in behavior["edges"]:
         label = edge.get("label") or ""
@@ -1061,9 +1068,11 @@ def _render_behavior(behavior, indent="    "):
 
 
 def _succession_lines(behavior, indent):
+    """The `first … then …;` lines. The guards of a decision are written
+    with its `decide`, so they are left out here."""
     guarded = {}
     for edge in behavior["edges"]:
-        if edge.get("label"):
+        if edge.get("label") and edge["from"] not in behavior["decisions"]:
             guarded.setdefault(edge["from"], []).append(edge)
     lines = []
     emitted = set()
@@ -1125,6 +1134,18 @@ def _actor_blocks(behavior, indent="    ", keywords=None):
 
 
 # ---------------------------------------------------------------- splice
+
+def _with_boolean_import(text):
+    """`text` with `ScalarValues` imported when a guard needs `Boolean`."""
+    if (not re.search(r":\s*Boolean\b", text)
+            or re.search(r"\bimport\s+ScalarValues::", text)):
+        return text
+    match = re.search(r"\bpackage\s+(?:'[^']+'|\w+)\s*\{", text)
+    if not match:
+        return text
+    return (text[:match.end()] + "\n    private import ScalarValues::*;"
+            + text[match.end():])
+
 
 
 def _scan_statements(body):

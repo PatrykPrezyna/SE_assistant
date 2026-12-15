@@ -22,8 +22,8 @@ view was owned by nobody.
   (`views/traceability.json`, `"kind": "traceability"`) instead of a
   Default view. Deleting the last view creates a Traceability view too.
 - The explorer, not the team, keeps its members. Each time the view is
-  read (`GET /api/views/traceability`, the listing's element count, and
-  `--publish`), its members are worked out from the current model, in
+  read (`GET /api/views/traceability` and the listing's element count),
+  its members are worked out from the current model, in
   five columns, left to right:
   1. **Stakeholders**: what a need names with `stakeholder`, and every
      concrete part or actor definition that specializes `Stakeholder`
@@ -61,6 +61,5 @@ view was owned by nobody.
 - `TraceabilityTests.test_saved_positions_are_kept_and_new_members_appended`
 - `TraceabilityTests.test_vanished_members_leave_and_show_related_extras_stay`
 - `TraceabilityTests.test_get_view_computes_members_from_the_model`
-- `TraceabilityTests.test_publish_writes_the_computed_members`
 - `TraceabilityTests.test_example_has_traceability_not_default`
 - `ViewRenderingTests.test_bootstrap_creates_traceability_view`

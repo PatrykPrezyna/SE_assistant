@@ -1,5 +1,6 @@
 // Generated from process/system_requirements.yaml by system_requirements.py. Edit the register and run the tool again. Hand edits to this file are overwritten.
 package SystemRequirements {
+    private import RequirementDerivation::*;
     private import Stakeholders::*;
     private import StakeholderNeeds::*;
 

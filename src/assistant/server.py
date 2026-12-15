@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 
 from .agent import (
     MAX_REPLIES,
+    activity_asked_for,
     current_activity,
     move_on_line,
     opening_text,
@@ -100,6 +101,7 @@ def no_project_payload():
     return {
         "messages": [],
         "suggestions": [],
+        "activity": "",
         "explorerUrl": "",
         "modelFolder": "",
         "configured": False,
@@ -110,9 +112,11 @@ def no_project_payload():
 def session_payload(settings):
     folder = settings.model_folder
     offered = []
+    activity = None
     if folder and folder.is_dir():
         greeting = opening_text(folder, getattr(settings, "methodology", None))
         offered = suggestions(folder)
+        activity = current_activity(folder)[0]
         shown = str(folder)
     else:
         greeting = (
@@ -128,6 +132,9 @@ def session_payload(settings):
         "messages": [{"role": "assistant", "content": greeting}],
         # Built from the open project's own state. Never from another project.
         "suggestions": offered,
+        # The guided activity the opening message is about, for the line at
+        # the top of the chat (spec 0103). "" when every one is done.
+        "activity": activity.name if activity else "",
         "explorerUrl": safe_explorer_url(settings.explorer_url),
         "modelFolder": shown,
         "configured": problem is None,
@@ -165,9 +172,11 @@ def chat_payload(body, settings, complete_fn=None):
     # The replies the model offered become chips. A turn that finished an
     # activity puts the step to the next one first.
     replies = []
+    worked_on = ""
     if updated and isinstance(updated[-1], dict):
         last = dict(updated[-1])
         replies = last.pop("replies", None) or []
+        worked_on = last.pop("activity", "")
         updated = updated[:-1] + [last]
     offered = []
     if has_folder:
@@ -178,7 +187,12 @@ def chat_payload(body, settings, complete_fn=None):
         if reply not in offered:
             offered.append(reply)
     return {"messages": updated, "notes": notes, "view": focus, "error": "",
-            "suggestions": offered[:MAX_REPLIES]}
+            "suggestions": offered[:MAX_REPLIES],
+            # The guided activity this turn started or wrote to, or "" when
+            # the turn says nothing about it (spec 0103). What the team asks
+            # for comes first: a turn that moves on may still write the
+            # activity it leaves.
+            "activity": activity_asked_for(messages[-1]["content"]) or worked_on}
 
 
 def _is_loopback(host):

@@ -13,7 +13,6 @@ Usage (after `pip install -e .` in this repo, or the git URL in README.md):
     system-explorer <folder> [--port 8199] [--no-open]
     system-explorer <folder> --check   # validate only, nonzero on warnings
     system-explorer <folder> --print   # dump parsed JSON
-    system-explorer <folder> --publish <outdir>  # static view-only site
 
 Without installing, from a checkout of this repo:
     python -m system_explorer <folder>   # run from src/
@@ -614,7 +613,9 @@ def _read_behavior(name, children, model, warn):
     `then` right after an action declaration leaves that action (standard
     shorthand). Consecutive `then`s after a fork all leave the fork, which
     is how the language writes a parallel split. `if` / `else` leave the
-    most recent `decide`. A bare `else` is the "no" branch."""
+    most recent `decide`: one just declared (the standard place for its
+    guards, spec 0105) or one a succession just led to. A bare `else` is
+    the "no" branch."""
     actions = []
     decisions, forks, joins, merges = [], [], [], []
     flow = []
@@ -750,7 +751,9 @@ def _read_behavior(name, children, model, warn):
             continue
         cm = RE_CONTROL.match(header)
         if cm:
-            declare(cm.group(1), cm.group(2) or cm.group(3))
+            declared = declare(cm.group(1), cm.group(2) or cm.group(3))
+            if cm.group(1) == "decide":
+                current_decide = declared
             last_action = None
             prev_kind = "decl"
             fork_fanout = None
@@ -2684,6 +2687,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             if not self._project_is_locked():
                 return False
             if path in ("/", "/assistant_panel.css", "/assistant_panel.js",
+                        "/user-interface.png",
                         "/api/projects", "/api/review"):
                 return False
             return True
@@ -2708,6 +2712,13 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 js_path = Path(__file__).parent / "assistant_panel.js"
                 if js_path.is_file():
                     self._send(js_path.read_text(encoding="utf-8"), "application/javascript")
+                else:
+                    self.send_error(404)
+            elif path == "/user-interface.png":
+                # the numbered picture in Help (spec 0103)
+                picture = Path(__file__).parent / "user-interface.png"
+                if picture.is_file():
+                    self._send_file(picture)
                 else:
                     self.send_error(404)
             elif path == "/api/projects":
@@ -3432,12 +3443,6 @@ def main():
              "if there are any (usable as a pre-commit/CI gate)",
     )
     ap.add_argument(
-        "--publish", metavar="OUTDIR",
-        help="write a static view-only Viewer site (for GitHub Pages) "
-             "and exit. With --check, the site is written only when the "
-             "model has no warnings",
-    )
-    ap.add_argument(
         "--workspace", action="store_true",
         help="treat the folder as a workspace: projects live under "
              "projects/, and one is open at a time. The newest project "
@@ -3457,35 +3462,19 @@ def main():
     if not folder.is_dir():
         sys.exit(f"not a folder: {folder}")
     model, model_paths = load_folder(folder)
-    inspect_only = bool(args.check or args.print or args.publish)
+    inspect_only = bool(args.check or args.print)
     if model is None and inspect_only:
         sys.exit(f"no .sysml files found directly in {folder}")
     # Hosted mode always uses a workspace. Locally, --workspace does the
     # same, and so does opening a folder that is not already a model.
     workspace = (not inspect_only) and (args.workspace or model is None)
 
-    if args.publish and args.print:
-        sys.exit("use either --print or --publish")
-
-    if args.check or args.publish:
+    if args.check:
         for w in model["warnings"]:
             print(f"warning: {w}")
-    if args.check and model["warnings"]:
-        n = len(model["warnings"])
-        sys.exit(f"{n} warning(s) in {len(model_paths)} file(s)")
-    if args.publish:
-        from .publish import publish_site
-        outdir = Path(args.publish)
-        info = publish_site(folder, outdir)
-        print(f"Published {info['views']} view(s) to {outdir.resolve()}")
-        if info["skippedActivity"]:
-            print(f"skipped {info['skippedActivity']} activity view(s)")
-        if info["omitted"]:
-            print("omitted documentation links outside the model folder:")
-            for raw in info["omitted"]:
-                print(f"  {raw}")
-        return
-    if args.check:
+        if model["warnings"]:
+            n = len(model["warnings"])
+            sys.exit(f"{n} warning(s) in {len(model_paths)} file(s)")
         print(f"OK — {len(model['nodes'])} elements, no warnings")
         return
 

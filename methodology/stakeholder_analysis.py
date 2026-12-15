@@ -1028,7 +1028,11 @@ def _analyse(model_folder, methodology_id, identify, needs_activity, phase, comm
         if writes_needs:
             files.append((
                 needs_rel,
-                _needs_sysml(people, any(person["name"] in reused for person in people)),
+                _needs_sysml(
+                    people,
+                    any(person["name"] in reused for person in people)
+                    or (system in reused and not owner),
+                    system, owner),
             ))
             model_outputs.append(needs_activity["outputs"]["needs"])
             if needs_rel != legacy_needs and (model_folder / legacy_needs).is_file():
@@ -1581,6 +1585,25 @@ def _names_defined_in_context(model_folder, system, people):
     return reused
 
 
+def package_defining(model_folder, name, skip=()):
+    """The package of the model file that has `part def <name>`, or ""."""
+    if not name:
+        return ""
+    pattern = re.compile(
+        r"(?m)^[ \t]*(?:abstract[ \t]+)?part[ \t]+def[ \t]+" + re.escape(name) + r"\b")
+    for path in sorted(Path(model_folder).glob("*.sysml"), key=lambda p: p.name):
+        if path.name in skip:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        package = re.search(r"(?m)^[ \t]*package[ \t]+([A-Za-z_][A-Za-z0-9_]*)", text)
+        if package and pattern.search(text):
+            return package.group(1)
+    return ""
+
+
 def _system_defined_by_hand(model_folder, system):
     """The package of a file a person writes that defines the system, or "".
 
@@ -1618,11 +1641,17 @@ def _stakeholders_sysml(activity, people, system, reused=None, system_owner=""):
             "OperationalContext lists who has a stake. SystemContext lists what crosses the boundary."
         )
     lines.append("package Stakeholders {")
+    # `Boolean`, for `interacts`: the official parser resolves it only
+    # through this import (spec 0105).
+    typed = any(person["interacts"] in (True, False) and person["name"] not in reused
+                for person in people)
+    if typed:
+        lines.append("    private import ScalarValues::*;")
     if system_owner:
         lines.append(f"    private import {system_owner}::*;")
     if reused:
         lines.append("    private import Context::*;")
-    if reused or system_owner:
+    if typed or reused or system_owner:
         lines.append("")
     lines.append(f"    abstract part def {BASE_DEF} {{")
     lines.append("        doc /* A role with a stake in the system of interest. */")
@@ -1686,17 +1715,30 @@ def _stakeholders_sysml(activity, people, system, reused=None, system_owner=""):
     return "\n".join(lines)
 
 
-def _needs_sysml(people, import_context=False):
+def _needs_sysml(people, import_context=False, system="", system_owner=""):
+    """The text of stakeholder_needs.sysml.
+
+    A requirement that names a stakeholder needs a subject before it, or
+    the official parser rejects it (spec 0105). The subject is the system.
+    """
+    subject = [f"        subject system : {system};"] if system else []
+    primaries = primary_needs(people)
     lines = [
         f"// {GENERATED_NOTE}",
         f"package {NEEDS_PACKAGE} {{",
-        "    private import Stakeholders::*;",
     ]
+    if primaries:
+        # `#refinement`
+        lines.append("    private import ModelingMetadata::*;")
+    if system_owner:
+        lines.append(f"    private import {system_owner}::*;")
+    lines.append("    private import Stakeholders::*;")
     if import_context:
         lines.append("    private import Context::*;")
     lines.append("")
     lines.append(f"    requirement def {NEED_DEF} {{")
     lines.append("        doc /* A need stated by one stakeholder, before it is turned into a system requirement. */")
+    lines.extend(subject)
     lines.append("    }")
     lines.append("")
     by_name = {person["name"]: person for person in people}
@@ -1722,6 +1764,7 @@ def _needs_sysml(people, import_context=False):
             lines.append(
                 f"    requirement <'{need['id']}'> {need['name']} : {NEED_DEF} {{"
             )
+            lines.extend(subject)
             if body:
                 lines.append(f"        doc /* {body} */")
             lines.append(f"        stakeholder {role} : {person['name']};")
@@ -1731,7 +1774,6 @@ def _needs_sysml(people, import_context=False):
                 )
             lines.append("    }")
             lines.append("")
-    primaries = primary_needs(people)
     for name, phrase, _members in primaries:
         # The needs it groups are the refinements below (spec 0071).
         lines.append(f"    requirement {name} : {NEED_DEF} {{")

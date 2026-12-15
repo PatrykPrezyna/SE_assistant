@@ -7,7 +7,7 @@ Requirements: REQ-VIEW-015.
 
 ## Problem
 
-The view dropdown, the server's view listing, and the published viewer
+The view dropdown and the server's view listing
 listed views alphabetically. In a project built with the guided activities
 that put Context before Stakeholders and Decomposition before System
 requirements, which is not the order the team made them in or reads them
@@ -33,7 +33,6 @@ in.
   view's place. The viewer sorts by `order` only, with a stable sort, so
   a view made in the session lands after the views already in its place
   and the list does not jump when the page reloads.
-- `--publish` writes `views.json` in the same order.
 - When the assistant package is not importable, every view has order 0
   and the list falls back to creation order, then name.
 
@@ -43,4 +42,3 @@ in.
 - `ViewApiTests.test_views_made_in_the_explorer_list_in_creation_order`
 - `ViewApiTests.test_viewer_keeps_the_server_order_of_views`
 - `ViewApiTests.test_created_view_is_seeded_empty`
-- `PublishTests.test_publish_writes_views_docs_and_skips_activity`

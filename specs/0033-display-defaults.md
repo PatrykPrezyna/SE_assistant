@@ -34,7 +34,6 @@ menu's initial check marks) are:
   so it follows the defaults. A View that already exists keeps its saved
   options, as before.
 - Every View in `methodology/example/views/` saves these values.
-- The published Viewer has no Display menu and is unchanged.
 
 ## Tests
 

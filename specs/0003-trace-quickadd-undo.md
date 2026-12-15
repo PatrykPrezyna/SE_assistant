@@ -141,7 +141,6 @@ only a bare `*.sysml` name in the model folder.
   activity bar on an activity view with Edit on.
 - No drag-to-connect.
 - Undo does not cover creating, renaming, or deleting a view.
-- The published phone viewer is unchanged.
 
 ## Risks
 

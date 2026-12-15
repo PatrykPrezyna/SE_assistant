@@ -1,5 +1,7 @@
 // Generated from process/stakeholders.yaml by stakeholder_analysis.py. Edit the register and run the tool again. Hand edits are overwritten.
 package Stakeholders {
+    private import ScalarValues::*;
+
     abstract part def Stakeholder {
         doc /* A role with a stake in the system of interest. */
     }

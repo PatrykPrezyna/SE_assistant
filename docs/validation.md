@@ -41,8 +41,8 @@ HTTPS inspection, the same AVG family as the loopback issue in
 of its bundled CA file: prefix the command with `CONDA_SSL_VERIFY=truststore`.
 
 Then check a model folder. The folder semantics match `system-explorer`: every
-`.sysml` file directly inside it, name-sorted, in one kernel session so
-cross-file references resolve. **Invoke the env's python directly**:
+`.sysml` file directly inside it, sent as one unit so references between
+files resolve in any order. **Invoke the env's python directly**:
 
 ```
 %USERPROFILE%\miniconda3\envs\sysml\python.exe -u -m system_explorer.official_check <folder>
@@ -66,9 +66,8 @@ any. Notes:
   library, which can take 10+ minutes cold (antivirus scanning each file).
   Once the OS and antivirus caches are warm it drops to seconds. `--timeout`
   (default 900 s) covers both startup and each file's evaluation.
-- Files are fed to the kernel in name-sorted order. An `import` of a package
-  defined in a file that sorts *later* produces resolution errors that the
-  explorer (which merges everything before resolving) doesn't have.
+- A syntax error stops the parser before it checks references. Fix it and
+  run the check again.
 - The explorer accepts a few non-standard constructs that the official parser
   rejects. See "Dialect notes" in [FEATURES.md](../FEATURES.md).
 

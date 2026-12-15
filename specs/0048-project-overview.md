@@ -123,7 +123,6 @@ refuses the write like any other.
   picture on the card.)
 - Test results, baselines, a change feed, and the other ideas noted in
   ROADMAP.md under FEAT-009.
-- The published static viewer.
 
 ## Tests
 

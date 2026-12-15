@@ -22,7 +22,7 @@ import unittest
 import urllib.error
 import urllib.request
 from contextlib import redirect_stdout
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -36,7 +36,6 @@ from system_explorer import (  # noqa: E402
     make_handler,
     parse_models,
     parse_sysml,
-    publish_site,
 )
 from system_explorer import app as app_mod  # noqa: E402
 from system_explorer import overview as overview_mod  # noqa: E402
@@ -1773,6 +1772,55 @@ class ActivityDirectEditTests(unittest.TestCase):
         self.assertNotIn(("decide1", "TreatPatient", "stable"), edges)
         self.assertNotIn("activity", text)
 
+    def test_guards_are_read_and_written_right_after_their_decide(self):
+        """Spec 0105: the only place the official parser accepts them."""
+        text = '''package P {
+    part def Nurse;
+    use case def Treat {
+        subject nurse : Nurse {
+            perform Check;
+            perform Go;
+            perform Stop;
+        }
+        action Check;
+        action Go;
+        action Stop;
+        decide d1;
+        if ready then Go;
+        else Stop;
+        merge m1;
+        attribute ready : Boolean;
+        first start then Check;
+        first Check then d1;
+        first Go then m1;
+        first Stop then m1;
+        first m1 then done;
+    }
+}
+'''
+        wanted = {("start", "Check", ""), ("Check", "d1", ""),
+                  ("d1", "Go", "ready"), ("d1", "Stop", "no"),
+                  ("Go", "m1", ""), ("Stop", "m1", ""), ("m1", "done", "")}
+        model = parse_models([text])
+        self.assertEqual(model["warnings"], [])
+        self.assertEqual(self.edges(model), wanted)
+        # the older place, after the succession that leads to the decide,
+        # is still read, and an edit writes it in the standard place
+        guards = "        if ready then Go;\n        else Stop;\n"
+        older = text.replace(guards, "").replace(
+            "        first Check then d1;\n",
+            "        first Check then d1;\n" + guards)
+        self.assertEqual(self.edges(parse_models([older])), wanted)
+        _folder, _before, written, model, _results = self.edit(older, {
+            "op": "rename", "owner": "Treat", "name": "Check",
+            "newName": "Look",
+        })
+        self.assertIn("        decide d1;\n" + guards, written)
+        self.assertEqual(written.count("if ready then Go;"), 1)
+        self.assertIn("package P {\n    private import ScalarValues::*;\n", written)
+        self.assertEqual(model["warnings"], [])
+        self.assertIn(("d1", "Go", "ready"), self.edges(model))
+
     def test_insert_activity_defaults_to_the_source_lane(self):
         _folder, _before, text, model, _results = self.edit(self.LINEAR, {
             "op": "insert-action", "owner": "Treat", "name": "Greet",
@@ -2053,6 +2101,21 @@ class CliFolderTests(unittest.TestCase):
             names = {n["name"] for n in model["nodes"]}
             self.assertEqual(names, {"Frame"})
 
+    def test_publish_is_not_an_option(self):
+        # spec 0107: the static published page is gone
+        env = dict(os.environ, PYTHONPATH=str(SRC))
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "a.sysml").write_text(MultiFileTests.ARCH, encoding="utf-8")
+            site = Path(d) / "site"
+            out = subprocess.run(
+                [sys.executable, "-m", "system_explorer", d,
+                 "--publish", str(site)],
+                capture_output=True, text=True, timeout=30, env=env,
+            )
+            self.assertEqual(out.returncode, 2)
+            self.assertIn("unrecognized arguments: --publish", out.stderr)
+            self.assertFalse(site.exists())
+
     def test_empty_folder_errors_out(self):
         with tempfile.TemporaryDirectory() as d:
             out = self.run_print(d)
@@ -2160,6 +2223,24 @@ class ValidatorModuleTests(unittest.TestCase):
         out = self.run_module("official_check", "--help")
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("folder", out.stdout)
+
+    def test_official_check_places_each_message_in_its_file(self):
+        """Spec 0105: the folder is sent as one text, so two files can
+        refer to each other; a line number is given in its own file."""
+        from system_explorer.official_check import combine, diagnostics
+        text, starts = combine(["package A {\r\n}", "package B {\n\n}\n\n", "package C;"])
+        self.assertEqual(starts, [1, 3, 6])
+        self.assertEqual(text.splitlines()[5], "package C;")
+        out = ("ERROR:one (1.sysml line : 2 column : 7)\n"
+               "WARNING:two 'x (y)'. (1.sysml line : 4 column : 1)\n"
+               "ERROR:three (1.sysml line : 6 column : 9)\n"
+               "ERROR: no position\nPackage A (1234)\n")
+        self.assertEqual(diagnostics(out, ["a", "b", "c"], starts), [
+            ("a", "ERROR:one (line 2, column 7)"),
+            ("b", "WARNING:two 'x (y)'. (line 2, column 1)"),
+            ("c", "ERROR:three (line 1, column 9)"),
+            ("", "ERROR: no position"),
+        ])
 
     def test_jamied_check_fails_only_on_errors(self):
         from system_explorer.jamied_check import _extract_diags
@@ -2285,9 +2366,8 @@ class ServerTests(unittest.TestCase):
         self.assertIn('heading.textContent = "Examples"', page)
         self.assertIn("btn.dataset.example = example.id", page)
         listed = json.loads(self.srv.get("/api/projects"))
-        self.assertEqual(
-            [item["name"] for item in listed["examples"]],
-            ["Insulin pump", "Infusion pump (SysML v2 Masterclass)"])
+        # no example model ships (spec 0105)
+        self.assertEqual(listed["examples"], [])
         # The menu opens to the right of its button, which is near the left
         # edge, and is placed inside the window each time it opens.
         self.assertIn("#projectMenu { left: 0; right: auto;", page)
@@ -2300,8 +2380,7 @@ class ServerTests(unittest.TestCase):
         # One toolbar: the project, Projects, then Undo, Redo, the status
         # and Save (spec 0050 put the project first).
         order = [
-            'id="projectLabel"', 'id="projectsBtn"', 'id="copyLinkBtn"',
-            'id="undoBtn"', 'id="redoBtn"', 'id="status"', 'id="saveBtn"',
+            'id="projectLabel"', 'id="projectsBtn"', 'id="undoBtn"', 'id="redoBtn"', 'id="status"', 'id="saveBtn"',
         ]
         positions = [page.index(token) for token in order]
         self.assertEqual(positions, sorted(positions))
@@ -2365,16 +2444,13 @@ class ServerTests(unittest.TestCase):
 
     def test_detail_card_shows_no_sysml_keyword(self):
         # spec 0091: the card leads the name with the short id and shows
-        # no «part def» line, in the explorer and on the published page
-        published = (SRC / "system_explorer" / "publish_viewer.html").read_text(
-            encoding="utf-8")
-        for page in (self.srv.get("/"), published):
-            self.assertNotIn('id="sheetKind"', page)
-            self.assertIn('n.shortName ? n.shortName + " " : ""', page)
+        # no «part def» line
+        page = self.srv.get("/")
+        self.assertNotIn('id="sheetKind"', page)
+        self.assertIn('n.shortName ? n.shortName + " " : ""', page)
 
-    def test_reader_chrome_matches_the_published_viewer(self):
-        # the explorer looks like the published Viewer; Expert is the extra
-        # (spec 0044)
+    def test_reader_chrome(self):
+        # Standard mode is what a reader sees; Expert is the extra (spec 0044)
         page = self.srv.get("/")
         self.assertIn('id="viewTitle"', page)
         self.assertIn('id="zoombar"', page)
@@ -2950,7 +3026,7 @@ class ChatOpenByDefaultTests(unittest.TestCase):
         body = re.search(r'<body(?: class="([^"]*)")?', dom).group(1) or ""
         self.assertIn("assistant-open", body.split())
         self.assertRegex(dom, r'<button id="assistantToggle"[^>]*'
-                              r'aria-expanded="true"[^>]*>Close</button>')
+                              r'aria-expanded="true"[^>]*>Chat</button>')
         self.assertRegex(dom, r'<div id="assistantPanel"[^>]*class="[^"]*\bopen\b')
 
     def test_fit_leaves_room_for_the_chat(self):
@@ -3021,18 +3097,24 @@ class ProjectsMenuTests(unittest.TestCase):
     menu is placed inside the window when it opens."""
 
     def test_examples_are_listed_in_the_projects_menu(self):
+        stand_in_example(self)
         with ServerFixture() as srv:
             dom = dump_dom(srv.url + "/?view=default")
         self.assertNotIn('id="exampleBtn"', dom)
-        menu = dom.split('id="projectMenu"')[1].split('id="copyLinkBtn"')[0]
+        menu = dom.split('id="projectMenu"')[1].split('id="undoBtn"')[0]
         heading = menu.index('id="projectMenuExamples">Examples</div>')
-        insulin = menu.index('data-example="example">Insulin pump</button>')
-        infusion = menu.index(
-            'data-example="infusion">Infusion pump (SysML v2 Masterclass)</button>')
-        # after the projects, under the heading, insulin pump first
+        example = menu.index('data-example="example">Toy pump</button>')
+        # after the projects, under the heading
         self.assertLess(menu.index('class="item current"'), heading)
-        self.assertLess(heading, insulin)
-        self.assertLess(insulin, infusion)
+        self.assertLess(heading, example)
+
+    def test_no_examples_heading_without_an_example(self):
+        with ServerFixture() as srv:
+            dom = dump_dom(srv.url + "/?view=default")
+        menu = dom.split('id="projectMenu"')[1].split('id="undoBtn"')[0]
+        self.assertIn('class="item current"', menu)
+        self.assertNotIn("projectMenuExamples", menu)
+        self.assertNotIn("data-example", menu)
 
     def test_menu_is_placed_inside_the_window(self):
         setup = viewer_js("function fitMenuToWindow(menu)",
@@ -3294,13 +3376,6 @@ class ViewRenderingTests(unittest.TestCase):
             self.assertIn('class="edge composition"', dom)
             self.assertNotIn(">drive</text>", dom)
 
-    def test_published_decomposition_view_draws_no_connector(self):
-        # spec 0035: the published page applies the same rule
-        page = (SRC / "system_explorer" / "publish_viewer.html").read_text(
-            encoding="utf-8")
-        self.assertIn('viewText.includes("decomposition")', page)
-        self.assertIn('!(noConnectors && d.kind === "connector")', page)
-
     def test_traceability_view_draws_no_connector(self):
         # spec 0045: the connections between logical elements belong on the
         # interconnections view, not on the traceability view
@@ -3310,12 +3385,6 @@ class ViewRenderingTests(unittest.TestCase):
             dom = dump_dom(srv.url)
             self.assertNotIn('class="edge connector"', dom)
             self.assertIn('class="edge composition"', dom)
-
-    def test_published_traceability_view_draws_no_connector(self):
-        # spec 0045: the published page applies the same rule
-        page = (SRC / "system_explorer" / "publish_viewer.html").read_text(
-            encoding="utf-8")
-        self.assertIn('viewText.includes("trace")', page)
 
     def test_interconnections_view_draws_no_composition(self):
         # spec 0068: the interconnections view shows the connectors between
@@ -3328,13 +3397,6 @@ class ViewRenderingTests(unittest.TestCase):
             dom = dump_dom(srv.url)
             self.assertNotIn('class="edge composition"', dom)
             self.assertIn('class="edge connector"', dom)
-
-    def test_published_interconnections_view_draws_no_composition(self):
-        # spec 0068: the published page applies the same rule
-        page = (SRC / "system_explorer" / "publish_viewer.html").read_text(
-            encoding="utf-8")
-        self.assertIn('viewText.includes("interconnection")', page)
-        self.assertIn('!(noComposition && d.kind === "composition")', page)
 
     def test_connector_edge_not_rendered_when_one_connected_def_missing(self):
         views = {"v": self.make_view("V", ["TestPkg::BigMotor"])}
@@ -3770,6 +3832,7 @@ class ExpertModeRenderingTests(unittest.TestCase):
             "function chromeTop() {}",
             "function updateEmptyHint() {}",
             "function syncActivityBar() {}",
+            "function fillViewSel() {}",
             "function rebuild() { rebuilds++; }",
             "function setDirty() { dirtied++; }",
             viewer_js("function treeVisible()", "function updateEmptyHint()"),
@@ -3831,7 +3894,7 @@ class ExpertModeRenderingTests(unittest.TestCase):
 
     def test_standard_controls_stay_available(self):
         dom = self.render()
-        for el_id in ["fitBtn", "expertBtn", "zoomIn", "zoomOut", "copyLinkBtn",
+        for el_id in ["fitBtn", "expertBtn", "zoomIn", "zoomOut", "helpBtn",
                       "projectsBtn", "undoBtn", "redoBtn",
                       "assistantToggle"]:
             m = re.search(r'<button[^>]*id="%s"[^>]*>' % el_id, dom)
@@ -4141,7 +4204,7 @@ class ActivityRenderingTests(unittest.TestCase):
         act_dom = self.render(self.ACTIVITY_LAYOUT)
         panel = act_dom.split('<nav id="nav"')[1].split("</nav>")[0]
         m = re.search(r'<button[^>]*>'
-                      r'<span class="ov-name">Activity — Interaction</span>'
+                      r'<span class="ov-name">Interaction</span>'
                       r'<span class="ov-kind">Activity</span>', panel)
         self.assertIsNotNone(m, "the activity view is not in the views panel")
         self.assertNotIn("disabled", m.group(0))
@@ -4768,8 +4831,8 @@ class ViewDropdownTests(unittest.TestCase):
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
 class DetailSheetTests(unittest.TestCase):
-    """A click while reading opens the same detail sheet as the published
-    Viewer. The sheet-filling code runs standalone against a stub model."""
+    """A click while reading opens the detail sheet. The sheet-filling code
+    runs standalone against a stub model."""
 
     SHEET_DOM = (
         '<aside id="sheet"><h2 id="sheetName"></h2>'
@@ -5233,7 +5296,7 @@ class InterfacePolishTests(unittest.TestCase):
             "function fitView() { calls.push('fit'); }",
             "function rememberCamera() {}",
             "function zoomToActual() { calls.push('actual'); }",
-            "function showShortcuts() { calls.push('help'); }",
+            "function showHelp() { calls.push('help'); }",
             js,
             "const key = (k, mods) => shortcutAction(Object.assign({ key: k }, mods || {}));",
             "const map = ['+', '=', '-', '0', '1', '?', 'Delete', 'Backspace', 'a']"
@@ -5271,18 +5334,18 @@ class InterfacePolishTests(unittest.TestCase):
         js = viewer_js("function flash(msg)",
                        "// ---------------------------------------------------------------- visibility")
         dom = ('<div id="toast"></div>'
-               '<span id="status" class="saved">All changes saved</span>')
+               '<span id="status" class="error">Changes not saved</span>')
         setup = "\n".join([
             'document.body.insertAdjacentHTML("beforeend", ' + json.dumps(dom) + ");",
             js,
-            "flash('Link copied');",
+            "flash('Baseline set');",
             "const toast = document.getElementById('toast');",
             "const status = document.getElementById('status');",
         ])
         got = run_js(setup, "({ text: toast.textContent, shown: toast.classList.contains('show'),"
                             " status: status.textContent, cls: status.className })")
-        self.assertEqual(got, {"text": "Link copied", "shown": True,
-                               "status": "All changes saved", "cls": "saved"})
+        self.assertEqual(got, {"text": "Baseline set", "shown": True,
+                               "status": "Changes not saved", "cls": "error"})
 
     @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
     def test_confirm_dialog_resolves_yes_and_no(self):
@@ -5411,15 +5474,15 @@ class ViewsPanelTests(unittest.TestCase):
         left, right = bar.split('class="grow"')
         ids = lambda html: re.findall(r'<button[^>]*\bid="(\w+)"', html)
         # Save version (spec 0082) and Review (spec 0081) start hidden
-        self.assertEqual(ids(right), ["saveVersionBtn", "reviewBtn",
+        self.assertEqual(ids(right), ["saveVersionBtn", "reviewBtn", "helpBtn",
                                       "assistantToggle", "expertBtn"])
         self.assertEqual(
             [i for i in ids(left) if i in {
                 "navBtn", "projectLabel", "projectsBtn", "exampleBtn",
                 "copyLinkBtn", "undoBtn", "redoBtn", "treeBtn", "newViewBtn",
-                "saveBtn", "revertBtn", "displayBtn", "moreBtn", "warnBtn"}],
+                "helpBtn", "saveBtn", "revertBtn", "displayBtn", "moreBtn", "warnBtn"}],
             ["navBtn", "projectLabel", "projectsBtn",
-             "copyLinkBtn", "undoBtn", "redoBtn", "treeBtn", "newViewBtn",
+             "undoBtn", "redoBtn", "treeBtn", "newViewBtn",
              "saveBtn", "revertBtn", "displayBtn", "moreBtn", "warnBtn"])
         self.assertIn('id="status"', left)
 
@@ -5451,6 +5514,26 @@ class ViewsPanelTests(unittest.TestCase):
         self.assertRegex(page, r'<button type="button" id="navBtn"[^>]*'
                                r'aria-label="Overview and views"[^>]*'
                                r'aria-expanded="false"')
+
+    def test_an_activity_view_is_named_by_its_use_case(self):
+        # spec 0106: the row says Activity already; the stored name stays
+        setup = "\n".join([
+            "let expertMode = false;",
+            viewer_js("function shownName(name)", "function sheetTitle(n)"),
+            viewer_js("function navViewName(v) {", "// On a phone the panel"),
+            "const v = { kind: 'activity', name: 'Activity — ServeBread' };",
+            "const names = () => [v, { kind: 'activity', name: 'My flow' },",
+            "  { name: 'Activity — notes' }].map(navViewName);",
+            "const standard = names(); expertMode = true;",
+            "const expert = names();",
+        ])
+        out = run_js(setup, "({ standard, expert, kept: v.name })")
+        self.assertEqual(out["standard"], ["Serve bread", "My flow", "Activity — notes"])
+        self.assertEqual(out["expert"], ["ServeBread", "My flow", "Activity — notes"])
+        self.assertEqual(out["kept"], "Activity — ServeBread")
+        # the list is filled again when the mode changes
+        self.assertIn("fillViewSel();",
+                      viewer_js("function setExpertMode(on)", "function updateEmptyHint()"))
 
     def test_an_entry_opens_its_view_and_closes_the_drawer(self):
         setup = "\n".join([
@@ -5852,22 +5935,24 @@ class OverviewPageTests(unittest.TestCase):
         self.assertNotIn("aria-current", panel)
         page = dom.split('id="overview"')[1].split('<div id="legend"')[0]
         self.assertNotIn("data-view=", page)
-        self.assertIn('id="ovOpenBtn">Open Default<', page)
-        # the status, counted from the model: Fast is satisfied by Motor
-        self.assertRegex(page, r'data-tile="satisfied"[^>]*>'
-                               r'<span class="ov-label">Requirements satisfied</span>'
-                               r'<span class="ov-num">1</span>'
-                               r'<span class="ov-of">of 1</span>')
-        self.assertRegex(page, r'data-tile="verified"[^>]*>.*?'
-                               r'<span class="ov-num">0</span>'
-                               r'<span class="ov-of">of 1</span>')
+        # spec 0103: no facts line, no button to the last view, no tiles
+        for gone in ("ovFacts", "ovOpenBtn", "Open Default", "ovTiles",
+                     "data-tile", "Requirements satisfied", "model text changed"):
+            self.assertNotIn(gone, page, gone)
+        self.assertIn('id="ovDescribeBtn">Add a description<', page)
+        # the gaps are still counted from the model
         self.assertIn("1 of 1 requirement has no verification", page)
-        # the card the explorer works out itself: the same files, in VS Code
-        self.assertIn("<h3>Model text</h3>", page)
-        self.assertIn('<span class="ov-sync ok">Same files</span>', page)
-        self.assertRegex(page, r'<a class="ov-act" href="vscode://file/[^"]+">'
+        # spec 0106: no model is connected, so there is no section for them,
+        # only the two small buttons at the end of the page
+        self.assertRegex(page, r'<section id="ovConnections" hidden')
+        self.assertNotIn("<h3>Model text</h3>", page)
+        foot = page.split('id="ovConnFoot"')[1]
+        self.assertRegex(foot, r'id="ovAddConnBtn">\+ Add connected model</button>')
+        self.assertRegex(foot, r'<a class="ov-act" href="vscode://file/[^"]+"[^>]*>'
                                r'Open in VS Code</a>')
-        self.assertIn("+ Add connected model", page)
+        order = [page.index('id="%s"' % part) for part in (
+            "ovHero", "ovMethod", "ovAttention", "ovChanges", "ovConnections")]
+        self.assertEqual(order, sorted(order))
         self.assertIn("No description yet.", page)
 
     def test_a_view_link_skips_the_overview(self):
@@ -5918,7 +6003,13 @@ class OverviewPageTests(unittest.TestCase):
         self.assertIn("1 artifact exchanged", firmware)
         self.assertIn('href="/api/doc?path=docs%2Freadme.md"', firmware)
         self.assertIn("Firmware: the model changed since the last synchronization",
-                      page.split('id="ovAttentionList"')[1])
+                      page.split('id="ovAttentionList"')[1].split("</section>")[0])
+        # with a model connected the section is there, the model text first
+        self.assertRegex(page, r'<section id="ovConnections">')
+        self.assertIn("<h3>Model text</h3>", page)
+        self.assertIn('<span class="ov-sync ok">Same files</span>', page)
+        self.assertEqual(page.count('id="ovAddConnBtn"'), 1)
+        self.assertRegex(page, r'id="ovConnFoot"[^>]*hidden')
         # no report, no state; a refused link is not a link; a name is text
         board = card("board")
         self.assertIn('<span class="ov-sync none">Not synchronized yet</span>', board)
@@ -6097,7 +6188,7 @@ class OverviewPageTests(unittest.TestCase):
         self.assertIn("if (!model || !activeView || overviewOpen) return;", page)
         # choosing a view anywhere leaves the overview
         switch = viewer_js("async function switchToView(",
-                           'document.getElementById("copyLinkBtn")')
+                           "// Two views with one name")
         self.assertIn("if (overviewOpen) setOverviewOpen(false, { keepUrl: true });",
                       switch)
 
@@ -6957,10 +7048,49 @@ class OverviewProgressPageTests(unittest.TestCase):
                                r'<option value="visit">Since my last visit</option>'
                                r'</select>')
         self.assertIn('id="ovBaselineBtn"', page)
-        # with no baseline the deck is a status report
-        self.assertRegex(page, r'<a class="ov-act" id="ovReportBtn" '
-                               r'href="/api/overview/report.pptx" download=""[^>]*>'
-                               r'Status report \(PowerPoint\)</a>')
+        # the PowerPoint report is hidden for now (spec 0103)
+        self.assertNotIn("ovReportBtn", page)
+        self.assertNotIn("PowerPoint", page)
+
+    def test_finished_activities_fold_into_one_line(self):
+        """Spec 0106: two or more done activities are one line until asked."""
+        js = viewer_js("let methodDoneOpen", "// Open the chat on an activity")
+        setup = "\n".join([
+            "document.body.insertAdjacentHTML('beforeend',"
+            " '<section id=\"ovMethod\"><p id=\"ovMethodSub\"></p>"
+            "<div id=\"ovMethodList\"></div></section>');",
+            "const views = [];",
+            viewer_js("const METHOD_WORDS", "// The Overview page itself."),
+            viewer_js("function ovEl(", "// An example is copied"),
+            "function chatAbout() {}",
+            js,
+            "const row = (id, status, optional) => ({ id, name: id, status, optional });",
+            "const list = document.getElementById('ovMethodList');",
+            "const sub = document.getElementById('ovMethodSub');",
+            "const look = method => { renderMethod({ method });",
+            "  const fold = document.getElementById('ovMethodDone');",
+            "  const ids = el => [...el.children].filter(c => c.dataset.activity)",
+            "    .map(c => c.dataset.activity);",
+            "  return { fold: fold && [fold.open, fold.querySelector('summary').textContent,",
+            "                          ids(fold)],",
+            "           rows: ids(list), sub: sub.hidden ? null : sub.textContent }; };",
+            "const one = look([row('a', 'done'), row('b', 'open')]);",
+            # the fold takes the finished ones wherever they are in the order
+            "const some = [row('a', 'done'), row('b', 'open'), row('c', 'done'),",
+            "              row('x', 'done', true)];",
+            "const two = look(some);",
+            "methodDoneOpen = true;",
+            "const again = look(some);",
+            "const all = look([row('a', 'done'), row('b', 'done')]);",
+        ])
+        got = run_js(setup, "({ one, two, again, all })")
+        self.assertEqual(got["one"], {"fold": None, "rows": ["a", "b"],
+                                      "sub": "1 of 2 activities done."})
+        self.assertEqual(got["two"], {
+            "fold": [False, "✓2 of 3 activities done", ["a", "c"]],
+            "rows": ["b", "x"], "sub": None})
+        self.assertTrue(got["again"]["fold"][0])
+        self.assertEqual(got["all"]["fold"][1], "✓All 2 activities are done")
 
     def test_baseline_and_history_show_on_the_page(self):
         with ServerFixture() as srv:
@@ -6978,9 +7108,7 @@ class OverviewProgressPageTests(unittest.TestCase):
         page = dom.split('id="overview"')[1].split('<div id="legend"')[0]
         self.assertRegex(page, r'<option value="%s">Since Kickoff \(\d{4}-\d\d-\d\d\)'
                                r'</option>' % baseline_id)
-        self.assertRegex(page, r'href="/api/overview/report\.pptx\?since=%s" '
-                               r'download=""[^>]*>Progress report \(PowerPoint\)</a>'
-                         % baseline_id)
+        self.assertNotIn("PowerPoint", page)
         card = page.split('data-connection="housing"')[1].split('id="ovAddConnBtn"')[0]
         self.assertIn('<details class="ov-log"><summary>History · 2 reports</summary>',
                       card)
@@ -7325,22 +7453,6 @@ class TraceabilityTests(unittest.TestCase):
             view = json.loads(srv.get("/api/views/traceability"))
             self.assertIn("Architecture::Heater", view["elements"])
             self.assertNotIn("Architecture::Housing", view["elements"])
-
-    def test_publish_writes_the_computed_members(self):
-        with tempfile.TemporaryDirectory() as d:
-            folder = Path(d) / "model"
-            (folder / "views").mkdir(parents=True)
-            (folder / "model.sysml").write_text(TRACE_SAMPLE, encoding="utf-8")
-            from system_explorer import traceability
-            (folder / "views" / "traceability.json").write_text(
-                json.dumps(traceability.new_view()), encoding="utf-8")
-            out = Path(d) / "site"
-            publish_site(folder, out)
-            views = json.loads((out / "views.json").read_text(encoding="utf-8"))
-        trace = [v for v in views["views"] if v["id"] == "traceability"][0]
-        self.assertEqual(len(trace["elements"]), 8)
-        self.assertNotIn("Architecture::Housing", trace["elements"])
-        self.assertEqual(set(trace["nodes"]), set(trace["elements"]))
 
     def test_example_has_traceability_not_default(self):
         example = Path(__file__).resolve().parents[1] / "methodology" / "example"
@@ -7843,225 +7955,12 @@ class CloudAnonymousTests(unittest.TestCase):
             fx.close()
 
 
-class PublishTests(unittest.TestCase):
-    """--publish writes a static view-only site from prepared Views."""
-
-    def write_model(self, folder):
-        (folder / "model.sysml").write_text(SAMPLE, encoding="utf-8")
-        notes = folder / "notes"
-        notes.mkdir()
-        (notes / "fast.txt").write_text("requirement note\n", encoding="utf-8")
-        outside = folder.parent / "outside.txt"
-        outside.write_text("nope\n", encoding="utf-8")
-        (folder / "layout.json").write_text(json.dumps({
-            "docs": {
-                "TestPkg::Motor": "https://example.com/motor",
-                "TestPkg::Reqs::Fast": "notes/fast.txt",
-                "TestPkg::Wheel": "../outside.txt",
-                "TestPkg::Chassis": "notes/missing.txt",
-            },
-        }), encoding="utf-8")
-        views = folder / "views"
-        views.mkdir()
-        (views / "context.json").write_text(json.dumps({
-            "name": "Context",
-            "description": "The system and its requirement.",
-            "elements": ["TestPkg::Motor", "TestPkg::Reqs::Fast"],
-            "nodes": {
-                "TestPkg::Motor": {"x": 40, "y": 80},
-                "TestPkg::Reqs::Fast": {"x": 280, "y": 80},
-            },
-            "hiddenEdges": [],
-        }), encoding="utf-8")
-        (views / "flow.json").write_text(json.dumps({
-            "name": "Flow", "kind": "activity", "elements": [], "nodes": {},
-        }), encoding="utf-8")
-        (views / "arch.json").write_text(json.dumps({
-            "name": "Architecture",
-            "elements": ["TestPkg::Robot", "TestPkg::robot1"],
-            "nodes": {
-                "TestPkg::Robot": {"x": -30, "y": -10},
-                "TestPkg::robot1": {"x": 300, "y": 10},
-            },
-        }), encoding="utf-8")
-        return outside
-
-    def test_publish_writes_views_docs_and_skips_activity(self):
-        with tempfile.TemporaryDirectory() as d:
-            folder = Path(d) / "model"
-            folder.mkdir()
-            self.write_model(folder)
-            out = Path(d) / "site"
-            info = publish_site(folder, out)
-            self.assertEqual(info["views"], 2)
-            self.assertEqual(info["skippedActivity"], 1)
-            self.assertEqual(info["links"]["TestPkg::Motor"],
-                             "https://example.com/motor")
-            self.assertEqual(info["links"]["TestPkg::Reqs::Fast"],
-                             "files/notes/fast.txt")
-            self.assertIn("../outside.txt", info["omitted"])
-            self.assertIn("notes/missing.txt", info["omitted"])
-            page = (out / "index.html").read_text(encoding="utf-8")
-            self.assertNotIn("__VIEWER_DATA__", page)
-            self.assertIn("https://example.com/motor", page)
-            self.assertNotIn("mousemove", page)
-            views = json.loads((out / "views.json").read_text(encoding="utf-8"))
-            # the activities' order, not the alphabet: the context view
-            # is made by an activity, arch is the team's own
-            self.assertEqual([v["id"] for v in views["views"]],
-                             ["context", "arch"])
-            self.assertEqual(
-                (out / "files" / "notes" / "fast.txt").read_text(encoding="utf-8"),
-                "requirement note\n")
-            model = json.loads((out / "model.json").read_text(encoding="utf-8"))
-            self.assertEqual(model["explorerVersion"], __version__)
-
-    def test_cli_publish_and_check_gate(self):
-        env = dict(os.environ, PYTHONPATH=str(SRC))
-        with tempfile.TemporaryDirectory() as d:
-            folder = Path(d) / "model"
-            folder.mkdir()
-            (folder / "m.sysml").write_text(SAMPLE, encoding="utf-8")
-            out = Path(d) / "site"
-            proc = subprocess.run(
-                [sys.executable, "-m", "system_explorer", str(folder),
-                 "--publish", str(out)],
-                capture_output=True, text=True, timeout=30, env=env,
-            )
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertIn("Published 0 view(s)", proc.stdout)
-            self.assertTrue((out / "index.html").is_file())
-
-            bad = Path(d) / "bad"
-            bad.mkdir()
-            (bad / "m.sysml").write_text(
-                "package P { part def A { satisfy NOPE; } }", encoding="utf-8")
-            blocked = Path(d) / "blocked"
-            proc = subprocess.run(
-                [sys.executable, "-m", "system_explorer", str(bad),
-                 "--check", "--publish", str(blocked)],
-                capture_output=True, text=True, timeout=30, env=env,
-            )
-            self.assertEqual(proc.returncode, 1)
-            self.assertFalse(blocked.exists())
-
-
-def dump_published(url):
-    out = subprocess.run(
-        [EDGE, "--headless", "--disable-gpu", "--virtual-time-budget=3000",
-         "--dump-dom", url],
-        capture_output=True, text=True, encoding="utf-8", timeout=60,
-    )
-    return out.stdout
-
-
-@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
-class PublishedViewerTests(unittest.TestCase):
-    """The generated page draws a prepared View and lists satisfy links."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory()
-        root = Path(cls.tmp.name)
-        cls.folder = root / "model"
-        cls.folder.mkdir()
-        PublishTests().write_model(cls.folder)
-        cls.out = root / "site"
-        publish_site(cls.folder, cls.out)
-
-        class Handler(SimpleHTTPRequestHandler):
-            def __init__(self, *args, **kwargs):
-                super().__init__(*args, directory=str(cls.out), **kwargs)
-
-            def log_message(self, fmt, *args):
-                pass
-
-        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        cls.url = f"http://127.0.0.1:{cls.server.server_address[1]}"
-        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
-        cls.thread.start()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.server.shutdown()
-        cls.server.server_close()
-        cls.tmp.cleanup()
-
-    def test_home_lists_prepared_views(self):
-        dom = dump_published(self.url + "/index.html")
-        self.assertIn("Context", dom)
-        self.assertIn("Architecture", dom)
-        self.assertNotIn("Flow", dom)
-
-    def test_sheet_covers_at_most_half_the_screen(self):
-        dom = dump_published(
-            self.url + "/index.html?v=context&e=TestPkg::Motor")
-        self.assertIn("max-height: 50%", dom)
-        self.assertIn("max-height: 50dvh", dom)
-        self.assertNotIn("72vh", dom)
-        self.assertIn("function touchDistance(", dom)
-        self.assertIn("gesturePinch", dom)
-
-    def test_view_opens_fitted_with_zoom_controls(self):
-        dom = dump_published(self.url + "/index.html?v=context")
-        self.assertIn('id="zoomIn"', dom)
-        self.assertIn('id="zoomOut"', dom)
-        self.assertIn('id="zoomFit"', dom)
-        self.assertIn('id="diagram"', dom)
-        self.assertIn('preserveAspectRatio="xMidYMid meet"', dom)
-        self.assertRegex(dom, r'id="diagram"[^>]*viewBox="0 0 [\d.]+ [\d.]+"')
-
-    def test_view_renders_saved_positions(self):
-        dom = dump_published(self.url + "/index.html?v=context")
-        # saved (40, 80) and (280, 80) are shifted so the top-left node
-        # sits at the page margin; the 240px gap is unchanged
-        self.assertIn('transform="translate(24 24)"', dom)
-        self.assertIn('transform="translate(264 24)"', dom)
-        self.assertIn("Motor", dom)
-        self.assertIn("Fast", dom)
-        self.assertIn('class="edge satisfy"', dom)
-
-    def test_tap_lists_connected_requirements_and_doc_link(self):
-        dom = dump_published(
-            self.url + "/index.html?v=context&e=TestPkg::Motor")
-        self.assertIn("Robot shall be fast.", dom)
-        self.assertIn("https://example.com/motor", dom)
-        self.assertIn(">Fast<", dom)
-
-    def test_singleton_usage_stays_off_the_diagram(self):
-        dom = dump_published(self.url + "/index.html?v=arch")
-        self.assertIn('data-id="TestPkg::Robot"', dom)
-        self.assertNotIn('data-id="TestPkg::robot1"', dom)
-        # a position above/left of the origin is shifted onto the page
-        self.assertIn('transform="translate(24 24)"', dom)
-        diagram = dom.split('id="diagram"')[1].split("</svg>")[0]
-        self.assertIn("drive : BigMotor", diagram)
-        self.assertIn("length = 55.0", diagram)
-        self.assertNotIn("«part def»", diagram)
-
-    def test_context_view_matches_explorer_notation(self):
-        dom = dump_published(self.url + "/index.html?v=context")
-        diagram = dom.split('id="diagram"')[1].split("</svg>")[0]
-        self.assertIn(">Motor</text>", diagram)
-        self.assertIn("torque : Real", diagram)
-        self.assertIn("R-1 Fast", diagram)
-        self.assertNotIn("«part def»", diagram)
-        self.assertNotIn("«satisfy»", diagram)
-        self.assertNotIn("«requirement", diagram)
-        legend = dom.split('id="legend"')[1].split('id="canvas"')[0]
-        self.assertIn("satisfies requirement", legend)
-        self.assertIn('class="docicon"', diagram)
-
-
 class NotationProfileTests(unittest.TestCase):
-    """The values NOTATION.md names, so the profile cannot drift from the pages."""
+    """The values NOTATION.md names, so the profile cannot drift from the page."""
 
     @classmethod
     def setUpClass(cls):
         cls.explorer = VIEWER_HTML.read_text(encoding="utf-8")
-        cls.published = (
-            SRC / "system_explorer" / "publish_viewer.html"
-        ).read_text(encoding="utf-8")
 
     def test_display_defaults_match_the_profile(self):
         # N1, N5, N7, N9 (spec 0033): attributes, edge labels and docs on;
@@ -8103,11 +8002,13 @@ class NotationProfileTests(unittest.TestCase):
             self.assertEqual(options, expected, view.name)
 
     def test_legend_wording_matches_the_profile(self):
-        # N6: specialization is "kind of", typing is "is a".
+        # N6: specialization is "kind of", composition is "consists of",
+        # typing is "is a".
         block = re.search(
             r"const LEGEND_LABELS = \{([^}]+)\}", self.explorer).group(1)
         labels = dict(re.findall(r'(\w+):\s*"([^"]*)"', block))
         self.assertEqual(labels["specialization"], "kind of")
+        self.assertEqual(labels["composition"], "consists of")
         self.assertEqual(labels["typing"], "is a")
 
     def test_stakeholder_edge_is_an_undirected_keyword_line(self):
@@ -8151,22 +8052,6 @@ class NotationProfileTests(unittest.TestCase):
         self.assertIn("singletonPartUsageIds()", tree)
         canvas = viewer_js("function buildBddNodesEdges()", "function packageTree")
         self.assertIn("suppressedSingletonUsages(vis)", canvas)
-
-    def test_published_viewer_uses_explorer_defaults(self):
-        # N1, N3, N4, N5, N6, N9 on the published page: no «kind» header,
-        # role name only, singleton collapse, connector/flow labels only,
-        # the same legend words, attribute and parts compartments.
-        self.assertIn("function suppressedSingletonUsages(vis)", self.published)
-        self.assertNotIn('"«" + n.data.kind + "»"', self.published)
-        self.assertNotIn("usageType", self.published)
-        self.assertIn('d.kind === "connector" || d.kind === "flow"', self.published)
-        self.assertIn("d.attributes", self.published)
-        self.assertIn("d.parts", self.published)
-        block = re.search(
-            r"const LEGEND_LABELS = \{([^}]+)\}", self.published).group(1)
-        labels = dict(re.findall(r'(\w+):\s*"([^"]*)"', block))
-        self.assertEqual(labels["specialization"], "kind of")
-        self.assertEqual(labels["typing"], "is a")
 
 
 def _load_stakeholder_tool():
@@ -11683,8 +11568,40 @@ class AssistantTests(unittest.TestCase):
             )
             text = opening_text(folder)
         self.assertNotIn(GREETING, text)
-        self.assertIn("identify stakeholders is still open", text)
+        self.assertIn("Identify stakeholders is still open", text)
         self.assertIn("The register has no stakeholders.", text)
+
+    def test_an_open_activity_names_one_point_and_the_count(self):
+        # spec 0106: not every open point, and none of them twice
+        from assistant.agent import opening_text
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._done(folder, "stakeholders", "context", "scenarios", "needs")
+            path = folder / "process" / "system_requirements_state.yaml"
+            head = ("activity: define-system-requirements\nstatus: open\nexit:\n"
+                    "  - id: each-need-addressed\n    met: false\n"
+                    "    text: Every need has a requirement or a reason.\n"
+                    "    detail:\n")
+            path.write_text(
+                head + "".join(f"      - NEED-{n} has no system requirement.\n"
+                               for n in (2, 3, 4))
+                + "  - id: has-requirement\n    met: false\n"
+                  "    text: The list has at least one requirement.\n"
+                  "hints:\n  - NEED-2 has no system requirement.\n",
+                encoding="utf-8")
+            several = opening_text(folder)
+            path.write_text(head + "      - NEED-2 has no system requirement.\n",
+                            encoding="utf-8")
+            one = opening_text(folder)
+            path.write_text("activity: define-system-requirements\nstatus: open\n",
+                            encoding="utf-8")
+            none = opening_text(folder)
+        self.assertIn("4 points are left. The first one: NEED-2 has no system "
+                      "requirement.", several)
+        self.assertEqual(several.count("NEED-"), 1)
+        self.assertTrue(several.endswith("Shall we start there?"))
+        self.assertIn("One point is left: NEED-2 has no system requirement.", one)
+        self.assertTrue(none.endswith("We can continue from here."), none)
 
     def test_finished_list_points_at_the_context(self):
         from assistant.agent import GREETING, opening_text
@@ -11715,7 +11632,7 @@ class AssistantTests(unittest.TestCase):
                 encoding="utf-8",
             )
             text = opening_text(folder)
-        self.assertIn("define stakeholder needs is still open", text)
+        self.assertIn("Define stakeholder needs is still open", text)
         self.assertIn("Surgeon has no stakeholder need.", text)
 
     def test_finished_needs_point_at_system_requirements(self):
@@ -11801,7 +11718,7 @@ class AssistantTests(unittest.TestCase):
             self._done(folder, "context", "scenarios")
             text = opening_text(folder)
         # The needs keep the old file's open status.
-        self.assertIn("define stakeholder needs is still open", text)
+        self.assertIn("Define stakeholder needs is still open", text)
 
     def test_open_system_requirements_names_the_gap(self):
         from assistant.agent import GREETING, opening_text
@@ -11820,7 +11737,7 @@ class AssistantTests(unittest.TestCase):
                 encoding="utf-8",
             )
             text = opening_text(folder)
-        self.assertIn("define system requirements is still open", text)
+        self.assertIn("Define system requirements is still open", text)
         self.assertIn("NEED-2", text)
         self.assertNotIn(GREETING, text)
 
@@ -13547,17 +13464,10 @@ class EmbeddedAssistantTests(unittest.TestCase):
             names = zipfile.ZipFile(wheels[0]).namelist()
         self.assertIn("system_explorer/assistant_panel.js", names)
         self.assertIn("system_explorer/assistant_panel.css", names)
-        self.assertIn(
-            "system_explorer/examples/insulin-pump/InsulinPumpContext.sysml",
-            names,
-        )
-        self.assertIn(
-            "system_explorer/examples/insulin-pump/views/occlusion.json",
-            names,
-        )
-        self.assertIn(
-            "system_explorer/examples/insulin-pump/project.json", names,
-        )
+        self.assertIn("system_explorer/user-interface.png", names)
+        # no example model ships (spec 0105)
+        self.assertEqual(
+            [n for n in names if "/examples/" in n or n.endswith(".sysml")], [])
         page = (root / "src" / "system_explorer" / "viewer.html").read_text(encoding="utf-8")
         self.assertIn("function refreshAfterAssistantEdit", page)
 
@@ -14236,9 +14146,9 @@ class TraceAndInterviewDomTests(unittest.TestCase):
                 encoding="utf-8")
             dom = dump_dom(srv.url)
             self.assertIn('id="quickAdd"', dom)
-            self.assertNotRegex(dom, r'<div id="quickAdd"[^>]*class="hidden"')
-            self.assertIn("Stakeholder", dom)
-            self.assertIn("Use case", dom)
+            bar = re.search(r'<div id="quickAdd" class="([^"]*)"', dom).group(1)
+            self.assertEqual(bar.split(), ["editbar"])
+            self.assertNotRegex(dom, r'id="qaActorBtn"[^>]*disabled')
             self.assertNotIn("trace-view", dom.split("<body", 1)[-1][:80])
         finally:
             srv.close()
@@ -14255,7 +14165,7 @@ class TraceAndInterviewDomTests(unittest.TestCase):
                 json.dumps({"activeView": "traceability", "home": False}),
                 encoding="utf-8")
             dom = dump_dom(srv.url)
-            self.assertIn('id="quickAdd" class="hidden"', dom)
+            self.assertIn('id="quickAdd" class="editbar hidden"', dom)
             self.assertRegex(dom, r"<body[^>]*trace-view")
             self.assertNotIn('class="sheet"', dom.split("<body", 1)[0] + "BODY")
             self.assertNotRegex(dom, r"<body[^>]*\bsheet\b")
@@ -14280,7 +14190,7 @@ class TraceAndInterviewDomTests(unittest.TestCase):
                 json.dumps({"activeView": "context", "home": False}),
                 encoding="utf-8")
             dom = dump_dom(srv.url)
-            self.assertIn('id="quickAdd" class="hidden"', dom)
+            self.assertIn('id="quickAdd" class="editbar hidden"', dom)
         finally:
             srv.close()
 
@@ -14299,12 +14209,12 @@ class TraceAndInterviewDomTests(unittest.TestCase):
                 json.dumps({"activeView": "activity-context"}),
                 encoding="utf-8")
             dom = dump_dom(srv.url)
-            self.assertIn('id="quickAdd" class="hidden"', dom)
+            self.assertIn('id="quickAdd" class="editbar hidden"', dom)
             self.assertNotRegex(dom, r"<body[^>]*trace-view")
         finally:
             srv.close()
 
-    def test_save_status_and_undo_buttons_are_on_the_toolbar(self):
+    def test_undo_buttons_are_on_the_toolbar_and_a_good_save_says_nothing(self):
         srv = ServerFixture(text=self.TRACE, views={
             "v": {"name": "Plain", "elements": [], "nodes": {},
                   "hiddenEdges": [], "view": None, "options": {}},
@@ -14313,8 +14223,8 @@ class TraceAndInterviewDomTests(unittest.TestCase):
             dom = dump_dom(srv.url)
             self.assertIn('id="undoBtn"', dom)
             self.assertIn('id="redoBtn"', dom)
-            self.assertIn(">All changes saved<", dom)
-            self.assertIn("Saving", (SRC / "system_explorer" / "viewer.html").read_text(encoding="utf-8"))
+            self.assertRegex(dom, r'<span id="status" role="status"[^>]*></span>')
+            self.assertNotIn("All changes saved", dom)
         finally:
             srv.close()
 
@@ -14568,8 +14478,7 @@ class DeepLinkDomTests(unittest.TestCase):
         try:
             dom = dump_dom(srv.url + "/?project=model&view=beta")
             self.assertEqual(self._title(dom), "Beta")
-            self.assertIn('id="copyLinkBtn"', dom)
-            self.assertIn(">Copy link<", dom)
+            self.assertNotIn("copyLinkBtn", dom)
             self.assertEqual(self._notice(dom), "")
             self.assertIn('id="linkNotice" class="hidden"', dom)
         finally:
@@ -15000,7 +14909,7 @@ class ProjectUrlTests(unittest.TestCase):
 
 
 # ----------------------------------------------------------------------
-# Projects (spec 0004) and the bundled insulin pump
+# Projects (spec 0004)
 # ----------------------------------------------------------------------
 
 from system_explorer import projects as projects_mod  # noqa: E402
@@ -15012,6 +14921,38 @@ SPINE_SENTINEL = (
     "    }\n"
     "}\n"
 )
+
+
+def stand_in_example(case):
+    """List one small example for this test.
+
+    No example ships (spec 0105). What the tool does with one that is
+    listed (read-only, copied on the first write) is still its contract.
+    """
+    from unittest.mock import patch
+    tmp = tempfile.TemporaryDirectory()
+    case.addCleanup(tmp.cleanup)
+    folder = Path(tmp.name) / "toy-pump"
+    (folder / "views").mkdir(parents=True)
+    (folder / "ToyPump.sysml").write_text(
+        "package ToyPump {\n"
+        "    part def Pump;\n"
+        "    part def Patient;\n"
+        "    use case def Deliver {\n"
+        "        subject pump : Pump;\n"
+        "        actor patient : Patient;\n"
+        "    }\n"
+        "}\n", encoding="utf-8")
+    (folder / "views" / "context.json").write_text(json.dumps({
+        "version": 1, "name": "Context", "elements": ["ToyPump::Pump"],
+        "nodes": {}}), encoding="utf-8")
+    entry = {"id": projects_mod.EXAMPLE_ID, "name": "Toy pump",
+             "copyName": "Toy Pump Example", "dir": folder}
+    for module in (projects_mod, app_mod):
+        patcher = patch.object(module, "bundled_examples", lambda: (entry,))
+        patcher.start()
+        case.addCleanup(patcher.stop)
+    return folder
 
 
 def _cookie_pair(set_cookie):
@@ -15154,8 +15095,9 @@ class ProjectLibraryTests(unittest.TestCase):
     def test_rename_keeps_the_folder_and_the_sysml(self):
         with tempfile.TemporaryDirectory() as tmp:
             library = projects_mod.ProjectLibrary(Path(tmp))
+            stand_in_example(self)
             info = library.copy_example(owner="ada")
-            self.assertEqual(info["name"], projects_mod.EXAMPLE_COPY_NAME)
+            self.assertEqual(info["name"], "Toy Pump Example")
             before = {
                 p.relative_to(info["dir"]).as_posix(): p.read_bytes()
                 for p in info["dir"].rglob("*.sysml")
@@ -15290,157 +15232,75 @@ class ProjectLibraryTests(unittest.TestCase):
         self.assertNotIn("dummy-pump", text)
         self.assertIn("PROJECTS_MODEL_DIR", text)
 
-    def test_example_model_checks_clean_and_has_the_requested_content(self):
-        folder = projects_mod.example_dir()
-        model, _paths = app_mod.load_folder(folder)
-        self.assertEqual(model["warnings"], [])
-        names = {n["name"] for n in model["nodes"]}
-        for stakeholder in (
-            "Patient", "Caregiver", "Endocrinologist", "Regulator", "Manufacturer",
-        ):
-            self.assertIn(stakeholder, names)
-        for use_case in (
-            "DeliverBasalInsulin", "DeliverBolus", "HandleOcclusionAlarm",
-        ):
-            self.assertIn(use_case, names)
-        # The occlusion steps are standard SysML v2. The swimlane parser
-        # (spec 0002) reads them into one activity.
-        text = (folder / "InsulinPumpUseCases.sysml").read_text(encoding="utf-8")
-        self.assertNotIn("perform action", text)
-        for snippet in (
-            "actor pump : InsulinPump",
-            "perform 'Raise Alarm'",
-            "perform 'Notice Alarm'",
-            "perform 'Check Line'",
-            "action 'Raise Alarm'",
-            "first start then 'Raise Alarm'",
-            "decide decide1",
-            "if clear then 'Clear Line'",
-            "else 'Hold Delivery'",
-            "merge merge1",
-            "first merge1 then done",
-        ):
-            self.assertIn(snippet, text)
-        kinds = {e["kind"] for e in model["edges"]}
-        self.assertIn("satisfy", kinds)
-        self.assertIn("verify", kinds)
-        acts = [
-            a for a in model["activities"]
-            if a["owner"].endswith("HandleOcclusionAlarm")
-        ]
-        self.assertEqual(len(acts), 1)
-        act = acts[0]
-        self.assertEqual(act["decisions"], ["decide1"])
-        self.assertEqual(act["merges"], ["merge1"])
-        lanes = {(l["role"], l["type"], l["action"]) for l in act["lanes"]}
-        self.assertIn(("pump", "InsulinPump", "Raise Alarm"), lanes)
-        self.assertIn(("patient", "Patient", "Notice Alarm"), lanes)
-        self.assertIn(("caregiver", "Caregiver", "Check Line"), lanes)
-        self.assertIn(("caregiver", "Caregiver", "Clear Line"), lanes)
-        self.assertIn(("pump", "InsulinPump", "Hold Delivery"), lanes)
-        edges = {(e["from"], e["to"], e["label"]) for e in act["edges"]}
-        self.assertIn(("start", "Raise Alarm", ""), edges)
-        self.assertIn(("decide1", "Clear Line", "clear"), edges)
-        self.assertIn(("decide1", "Hold Delivery", "no"), edges)
-        self.assertIn(("merge1", "done", ""), edges)
-        view = json.loads((folder / "views" / "occlusion.json").read_text())
-        self.assertEqual(view["kind"], "activity")
-        self.assertEqual(view["activityOwner"], act["owner"])
-        proc = subprocess.run(
-            [sys.executable, "-m", "system_explorer", str(folder), "--check"],
-            cwd=SRC, capture_output=True, text=True,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("no warnings", proc.stdout)
+    def test_no_example_ships(self):
+        """Spec 0105: an old cookie or link that names one opens nothing."""
+        self.assertEqual(projects_mod.bundled_examples(), ())
+        self.assertFalse((SRC / "system_explorer" / "examples").exists())
+        with tempfile.TemporaryDirectory() as tmp:
+            library = projects_mod.ProjectLibrary(Path(tmp))
+            for example_id in ("example", "infusion"):
+                self.assertIsNone(library.resolve(example_id))
+                with self.assertRaises(FileNotFoundError):
+                    library.copy_example(example_id=example_id)
 
-    def test_infusion_example_is_the_masterclass_file_and_checks_clean(self):
-        folder = projects_mod.infusion_dir()
-        text = (folder / "InfusionPumpExample.sysml").read_text(encoding="utf-8")
-        self.assertIn("BruceDouglass/SysML-v2-MasterClass", text)
-        self.assertIn("Apache License 2.0", text)
-        self.assertIn("Bruce Powel Douglass", text)
-        for snippet in (
-            "package InfusionPumpExample {",
-            "use case InfuseMedicationUC {",
-            "assert constraint inv_stablePower {",
-            "require constraint post_infusionComplete {",
-            "state infusionBehavior {",
-            "transition Infusing accept evLowPower then LowPowerHandling;",
-            "transition Actions::Action::start then Infusing;",
-            "view 'Infusion Pump UC View' : DS_Views::SymbolicViews::gv;",
-        ):
-            self.assertIn(snippet, text)
-        notice = (folder / "NOTICE").read_text(encoding="utf-8")
-        self.assertIn("Apache License 2.0", notice)
-        self.assertIn("ch5/InfusionPumpExample.sysml", notice)
-        model, _paths = app_mod.load_folder(folder)
+    def test_state_machine_and_untyped_use_case_parse_without_warnings(self):
+        model = parse_models(['''package Dosing {
+    public import ScalarValues::*;
+    part def Pump;
+    part def Patient;
+    use case Infuse {
+        subject pump : Pump;
+        actor patient : Patient;
+        in orderedDose : Real;
+        assert constraint stablePower { pump.power >= pump.minPower }
+        objective {
+            assume constraint available { pump.volume > 0.0 }
+            require constraint complete { pump.infused >= orderedDose }
+        }
+        state behavior {
+            state Running { entry action begin; }
+            state LowPower {
+                entry action switchToBackup;
+                entry action alertClinician;
+            }
+            state Finished { entry action end; }
+            transition Running accept evStart then Running;
+            transition Running accept evLowPower then LowPower;
+            transition LowPower accept evRestored then Running;
+            transition Running accept evComplete then Finished;
+            transition Actions::Action::start then Running;
+        }
+    }
+    view 'Use case view' : DS_Views::SymbolicViews::gv;
+}
+'''])
         self.assertEqual(model["warnings"], [])
         by_name = {n["name"]: n for n in model["nodes"]}
-        self.assertEqual(by_name["InfuseMedicationUC"]["kind"], "use case")
-        self.assertIn("in orderedDose : Real", by_name["InfuseMedicationUC"]["attributes"])
+        self.assertEqual(by_name["Infuse"]["kind"], "use case")
+        self.assertIn("in orderedDose : Real", by_name["Infuse"]["attributes"])
         self.assertEqual(
-            by_name["LowPowerHandling"]["attributes"],
-            ["entry switchToBackupPower", "entry alertClinician"],
+            by_name["LowPower"]["attributes"],
+            ["entry switchToBackup", "entry alertClinician"],
         )
-        transitions = {
-            (e["from"].split("::")[-1], e["to"].split("::")[-1], e["label"])
-            for e in model["edges"] if e["kind"] == "transition"
-        }
-        self.assertIn(("Infusing", "LowPowerHandling", "evLowPower"), transitions)
-        self.assertIn(("Infusing", "Completed", "evInfusionComplete"), transitions)
-        self.assertIn(("LowPowerHandling", "Infusing", "evPowerRestored"), transitions)
-        self.assertIn(("Infusing", "Infusing", "evStartInfusion"), transitions)
-        actors = {
-            (e["to"].split("::")[-1], e["label"])
-            for e in model["edges"] if e["kind"] == "association"
-        }
-        self.assertIn(("InfusionPump", "pump"), actors)
+        ends = lambda e: (e["from"].split("::")[-1], e["to"].split("::")[-1], e["label"])
+        transitions = {ends(e) for e in model["edges"] if e["kind"] == "transition"}
+        self.assertEqual(transitions, {
+            ("Running", "Running", "evStart"),
+            ("Running", "LowPower", "evLowPower"),
+            ("LowPower", "Running", "evRestored"),
+            ("Running", "Finished", "evComplete"),
+        })
+        actors = {ends(e)[1:] for e in model["edges"] if e["kind"] == "association"}
+        self.assertIn(("Pump", "pump"), actors)
         self.assertIn(("Patient", "patient"), actors)
-        self.assertIn(("Clinician", "clinician"), actors)
+
+    def test_passwords_match_compares_the_whole_password(self):
         # Different lengths must both come back false. The compare hashes
         # first, so this is not an early length check on the raw password.
         self.assertTrue(app_mod.passwords_match("dummy-cool-spine", "dummy-cool-spine"))
         self.assertFalse(app_mod.passwords_match("dummy", "dummy-cool-spine"))
         self.assertFalse(app_mod.passwords_match("dummy-cool-spine-extra", "dummy-cool-spine"))
         self.assertFalse(app_mod.passwords_match(None, "dummy-cool-spine"))
-        proc = subprocess.run(
-            [sys.executable, "-m", "system_explorer", str(folder), "--check"],
-            cwd=SRC, capture_output=True, text=True,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-
-    def test_example_files_are_package_data_in_the_wheel(self):
-        # Same install path as the Docker image (`pip install .`). A previous
-        # bug shipped the package without its data files.
-        import zipfile
-        root = Path(__file__).resolve().parents[1]
-        pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn("examples/insulin-pump/*.sysml", pyproject)
-        self.assertIn("examples/insulin-pump/views/*.json", pyproject)
-        self.assertIn("examples/infusion-pump/*.sysml", pyproject)
-        self.assertIn("examples/infusion-pump/NOTICE", pyproject)
-        with tempfile.TemporaryDirectory() as tmp:
-            subprocess.check_call(
-                [sys.executable, "-m", "pip", "wheel", "--no-deps", "-w", tmp, str(root)],
-                stdout=subprocess.DEVNULL,
-            )
-            wheels = list(Path(tmp).glob("*.whl"))
-            self.assertEqual(len(wheels), 1)
-            names = zipfile.ZipFile(wheels[0]).namelist()
-        for rel in (
-            "system_explorer/examples/insulin-pump/InsulinPumpContext.sysml",
-            "system_explorer/examples/insulin-pump/InsulinPumpUseCases.sysml",
-            "system_explorer/examples/insulin-pump/views/context.json",
-            "system_explorer/examples/insulin-pump/views/occlusion.json",
-            "system_explorer/examples/insulin-pump/layout.json",
-            "system_explorer/examples/infusion-pump/InfusionPumpExample.sysml",
-            "system_explorer/examples/infusion-pump/views/use-case.json",
-            "system_explorer/examples/infusion-pump/views/behavior.json",
-            "system_explorer/examples/infusion-pump/NOTICE",
-            "system_explorer/examples/infusion-pump/LICENSE",
-        ):
-            self.assertIn(rel, names)
-
 
 class ProjectServerTests(unittest.TestCase):
     """Local workspace: new project, list, and example."""
@@ -15451,9 +15311,8 @@ class ProjectServerTests(unittest.TestCase):
         self.sentinel = self.root / "CoolSpineSystemContext.sysml"
         self.sentinel.write_text(SPINE_SENTINEL, encoding="utf-8")
         self.before = self.sentinel.read_bytes()
-        self.example_before = (
-            projects_mod.example_dir() / "InsulinPumpContext.sysml"
-        ).read_bytes()
+        self.example = stand_in_example(self) / "ToyPump.sysml"
+        self.example_before = self.example.read_bytes()
         self.library = projects_mod.ProjectLibrary(self.root)
         info = self.library.create_empty()
         self.library.default_id = info["id"]
@@ -15550,14 +15409,12 @@ class ProjectServerTests(unittest.TestCase):
         model = json.loads(body)
         names = {n["name"] for n in model["nodes"]}
         self.assertIn("Patient", names)
-        self.assertIn("HandleOcclusionAlarm", names)
+        self.assertIn("Deliver", names)
         self.assertEqual(model["warnings"], [])
-        self.assertTrue(any(e["kind"] == "satisfy" for e in model["edges"]))
         status, _, views = self.request("GET", "/api/views", cookie=cookie)
         self.assertEqual(status, 200)
         view_ids = {v["id"] for v in json.loads(views)}
         self.assertIn("context", view_ids)
-        self.assertIn("occlusion", view_ids)
         status, headers, written = self.request(
             "PUT", "/api/views/context",
             {"version": 1, "name": "Context", "elements": [], "nodes": {}},
@@ -15574,7 +15431,7 @@ class ProjectServerTests(unittest.TestCase):
         status, _, body = self.request("GET", "/api/model", cookie=copied)
         self.assertIn("Patient", {n["name"] for n in json.loads(body)["nodes"]})
         self.assertEqual(
-            (projects_mod.example_dir() / "InsulinPumpContext.sysml").read_bytes(),
+            self.example.read_bytes(),
             self.example_before,
         )
         self.assertEqual(self.sentinel.read_bytes(), self.before)
@@ -15582,7 +15439,7 @@ class ProjectServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         copied_payload = json.loads(listed)
         self.assertEqual(
-            copied_payload["current"]["name"], projects_mod.EXAMPLE_COPY_NAME
+            copied_payload["current"]["name"], "Toy Pump Example"
         )
         self.assertEqual(copied_payload["current"]["id"], saved["switchedProject"])
 
@@ -15684,7 +15541,7 @@ class ProjectServerTests(unittest.TestCase):
         status, headers, page = self.request(
             "GET", "/?project=%s&view=context" % info["id"])
         self.assertEqual(status, 200)
-        self.assertIn('id="copyLinkBtn"', page)
+        self.assertIn('id="projectsBtn"', page)
         self.assertNotIn("FromLink", page)
         self.assertNotIn("sentinel-spine-cooling", page)
         cookie = _cookie_pair(headers["Set-Cookie"])
@@ -15784,48 +15641,10 @@ class ProjectServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertFalse(view.exists())
 
-    def test_infusion_example_opens_and_a_write_copies_it(self):
-        source = projects_mod.infusion_dir() / "InfusionPumpExample.sysml"
-        before = source.read_bytes()
-        status, headers, body = self.request(
-            "POST", "/api/projects/example", {"id": "infusion"}
-        )
-        self.assertEqual(status, 200, body)
-        opened = json.loads(body)
-        self.assertEqual(opened["id"], "infusion")
-        self.assertEqual(opened["name"], projects_mod.INFUSION_NAME)
-        cookie = _cookie_pair(headers["Set-Cookie"])
-        status, _, body = self.request("GET", "/api/model", cookie=cookie)
-        self.assertEqual(status, 200)
-        model = json.loads(body)
-        self.assertEqual(model["warnings"], [])
-        names = {n["name"] for n in model["nodes"]}
-        self.assertIn("InfuseMedicationUC", names)
-        self.assertIn("Infusing", names)
-        status, _, views = self.request("GET", "/api/views", cookie=cookie)
-        view_ids = {v["id"] for v in json.loads(views)}
-        self.assertIn("use-case", view_ids)
-        self.assertIn("behavior", view_ids)
-        status, _, listed = self.request("GET", "/api/projects", cookie=cookie)
-        examples = {item["id"]: item["name"] for item in json.loads(listed)["examples"]}
-        self.assertEqual(examples["example"], "Insulin pump")
-        self.assertEqual(examples["infusion"], projects_mod.INFUSION_NAME)
-        status, headers, written = self.request(
-            "PUT", "/api/views/use-case",
-            {"version": 1, "name": "Infuse medication", "elements": [], "nodes": {}},
-            cookie,
-        )
-        self.assertEqual(status, 200, written)
-        saved = json.loads(written)
-        self.assertNotEqual(saved["switchedProject"], "infusion")
-        status, _, listed = self.request(
-            "GET", "/api/projects",
-            cookie=_cookie_pair(headers["Set-Cookie"]),
-        )
-        self.assertEqual(
-            json.loads(listed)["current"]["name"], projects_mod.INFUSION_COPY_NAME
-        )
-        self.assertEqual(source.read_bytes(), before)
+    def test_an_example_that_is_not_listed_is_not_found(self):
+        status, _, _ = self.request(
+            "POST", "/api/projects/example", {"id": "infusion"})
+        self.assertEqual(status, 404)
         self.assertEqual(self.sentinel.read_bytes(), self.before)
 
     def test_local_workspace_ignores_a_project_password(self):
@@ -17211,11 +17030,12 @@ class ProjectRepoTests(unittest.TestCase):
             os.environ.pop(env, None)
 
     def test_copying_an_example_is_its_own_repository(self):
+        stand_in_example(self)
         store = self._store()
         info = store.copy_example(owner="alice", example_id="example",
                                   user={"login": "alice", "name": "Alice", "id": 42})
         repo_name = info["git"]["name"]
-        self.assertEqual(repo_name, "se-project-insulin-pump-example")
+        self.assertEqual(repo_name, "se-project-toy-pump-example")
         log = _git(self.hub.repos[repo_name], "log", "--format=%s", "main")
         self.assertIn("Copy ", log)
         self.assertEqual(
@@ -17462,14 +17282,12 @@ class DeepLinkReturnTests(unittest.TestCase):
 
 
 class DeepLinkSourceTests(unittest.TestCase):
-    def test_page_ships_copy_link_and_history_updates(self):
+    def test_the_address_is_the_link_and_history_updates(self):
         src = (SRC / "system_explorer" / "viewer.html").read_text(encoding="utf-8")
-        self.assertIn('id="copyLinkBtn"', src)
-        self.assertIn(">Copy link<", src)
-        self.assertNotIn('id="copyLinkBtn" class="expert-only"', src)
-        self.assertNotIn('id="copyLinkBtn" class="edit-only"', src)
+        # spec 0103: the browser's address is the link to share
+        self.assertNotIn("copyLinkBtn", src)
+        self.assertNotIn("copyDeepLink", src)
         self.assertIn('id="linkNotice"', src)
-        self.assertIn("function copyDeepLink()", src)
         self.assertIn("window.history.pushState", src)
         self.assertIn("window.history.replaceState", src)
         self.assertIn("That project is not available.", src)
@@ -17517,7 +17335,7 @@ class PersistenceSourceTests(unittest.TestCase):
 
     def test_viewer_flushes_a_pending_save_on_leave(self):
         src = (SRC / "system_explorer" / "viewer.html").read_text(encoding="utf-8")
-        self.assertIn(">All changes saved<", src)
+        self.assertIn('"Changes not saved"', src)
         self.assertIn("function flushPendingSave", src)
         self.assertIn("function scheduleAutosave", src)
         self.assertIn('addEventListener("pagehide"', src)
@@ -17916,6 +17734,275 @@ window.fetch = (url, opts) => {
                       last["content"])
         self.assertIn('"Traceability" diagram', last["content"])
         self.assertEqual(result["draft"], "a draft")
+
+
+class ChatContextTests(unittest.TestCase):
+    """Spec 0103: the server says which guided activity a turn is about."""
+
+    settings = AssistantTests.settings
+
+    def test_a_request_names_the_activity_and_a_mention_does_not(self):
+        from assistant.activities import ACTIVITIES
+        from assistant.agent import activity_asked_for, move_on_line
+        for activity in ACTIVITIES:
+            # the sentences the Overview sends, and the move-on chip
+            for verb in ("start", "continue", "review"):
+                self.assertEqual(
+                    activity_asked_for("Let's %s %s." % (verb, activity.name)),
+                    activity.name)
+        for activity in ACTIVITIES[1:]:
+            if not activity.optional:
+                self.assertEqual(
+                    activity_asked_for(move_on_line(activity)), activity.name)
+        self.assertEqual(
+            activity_asked_for("Let's benchmark the competing products"),
+            "Benchmark competitive products")
+        for text in ("", None, "What is a stakeholder?",
+                     "Why does Define the interfaces come last?"):
+            self.assertEqual(activity_asked_for(text), "")
+
+    def test_session_and_chat_name_the_activity(self):
+        from assistant.server import chat_payload, no_project_payload, session_payload
+
+        def talk(*calls):
+            replies = [{"content": "", "tool_calls": [
+                {"id": "1", "name": name, "arguments": arguments}]}
+                for name, arguments in calls]
+            replies.append({"content": "What else?", "tool_calls": []})
+            return lambda messages, tools: replies.pop(0)
+
+        def say(folder, text, *calls):
+            payload = chat_payload(
+                {"messages": [{"role": "user", "content": text}]},
+                self.settings(folder), talk(*calls))
+            self.assertEqual(payload["error"], "")
+            self.assertEqual(set(payload["messages"][-1]), {"role", "content"})
+            return payload["activity"]
+
+        people = ("stakeholder_apply", {
+            "system": "Box", "stakeholders": [
+                {"name": "Nurse", "relation": "affected", "description": "Uses it."}]})
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self.assertEqual(session_payload(self.settings(folder))["activity"],
+                             "Describe the project")
+            self.assertEqual(say(folder, "What is a need?"), "")
+            self.assertEqual(say(folder, "Let's start Define stakeholder needs."),
+                             "Define stakeholder needs")
+            # reading an activity's state is not working on it
+            self.assertEqual(say(folder, "Who is missing?",
+                                 ("stakeholder_check", people[1])), "")
+            self.assertEqual(say(folder, "Add the nurse.", people),
+                             "Identify stakeholders")
+            # moving on may still write the activity it leaves
+            self.assertEqual(
+                say(folder, "Let's start Define the system context.", people),
+                "Define the system context")
+        self.assertEqual(no_project_payload()["activity"], "")
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ChatContextDomTests(unittest.TestCase):
+    """Spec 0103: the line at the top of the chat."""
+
+    def test_the_line_follows_the_conversation(self):
+        script = (SRC / "system_explorer" / "assistant_panel.js").read_text(
+            encoding="utf-8")
+        setup = """
+function el(tag, id) {
+  const n = document.createElement(tag);
+  if (id) n.id = id;
+  document.body.appendChild(n);
+  return n;
+}
+for (const id of ["assistantToggle", "assistantSend", "assistantClose",
+                  "assistantNewChat"]) el("button", id);
+for (const id of ["assistantPanel", "assistantMessages", "assistantContext",
+                  "assistantContextName", "assistantContextNote"]) el("div", id);
+el("textarea", "assistantInputText");
+window.confirm = () => true;
+localStorage.clear();
+let opening = "Identify stakeholders", turn = "", configured = true;
+window.fetch = (url, opts) => {
+  if (String(url).indexOf("/api/session") >= 0) {
+    return Promise.resolve({
+      ok: true, status: 200,
+      json: async () => ({
+        messages: [{role: "assistant", content: "Hello"}],
+        configured: configured, user: "ada", configMessage: "", activity: opening,
+      }),
+    });
+  }
+  const sent = JSON.parse(opts.body).messages;
+  return Promise.resolve({
+    ok: true, status: 200,
+    text: async () => JSON.stringify({
+      messages: sent.concat([{role: "assistant", content: "Reply"}]),
+      notes: [], error: "", activity: turn,
+    }),
+  });
+};
+%s
+const line = () => document.getElementById("assistantContext").hidden ? null
+  : document.getElementById("assistantContextName").textContent;
+const settle = () => new Promise(r => setTimeout(r, 20));
+const type = text => {
+  document.getElementById("assistantInputText").value = text;
+  document.getElementById("assistantSend").click();
+};
+(async () => {
+  const got = {};
+  assistantSetProject("one");
+  await settle();
+  got.opening = line();
+  assistantSay("Let's start Define stakeholder needs.", "Define stakeholder needs");
+  got.atOnce = line();
+  await settle();
+  type("A question"); await settle();
+  got.keeps = line();
+  turn = "Define system requirements";
+  type("Write a requirement"); await settle();
+  got.wrote = line();
+  turn = "";
+  assistantSetProject("two"); await settle();
+  got.other = line();
+  assistantFocus();
+  got.free = line();
+  got.note = document.getElementById("assistantContextNote").textContent;
+  type("Anything"); await settle();
+  got.stillFree = line();
+  assistantSetProject("one"); await settle();
+  got.back = line();
+  assistantSetProject("two"); await settle();
+  got.storedFree = line();
+  document.getElementById("assistantNewChat").click(); await settle();
+  got.fresh = line();
+  opening = "";
+  assistantSetProject("three"); await settle();
+  got.allDone = line();
+  configured = false;
+  assistantSetProject("four"); await settle();
+  got.unavailable = line();
+  localStorage.clear();
+  document.getElementById("out").textContent = JSON.stringify(got);
+})();
+""" % script
+        got = run_js(setup, "null")
+        guided = "Guided activity: "
+        self.assertEqual(got["opening"], guided + "Identify stakeholders")
+        self.assertEqual(got["atOnce"], guided + "Define stakeholder needs")
+        self.assertEqual(got["keeps"], guided + "Define stakeholder needs")
+        self.assertEqual(got["wrote"], guided + "Define system requirements")
+        self.assertEqual(got["other"], guided + "Identify stakeholders")
+        self.assertEqual(got["free"], "Free conversation")
+        self.assertIn("Not part of a guided activity", got["note"])
+        self.assertEqual(got["stillFree"], "Free conversation")
+        # each project's conversation keeps its own line
+        self.assertEqual(got["back"], guided + "Define system requirements")
+        self.assertEqual(got["storedFree"], "Free conversation")
+        self.assertEqual(got["fresh"], guided + "Identify stakeholders")
+        self.assertEqual(got["allDone"], "Free conversation")
+        self.assertIsNone(got["unavailable"])
+
+    def test_the_panel_is_named_and_the_line_is_above_the_messages(self):
+        html = VIEWER_HTML.read_text(encoding="utf-8")
+        panel = html.split('<div id="assistantPanel"')[1].split('id="assistantInput"')[0]
+        self.assertIn("<h3>SE Assistant</h3>", panel)
+        self.assertNotIn("Asks, then edits the model", panel)
+        self.assertLess(panel.index('id="assistantContext"'),
+                        panel.index('id="assistantMessages"'))
+
+
+class SaveWarningAndHelpTests(unittest.TestCase):
+    """Spec 0103: the header warns only when a save failed, and Help
+    explains the functions."""
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+    def test_the_warning_stays_until_a_save_lands(self):
+        setup = "\n".join([
+            "document.body.insertAdjacentHTML('beforeend',"
+            " '<span id=\"status\"></span>');",
+            "const statusEl = document.getElementById('status');",
+            "let dirty = false, answers = [];",
+            "const LAYOUT_VERSION = 1, VIEW_VERSION = 1, STALE_LAYOUT_KEYS = [];",
+            "let nodes = {}, view = { tx: 0, ty: 0, s: 1 }, layout = {};",
+            "let activeViewId = null, activeView = null, treeOpen = false;",
+            "let hiddenEdges = new Set();",
+            "function displayOpts() { return {}; }",
+            "function switchedAway() { return false; }",
+            "window.fetch = async () => ({ ok: answers.shift(), json: async () => ({}) });",
+            viewer_js("function setSaveStatus(state)", "let saveTimer = null;"),
+            viewer_js("async function save(opts)", '// "Go back to the last saved version"'),
+            "const seen = [];",
+            "const note = () => seen.push(statusEl.textContent);",
+            "(async () => {",
+            "  answers = [true, false, false, true];",
+            "  setDirty(true); note(); await save(); note();",
+            "  setDirty(true); await save(); note();",
+            # another edit, its save fails too, and then one lands
+            "  setDirty(true); note(); setSaveStatus('saved'); note();",
+            "  await save(); note(); await save(); note();",
+            "  document.getElementById('out').textContent = JSON.stringify(seen);",
+            "})();",
+        ])
+        bad = "Changes not saved"
+        self.assertEqual(run_js(setup, "null"), ["", "", bad, bad, bad, bad, ""])
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+    def test_help_explains_the_functions_and_the_keys(self):
+        setup = "\n".join([
+            "document.body.insertAdjacentHTML('beforeend',"
+            " '<div id=\"modalOverlay\" class=\"hidden\"><div id=\"modalBox\">"
+            "<div id=\"modalHead\"></div><div id=\"modalBody\"></div>"
+            "<div id=\"modalFoot\"></div></div></div>"
+            "<button id=\"saveVersionBtn\" hidden></button>"
+            "<button id=\"reviewBtn\"></button>');",
+            "const modalOverlay = document.getElementById('modalOverlay');",
+            "const modalHead = document.getElementById('modalHead');",
+            "const modalBody = document.getElementById('modalBody');",
+            "const modalFoot = document.getElementById('modalFoot');",
+            "function closeModal() {}",
+            viewer_js("const SHORTCUT_ROWS", "// Cloud drives a documentation link"),
+            "showHelp();",
+        ])
+        got = run_js(setup, "({ head: modalHead.textContent,"
+                            " open: !modalOverlay.classList.contains('hidden'),"
+                            " names: [...modalBody.querySelectorAll('td:first-child')]"
+                            ".map(td => td.lastChild.textContent),"
+                            " numbers: [...modalBody.querySelectorAll('.help-num')]"
+                            ".map(n => Number(n.textContent)),"
+                            " picture: modalBody.querySelector('img').getAttribute('src'),"
+                            " text: modalBody.textContent })")
+        self.assertEqual(got["head"], "Help")
+        self.assertTrue(got["open"])
+        for name in ("Overview", "Views", "Projects", "Share a view", "Chat",
+                     "Guided activities", "Saving", "Expert", "Review"):
+            self.assertIn(name, got["names"])
+        # a button this server does not show is not explained
+        self.assertNotIn("Save version", got["names"])
+        # every number in the picture is explained once
+        self.assertEqual(sorted(got["numbers"]), list(range(1, 16)))
+        self.assertEqual(got["picture"], "/user-interface.png")
+        self.assertIn("copy the address from the browser", got["text"])
+        self.assertIn("Zoom in and out", got["text"])
+
+    def test_the_help_picture_is_served_and_is_the_readme_one(self):
+        with ServerFixture() as srv:
+            with urllib.request.urlopen(srv.url + "/user-interface.png") as res:
+                self.assertEqual(res.headers["Content-Type"], "image/png")
+                served = res.read()
+        picture = SRC / "system_explorer" / "user-interface.png"
+        self.assertEqual(served, picture.read_bytes())
+        readme = (SRC.parent / "README.md").read_text(encoding="utf-8")
+        self.assertIn("(src/system_explorer/user-interface.png)", readme)
+
+    def test_help_is_in_the_header_and_its_key_works_on_the_overview(self):
+        page = VIEWER_HTML.read_text(encoding="utf-8")
+        bar = page.split('<div id="toolbar">')[1].split('<nav id="nav"')[0]
+        self.assertRegex(bar, r'id="helpBtn"[^>]*>Help</button>')
+        self.assertEqual(page.count('id="helpBtn"'), 1)
+        self.assertLess(page.index('if (action === "help") { evt.preventDefault();'),
+                        page.index("if (!model || !activeView || overviewOpen) return;"))
 
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
@@ -18445,6 +18532,9 @@ class EndToEndFlowTests(unittest.TestCase):
         self.assertNotIn("part def GreenhouseBox", text)
         self.assertIn("private import Project::*;", text)
         self.assertIn("part greenhouseBox : GreenhouseBox;", text)
+        # the official parser needs the library of `Boolean` (spec 0105)
+        self.assertEqual(" : Boolean" in text,
+                         "private import ScalarValues::*;" in text)
         self.assertIn("part def GreenhouseBox",
                       (folder / "Project.sysml").read_text(encoding="utf-8"))
         view = self._view(port, cookie, "stakeholders")
@@ -18514,6 +18604,12 @@ class EndToEndFlowTests(unittest.TestCase):
         self.assertTrue((folder / "stakeholder_needs.sysml").is_file())
         self.assertFalse((folder / "user_needs.sysml").exists())
         self._state(folder, "needs_state.yaml", "define-stakeholder-needs")
+        # each need has the system as its subject, from its own import: the
+        # one in stakeholders.sysml is private to that file (spec 0105)
+        text = (folder / "stakeholder_needs.sysml").read_text(encoding="utf-8")
+        self.assertIn("private import Project::*;", text)
+        self.assertEqual(text.count("subject system : GreenhouseBox;"),
+                         text.count(": StakeholderNeed {") + 1)
         view = self._view(port, cookie, "stakeholders")
         for element in (
             "Stakeholders::Gardener",
@@ -18799,6 +18895,7 @@ class LocalServerHardeningTests(unittest.TestCase):
 
     def test_a_refused_body_does_not_copy_the_example(self):
         """The first write to an example copies it. A bad body is not a write."""
+        stand_in_example(self)
         with tempfile.TemporaryDirectory() as tmp:
             library = projects_mod.ProjectLibrary(Path(tmp))
             server = ThreadingHTTPServer(
@@ -19257,6 +19354,7 @@ class OneProjectAssistantTests(unittest.TestCase):
 
     def test_chat_on_an_example_still_copies_it(self):
         """The panel names the example; the check runs before the copy."""
+        stand_in_example(self)
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -19304,7 +19402,7 @@ class ProjectPickerDomTests(unittest.TestCase):
             self.assertIn(f'data-project="{info["id"]}"', dom)
             self.assertIn("Greenhouse box", dom)
             self.assertNotIn('data-project="repository"', dom)
-            self.assertIn('data-example="example"', dom)
+            self.assertNotIn('data-example="example"', dom)
             self.assertIn("One project is open at a time.", dom)
             # The root model is listed, not drawn.
             self.assertNotIn("DoNotTouch", dom)
@@ -20347,6 +20445,10 @@ class EditBarTests(unittest.TestCase):
             "stakeholderBar": ("Edit stakeholders", ["shAddBtn", "shNeedBtn"],
                                ["shConnectBtn", "shDisconnectBtn"], "stakeholderHint"),
             "contextBar": ("Edit context", ["addEntityBtn"], [], "contextHint"),
+            # spec 0106: was three open rows of fields
+            "quickAdd": ("Edit use cases",
+                         ["qaStakeholderBtn", "qaUseCaseBtn", "qaActorBtn"],
+                         [], "qaMsg"),
         }
         for bar_id, (label, adds, selects, hint) in bars.items():
             m = re.search(r'<div id="%s"([^>]*)>(.*?)</div>' % bar_id, page, re.S)
@@ -20377,6 +20479,53 @@ class EditBarTests(unittest.TestCase):
         # no bar keeps its own styling or its own error class
         self.assertNotIn("#contextBar button", page)
         self.assertNotIn('classList.toggle("err"', page)
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+    def test_use_case_buttons_ask_in_a_form_and_send_the_same_edits(self):
+        """Spec 0106: the forms post what the open rows of fields posted."""
+        setup = "\n".join([
+            "document.body.insertAdjacentHTML('beforeend',",
+            "  '<button id=\"qaStakeholderBtn\"></button>'",
+            "  + '<button id=\"qaUseCaseBtn\"></button><button id=\"qaActorBtn\"></button>'",
+            "  + '<div id=\"quickAdd\" class=\"editbar hidden\"></div>');",
+            "let model = { nodes: [",
+            "  { id: 'U::Cook', name: 'HomeCook', kind: 'part def' },",
+            "  { id: 'U::Bake', name: 'BakeBread', kind: 'use case def' }] };",
+            "let activeView = {}, mode = 'bdd', expertMode = false;",
+            "let selection = { type: 'node', id: 'U::Cook' };",
+            "function isInterviewView() { return true; }",
+            "const asked = [], sent = [];",
+            "function formModal(title, fields, done) { asked.push({ title, fields, done }); }",
+            "function commitModelEdit(body) { sent.push(body); }",
+            "function shownName(name) { return name === 'HomeCook' ? 'Home cook' : name; }",
+            viewer_js("function interviewPeople()", "function captureClient()"),
+            viewer_js('document.getElementById("qaStakeholderBtn").addEventListener',
+                      "// Spec 0081: the review form"),
+            "for (const id of ['qaStakeholderBtn', 'qaUseCaseBtn', 'qaActorBtn'])",
+            "  document.getElementById(id).click();",
+            "asked[0].done({ name: 'Baker', description: 'Bakes' });",
+            "asked[1].done({ name: 'Clean it', description: '' });",
+            "asked[2].done({ who: 'HomeCook', useCase: 'BakeBread' });",
+            "updateQuickAdd();",
+            "const off = [document.getElementById('qaActorBtn').disabled];",
+            "model.nodes.pop(); updateQuickAdd();",
+            "off.push(document.getElementById('qaActorBtn').disabled);",
+        ])
+        got = run_js(setup, "({ sent, off, titles: asked.map(a => a.title),"
+                            " need: asked.map(a => a.fields.map(f => !!f.required)),"
+                            " who: asked[2].fields[0], useCase: asked[2].fields[1].value })")
+        self.assertEqual(got["titles"],
+                         ["Add stakeholder", "Add use case", "Connect actor"])
+        self.assertEqual(got["need"], [[True, False], [True, False], [True, True]])
+        self.assertEqual(got["sent"], [
+            {"action": "add_stakeholder", "name": "Baker", "description": "Bakes"},
+            {"action": "add_use_case", "name": "Clean it", "description": ""},
+            {"action": "link_actor", "stakeholder": "HomeCook", "useCase": "BakeBread"}])
+        # the selected stakeholder is filled in, shown in words, sent by name
+        self.assertEqual(got["who"]["value"], "HomeCook")
+        self.assertIn({"value": "HomeCook", "label": "Home cook"}, got["who"]["options"])
+        self.assertEqual(got["useCase"], "")
+        self.assertEqual(got["off"], [False, True])
 
     @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
     def test_fit_leaves_room_below_a_shown_edit_bar(self):
@@ -20509,6 +20658,7 @@ class ProjectSystemTests(unittest.TestCase):
 
     def test_a_copied_example_keeps_its_model_on_rename(self):
         with tempfile.TemporaryDirectory() as tmp:
+            stand_in_example(self)
             library = projects_mod.ProjectLibrary(Path(tmp))
             info = library.copy_example()
             self.assertIsNone(system_mod.name_of(info["dir"]))

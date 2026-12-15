@@ -158,23 +158,14 @@
   #toolbar #expertBtn.on { color: var(--accent); border-color: var(--accent-line);
     background: var(--accent-soft); }
   #toolbar button:disabled { opacity: .45; cursor: default; }
-  /* The save status: a pill with a dot, in the color of its state. */
-  #status { display: inline-flex; align-items: center; gap: 7px;
-    min-width: 72px; font-size: 13px; font-weight: 600; white-space: nowrap;
-    padding: 4px 9px; border-radius: 999px; background: #f1f3f6;
-    color: var(--muted); }
+  /* The save warning (spec 0103): nothing while saving works, a red pill
+     from a failed save until a save lands. */
+  #status { display: none; align-items: center; gap: 7px;
+    font-size: 13px; font-weight: 600; white-space: nowrap;
+    padding: 4px 9px; border-radius: 999px; }
   #status::before { content: ""; width: 8px; height: 8px; border-radius: 50%;
     background: currentColor; flex: none; }
-  #status.saved { color: var(--ok); background: #edf7f1; }
-  #status.saving { color: var(--accent); background: var(--accent-soft); }
-  #status.dirty { color: var(--warn); background: #fdf3e3; }
-  #status.error { color: var(--danger); background: #fdeceb; }
-  /* A phone: the header wraps, so the status is its dot alone while there
-     is nothing to act on. The words stay in the page for a screen reader. */
-  @media (max-width: 640px) {
-    #status.saved, #status.saving { font-size: 0; gap: 0; min-width: 0;
-      padding: 7px; }
-  }
+  #status.error { display: inline-flex; color: var(--danger); background: #fdeceb; }
   .menu-wrap { position: relative; }
   .menu-panel { display: none; position: absolute; top: 100%; left: 0;
     margin-top: 6px; background: var(--surface); border: 1px solid var(--line);
@@ -246,7 +237,7 @@
   #emptyChatBtn:hover { background: var(--accent-strong);
     border-color: var(--accent-strong); }
   #emptyChatBtn[hidden] { display: none; }
-  /* Short messages (spec 0046). The save status keeps its own word. */
+  /* Short messages (spec 0046). The save warning is left alone. */
   #toast { position: fixed; left: 50%; bottom: 28px; z-index: 45;
     transform: translate(-50%, 10px); opacity: 0; pointer-events: none;
     max-width: min(520px, calc(100vw - 32px)); box-sizing: border-box;
@@ -254,28 +245,6 @@
     font-size: 14px; line-height: 1.35; text-align: center;
     box-shadow: var(--shadow-3); transition: opacity .18s, transform .18s; }
   #toast.show { opacity: 1; transform: translate(-50%, 0); }
-  #quickAdd { position: fixed; top: calc(var(--bar) + 10px); left: 12px;
-    z-index: 12; display: flex; flex-direction: column; gap: 6px;
-    max-width: min(680px, calc(100vw - 88px)); }
-  #quickAdd.hidden { display: none; }
-  .qa-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
-    background: #fff; border: 1px solid #e2e5ea; border-radius: 8px;
-    padding: 6px 8px; box-shadow: 0 2px 8px rgba(0,0,0,.06); margin: 0; }
-  .qa-label { font-size: 13px; font-weight: 650; color: #1a6bbf;
-    min-width: 84px; }
-  .qa-row input, .qa-row select { font: inherit; font-size: 13px;
-    min-height: 32px; border: 1px solid #d5d8de; border-radius: 6px;
-    padding: 4px 8px; background: #fff; flex: 1; min-width: 120px; }
-  .qa-row button { font: inherit; font-size: 13px; min-height: 32px;
-    padding: 4px 12px; border-radius: 6px; border: 1px solid #d5d8de;
-    background: #fff; cursor: pointer; }
-  .qa-row button:hover { background: var(--accent-soft); border-color: var(--accent-line); }
-  .qa-row input:focus, .qa-row select:focus { outline: none;
-    border-color: var(--accent); box-shadow: var(--focus); }
-  .qa-in { font-size: 13px; color: #666; }
-  #qaMsg { margin: 0; font-size: 12px; color: #1d7a46; min-height: 0; }
-  #qaMsg:empty { display: none; }
-  #qaMsg.bad { color: #a12622; }
   /* A dot grid. syncCanvasChrome() moves and scales it with the camera, so
      a pan carries the paper along with the diagram. */
   #canvas { width: 100%; height: 100%; display: block; cursor: grab;
@@ -298,10 +267,6 @@
   #zoombar #fitBtn, #zoombar #zoomLevel { font-size: 12px; font-weight: 650; }
   #zoombar #zoomLevel { color: var(--muted); font-variant-numeric: tabular-nums;
     height: 36px; min-height: 36px; }
-  #zoombar #helpBtn { font-size: 15px; font-weight: 650; color: var(--muted);
-    height: 36px; min-height: 36px; }
-  /* the key list is of no use on a touch screen */
-  @media (pointer: coarse) { #zoombar #helpBtn { display: none; } }
   #canvas.panning { cursor: grabbing; }
   .node rect.body { fill: #fff; stroke: #1a6bbf; stroke-width: 1.5;
     transition: stroke-width .1s; }
@@ -388,6 +353,7 @@
   .editbar-sep { width: 1px; align-self: stretch; margin: 2px 2px;
     background: #d5dbe3; }
   .editbar-hint { color: #5c6b7a; font-size: 12px; padding: 0 6px; }
+  .editbar-hint:empty { display: none; }
   .editbar-hint.bad { color: #a12622; }
   #actInline { position: fixed; z-index: 24; font: inherit; font-size: 14px;
     padding: 6px 8px; border-radius: 8px; border: 1px solid #1a6bbf;
@@ -496,6 +462,7 @@
   #modalBox.compact { width: 360px; }
   /* Spec 0081: the review form is long, so its dialog is wider and taller. */
   #modalBox.wide { width: 680px; max-height: 88vh; }
+  #modalBox.help { width: 860px; max-height: 92vh; }
   #modalBody .rv-q { margin: 0 0 16px; padding: 0 0 14px;
     border-bottom: 1px solid var(--line, #e4e7ec); }
   #modalBody .rv-q:last-of-type { border-bottom: none; }
@@ -539,13 +506,19 @@
     background: var(--accent-strong); border-color: var(--accent-strong); }
   #modalFoot #confirmOk.danger { background: var(--danger); border-color: var(--danger); }
   #modalFoot #confirmOk.danger:hover { background: #931f19; border-color: #931f19; }
-  /* the key list (spec 0046) */
+  /* the help popup: the functions (spec 0103), then the keys (spec 0046) */
   #keyList { width: 100%; border-collapse: collapse; }
   #keyList td { padding: 5px 0; vertical-align: top; color: #344054; }
-  #keyList td:first-child { width: 46%; white-space: nowrap; }
+  #keyList td:first-child { width: 34%; padding-right: 14px; }
   #keyList tr.group td { padding-top: 12px; font-size: 12px; font-weight: 650;
     text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
   #keyList tr.group:first-child td { padding-top: 0; }
+  #helpPicture { display: block; margin: 4px 0 8px; border-radius: var(--r);
+    border: 1px solid var(--line-strong); overflow: hidden; }
+  #helpPicture img { display: block; width: 100%; height: auto; }
+  .help-num { display: inline-block; min-width: 20px; margin-right: 8px;
+    font-size: 11.5px; line-height: 20px; font-weight: 700; text-align: center;
+    color: #fff; background: #c2410c; border-radius: 10px; }
   kbd { display: inline-block; min-width: 14px; padding: 1px 6px; text-align: center;
     font: inherit; font-size: 12px; background: #f1f3f6;
     border: 1px solid var(--line-strong); border-bottom-width: 2px;
@@ -643,10 +616,9 @@
     color: var(--muted); white-space: nowrap; }
   /* everything on the canvas starts to the right of the panel */
   #canvas { margin-left: var(--nav); width: calc(100% - var(--nav)); }
-  #tree, #legend, #quickAdd, #warnings, #error,
+  #tree, #legend, #warnings, #error,
   #linkNotice, #leaseBanner { margin-left: var(--nav); }
-  #activityBar, #contextBar, #stakeholderBar, #emptyHint { margin-left: calc(var(--nav) / 2); }
-  body.has-nav #quickAdd { max-width: min(680px, calc(100vw - 88px - var(--nav))); }
+  #activityBar, #contextBar, #stakeholderBar, #quickAdd, #emptyHint { margin-left: calc(var(--nav) / 2); }
   body.has-nav .editbar {
     max-width: min(760px, calc(100% - 140px - var(--nav))); }
   #toolbar #navBtn { display: none; }
@@ -777,7 +749,6 @@
     overflow-wrap: anywhere; }
   #ovSummary { margin: 0 0 8px; font-size: 15px; max-width: 64ch; }
   #ovSummary.empty { color: var(--muted); }
-  #ovFacts { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
   #overview .ov-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   #overview .ov-act { font: inherit; font-size: 13px; padding: 5px 10px;
     min-height: 32px; box-sizing: border-box; border-radius: var(--r);
@@ -788,26 +759,11 @@
   #overview .ov-act.primary { background: var(--accent); border-color: var(--accent);
     color: #fff; font-weight: 600; }
   #overview .ov-act.primary:hover { background: var(--accent-strong); }
-  #ovTiles { display: grid; gap: 12px;
-    grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); }
-  #overview .ov-tile { padding: 14px 16px; text-align: left; font: inherit;
-    color: var(--ink); cursor: pointer; }
-  #overview .ov-tile:hover { border-color: var(--line-strong); }
-  .ov-tile .ov-label { display: block; font-size: 12.5px; color: var(--muted); }
-  .ov-tile .ov-num { font-size: 30px; font-weight: 650; line-height: 1.2; }
-  .ov-tile .ov-of { font-size: 13px; color: var(--muted); margin-left: 5px; }
-  .ov-tile .ov-bar { display: block; height: 6px; border-radius: 3px;
-    background: var(--press); margin-top: 8px; overflow: hidden; }
-  .ov-tile .ov-bar i { display: block; height: 100%; border-radius: 3px;
-    background: var(--accent); }
-  .ov-tile.done .ov-bar i { background: var(--ok); }
-  .ov-tile.warn .ov-num { color: var(--warn); }
-  .ov-tile .ov-note { display: block; font-size: 12px; color: var(--muted);
-    margin-top: 6px; }
   #ovConnList { display: grid; gap: 12px;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
   #overview .ov-conn { padding: 14px 16px; display: flex; flex-direction: column;
     gap: 5px; min-height: 132px; box-sizing: border-box; }
+  #ovConnFoot[hidden] { display: none; }
   .ov-conn h3 { margin: 0; font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
   .ov-conn .ov-tool { font-size: 12.5px; color: var(--muted); }
   .ov-conn .ov-sync { font-size: 13px; margin-top: 4px; padding-left: 15px;
@@ -829,7 +785,19 @@
     padding: 7px 16px; font-size: 14px; border-top: 1px solid var(--line);
     min-height: 40px; box-sizing: border-box; }
   #ovMethodList .ov-step:first-child { border-top: none; }
-  .ov-step .ov-mark { flex: none; width: 18px; height: 18px; border-radius: 50%;
+  /* the finished activities, folded into one line (spec 0106) */
+  .ov-done > summary { display: flex; gap: 10px; align-items: center;
+    padding: 7px 16px; font-size: 14px; min-height: 40px; box-sizing: border-box;
+    cursor: pointer; list-style: none; }
+  .ov-done > summary::-webkit-details-marker { display: none; }
+  .ov-done > summary::after { content: ""; width: 7px; height: 7px;
+    margin: 0 4px 3px auto; border: solid var(--muted); border-width: 0 2px 2px 0;
+    transform: rotate(45deg); }
+  .ov-done[open] > summary::after { transform: rotate(-135deg); margin-bottom: -3px; }
+  .ov-done > summary:hover { background: var(--hover); }
+  .ov-done > summary .ov-mark { background: var(--ok); border-color: var(--ok); }
+  .ov-done[open] > summary { border-bottom: 1px solid var(--line); }
+  .ov-step .ov-mark, .ov-done .ov-mark { flex: none; width: 18px; height: 18px; border-radius: 50%;
     box-sizing: border-box; border: 2px solid #b3bac5; display: inline-flex;
     align-items: center; justify-content: center; font-size: 11px;
     font-weight: 700; color: #fff; }
@@ -927,11 +895,10 @@
     <div id="projectMenu" class="menu-panel" role="menu"></div>
   </div>
   <span class="sep"></span>
-  <button type="button" id="copyLinkBtn" title="Copy a link to this project and view">Copy link</button>
   <h1 id="viewTitle">Explorer</h1>
   <button id="undoBtn" class="icon" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>&#8630;</button>
   <button id="redoBtn" class="icon" type="button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>&#8631;</button>
-  <span id="status" class="saved" role="status">All changes saved</span>
+  <span id="status" role="status"></span>
   <span class="sep expert-only"></span>
   <button id="treeBtn" class="expert-only" title="Show/hide the element tree">Tree</button>
   <button id="newViewBtn" class="expert-only" title="Create a new view">+</button>
@@ -966,7 +933,8 @@
   <span class="grow"></span>
   <button id="saveVersionBtn" type="button" hidden title="Commit this project's changes to the repository with a message">Save version</button>
   <button id="reviewBtn" type="button" hidden title="Answer the review questions and send them by e-mail">Review</button>
-  <button id="assistantToggle" title="Open the SE assistant chat">Chat</button>
+  <button type="button" id="helpBtn" title="What each function does, and the keyboard shortcuts (?)">Help</button>
+  <button id="assistantToggle" title="Open the SE Assistant chat">Chat</button>
   <button id="expertBtn" aria-pressed="false" title="Expert mode — element tree, Display, More, Save and Revert">Expert</button>
 </div>
 <nav id="nav" aria-label="Overview and views">
@@ -1011,28 +979,6 @@
     <div id="pickerExamples"></div>
   </div>
 </div>
-<div id="quickAdd" class="hidden" aria-label="Add to the model">
-  <form id="qaStakeholder" class="qa-row">
-    <span class="qa-label">Stakeholder</span>
-    <input id="qaStakeholderName" type="text" placeholder="Name" maxlength="80" autocomplete="off">
-    <input id="qaStakeholderDoc" type="text" placeholder="Short description (optional)" maxlength="240" autocomplete="off">
-    <button type="submit">Add</button>
-  </form>
-  <form id="qaUseCase" class="qa-row">
-    <span class="qa-label">Use case</span>
-    <input id="qaUseCaseName" type="text" placeholder="Name" maxlength="80" autocomplete="off">
-    <input id="qaUseCaseDoc" type="text" placeholder="Short description (optional)" maxlength="240" autocomplete="off">
-    <button type="submit">Add</button>
-  </form>
-  <form id="qaActor" class="qa-row">
-    <span class="qa-label">Actor</span>
-    <select id="qaActorWho" aria-label="Stakeholder"></select>
-    <span class="qa-in">in</span>
-    <select id="qaActorCase" aria-label="Use case"></select>
-    <button type="submit">Connect</button>
-  </form>
-  <p id="qaMsg" role="status"></p>
-</div>
 <!-- Every diagram's edit bar is the same toolbar (spec 0057): add
      buttons, a divider, selection buttons, then the hint. -->
 <div id="activityBar" class="editbar hidden" role="toolbar" aria-label="Edit activity">
@@ -1058,6 +1004,12 @@
   <button type="button" id="addEntityBtn">Add external entity</button>
   <span id="contextHint" class="editbar-hint" role="status">Right-click the canvas to add an entity there</span>
 </div>
+<div id="quickAdd" class="editbar hidden" role="toolbar" aria-label="Edit use cases">
+  <button type="button" id="qaStakeholderBtn">Add stakeholder</button>
+  <button type="button" id="qaUseCaseBtn">Add use case</button>
+  <button type="button" id="qaActorBtn">Connect actor</button>
+  <span id="qaMsg" class="editbar-hint" role="status"></span>
+</div>
 <input id="actInline" type="text" hidden autocomplete="off" aria-label="Step name">
 <div id="edgePopover" class="hidden" role="menu">
   <button type="button" id="insertActivityBtn">Insert activity</button>
@@ -1082,15 +1034,17 @@
       <div id="ovIntro">
         <h1 id="ovName"></h1>
         <p id="ovSummary"></p>
-        <p id="ovFacts"></p>
         <div id="ovHeroActions" class="ov-actions"></div>
       </div>
     </section>
-    <section id="ovTiles" aria-label="Status"></section>
     <section id="ovMethod" hidden>
       <h2>Method progress</h2>
       <p class="ov-sub" id="ovMethodSub"></p>
       <div id="ovMethodList" class="ov-card"></div>
+    </section>
+    <section id="ovAttention">
+      <h2>Needs attention</h2>
+      <div id="ovAttentionList" class="ov-card"></div>
     </section>
     <section id="ovChanges">
       <h2>What changed</h2>
@@ -1103,10 +1057,7 @@
       <p class="ov-sub">The other models of this product, and how each keeps in step with this one.</p>
       <div id="ovConnList"></div>
     </section>
-    <section id="ovAttention">
-      <h2>Needs attention</h2>
-      <div id="ovAttentionList" class="ov-card"></div>
-    </section>
+    <section id="ovConnFoot" class="ov-actions" hidden></section>
   </div>
 </div>
 <div id="reqTable" hidden aria-label="Requirements table"></div>
@@ -1129,7 +1080,6 @@
   <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out (−)">−</button>
   <button type="button" id="zoomLevel" aria-label="Zoom to 100%" title="Zoom to 100% (1)">100%</button>
   <button type="button" id="fitBtn" aria-label="Show whole diagram" title="Show the whole diagram (0)">Fit</button>
-  <button type="button" id="helpBtn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
 </div>
 <aside id="sheet" aria-live="polite">
   <div class="grab"></div>
@@ -1156,14 +1106,18 @@
 </aside>
 
 <!-- SE Assistant Chat Panel -->
-<div id="assistantPanel" aria-label="Assistant">
+<div id="assistantPanel" aria-label="SE Assistant">
   <div id="assistantHeader">
     <div class="assistant-title">
-      <h3>Assistant</h3>
-      <p>Asks, then edits the model</p>
+      <h3>SE Assistant</h3>
     </div>
     <button id="assistantNewChat" type="button">New conversation</button>
     <button id="assistantClose" type="button" aria-label="Close chat">×</button>
+  </div>
+  <!-- Whether this conversation is about a guided activity (spec 0103) -->
+  <div id="assistantContext" role="status" hidden>
+    <strong id="assistantContextName"></strong>
+    <span id="assistantContextNote"></span>
   </div>
   <div id="assistantMessages" aria-live="polite"></div>
   <div id="assistantInput">
@@ -1418,37 +1372,27 @@ function textWidth(text, font) {
   return measureCtx.measureText(text).width;
 }
 
+// The header says nothing while saving works (spec 0103). "error" is a
+// save that failed: the warning stays until a save lands, also while the
+// next try is on its way. An edit the server refuses is not one; it says
+// why where it was made. "saved" from an edit does not clear the warning
+// while an earlier diagram change still waits to be written.
 function setSaveStatus(state) {
   if (!statusEl) return;
-  if (state === "saving") {
-    statusEl.textContent = "Saving…";
-    statusEl.className = "saving";
-  } else if (state === "error") {
-    statusEl.textContent = "Error";
+  if (state === "error") {
+    statusEl.textContent = "Changes not saved";
+    statusEl.title = "The last change could not be saved. Press Ctrl+S to try again.";
     statusEl.className = "error";
-  } else if (state === "unsaved") {
-    statusEl.textContent = "Unsaved";
-    statusEl.className = "dirty";
-  } else {
-    statusEl.textContent = "All changes saved";
-    statusEl.className = "saved";
+  } else if (state === "saved" && !(typeof dirty !== "undefined" && dirty)) {
+    statusEl.textContent = "";
+    statusEl.title = "";
+    statusEl.className = "";
   }
 }
 
 function setDirty(d) {
   if (d && typeof viewOnly === "function" && viewOnly()) return;
   dirty = d;
-  // Kept inline (not via setSaveStatus) so the revert-button test can run
-  // this function on its own.
-  if (statusEl) {
-    if (d) {
-      statusEl.textContent = "Unsaved";
-      statusEl.className = "dirty";
-    } else if (statusEl.className !== "error") {
-      statusEl.textContent = "All changes saved";
-      statusEl.className = "saved";
-    }
-  }
   // nothing to go back to while the canvas matches what's on disk
   const rb = document.getElementById("revertBtn");
   if (rb) rb.disabled = !d;
@@ -2199,7 +2143,7 @@ const LEGEND_ORDER = ["specialization", "composition", "typing", "satisfy",
   "verify", "derive", "refine", "trace", "stakeholder", "connector", "association", "transition"];
 const LEGEND_LABELS = {
   specialization: "kind of",
-  composition: "composition (has part)",
+  composition: "consists of",
   typing: "is a",
   satisfy: "satisfies requirement",
   verify: "verifies requirement",
@@ -2987,7 +2931,6 @@ function laneOfStep(name) {
 
 async function activityEdit(body) {
   const beforeSnap = historyReady ? captureClient() : null;
-  setSaveStatus("saving");
   let data = {};
   let res;
   try {
@@ -2999,13 +2942,11 @@ async function activityEdit(body) {
     data = await res.json();
     if (res.ok && typeof noteRevision === "function") noteRevision(data);
   } catch (err) {
-    setSaveStatus("error");
     const hint = document.getElementById("activityHint");
     if (hint) { hint.textContent = "Could not update the diagram"; hint.classList.add("bad"); }
     return;
   }
   if (!res.ok || data.error) {
-    setSaveStatus("error");
     const hint = document.getElementById("activityHint");
     if (hint) {
       hint.textContent = data.error || "Could not update the diagram";
@@ -3591,8 +3532,6 @@ function layoutChrome() {
     legend.style.left = left + "px";
     legend.style.bottom = "10px";
   }
-  const qa = document.getElementById("quickAdd");
-  if (qa) qa.style.left = left + "px";
   const warnings = document.getElementById("warnings");
   if (warnings) warnings.style.left = (left - 12) + "px";
   // the requirements table starts right of the tree (spec 0087)
@@ -3622,6 +3561,7 @@ function setExpertMode(on) {
     : "Expert mode — element tree, Display, More, Save and Revert";
   chromeTop();
   applyTreePanel();
+  fillViewSel();
   updateEmptyHint();
   syncActivityBar();
 }
@@ -4262,7 +4202,7 @@ const modalFoot = document.getElementById("modalFoot");
 
 function closeModal() {
   modalOverlay.classList.add("hidden");
-  document.getElementById("modalBox").classList.remove("compact", "wide");
+  document.getElementById("modalBox").classList.remove("compact", "wide", "help");
   modalBody.oninput = null;
   modalBody.innerHTML = "";
   modalFoot.innerHTML = "";
@@ -4356,38 +4296,91 @@ function runShortcut(action) {
   else if (action === "zoom-out") zoomBy(1 / 1.25);
   else if (action === "fit") { fitView(); rememberCamera(); }
   else if (action === "actual") zoomToActual();
-  else if (action === "help") showShortcuts();
+  else if (action === "help") showHelp();
   else if (action === "delete") return deleteSelection();
   else return false;
   return true;
 }
 
 const SHORTCUT_ROWS = [
-  ["Diagram"],
+  ["Keys and mouse: diagram"],
   ["<kbd>+</kbd> &nbsp;<kbd>−</kbd>", "Zoom in and out"],
   ["<kbd>0</kbd>", "Fit the whole diagram"],
   ["<kbd>1</kbd>", "Zoom to 100%"],
   ["Wheel, or pinch", "Zoom toward the pointer"],
   ["Drag the background", "Pan"],
-  ["Elements"],
+  ["Keys and mouse: elements"],
   ["Click", "Select, and show the details"],
   ["Drag", "Move an element"],
   ["Right-click", "More actions"],
   ["Double-click a use case", "Open its activity"],
   ["<kbd>Delete</kbd>", "Delete the selected step or stakeholder connection"],
   ["<kbd>Esc</kbd>", "Clear the selection, close what is open"],
-  ["Edits"],
+  ["Keys: edits"],
   ["<kbd>Ctrl</kbd> <kbd>Z</kbd>", "Undo"],
   ["<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd>", "Redo"],
   ["<kbd>Ctrl</kbd> <kbd>S</kbd>", "Save now (edits also save on their own)"],
 ];
 
-function showShortcuts() {
-  modalHead.textContent = "Keyboard and mouse";
-  modalBody.innerHTML = `<table id="keyList">` + SHORTCUT_ROWS.map(row =>
+// What each function does (spec 0103): the name, the explanation, its
+// number in the picture, and the id of a button the row is about. The row
+// is left out where that button is not shown.
+const HELP_ROWS = [
+  ["Find your way"],
+  ["Project name", "Click it to rename the project.", 1],
+  ["Projects", "Open another project, or start a new one.", 2],
+  ["Overview", "The start page of the project: what it is, the guided activities, "
+    + "what needs attention, what changed, and the connected models.", 8],
+  ["Views", "The diagrams and tables of the model. Click one to open it.", 9],
+  ["Share a view", "Open the view, then copy the address from the browser. "
+    + "The link opens the same project and view."],
+  ["Work on a diagram"],
+  ["Edit bar", "Adds what this kind of view is made of.", 10],
+  ["Diagram", "Drag an element to place it. Right-click it for more actions.", 11],
+  ["Zoom", "Zoom in and out, or fit the whole diagram.", 12],
+  ["Legend", "What the line styles in this view mean.", 13],
+  ["Details", "The selected element and what it is linked to. <b>Edit</b> "
+    + "changes its name and description.", 14],
+  ["Undo and redo", "Step back and forward through your edits.", 3],
+  ["Saving", "Every edit saves on its own. A red warning in the header says when "
+    + "a change could not be saved."],
+  ["Work with the assistant"],
+  ["Chat", "Opens and closes the SE Assistant.", 6],
+  ["SE Assistant", "It asks questions and writes your answers into the model. The "
+    + "line at the top says whether you are in a guided activity or in a free "
+    + "conversation.", 15],
+  ["Guided activities", "Start, continue or review one from the Overview. "
+    + "<b>Just chat</b> there starts a free conversation."],
+  ["Write to diagram", "The small button above <b>Send</b> writes what the "
+    + "conversation agreed into the diagram on screen."],
+  ["More"],
+  ["Set a baseline", "On the Overview: keep the state of the model now, so "
+    + "<b>What changed</b> can compare with it later."],
+  ["Save version", "Commit the project to its repository, with a message.",
+    0, "saveVersionBtn"],
+  ["Review", "Answer the review questions and send them by e-mail.", 4, "reviewBtn"],
+  ["Help", "This page. The <kbd>?</kbd> key opens it too.", 5],
+  ["Expert", "Adds the element tree, the display options, and the commands to "
+    + "create, rename and delete views.", 7],
+];
+
+function showHelp() {
+  const shown = id => {
+    const button = document.getElementById(id);
+    return !!button && !button.hidden;
+  };
+  const rows = HELP_ROWS.filter(row => !row[3] || shown(row[3])).concat(SHORTCUT_ROWS);
+  const mark = n => n ? `<span class="help-num">${n}</span>` : "";
+  modalHead.textContent = "Help";
+  document.getElementById("modalBox").classList.add("help");
+  // The README shows the same picture. A click opens it in full size.
+  modalBody.innerHTML = `<a id="helpPicture" href="/user-interface.png" target="_blank"
+      rel="noopener" title="Open the picture in full size"><img src="/user-interface.png"
+      width="2250" height="1290" alt="The user interface, with each part numbered"></a>`
+    + `<table id="keyList">` + rows.map(row =>
     row.length === 1
       ? `<tr class="group"><td colspan="2">${row[0]}</td></tr>`
-      : `<tr><td>${row[0]}</td><td>${row[1]}</td></tr>`).join("") + `</table>`;
+      : `<tr><td>${mark(row[2])}${row[0]}</td><td>${row[1]}</td></tr>`).join("") + `</table>`;
   modalFoot.innerHTML = `<button type="button" id="helpClose">Close</button>`;
   const close = document.getElementById("helpClose");
   close.onclick = closeModal;
@@ -4759,7 +4752,6 @@ async function save(opts) {
     saveTimer = null;
   }
   save.tail = (async () => {
-    setSaveStatus("saving");
     let switched = false;
     try {
       for (const id in nodes) posMap()[id] = { x: nodes[id].x, y: nodes[id].y };
@@ -4837,6 +4829,7 @@ async function save(opts) {
       // it dirty so the follow-up write still runs.
       if (ok && (save._epoch || 0) === epoch) {
         setDirty(false);
+        setSaveStatus("saved");
         if (typeof noteViewportSaved === "function") noteViewportSaved(vpGen);
       } else if (!ok) setSaveStatus("error");
     } catch (err) {
@@ -4872,6 +4865,7 @@ async function revert() {
   homeOpen = false;
   await init();
   setDirty(false);
+  if (typeof setSaveStatus === "function") setSaveStatus("saved");
   flash("Changes reverted");
 }
 
@@ -4892,7 +4886,7 @@ function fillViewSel() {
     if (here) b.setAttribute("aria-current", "page");
     const name = document.createElement("span");
     name.className = "ov-name";
-    name.textContent = v.name;
+    name.textContent = navViewName(v);
     const kind = document.createElement("span");
     kind.className = "ov-kind";
     kind.textContent = typeof isRequirementsTableView === "function"
@@ -4906,6 +4900,14 @@ function fillViewSel() {
   }
   // the panel is there whenever a project is open
   document.body.classList.toggle("has-nav", views.length > 0);
+}
+
+// Spec 0106: the row already says Activity, so the name is the use case's.
+function navViewName(v) {
+  const prefix = "Activity — ";
+  const name = v.name || "";
+  return v.kind === "activity" && name.startsWith(prefix)
+    ? shownName(name.slice(prefix.length)) : name;
 }
 
 // On a phone the panel is a drawer the header button slides in.
@@ -4937,8 +4939,6 @@ async function switchToView(id, quiet, opts) {
   if (!opts.keepUrl) syncDeepLink(!quiet);
   if (historyReady && !applyingHistory) settled = captureClient();
 }
-
-document.getElementById("copyLinkBtn").addEventListener("click", copyDeepLink);
 
 // Two views with one name cannot be told apart in the view list (spec 0041).
 function viewNameTaken(name, exceptId) {
@@ -5020,9 +5020,9 @@ function updateTitle() {
 }
 
 // ------------------------------------------------------- detail sheet
-// The same panel the published Viewer opens on a tap: the element's doc,
-// its documentation link, and the requirements it satisfies or is
-// satisfied by. It only shows; a tap that does not move the element opens it.
+// The panel a click on an element opens: its doc, its documentation
+// link, and the requirements it satisfies or is satisfied by. It only
+// shows; a tap that does not move the element opens it.
 let sheetId = null;  // the element the detail sheet shows
 
 function hideSheet() {
@@ -5249,7 +5249,6 @@ async function commitElementEdit(id, info, values, only) {
     && values.doc.split(/\s+/).join(" ") === (info.doc || "");
   if (same || qaBusy) return;
   qaBusy = true;
-  setSaveStatus("saving");
   try {
     const data = await postModelEdit({
       action: "edit_element", id, name: values.name, doc: values.doc,
@@ -5266,7 +5265,6 @@ async function commitElementEdit(id, info, values, only) {
     await save();
     flash(data.message || "Saved");
   } catch (err) {
-    setSaveStatus("error");
     openElementDialog(id, info, values, err.message || "Could not update the model.", only);
   } finally {
     qaBusy = false;
@@ -5876,8 +5874,8 @@ const PERSON_NAME_KEY = "sx-person-name";
 // Set when ?project= was refused, so that URL's view is not applied.
 let ignoreLinkView = false;
 
-// Shareable project + view. Query string, same idea as the published
-// viewer. `history` is the undo stack; the browser history is window.history.
+// Shareable project + view, in the query string (spec 0010). `history` is
+// the undo stack; the browser history is window.history.
 function linkQuery() {
   const q = new URLSearchParams(location.search);
   return {
@@ -5922,34 +5920,6 @@ async function saveBeforeLeave() {
   return !dirty;
 }
 
-async function copyDeepLink() {
-  syncDeepLink(false);
-  const url = location.origin + location.pathname + location.search;
-  let copied = false;
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(url);
-      copied = true;
-    }
-  } catch (err) {
-    copied = false;
-  }
-  if (!copied) {
-    const ta = document.createElement("textarea");
-    ta.value = url;
-    ta.setAttribute("readonly", "");
-    ta.style.position = "fixed";
-    ta.style.left = "-9999px";
-    document.body.appendChild(ta);
-    ta.select();
-    try { copied = document.execCommand("copy"); }
-    catch (err) { copied = false; }
-    ta.remove();
-  }
-  if (copied) flash("Link copied");
-  else showLinkNotice(url);
-}
-
 function clearExplorerSurface() {
   document.body.classList.remove("locked", "sheet", "trace-view");
   const screen = document.getElementById("lockScreen");
@@ -5969,6 +5939,7 @@ function clearExplorerSurface() {
   activityOwner = null;
   dirty = false;
   setDirty(false);
+  setSaveStatus("saved");
 }
 
 function leaveProject() {
@@ -6026,7 +5997,6 @@ async function createProject(name) {
     body: JSON.stringify({ name: name }),
   });
   if (!res.ok) {
-    setSaveStatus("error");
     let message = "The project could not be created.";
     try {
       const data = await res.json();
@@ -6082,7 +6052,6 @@ async function followDeepLink() {
 }
 
 async function renameProject(name) {
-  setSaveStatus("saving");
   const res = await fetch("/api/projects/rename", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -6090,7 +6059,6 @@ async function renameProject(name) {
       ? withRevision({ name: name }) : { name: name }),
   });
   if (!res.ok) {
-    setSaveStatus("error");
     // a refused name says why: taken by another part def, for one
     flash(res.statusText || "The project could not be renamed.");
     return;
@@ -6692,7 +6660,7 @@ document.getElementById("fitBtn").addEventListener("click", () => {
 document.getElementById("zoomIn").addEventListener("click", () => zoomBy(1.25));
 document.getElementById("zoomOut").addEventListener("click", () => zoomBy(1 / 1.25));
 document.getElementById("zoomLevel").addEventListener("click", zoomToActual);
-document.getElementById("helpBtn").addEventListener("click", showShortcuts);
+document.getElementById("helpBtn").addEventListener("click", showHelp);
 document.getElementById("emptyChatBtn").addEventListener("click", openChat);
 document.getElementById("closeSheet").addEventListener("click", hideSheet);
 document.getElementById("editSheet").addEventListener("click", editSheetElement);
@@ -6780,8 +6748,10 @@ window.addEventListener("keydown", evt => {
   // The plain keys (spec 0046). Not while a dialog is open, not in a
   // list (its letters pick an entry), and not with no project to act on.
   if (tag === "select" || !modalOverlay.classList.contains("hidden")) return;
-  if (!model || !activeView || overviewOpen) return;
   const action = shortcutAction(evt);
+  // Help is about the whole page, so its key works on every page of it.
+  if (action === "help") { evt.preventDefault(); showHelp(); return; }
+  if (!model || !activeView || overviewOpen) return;
   if (action && runShortcut(action)) evt.preventDefault();
 });
 window.addEventListener("beforeunload", evt => {
@@ -6898,7 +6868,8 @@ function overviewCards(data, now) {
   return cards;
 }
 
-// The status tiles, in the order a trace runs.
+// How far each step of the trace is, in the order a trace runs: the gaps
+// under "Needs attention" and the counts that moved under "What changed".
 function overviewTiles(status) {
   status = status || {};
   const row = (id, label, missing) => {
@@ -7572,35 +7543,8 @@ function renderOverview() {
   const summary = document.getElementById("ovSummary");
   summary.textContent = data.summary || (editable ? "No description yet." : "");
   summary.classList.toggle("empty", !data.summary);
-  const status = data.status || {};
-  const files = data.files || {};
-  const facts = [];
-  if (data.system && data.system.name)
-    facts.push("system " + (typeof shownName === "function"
-      ? shownName(data.system.name) : data.system.name));
-  if (typeof status.elements === "number")
-    facts.push(countText(status.elements, "element", "elements"));
-  facts.push(countText(views.length, "view", "views"));
-  if (typeof files.count === "number")
-    facts.push(countText(files.count, "model file", "model files"));
-  if (files.lastChanged)
-    facts.push("model text changed " + agoText(files.lastChanged, now));
-  const lastPerson = currentProject && Array.isArray(currentProject.people)
-    ? currentProject.people[0] : null;
-  if (lastPerson && lastPerson.name)
-    facts.push("opened by " + lastPerson.name
-      + (lastPerson.last ? " " + agoText(lastPerson.last, now) : ""));
-  document.getElementById("ovFacts").textContent = facts.join(" · ");
   const actions = document.getElementById("ovHeroActions");
   actions.replaceChildren();
-  const current = views.find(v => v.id === activeViewId);
-  if (current) {
-    const open = ovEl("button", "ov-act primary", "Open " + current.name);
-    open.type = "button";
-    open.id = "ovOpenBtn";
-    open.addEventListener("click", () => switchToView(current.id));
-    actions.appendChild(open);
-  }
   if (editable) {
     const describe = ovEl("button", "ov-act",
                           data.summary ? "Edit description" : "Add a description");
@@ -7613,47 +7557,17 @@ function renderOverview() {
     ? (data.image ? "Click or drop a picture to change it" : "Add a picture")
     : "";
 
-  // the status
-  const tiles = document.getElementById("ovTiles");
-  tiles.replaceChildren();
-  const trace = views.find(v => v.kind === "traceability");
-  for (const tile of overviewTiles(data.status)) {
-    const b = ovEl("button", "ov-card ov-tile " + tile.tone);
-    b.type = "button";
-    b.dataset.tile = tile.id;
-    if (trace) b.title = "Open the Traceability view";
-    b.appendChild(ovEl("span", "ov-label", tile.label));
-    b.appendChild(ovEl("span", "ov-num", String(tile.done)));
-    b.appendChild(ovEl("span", "ov-of", "of " + tile.total));
-    const bar = ovEl("span", "ov-bar");
-    const fill = document.createElement("i");
-    fill.style.width = Math.round(tile.share * 100) + "%";
-    bar.appendChild(fill);
-    b.appendChild(bar);
-    if (!tile.total) b.appendChild(ovEl("span", "ov-note", "None in the model yet"));
-    b.addEventListener("click", () => { if (trace) switchToView(trace.id); });
-    tiles.appendChild(b);
-  }
   const warnings = (model && model.warnings) || [];
-  const warn = ovEl("button", "ov-card ov-tile " + (warnings.length ? "warn" : "done"));
-  warn.type = "button";
-  warn.dataset.tile = "warnings";
-  warn.appendChild(ovEl("span", "ov-label", "Model warnings"));
-  warn.appendChild(ovEl("span", "ov-num", String(warnings.length)));
-  warn.appendChild(ovEl("span", "ov-note",
-    warnings.length ? "Listed under Needs attention" : "The model text reads cleanly"));
-  warn.addEventListener("click", () => {
-    document.getElementById("ovAttention").scrollIntoView({ block: "start" });
-  });
-  tiles.appendChild(warn);
-
   renderMethod(data);
   renderChanges(data, editable, now);
 
   // the connected models
   const conns = document.getElementById("ovConnList");
   conns.replaceChildren();
-  for (const card of overviewCards(data, now)) {
+  const connected = !!(data.connections || []).length;
+  document.getElementById("ovConnections").hidden = !connected;
+  renderConnectionFoot(connected ? null : overviewCards(data, now), editable);
+  for (const card of connected ? overviewCards(data, now) : []) {
     const box = ovEl("div", "ov-card ov-conn");
     box.dataset.connection = card.id;
     box.appendChild(ovEl("h3", "", card.name));
@@ -7703,15 +7617,8 @@ function renderOverview() {
     box.appendChild(row);
     conns.appendChild(box);
   }
-  if (editable) {
-    const add = ovEl("button", "ov-card ov-conn ov-add", "+ Add connected model");
-    add.type = "button";
-    add.id = "ovAddConnBtn";
-    add.addEventListener("click", () => editConnection(null));
-    conns.appendChild(add);
-  } else if (!conns.children.length) {
-    conns.appendChild(ovEl("p", "ov-sub", "No connected model is listed."));
-  }
+  if (editable && connected)
+    conns.appendChild(addConnectionButton("ov-card ov-conn ov-add"));
 
   // what needs attention
   const attention = document.getElementById("ovAttentionList");
@@ -7721,6 +7628,29 @@ function renderOverview() {
     attention.appendChild(ovEl("div", "ov-item ok", "Nothing needs attention."));
   for (const item of items)
     attention.appendChild(ovEl("div", "ov-item " + item.tone, item.text));
+}
+
+function addConnectionButton(cls) {
+  const add = ovEl("button", cls, "+ Add connected model");
+  add.type = "button";
+  add.id = "ovAddConnBtn";
+  add.addEventListener("click", () => editConnection(null));
+  return add;
+}
+
+// Spec 0106: until a model is connected there is no section for them, only
+// two small buttons at the end of the page.
+function renderConnectionFoot(cards, editable) {
+  const foot = document.getElementById("ovConnFoot");
+  foot.replaceChildren();
+  if (cards && editable) foot.appendChild(addConnectionButton("ov-act"));
+  for (const card of cards || []) {
+    const open = ovEl("a", "ov-act", "Open in " + card.tool);
+    open.href = card.url;
+    open.title = card.name + " · " + card.detail;
+    foot.appendChild(open);
+  }
+  foot.hidden = !foot.children.length;
 }
 
 // ---- the sections of spec 0049 ----
@@ -7756,6 +7686,8 @@ window.addEventListener("pagehide", () => {
   } catch (err) { /* nothing to do */ }
 });
 
+let methodDoneOpen = false;  // the finished activities are unfolded
+
 function renderMethod(data) {
   const section = document.getElementById("ovMethod");
   const rows = methodRows(data.method);
@@ -7764,11 +7696,27 @@ function renderMethod(data) {
   // the optional additions are listed, not counted (spec 0059)
   const core = rows.filter(r => !r.optional);
   const done = core.filter(r => r.status === "done").length;
-  document.getElementById("ovMethodSub").textContent = done === core.length
-    ? "All " + core.length + " activities are done."
-    : done + " of " + core.length + " activities done.";
+  const count = done === core.length
+    ? "All " + core.length + " activities are done"
+    : done + " of " + core.length + " activities done";
   const list = document.getElementById("ovMethodList");
   list.replaceChildren();
+  // spec 0106: finished activities fold into one line, which is the count
+  const sub = document.getElementById("ovMethodSub");
+  sub.textContent = count + ".";
+  sub.hidden = done > 1;
+  let fold = null;
+  if (done > 1) {
+    fold = ovEl("details", "ov-done");
+    fold.id = "ovMethodDone";
+    fold.open = methodDoneOpen;
+    fold.addEventListener("toggle", () => { methodDoneOpen = fold.open; });
+    const head = ovEl("summary", "");
+    head.appendChild(ovEl("span", "ov-mark", "✓"));
+    head.appendChild(ovEl("span", "", count));
+    fold.appendChild(head);
+    list.appendChild(fold);
+  }
   let optionalHead = false;
   for (const row of rows) {
     if (row.optional && !optionalHead) {
@@ -7793,9 +7741,10 @@ function renderMethod(data) {
     const go = ovEl("button", "ov-act" + (row.current ? " primary" : ""), row.label);
     go.type = "button";
     if (row.current) go.id = "ovContinueBtn";
-    go.addEventListener("click", () => chatAbout(row.say));
+    go.addEventListener("click", () => chatAbout(row.say, row.name));
     line.appendChild(go);
-    list.appendChild(line);
+    const folded = fold && !row.optional && row.status === "done";
+    (folded ? fold : list).appendChild(line);
   }
   // a way into the chat that is not about an activity
   const free = ovEl("div", "ov-step ov-free");
@@ -7815,8 +7764,8 @@ function renderMethod(data) {
 }
 
 // Open the chat on an activity: the sentence is sent as the team's own.
-function chatAbout(text) {
-  if (typeof window.assistantSay === "function") window.assistantSay(text);
+function chatAbout(text, activity) {
+  if (typeof window.assistantSay === "function") window.assistantSay(text, activity);
   else openChat();
 }
 
@@ -7863,6 +7812,27 @@ function showChangeBrief(ref, now) {
   el.hidden = !sentence;
 }
 
+// The PowerPoint report is hidden for now (spec 0103). The server still
+// answers /api/overview/report.pptx.
+const SHOW_PROGRESS_REPORT = false;
+
+// It compares with a baseline: the chosen one, else the newest.
+function progressReportLink(baselines) {
+  const report = ovEl("a", "ov-act",
+    baselines.length ? "Progress report (PowerPoint)" : "Status report (PowerPoint)");
+  report.id = "ovReportBtn";
+  const chosen = overviewSince !== "visit" ? overviewSince
+    : (baselines[0] && baselines[0].id) || "";
+  report.href = "/api/overview/report.pptx"
+    + (chosen ? "?since=" + encodeURIComponent(chosen) : "");
+  report.setAttribute("download", "");
+  const named = baselines.find(b => b.id === chosen);
+  report.title = named
+    ? "A slide deck of the progress since " + named.name
+    : "A slide deck of where the project stands. Set a baseline to compare with it next time";
+  return report;
+}
+
 function renderChanges(data, editable, now) {
   const baselines = data.baselines || [];
   const ref = overviewReference(data, now);
@@ -7894,24 +7864,11 @@ function renderChanges(data, editable, now) {
     set.type = "button";
     set.id = "ovBaselineBtn";
     set.title = "Keep the state of the model now, at a meeting or a review, "
-      + "so the next report tells the progress since then";
+      + "so What changed can tell the progress since then";
     set.addEventListener("click", setBaseline);
     bar.appendChild(set);
   }
-  // the report compares with a baseline: the chosen one, else the newest
-  const report = ovEl("a", "ov-act",
-    baselines.length ? "Progress report (PowerPoint)" : "Status report (PowerPoint)");
-  report.id = "ovReportBtn";
-  const chosen = overviewSince !== "visit" ? overviewSince
-    : (baselines[0] && baselines[0].id) || "";
-  report.href = "/api/overview/report.pptx"
-    + (chosen ? "?since=" + encodeURIComponent(chosen) : "");
-  report.setAttribute("download", "");
-  const named = baselines.find(b => b.id === chosen);
-  report.title = named
-    ? "A slide deck of the progress since " + named.name
-    : "A slide deck of where the project stands. Set a baseline to compare with it next time";
-  bar.appendChild(report);
+  if (SHOW_PROGRESS_REPORT) bar.appendChild(progressReportLink(baselines));
 
   const list = document.getElementById("ovChangeList");
   list.replaceChildren();
@@ -8215,23 +8172,6 @@ function interviewCases() {
     .slice().sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function fillSelect(sel, items, placeholder) {
-  if (!sel) return;
-  const prev = sel.value;
-  sel.innerHTML = "";
-  const blank = document.createElement("option");
-  blank.value = "";
-  blank.textContent = placeholder;
-  sel.appendChild(blank);
-  for (const it of items) {
-    const opt = document.createElement("option");
-    opt.value = it.name;
-    opt.textContent = it.name;
-    sel.appendChild(opt);
-  }
-  if ([...sel.options].some(opt => opt.value === prev)) sel.value = prev;
-}
-
 function updateQuickAdd() {
   const bar = document.getElementById("quickAdd");
   if (!bar) return;
@@ -8242,8 +8182,36 @@ function updateQuickAdd() {
   const show = !!(model && isInterviewView(activeView) && mode === "bdd");
   bar.classList.toggle("hidden", !show);
   if (!show || !model) return;
-  fillSelect(document.getElementById("qaActorWho"), interviewPeople(), "Stakeholder");
-  fillSelect(document.getElementById("qaActorCase"), interviewCases(), "Use case");
+  const actor = document.getElementById("qaActorBtn");
+  actor.disabled = !interviewPeople().length || !interviewCases().length;
+  actor.title = actor.disabled
+    ? "Add a stakeholder and a use case first"
+    : "Say which stakeholder takes part in a use case";
+}
+
+// Spec 0106: each button of the use-case bar opens a small form.
+function askNewElement(title, action) {
+  formModal(title, [
+    { id: "name", label: "Name", required: "Type a name." },
+    { id: "description", label: "Short description (optional)" },
+  ], values => commitModelEdit(
+    { action: action, name: values.name, description: values.description }));
+}
+
+// The selected stakeholder or use case is filled in.
+function askActorLink() {
+  const choices = (items, label) => [{ value: "", label: label }].concat(
+    items.map(n => ({ value: n.name, label: shownName(n.name) })));
+  const id = selection && selection.type === "node" ? selection.id : "";
+  const selected = items => (items.find(n => n.id === id) || {}).name || "";
+  const people = interviewPeople(), cases = interviewCases();
+  formModal("Connect actor", [
+    { id: "who", label: "Stakeholder", value: selected(people),
+      options: choices(people, "Choose a stakeholder"), required: "Choose a stakeholder." },
+    { id: "useCase", label: "Use case", value: selected(cases),
+      options: choices(cases, "Choose a use case"), required: "Choose a use case." },
+  ], values => commitModelEdit(
+    { action: "link_actor", stakeholder: values.who, useCase: values.useCase }));
 }
 
 function captureClient() {
@@ -8310,7 +8278,6 @@ async function applyHistory(entry, which) {
   setQaMsg("");
   try {
     if (entry.files) {
-      setSaveStatus("saving");
       const files = entry.files.map(f => ({
         name: f.name,
         text: which === "before" ? f.before : f.after,
@@ -8376,11 +8343,10 @@ async function postModelEdit(body) {
   return data;
 }
 
-async function commitModelEdit(body, clearIds) {
+async function commitModelEdit(body) {
   if (qaBusy) return;
   qaBusy = true;
   setQaMsg("", false);
-  setSaveStatus("saving");
   try {
     const data = await postModelEdit(body);
     if (!data) return;
@@ -8401,13 +8367,8 @@ async function commitModelEdit(body, clearIds) {
     }
     finishHistory(data.files);
     await save();
-    for (const id of clearIds || []) {
-      const el = document.getElementById(id);
-      if (el) el.value = "";
-    }
     setQaMsg(data.message || "Saved", false);
   } catch (err) {
-    setSaveStatus("error");
     setQaMsg(err.message || "Could not update the model.", true);
   } finally {
     qaBusy = false;
@@ -8571,7 +8532,6 @@ async function stakeholderEdit(body, ownerName) {
   qaBusy = true;
   shConnectFrom = null;
   setShHint("");
-  setSaveStatus("saving");
   try {
     const res = await fetch("/api/stakeholders", {
       method: "POST",
@@ -8603,7 +8563,6 @@ async function stakeholderEdit(body, ownerName) {
     await refreshStakeholderInfo();
     setShHint(data.message || "Saved");
   } catch (err) {
-    setSaveStatus("error");
     setShHint(err.message || "Could not update the stakeholders.", true);
   } finally {
     qaBusy = false;
@@ -8719,7 +8678,6 @@ async function submitExternalEntity(values, at) {
   if (submitExternalEntity.busy) return;
   submitExternalEntity.busy = true;
   setContextHint("", false);
-  setSaveStatus("saving");
   try {
     const res = await fetch("/api/context", {
       method: "POST",
@@ -8767,7 +8725,6 @@ async function submitExternalEntity(values, at) {
     await save();
     setContextHint(data.message || "Added", false);
   } catch (err) {
-    setSaveStatus("error");
     setContextHint(err.message || "Could not update the context.", true);
   } finally {
     submitExternalEntity.busy = false;
@@ -8778,36 +8735,11 @@ document.getElementById("addEntityBtn").addEventListener("click", () => addExter
 
 document.getElementById("undoBtn").addEventListener("click", undo);
 document.getElementById("redoBtn").addEventListener("click", redo);
-document.getElementById("qaStakeholder").addEventListener("submit", evt => {
-  evt.preventDefault();
-  const name = document.getElementById("qaStakeholderName").value;
-  const description = document.getElementById("qaStakeholderDoc").value;
-  if (!name.trim()) { setQaMsg("Type a name.", true); return; }
-  commitModelEdit(
-    { action: "add_stakeholder", name: name, description: description },
-    ["qaStakeholderName", "qaStakeholderDoc"]);
-});
-document.getElementById("qaUseCase").addEventListener("submit", evt => {
-  evt.preventDefault();
-  const name = document.getElementById("qaUseCaseName").value;
-  const description = document.getElementById("qaUseCaseDoc").value;
-  if (!name.trim()) { setQaMsg("Type a name.", true); return; }
-  commitModelEdit(
-    { action: "add_use_case", name: name, description: description },
-    ["qaUseCaseName", "qaUseCaseDoc"]);
-});
-document.getElementById("qaActor").addEventListener("submit", evt => {
-  evt.preventDefault();
-  const who = document.getElementById("qaActorWho").value;
-  const useCase = document.getElementById("qaActorCase").value;
-  if (!who || !useCase) {
-    setQaMsg("Pick a stakeholder and a use case.", true);
-    return;
-  }
-  commitModelEdit(
-    { action: "link_actor", stakeholder: who, useCase: useCase },
-    []);
-});
+document.getElementById("qaStakeholderBtn").addEventListener("click",
+  () => askNewElement("Add stakeholder", "add_stakeholder"));
+document.getElementById("qaUseCaseBtn").addEventListener("click",
+  () => askNewElement("Add use case", "add_use_case"));
+document.getElementById("qaActorBtn").addEventListener("click", askActorLink);
 
 // Spec 0081: the review form of the expert review. The questions come
 // from the server (review.py, the thesis's Appendix B). The answers stay

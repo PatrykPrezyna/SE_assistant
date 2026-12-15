@@ -14,8 +14,7 @@ requirement's id sat on that line instead of with its name.
 
 ## Behavior
 
-- The card shows no SysML keyword line, in the explorer and on the
-  published page.
+- The card shows no SysML keyword line.
 - An element with a short id (a requirement's `REQ-1`, a need's
   `NEED-2`) shows it in front of its name in the card's title, as in
   `REQ-1 StopOnCommand`, the way the diagram's element header does. An

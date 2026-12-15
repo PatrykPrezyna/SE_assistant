@@ -20,7 +20,7 @@ tree.
   edges (the system and its chunks) and every other edge kind stay.
 - A decomposition view is a block View (not an activity View) whose name
   or id contains "decomposition", ignoring case (`isDecompositionView` in
-  `viewer.html`; the same test in `publish_viewer.html`).
+  `viewer.html`).
 - The connectors are not added to the View's `hiddenEdges`, so
   **Unhide connections** does not bring them back.
 - The interconnections view and every other View are unchanged.
@@ -29,4 +29,3 @@ tree.
 ## Tests
 
 - `ViewRenderingTests.test_decomposition_view_draws_no_connector`
-- `ViewRenderingTests.test_published_decomposition_view_draws_no_connector`

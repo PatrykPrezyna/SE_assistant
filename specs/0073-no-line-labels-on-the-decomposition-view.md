@@ -25,8 +25,6 @@ each other and made the tree harder to read.
   in `viewer.html`, as in spec 0035).
 - The View's saved `options.edgeLabels` value is kept as it is; it has
   no effect while the View is a decomposition view.
-- The published Viewer already draws composition edges without a label
-  (NOTATION.md, N5), so it is unchanged.
 - Every other View and the model are unchanged.
 
 ## Tests

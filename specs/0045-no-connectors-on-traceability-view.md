@@ -20,8 +20,7 @@ trace thread.
   derive, verify, stakeholder, composition and every other edge kind
   stay.
 - A traceability view is a block View whose name or id contains
-  "trace", ignoring case (`isTraceView` in `viewer.html`; the same text
-  test in `publish_viewer.html`).
+  "trace", ignoring case (`isTraceView` in `viewer.html`).
 - As on the decomposition view (spec 0035), the connectors are not added
   to the View's `hiddenEdges`, so **Unhide connections** does not bring
   them back.
@@ -31,4 +30,3 @@ trace thread.
 ## Tests
 
 - `ViewRenderingTests.test_traceability_view_draws_no_connector`
-- `ViewRenderingTests.test_published_traceability_view_draws_no_connector`

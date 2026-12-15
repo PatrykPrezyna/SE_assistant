@@ -60,7 +60,7 @@ decision.
 - **Priority:** P1
 - **Traces:** AB8. R7. REQ-STK-007.
 - **Requirements:** REQ-VIEW-009, REQ-VAL-006. Warnings that already show are REQ-VAL-002.
-- **Rationale:** Generate the three default views (`context`, `decomposition`, `interconnections`) and overwrite only those ids. The CoolSpine hand-made views are the reference: context shows the context block, its members, and their connections; decomposition shows the system and up to three levels, docs on, connectors hidden; interconnections shows connections among the system's first-level parts and omits the system block. Also show how many known constructs a file skipped, so the picture cannot look more complete than the text. This merges the earlier generated-views item and the skipped-construct count. The context-diagram activity now owns `views/context.json` for a model that runs that activity (spec 0014). A general generator must leave that file in place when the activity wrote it, and must still be able to create a context view for a model that has no context register. This item is not done. Standard mode now spells a CamelCase identifier as words (spec 0100, REQ-VIEW-059). A quoted name with a space is still dropped (BUG-059), and the published page still shows the identifier.
+- **Rationale:** Generate the three default views (`context`, `decomposition`, `interconnections`) and overwrite only those ids. The CoolSpine hand-made views are the reference: context shows the context block, its members, and their connections; decomposition shows the system and up to three levels, docs on, connectors hidden; interconnections shows connections among the system's first-level parts and omits the system block. Also show how many known constructs a file skipped, so the picture cannot look more complete than the text. This merges the earlier generated-views item and the skipped-construct count. The context-diagram activity now owns `views/context.json` for a model that runs that activity (spec 0014). A general generator must leave that file in place when the activity wrote it, and must still be able to create a context view for a model that has no context register. This item is not done. Standard mode now spells a CamelCase identifier as words (spec 0100, REQ-VIEW-059). A quoted name with a space is still dropped (BUG-059).
 
 ### FEAT-007 — Record decisions and rationale
 
@@ -80,7 +80,7 @@ decision.
 
 - **Priority:** P2
 - **Traces:** DP4, DP5, DP6. REQ-STK-013.
-- **Requirements:** traces (REQ-PARSE-004, REQ-VIEW-004) the trace counts on the Overview page (REQ-VIEW-033, REQ-VIEW-034, spec 0048), and method progress, what changed since a baseline, and the progress report (REQ-VIEW-035 to REQ-VIEW-037, spec 0049). No test-status overview.
+- **Requirements:** traces (REQ-PARSE-004, REQ-VIEW-004) the trace gaps on the Overview page (REQ-VIEW-033, REQ-VIEW-034, spec 0048), and method progress, what changed since a baseline, and the progress report (REQ-VIEW-035 to REQ-VIEW-037, spec 0049; its link is hidden for now, spec 0103). No test-status overview.
 - **Ideas noted for the Overview page**, not built: requirements that are vague or still hold a placeholder; requirement margins and budgets, once values are computed; verification results, once a test result has a place; a risk list; the people and the discipline each one owns; the linked documents in one list; deleting and renaming a baseline; a company template and diagram pictures in the progress report.
 - **Rationale:** A person responsible for the product sees requirements, models, and tests connected, across disciplines. The model does not yet hold a test or progress status.
 
@@ -95,8 +95,8 @@ decision.
 
 - **Priority:** P2
 - **Traces:** AB4. R4. REQ-STK-004.
-- **Requirements:** REQ-PROJ-004, REQ-PROJ-005 ship two smaller examples.
-- **Rationale:** The thesis evaluation still needs the start-to-finish medical-device project (SO6). The insulin pump and the Masterclass infusion pump are editable and packaged. Neither is that end-to-end example, and neither decomposes the product into mechanical, electronic, and software parts.
+- **Requirements:** None. No example ships (spec 0105).
+- **Rationale:** The thesis evaluation still needs the start-to-finish medical-device project (SO6). The two smaller packaged examples were removed (spec 0105). Neither was that end-to-end example.
 
 ### FEAT-012 — Publish a running-cost estimate
 
@@ -123,8 +123,8 @@ decision.
 
 - **Priority:** P2
 - **Traces:** AB8. R6. REQ-STK-006, REQ-STK-014.
-- **Requirements:** REQ-PUB-001, REQ-PUB-002. No wiki connector.
-- **Rationale:** Put views in the wiki (or the tool the team already opens), so diagrams stay in that place. The static published Viewer is the current step.
+- **Requirements:** none yet. No wiki connector.
+- **Rationale:** Put views in the wiki (or the tool the team already opens), so diagrams stay in that place. A link to the hosted explorer opens one view (spec 0010).
 
 ### FEAT-047 — Organisational diagram with suppliers
 
@@ -163,7 +163,7 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 - **Priority:** P1
 - **Traces:** AB1. R7. REQ-STK-007.
 - **Requirements:** REQ-ACT-002, REQ-VAL-003. Bug: BUG-062. Done part: REQ-PARSE-011, BUG-004.
-- **Rationale:** `ibd def` and `use case useDiagram` are gone. Spec 0102 made `actor def` and an unquoted hyphenated `satisfy` warn with the standard spelling. It also found that the old `perform action` block passes the pilot parser, so that block is no longer listed as a dialect. What is left is the editor's own output: decision guards after a succession, a use case with no subject, `Boolean` with no import, and unquoted hyphenated `verify` and trace references (BUG-062). The difference list is NOTATION.md and FEATURES.md, Dialect notes.
+- **Rationale:** `ibd def` and `use case useDiagram` are gone. Spec 0102 made `actor def` and an unquoted hyphenated `satisfy` warn with the standard spelling. It also found that the old `perform action` block passes the pilot parser, so that block is no longer listed as a dialect. Spec 0105 moved the editor's decision guards and added its `Boolean` import. What is left is a new use case with no subject, and unquoted hyphenated `verify` and trace references (BUG-062). The difference list is NOTATION.md and FEATURES.md, Dialect notes.
 
 ### FEAT-019 — String-aware block scanner
 
@@ -207,12 +207,26 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 - **Requirements:** REQ-VIEW-012.
 - **Rationale:** Views live beside the model. An agent that edits `.sysml` should check those views and ask whether they need an update.
 
+### FEAT-053 — Point out a model that was broken outside the explorer
+
+- **Priority:** P2
+- **Traces:** AB1, AB7. R7. REQ-STK-007, REQ-STK-010.
+- **Requirements:** none yet. Builds on REQ-VAL-001 and REQ-VAL-002.
+- **Rationale:** A team may edit the `.sysml` files in a text editor while the explorer is closed. When the explorer starts again and the parser reports errors or warnings, the assistant should open with them: which file and line, what is wrong in plain words, and a suggested fix. It changes the file only after the team agrees. Today the page shows the error banner or the warning count, and the assistant hears only about warnings its own writes add, and about nonstandard spelling. Two things to settle in the spec: the assistant has no tool that corrects arbitrary model text, and a file an activity generates needs the fix in its register too, or the next run overwrites it.
+
 ### FEAT-025 — Convention linter
 
 - **Priority:** P2
 - **Traces:** AB1. R3. REQ-STK-003.
 - **Requirements:** REQ-VAL-007.
 - **Rationale:** ARCHITECTURE.md specifies UpperCamelCase definitions, lowerCamelCase usages, and a single usage named after its definition. Stakeholder analysis checks some names. A general model has no linter.
+
+### FEAT-054 — Coach the team to good element names
+
+- **Priority:** P2
+- **Traces:** AB1, AB2. R3. REQ-STK-003.
+- **Requirements:** none yet. Related: REQ-VAL-007.
+- **Rationale:** The assistant should help the team choose a good name for every kind of element: stakeholders, needs, requirements, use cases, steps, parts, and interfaces. When a name is vague, abbreviated, misleading, or too close to another one, it says why and proposes one or two better names, and the team decides. Today the assistant is told to use UpperCamelCase plain words without abbreviations in the names it writes itself. It is not told what makes a good name for each kind of element, or to question a name the team gives. FEAT-025 checks the form of a name by rule. This item is about its meaning.
 
 ### FEAT-026 — CI for the suite and the model checks
 
@@ -382,8 +396,8 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 
 - **Priority:** P3
 - **Traces:** AB4. R4. REQ-STK-004.
-- **Requirements:** REQ-PROJ-004, REQ-PROJ-005.
-- **Rationale:** The packaged examples are the insulin pump and the Masterclass infusion pump. Cool Spine is the large reference, in its own repo. Further open models, local and hosted, are still worth running through the parser.
+- **Requirements:** REQ-PROJ-004.
+- **Rationale:** No example is packaged (spec 0105). Cool Spine is the large reference, in its own repo. Further open models, local and hosted, are still worth running through the parser.
 
 ### FEAT-037 — Have people use it
 
@@ -411,7 +425,6 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Hosted browser.** REQ-HOST-001. The extension idea is FEAT-035.
 - **Guest sign-in.** Spec 0054, REQ-HOST-014. Anyone with the URL signs in with a name, and their saves are committed under that name with no GitHub account. `GUEST_SIGN_IN=0` keeps it collaborators only.
 - **Guided activities.** Eight, from the stakeholder list to the interfaces (specs 0025, 0026 and 0042, REQ-ACTV). Further activities are FEAT-005. Adapting the development process to the project (source activity PDD6-A06) is future work; planning the project is excluded (EC2). A guided activity names its source activities directly (spec 0095).
-- **Two packaged examples.** REQ-PROJ-004, REQ-PROJ-005. The thesis end-to-end example is FEAT-011.
 - **Chat transcript and prompt save.** Spec 0015. The conversation survives a reload (REQ-ASSIST-012, REQ-ASSIST-013). Diagram edits are written without a separate Save click. Pan, zoom, and fit are kept in the browser and committed at most once per 30 seconds, with the next edit, or on leave (REQ-VIEW-014). A hosted shutdown pushes a commit that was still waiting (REQ-HOST-009).
 
 - **Request hardening.** Spec 0017. A password lock follows the file, so a locked project cannot be read from another project (REQ-HOST-010, REQ-ASSIST-015). The local server refuses another host name and a write from another site (REQ-CLI-003), and the documentation route is not a file reader (REQ-CLI-004). A chat reply cannot add an attribute to the page (REQ-ASSIST-014). Every write route rejects a bad or oversize body before writing; this was FEAT-031 and BUG-003 (REQ-CLI-002).
@@ -420,10 +433,10 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 
 - **Choosing and changing a method.** Spec 0027. The method in use is recorded per activity, its exit rules decide whether the activity is done, and a more comprehensive method extends a simpler one, so a switch keeps the artifact and adds to it. Identify stakeholders offers classify-and-rank, and Define stakeholder needs offers the five-step method of Ulrich and Eppinger, which writes primary needs and their refine links (REQ-ACTV-011 to REQ-ACTV-015). Other activities have one method each; adding a second is a methodology decision.
 - **A live run of the seven activities.** Spec 0029, with `docs/examples/vaccine-carrier-test-example.md`. Seven defects found and fixed, including claims of writes that did not happen (REQ-ASSIST-021) and a scenario without a view (REQ-ACTV-016).
-- **Views in activity order.** Spec 0030. The view list, the API listing, and the published viewer follow the order the guided activities make their views, then the team's own views in creation order, instead of the alphabet (REQ-VIEW-015).
+- **Views in activity order.** Spec 0030. The view list and the API listing follow the order the guided activities make their views, then the team's own views in creation order, instead of the alphabet (REQ-VIEW-015).
 - **Editing the Stakeholders view.** Spec 0037. The Stakeholders view adds a stakeholder or a need, connects a need to another stakeholder, and deletes a connection, through the register so the next run keeps the change (REQ-ACTV-017, REQ-ACTV-018). Renaming and deleting stakeholders or needs from the diagram is not offered yet.
 - **Standard and Expert mode.** Spec 0044. The page opens in Standard mode, which edits (drag, the edit bars, the right-click menu, Chat, Undo/Redo); the Expert button adds the tree, Display, More, Save, Revert, and new view (REQ-VIEW-003, REQ-VIEW-025). Renaming, documenting, and deleting any element is FEAT-046.
-- **Interface polish.** Spec 0046. One look for the controls with hover and focus states, a zoom readout and zoom limits, keys for zoom, fit and delete with a key list, toasts in place of status flashes, the page's own confirm dialog instead of the browser's, an Open Chat button on an empty project, and the detail sheet as a card in a wide window (REQ-VIEW-027 to REQ-VIEW-031). The published Viewer keeps its own style.
+- **Interface polish.** Spec 0046. One look for the controls with hover and focus states, a zoom readout and zoom limits, keys for zoom, fit and delete with a key list, toasts in place of status flashes, the page's own confirm dialog instead of the browser's, an Open Chat button on an empty project, and the detail sheet as a card in a wide window (REQ-VIEW-027 to REQ-VIEW-031).
 - **Standard mode on every open.** Spec 0047. The page always opens in Standard mode; Expert is a choice for the open page and is no longer saved in `layout.json` (REQ-VIEW-032).
 - **Project overview.** Spec 0048. A project opens on an Overview page: the views, the product picture and description, trace counts from the model, the connected models with what a connector last reported, and what needs attention (REQ-VIEW-033, REQ-VIEW-034, REQ-LINK-002). The CAD connector is still FEAT-003.
 - **Progress on the overview.** Spec 0049. Method progress, what changed since the last visit or a baseline, the history of each connected model's synchronizations, and a progress report as a PowerPoint file (REQ-VIEW-035, REQ-VIEW-036, REQ-VIEW-037, REQ-LINK-003).
@@ -433,6 +446,9 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Examples in the Projects menu.** Spec 0053. The **Example** button is gone; the **Projects** menu lists the examples under their own heading and is placed inside the window each time it opens (REQ-PROJ-009).
 - **What changed, in context and in full.** Spec 0070. Each row of the Overview's "What changed" list says where the element sits or which links it gained and lost, and "and N more" opens the whole list (REQ-VIEW-036).
 - **What changed since I last opened the project.** Spec 0102. One sentence above that list, from the same diff, since this person's last open in this browser or since the baseline on screen (REQ-VIEW-060). This was FEAT-001. A view-only reader still sees it; the edit lease is spec 0101.
+- **Less on the screen.** Spec 0103. The header warns only when a save failed, Help replaces Copy link and the key list, the chat says which guided activity it is in, and the Overview has no facts line, tiles or button to the last view. The progress report link is hidden for now (REQ-VIEW-061, REQ-VIEW-062, REQ-ASSIST-030).
+- **A shorter Overview, opening message and use-case bar.** Spec 0106. The chat opens an unfinished activity with the first open point and the count, finished activities fold into one line, what needs attention moves up, connected models show once there is one, and the use-case bar is three buttons (REQ-VIEW-063, REQ-VIEW-064).
+- **No published page.** Spec 0107. `--publish` and its static site are gone; the hosted explorer is how the team reads the model in a browser (REQ-HOST-001, REQ-PUB-001 and REQ-PUB-002 withdrawn).
 - **The model keeps what the team agreed.** Specs 0098 and 0099. A deferred need's reason is a comment in the SysML and the requirements table shows it (REQ-SYSREQ-006, REQ-VIEW-056). Verification, the success criterion, the rationale and the other specification fields are attributes on the requirement (REQ-SYSREQ-007). What changed matches an element with a short id by that id and names the fields that moved (REQ-VIEW-057). A requirement still traces to one need.
 - **No relationships in the doc text.** Spec 0071. A generated stakeholder or need description no longer repeats the category, the stakeholder, or the primary need that the model holds as relationships (REQ-ASSIST-026).
 - **Exploratory test fixes.** Spec 0041. Activity deletes keep the lane and a new lane defines its person once (REQ-ACT-006); the bars and the warnings banner stay clear of the tree (REQ-VIEW-021); dialogs keep what was typed and show why a value is refused (REQ-VIEW-022); views open in sight and new elements land on screen (REQ-VIEW-023, REQ-CTX-009); the detail sheet follows the stakeholder-to-requirement thread (REQ-VIEW-024). Still open from that test: the example no longer matches its tests (BUG-041), a regenerated view is saved over by the explorer's copy (BUG-042), the tree crowds a phone with Edit on, a context name is made an identifier without saying so, and Delete view removes a view a method owns.

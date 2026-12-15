@@ -68,8 +68,7 @@ Four things a reviewer of the thesis hits in the explorer:
   written. Expert mode shows the identifier. The same words are used
   on the diagram, in the requirements table, on the detail card, on
   the card's links, and in What changed. The element tree keeps the
-  identifier. The edit dialog still writes the identifier. The
-  published page still shows the identifier.
+  identifier. The edit dialog still writes the identifier.
 - **Stable file and package names.** A new project is `Project.sysml`
   (`package Project`) and `ProjectContext.sysml`
   (`package ProjectContext`), whatever the display name is. The context
@@ -92,4 +91,3 @@ Four things a reviewer of the thesis hits in the explorer:
   `part def 'Hub motor'` or `requirement <'REQ-1'> 'Motor cuts off'`
   matches neither declaration and is dropped with no warning
   (BUG-059). The file keeps UpperCamelCase identifiers.
-- The published viewer's labels.

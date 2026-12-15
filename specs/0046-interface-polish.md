@@ -112,8 +112,6 @@ are unchanged.
 
 ## Out of scope
 
-- The published Viewer (`publish_viewer.html`) keeps its own style. Its
-  **Fit** label had the same size defect and is fixed with it.
 - A dark theme.
 - New editing commands (FEAT-046).
 

@@ -150,7 +150,6 @@ history entry. Undo posts `restore_files`, which is spec 0003.
 - No change to project naming, the Projects menu, or quick-add.
 - Item-flow arrows are not insertion points.
 - Reorder does not try to repair a branch. It refuses.
-- The published phone viewer is unchanged.
 
 ## Risks
 

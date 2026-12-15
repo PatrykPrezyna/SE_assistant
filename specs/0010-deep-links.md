@@ -5,10 +5,7 @@
 
 Depends on spec 0004 (projects) and spec 0007 (the Cool Spine lock).
 Spec 0095 removed that lock; a deep link to a locked project now means
-any project whose `PROJECT_PASSWORD_<ID>` is set. The
-published viewer already puts the open view in the query string
-(`publish_viewer.html`, `?v=` and `?e=`). This spec does the same job for
-the main explorer.
+any project whose `PROJECT_PASSWORD_<ID>` is set.
 
 Spec 0011 uses this same rule for every password-locked project: a deep
 link does not bind it, and does not return its files, until that
@@ -31,9 +28,8 @@ never skips sign-in.
 
 The query string is the simplest option that the server can see.
 
-- `publish_viewer.html` already reads `URLSearchParams(location.search)`
-  and writes it back with `history.pushState` / `replaceState`. The
-  explorer uses that same pair of calls.
+- The page reads it with `URLSearchParams(location.search)` and writes
+  it back with `history.pushState` / `replaceState`.
 - The browser sends the query on the first request. The server can bind
   the project before any model bytes are written, including when the
   cookie still names a different project. A hash is not sent to the

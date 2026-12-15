@@ -23,9 +23,6 @@ system-explorer <folder> [--port 8199] [--no-open]
 - `--check` — run only the validation: print every warning (see
   **Validation**) and exit nonzero if there are any, usable as a
   pre-commit/CI gate.
-- `--publish <outdir>` — write a static view-only **Viewer** site into
-  `<outdir>` and exit (see **Published Viewer**). Combined with `--check`,
-  the site is written only when validation reports no warnings.
 - `--review-email <address>` — show the **Review** form of the expert
   review; its answers are e-mailed to `<address>` (see **Expert review
   form**). The default is the `REVIEW_EMAIL` environment variable, else
@@ -34,7 +31,7 @@ system-explorer <folder> [--port 8199] [--no-open]
   folder with no `.sysml` files does this even without the flag. Starting
   a workspace creates nothing: the newest project opens, and with none
   yet the page offers **New project**.
-  `--check`, `--print`, and `--publish` never create a project; they still
+  `--check` and `--print` never create a project; they still
   read the `.sysml` files directly in `<folder>`.
 
 Each View is saved to `<folder>/views/<id>.json` (including activity
@@ -52,7 +49,9 @@ validation parsers*):
 
 - `python -m system_explorer.official_check <folder>` — the OMG pilot
   implementation (reference parser) via its Jupyter kernel; must run under
-  the python of the conda env that has the kernel.
+  the python of the conda env that has the kernel. The folder is checked
+  as one unit, so files may refer to each other in any order, and each
+  message names its file and the line in that file (REQ-VAL-009).
 - `python -m system_explorer.jamied_check <folder-or-file>` — the JamieD
   `sysml-v2-lsp` community parser; needs Node.js and the VS Code/Cursor
   extension.
@@ -243,9 +242,10 @@ written.
 
 Nothing in the tool writes `actor def` or an unquoted hyphenated
 reference, and the explorer never rewrites a model on its own. The
-activity editor still writes two things the pilot parser rejects: decision
-guards after a succession, and a use case with actors and no subject
-(BUG-062).
+activity editor still writes one thing the pilot parser rejects: a new use
+case with actors and no subject (BUG-062). It writes the guards of a
+decision right after its `decide`, and reads them there and after the
+succession that leads to the decision (spec 0105).
 
 `#refinement dependency`, `#derivation connection`, and
 `#trace dependency` are parsed and drawn (REQ-PARSE-015). A
@@ -309,23 +309,21 @@ diagnostics use the validators listed under CLI above.
   are CSS custom properties on `:root`. Every button has a hover state
   and, on keyboard focus, a focus ring. A dialog's confirming button and
   **Chat** are drawn as the primary action; a confirm that deletes is
-  red. The save status is a pill with a dot (green saved, blue saving,
-  amber unsaved, red error). An element gets a heavier outline under the
+  red. The save warning is a red pill with a dot. An element gets a heavier outline under the
   pointer, and a selected element or connection a soft halo; activity
   steps and decisions show the selection too. The canvas is a dot grid
   that pans and zooms with the diagram.
 - **Keys** (spec 0046), outside a text field and with no dialog open:
   `+` or `=` zooms in, `-` zooms out, `0` fits the whole diagram, `1`
-  sets 100 %, `?` lists the keys, and `Delete` or `Backspace` deletes
+  sets 100 %, `?` opens Help (on the Overview too), and `Delete` or `Backspace` deletes
   the selected activity step or the selected stakeholder connection (the
   same as the bar's **Delete** and **Delete connection**; nothing
-  happens when neither is selected). The **?** button on the zoom bar
-  opens the same list, with the mouse gestures. `Esc` clears the
+  happens when neither is selected). `Esc` clears the
   selection and also closes an open header menu and a **Connect** that
   is waiting for its second click.
-- **Messages** (spec 0046). A short message ("Link copied", "Changes
+- **Messages** (spec 0046). A short message ("Baseline set", "Changes
   reverted") is a toast at the bottom of the diagram for about two and a
-  half seconds; the save status keeps its own word. **Revert**, **Delete
+  half seconds; the save warning is left alone. **Revert**, **Delete
   view** and the chat's **New conversation** ask in the page's own
   dialog, because some embedded browsers block the browser's `confirm()`
   and answer "no". Cancel, Esc and a click outside mean no; Enter
@@ -367,9 +365,16 @@ diagnostics use the validators listed under CLI above.
   a write that is still waiting, including a camera change (`fetch` with
   `keepalive`). Closing a page that still has a diagram edit warns.
   Switching project or view saves first.
-  The toolbar status stays visible: **Saving…** while a write is in
-  flight, **All changes saved** when it landed, **Error** when it did not,
-  and **Unsaved** until a diagram write starts.
+  The header says nothing while saving works. When a save fails it shows
+  **Changes not saved** in red until a save lands (`#status`, spec 0103);
+  Ctrl+S tries again. An edit the server refuses says why where it was
+  made and does not show the warning.
+- **Help** (`#helpBtn`, spec 0103), in the header, opens a popup with what
+  each function does, how to share a view, and the keys and mouse
+  gestures. The numbered picture of the page is at the top
+  (`/user-interface.png`, the one the README shows), and each row carries
+  its number. **Save version** and **Review** are listed where their button
+  is shown.
 - **Undo** and **Redo** sit on the toolbar as the icon buttons ↶ and ↷,
   named Undo and Redo for screen readers (also Ctrl+Z and Ctrl+Shift+Z,
   or Command on a Mac). One step is one edit: a move, a membership change,
@@ -392,7 +397,7 @@ diagnostics use the validators listed under CLI above.
   command: once a View is arranged by hand, the saved positions are the
   authored content, and a single click that throws them all away is a
   bigger foot-gun than it is a convenience
-- **+**, **−**, and **Fit** sit on the diagram, as on the published Viewer.
+- **+**, **−**, and **Fit** sit on the diagram.
   **+** and **−** zoom around the center of the diagram that is still
   visible; **Fit** zooms to the whole diagram, in the part of the canvas
   that neither the tree, the zoom buttons nor the open chat covers, swimlanes
@@ -433,7 +438,7 @@ diagnostics use the validators listed under CLI above.
   - **package paths** — show the package line under the name (off by default)
   - **docs on node** — show `doc` body text in a compartment (on by default;
     documentation *links* still use the 📄 marker / context menu)
-- The page chrome matches the published Viewer: a white header, the view
+- The page chrome is a white header, the view
   name (in the views panel, which is not repeated as a heading), a light
   grid on the canvas, and the same zoom buttons. It carries no app title
   and no version label. The *browser tab* title still tracks the active
@@ -517,7 +522,7 @@ diagnostics use the validators listed under CLI above.
 - parse errors are shown in a banner instead of a broken page
 - A **legend** (bottom-left) explains the arrow styles for edge kinds
   currently visible. Human-friendly labels: specialization → **kind of**,
-  typing → **is a** (model edge kinds unchanged; [NOTATION.md](NOTATION.md)
+  composition → **consists of**, typing → **is a** (model edge kinds unchanged; [NOTATION.md](NOTATION.md)
   N6). Satisfy edges are drawn dark yellow so they stay distinguishable
   from typing without labels. **Derive** edges (a derivation dependency)
   are a brown dashed line labeled "derives from"; **refine** edges are a
@@ -533,7 +538,7 @@ diagnostics use the validators listed under CLI above.
   labels are off.
 - The graphical deviations from textbook SysML are the notation profile in
   [NOTATION.md](NOTATION.md). That file is normative for how the Explorer
-  and the published Viewer draw; this page describes behavior and points
+  draws; this page describes behavior and points
   at the rule ids.
 
 ## Standard and Expert mode (`viewer.html`, specs 0044 and 0047)
@@ -553,9 +558,9 @@ switches back.
   Stakeholders-view bar; the right-click menu (open activity, rename,
   change description, documentation link, delete a
   stakeholder connection, remove an empty stakeholder lane); the interview quick-add bar on a use-case
-  view; **Chat**; the views panel, **Copy link**, **Projects** (which
-  also lists the examples), and renaming the project; **Undo** / **Redo** and the
-  save-status word (writes are automatic); pan, zoom, **+** / **−** /
+  view; **Chat**; the views panel, **Help**, **Projects** (which
+  also lists the examples), and renaming the project; **Undo** / **Redo**
+  (writes are automatic); pan, zoom, **+** / **−** /
   **Fit**, and the detail sheet.
 - **What Expert mode adds.** Controls marked `expert-only` and hidden by
   `body:not(.expert) .expert-only`: **Tree**, the **+** new-View button,
@@ -591,7 +596,7 @@ switches back.
   one-sentence summary above that list. The
   element tree and the edit dialog keep the identifier, and the file
   stays UpperCamelCase (a quoted name with a space is dropped; see
-  BUG-059). The published page still shows the identifier.
+  BUG-059).
 
 ## Views panel and header (`viewer.html`, spec 0050)
 
@@ -616,10 +621,11 @@ switches back.
 - **No view dropdown.** The header dropdown is gone; the panel is the
   one list of views.
 - **Header order.** From the left: the project name, **Projects**,
-  **Copy link**, undo, redo, the save status, in Expert
+  undo, redo, the save warning when a save failed, in Expert
   mode **Tree**, **+**, **Save**, **Revert**, **Display** and **More**,
-  and the warnings button when there are warnings. **Chat** and
-  **Expert** are alone on the right.
+  and the warnings button when there are warnings. **Help**,
+  **Chat** and **Expert** are on the right, after **Save version** and
+  **Review** where those are on.
 
 ## Project overview (`viewer.html`, `overview.py`, `report_pptx.py`, specs 0048 and 0049)
 
@@ -632,17 +638,15 @@ same product are.
   and **Revert** keep their place. **Overview** at the top of the
   panel on the left (`#overviewBtn`, `aria-pressed`) opens it, and
   picking a view in that panel leaves it (spec 0050). While it is open
-  the address has no `view`, so **Copy link** copies a link to the
+  the address has no `view`, so the address is a link to the
   overview, and Back and Forward move between the overview and the
   views. The page covers the canvas (`body.overview-open` hides the
   legend, the zoom bar, the edit bars, the tree and the detail sheet),
   and the plain keys of spec 0046 do nothing.
 - **Views** are in the panel on the left, as on every page (spec
-  0050). **Open <the view that was open last>** in the product card
-  goes back to that view.
-- **The product**: a picture or logo, the project name, a short
-  description, and facts (the system part def, elements, views, model
-  files, when the model text last changed). Where the project has a
+  0050). The one that was open last keeps a quiet mark.
+- **The product**: a picture or logo, the project name, and a short
+  description. Where the project has a
   system part def (spec 0063), the description is that def's doc:
   **Add a description** / **Edit description** writes `doc /* … */`
   into it in the project's package file (`Project.sysml` for a new
@@ -658,12 +662,18 @@ same product are.
   file's content). With no picture a read-only project shows its
   initials. An SVG file is refused (opened on its own address it can run
   script).
-- **Status tiles**, counted from the model on every read with the
+- **Status counts** are taken from the model on every read with the
   groups of the Traceability view: stakeholders with a need, needs with
   a requirement derived from them, requirements satisfied by an element,
-  requirements verified, and the number of model warnings. A tile opens
-  the Traceability view.
-- **Connected models**: one card per discipline-specific model of the
+  and requirements verified. The page has no tiles for them (spec 0103):
+  it lists each gap, and the model warnings, under **Needs attention**,
+  and the counts that moved under **What changed**.
+- **Order** (spec 0106): the product, method progress, **Needs
+  attention**, **What changed**, **Connected models**.
+- **Connected models** is shown once a model is connected. Before that the
+  page ends with two small buttons (`#ovConnFoot`): **+ Add connected
+  model** where the project can be edited, and **Open in VS Code** where
+  the folder is on this machine. The section has one card per discipline-specific model of the
   product (code, CAD, electronics, simulation), with its name, tool,
   discipline, and a link that opens it in its tool. **Add connected
   model**, **Edit** and **Remove** change what a person typed. The
@@ -706,7 +716,9 @@ same product are.
   activity that is not done has the highlighted button
   (`ovContinueBtn`). The optional additions come under **Optional
   additions**, marked Optional until started, and are not counted in
-  "N of 7 activities done". The last row, **Just chat**, opens the chat
+  "N of 8 activities done". Two or more finished activities fold into that
+  one line (`#ovMethodDone`, spec 0106); a click opens it, and it stays
+  open while the page is open. The last row, **Just chat**, opens the chat
   with the cursor in the input box for anything outside the activities
   (`ovFreeChatBtn`); it sends nothing. An activity that fills a view
   opens it from its name. The section is absent where the assistant
@@ -775,7 +787,9 @@ same product are.
   seven-character id, the message (`message` in the report, or
   "Synchronized"), and how, how many artifacts, and when. The newest 50
   are kept. The card's state is what the newest report said.
-- **Progress report (PowerPoint)** (spec 0049): downloads a six-slide
+- **Progress report (PowerPoint)** (spec 0049). The link is hidden for now
+  (spec 0103, `SHOW_PROGRESS_REPORT` in `viewer.html`);
+  `GET /api/overview/report.pptx` still answers. It downloads a six-slide
   deck (title, the trace now and at the baseline, what changed, method
   progress, the connected models with their reports in the period, what
   needs attention) against the baseline picked in the list, or the
@@ -791,8 +805,9 @@ same product are.
 A project opens on its Overview page (above) unless the link names a
 view. The views panel on the left lists every View and
 switches to the one you pick (spec 0050). It stays
-available in both modes. **Copy link**, in the header, copies
-`/?project=<id>&view=<view-id>` for what is open. The address gains
+available in both modes. The address is
+`/?project=<id>&view=<view-id>` for what is open, so copying it from the
+browser is how a view is shared (spec 0103). The address gains
 `?project=<id>` as soon as the open project's id is known: while the
 model is still loading, after a parse error, and right after **New
 project**, before the page reloads that project (spec 0100). A `view`
@@ -817,8 +832,7 @@ not let you drop a member from a View, and the element tree is read-only
   order the guided activities make them (Stakeholders, Context, the
   use-case activity views, System requirements, Decomposition,
   Interconnections), then the team's own Views in the order they were
-  created; not alphabetically (spec 0030). **Copy link** in the header
-  copies the address of the open project and view. In Expert mode the
+  created; not alphabetically (spec 0030). In Expert mode the
   header has **+**
   (asks for a name in a dialog, creates it empty, and switches to it).
   **Rename** / **Delete** live under **More ▾** (confirmation on delete;
@@ -831,7 +845,7 @@ not let you drop a member from a View, and the element tree is read-only
   View any more. Every View you create by hand starts empty (and shows
   the empty-view hint until you add members).
 - **Traceability view.** The explorer, not the team, keeps its members:
-  each time it is read (the view, the view list's count, `--publish`)
+  each time it is read (the view, the view list's count)
   they are worked out from the current model, in five columns from left
   to right:
   1. **Stakeholders**: what a need names with `stakeholder`, and every
@@ -1021,7 +1035,9 @@ chat or the register.
   (the owning def's id, or `<owner>::sub::<step>` for a sub-activity).
   Positions and pan/zoom are stored on that View like any other. If none
   exists yet, the explorer creates one named **Activity — &lt;owner&gt;**
-  on startup, including for a use case that has no steps yet.
+  on startup, including for a use case that has no steps yet. The Views
+  list leaves the prefix out, because the row says **Activity**, and shows
+  the name in words in Standard mode (`navViewName`, spec 0106).
 - The canvas is a swimlane diagram. Each stakeholder is a **vertical
   column** labeled with their type (Nurse, not the role name `nurse`).
   Succession goes **downward** on orthogonal arrows. Steps are rounded
@@ -1056,7 +1072,7 @@ chat or the register.
   **Saved**, or **Error**). **Undo** restores the `.sysml` text from
   before that edit, including a direct edit (rename, lane move, reorder,
   or insert). The interview quick-add bar stays off this view, so
-  its Stakeholder / Use case / Connect rows are not a second copy of
+  **Add stakeholder**, **Add use case** and **Connect actor** are not a second copy of
   **Add stakeholder**, **New activity**, and **Connect**.
   Deleting the only step in a lane keeps the lane, as an actor with no
   step, in its place. A step in a lane for someone the model does not
@@ -1210,8 +1226,9 @@ not shown in the viewer UI; `GET /api/model` reports it as
   A write that would add parser warnings is rolled back. On success the
   same save path as a view save runs: the file is written locally, and in
   hosted mode it is committed and pushed as the signed-in user. The
-  quick-add bar (name, optional description, and a stakeholder / use-case
-  pick list with **Connect**) is shown on a view whose name or id contains
+  quick-add bar (**Add stakeholder**, **Add use case**, **Connect actor**;
+  each opens a small form, spec 0106, and the last starts with the selected
+  stakeholder or use case) is shown on a view whose name or id contains
   "use case", and hidden on context views, activity views, and everywhere
   else. New elements are added to the open view.
 - `GET /api/doc?path=` — a linked documentation file. Locally it serves a
@@ -1237,63 +1254,6 @@ is not JSON is 400. `POST /api/layout`, `POST /api/views`, and
 body over 32 MB is 413 and is not read. The check runs before any write,
 so a refused request does not copy a packaged example into a project.
 
-## Published Viewer (`publish.py`, `publish_viewer.html`, REQ-PUB)
-
-`system-explorer <folder> --publish <outdir>` writes a static site that
-shows the prepared block Views and nothing else. It is the phone page: view
-only, no dragging, no saving, no element tree. Activity Views (`kind:
-"activity"`) are skipped and counted on stdout. The Explorer remains the
-tool that creates Views and positions.
-
-`<outdir>` contents:
-
-- `index.html` — `publish_viewer.html` with the model, Views, and
-  documentation links embedded so the page renders without a server
-- `model.json` — the same parsed model the Explorer serves, plus
-  `explorerVersion` and `file`
-- `views.json` — `{views: [{id, name, description, elements, nodes,
-  hiddenEdges}]}` for every block View, in the Explorer's View order
-  (spec 0030). Invalid JSON
-  and ids that are not slugs are skipped
-- `docs.json` — `{links, omitted}`. `links` maps an element id to an
-  `http(s)` URL or to `files/<path>` inside the site. `omitted` lists
-  documentation links that were not published
-- `files/` — copies of linked files that resolve inside the model folder.
-  A path that escapes the folder, or that is not a file, is omitted. The
-  `files/` directory is replaced on every publish
-
-On the page, the home screen lists those Views. Opening one draws its
-members at the saved positions (elements with no saved position stack in a
-column underneath). The whole View is then shifted so its top-left
-sits on the page; relative placement is unchanged. A single usage of a part def is hidden when that def is
-also on the View, matching the Explorer. Nodes follow the Explorer's
-default notation ([NOTATION.md](NOTATION.md)): the name only, attribute and
-parts compartments on, no package line and no doc body, edge labels off
-except connector labels and flow guards. A legend names the visible edge
-kinds (**kind of**, **is a**, and the rest). Satisfy edges are dark yellow.
-A documentation link shows the marker on the node. Edges between visible members are
-drawn, except hidden edges and the type-level edges the Explorer already
-suppresses when the usage nodes are on the diagram. A tap opens a panel
-with the element's `doc` text, an **Open documentation** link when one was
-published, **Requirements** (every element it `satisfy`s, with that
-requirement's `doc`), and **Satisfied by** when the element is itself a
-requirement. The panel covers at most the bottom half of the screen and
-scrolls inside that half, so the rest of the diagram stays visible. A drag
-on the diagram pans it while the panel stays open; a pinch zooms even when
-the fingers start on the panel. **+** and **−** stay above the panel and
-zoom the visible part of the diagram. Positions cannot be changed.
-`?v=<view id>&e=<element id>` opens that View and panel directly.
-
-The diagram opens fitted to the screen, including a phone, so the whole View
-is visible without scrolling the page. **+**, **−**, and **Fit** zoom around
-the center of the diagram that is still visible; **Fit** returns to the
-whole View. A pinch does the same, the mouse wheel zooms toward the pointer,
-and a drag pans once the View is zoomed in. The page itself does not scroll
-or browser-zoom.
-
-With `--check`, warnings are printed and the site is not written when there
-are any.
-
 ## Projects (REQ-PROJ)
 
 A workspace holds many models. Hosted mode is always a workspace.
@@ -1303,9 +1263,8 @@ already has `.sysml` files still opens that folder as the one model.
 
 - **Name.** The toolbar and the Projects menu show the `name` field in
   `project.json`. The folder id stays put, and the SysML packages are not
-  rewritten: a new project stays `package Project`, and the insulin
-  pump stays `InsulinPump*`, because those names are imported across files
-  and stored in views. See [specs/0005-project-naming.md](specs/0005-project-naming.md)
+  rewritten: a new project stays `package Project`, because those names
+  are imported across files and stored in views. See [specs/0005-project-naming.md](specs/0005-project-naming.md)
   and spec 0100.
   A name must not be empty or only whitespace, and it is at most 80
   characters.
@@ -1379,31 +1338,24 @@ already has `.sysml` files still opens that folder as the one model.
   new `last`). In hosted mode that write is committed as
   `<name> opened the project`. `GET /api/projects` lists `people` with
   each saved project. The Projects menu and the project list show
-  "Opened by <name> · <date time>" under the project, and the Overview
-  adds "opened by <name> <when>" to its facts. The name is not a
+  "Opened by <name> · <date time>" under the project. The name is not a
   sign-in, and an example records nothing
   (`{"recorded": false}`).
 - **The workspace root is not a project.** `.sysml` files that sit in
   the workspace root are not listed. `system-explorer <folder>` still
   opens a single model when that folder itself contains `.sysml` and
   `--workspace` is not set.
-- **Examples.** The **Projects** menu lists the packaged examples after
-  the saved projects, under the heading **Examples**. There is no
-  separate Example button (spec 0053). **Insulin pump** is
-  the model in `system_explorer/examples/insulin-pump/`. **Infusion pump
-  (SysML v2 Masterclass)** is the model in
-  `system_explorer/examples/infusion-pump/`. The package copy is never
-  modified. In a workspace the first save or other write copies the open
-  example to a new project (the insulin pump is named **Insulin Pump
-  Example**; the Masterclass model keeps its example name) and continues
-  there. The response includes `switchedProject` with the new id, and the
-  page reads the copy in place with an empty undo history so example
-  steps are not replayed in the copy. The address is updated to the
-  copy's id. Without a workspace the example is read-only.
+- **Examples.** No example model ships with the package (spec 0105), so
+  the **Projects** menu and the project list show no **Examples** heading.
+  The mechanism is kept: an example listed in `projects.bundled_examples()`
+  is read-only, is listed after the saved projects under that heading, and
+  in a workspace the first save or other write copies it to a new project
+  and continues there. The response includes `switchedProject` with the new
+  id, and the page reads the copy in place with an empty undo history.
 - **One toolbar.** From the left: the project name (a button;
-  click it to rename), **Projects**, **Copy link**, **Undo**, **Redo**,
-  and the save-status word; Review (when on, spec 0081), Chat and Expert
-  are on the right. **Save** is
+  click it to rename), **Projects**, **Undo**, **Redo**,
+  and the save warning when a save failed; Review (when on, spec 0081),
+  Help, Chat and Expert are on the right. **Save** is
   an Expert-mode control.
 - **The Projects menu stays in the window.** It opens under its button,
   to the right. Each time it opens it is placed so that all of it is
@@ -1417,10 +1369,9 @@ already has `.sysml` files still opens that folder as the one model.
   or over-long name is a 400 and creates nothing. `POST /api/projects/rename`
   with `{"name"}` renames the open project (403 when that project is
   read-only). `POST /api/projects/open` with `{"id"}` switches.
-  `POST /api/projects/example` opens an example. The body may be
-  `{"id": "infusion"}`; omit `id` for the insulin pump (`example`).
-  The ids `example` and `infusion` are the packages. Neither is a
-  directory name under `projects/`.
+  `POST /api/projects/example` with `{"id"}` opens a listed example, and
+  is a 404 when there is none. The ids `example` and `infusion` are
+  reserved. Neither is a directory name under `projects/`.
 - **Project passwords** (REQ-HOST-004, REQ-HOST-007). In hosted mode a
   project is locked by `PROJECT_PASSWORD_<ID>`, where `<ID>` is the
   project id in uppercase and hyphens are underscores (`ward-cooling`
@@ -1466,42 +1417,15 @@ already has `.sysml` files still opens that folder as the one model.
   A folder already under `projects/` is left as it is. Local mode does
   not create one either.
 
-The Masterclass infusion pump is one package, `InfusionPumpExample`:
-the pump, the patient, and the clinician; the use case
-`InfuseMedicationUC` (subject and two actors); and the state machine
-`infusionBehavior` (Infusing, LowPowerHandling, Completed) with
-accept-transitions. An untyped `use case Name { }` is read as a use
-case. Nested `state` blocks become state nodes, `entry action` lines
-show as attributes, and `transition … accept … then …` is a transition
-edge labeled with the event. The initial
-`transition Actions::Action::start then Infusing` is not drawn
-(REQ-PARSE-014). A self-transition
-(`Infusing accept evStartInfusion then Infusing`) is drawn as a loop
-(REQ-PARSE-010). Also left out of the diagram, with no warning:
-`assert` / `assume` / `require`
-constraint bodies, `public import` of `ScalarValues` and `SI`, and the
-trailing `view 'Infusion Pump UC View'`. A part-based `perform`
-other than the swimlane spelling is not parsed (REQ-PARSE-016). The book
-trace forms are parsed when a model writes them (REQ-PARSE-015); this
-file does not use them.
-The curated views are Context,
-Infuse medication, and Infusion behavior. The example passes
-`system-explorer --check` (REQ-PROJ-005).
-
-The insulin pump is a small medical device: stakeholders are `part def`s
-in the context file (Patient, Caregiver, Endocrinologist, Regulator for
-the FDA, Manufacturer); stakeholder needs and the requirements derived from them
-use `satisfy`; one verification uses `verify`; three use cases (Deliver
-Basal Insulin, Deliver Bolus, Handle Occlusion Alarm) name actors with
-`actor` / `subject`. Handle Occlusion Alarm is written as standard SysML v2,
-the same spelling as the swimlane view: the use case owns the `action`
-steps, each actor says `perform 'Step';`, `first` / `then` gives the order,
-and one `decide` with `if` / `else` joins again at a `merge`. The
-**Occlusion alarm** view is an activity view of that use case, so the
-swimlane view draws the pump, the patient, and the caregiver. The
-example does not use the `perform action { … }` dialect. A requirement
-that comes from a need satisfies that need. A derive edge is drawn for
-a `#derivation dependency` (REQ-PARSE-004).
+A state machine is read from a use case: an untyped `use case Name { }` is a
+use case, nested `state` blocks become state nodes, `entry action` lines
+show as attributes, and `transition … accept … then …` is a transition edge
+labeled with the event. An initial `transition Actions::Action::start then X`
+is not drawn (REQ-PARSE-014). A self-transition is drawn as a loop
+(REQ-PARSE-010). Also left out of the diagram, with no warning: `assert` /
+`assume` / `require` constraint bodies, `public import` of a library, and a
+trailing `view 'Name'`. A part-based `perform` other than the swimlane
+spelling is not parsed (REQ-PARSE-016).
 
 ## Expert review form (`viewer.html`, `review.py`, spec 0081, REQ-VIEW-051)
 
@@ -2386,6 +2310,15 @@ the open page only (spec 0052). When the assistant is not configured (missing
 `ASSISTANT_BASE_URL` or `ASSISTANT_MODEL`), the panel displays a clear
 message and the explorer continues to work normally.
 
+**What the conversation is about (REQ-ASSIST-030, spec 0103).** The line
+above the messages reads **Guided activity: <name>** or **Free
+conversation**. It starts on the activity the opening message continues or
+offers. It follows the activity the team starts from the Overview, from a
+move-on chip or by name, and the activity a turn writes to. **Just chat**
+on the Overview makes it free. It is stored with the transcript
+(`activity`), and hidden while the chat cannot be used. It does not change
+what the assistant is told.
+
 **Settings locally (REQ-ASSIST-020).** `system-explorer <folder>` reads the
 `ASSISTANT_*` settings from the environment, then from a `.env` file in
 the current directory or the tool's repo root (the current directory's
@@ -2395,7 +2328,9 @@ prints `SE assistant enabled: <base url> model <model>` when the chat is
 available.
 
 **Routes.** `GET /api/session` returns the opening message, configuration
-status, the model folder, and (in hosted mode) the signed-in login.
+status, the model folder, `activity` (the guided activity the opening
+message is about, or `""`), and (in hosted mode) the signed-in login.
+`POST /api/chat` returns `activity` too, for the turn.
 `POST /api/chat` takes `{"messages": [{"role", "content"}]}` of user and
 assistant turns and returns the updated transcript plus short notes for
 tools that ran. The panel sends at most the last 40 of those turns. A
@@ -2509,6 +2444,12 @@ OpenAI-compatible `/chat/completions` JSON body. `ASSISTANT_AUTH=bearer`
 The key is never written to the page, transcript, or model files. Set
 `ASSISTANT_BASE_URL`, `ASSISTANT_API_KEY`, and `ASSISTANT_MODEL` to enable
 the assistant; leave them unset to run the explorer without AI features.
+
+**An open activity** (spec 0106) is continued in a few sentences: which
+activity, how many points of its exit rules are open, the first one, and a
+question whether to start there. The full state goes to the assistant with
+every turn, so it can list the rest. Test:
+`test_an_open_activity_names_one_point_and_the_count`.
 
 **First message.** A model folder with no activity state starts with the
 fixed greeting: a new project starts with the stakeholders. The two

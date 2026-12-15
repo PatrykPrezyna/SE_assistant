@@ -1,0 +1,52 @@
+# Written by the SE assistant after the team confirmed the list.
+system: DayCareVacuumCleaner
+purpose: An autonomous robotic system designed to clean day care classroom environments efficiently, detect and segregate small objects, identify safety hazards and equipment defects, and provide facility managers with comprehensive environmental monitoring and compliance documentation.
+entities:
+  - name: CleaningPersonnel
+    kind: person
+    interaction: Initiates cleaning cycles, monitors operation, retrieves sorted objects
+    direction: both
+  - name: Teacher
+    kind: person
+    interaction: Provides feedback on cleaning quality and classroom safety observations
+    direction: in
+  - name: FacilityTechnician
+    kind: person
+    interaction: Performs routine maintenance, troubleshoots faults, accesses diagnostic data
+    direction: both
+  - name: ServiceTeam
+    kind: person
+    interaction: Receives diagnostic reports, performs repairs, updates system software
+    direction: both
+  - name: Classroom
+    kind: environment
+    interaction: Primary operational environment; robot navigates, cleans surfaces, detects hazards
+    direction: both
+  - name: Storage
+    kind: environment
+    interaction: Source of replacement components and maintenance supplies
+    direction: in
+  - name: Hallway
+    kind: environment
+    interaction: Transit route between classrooms; charging location
+    direction: both
+  - name: ChargingStation
+    kind: system
+    interaction: Supplies electrical power for battery charging
+    direction: in
+  - name: MaintenanceApp
+    kind: system
+    interaction: Receives system status data; sends maintenance alerts and schedules
+    direction: both
+  - name: WasteDisposal
+    kind: system
+    interaction: Receives collected dust and debris for disposal
+    direction: out
+  - name: Toys
+    kind: environment
+    interaction: Objects detected, photographed, and segregated by the robot
+    direction: in
+  - name: Shelves
+    kind: environment
+    interaction: Storage locations for sorted and unknown objects
+    direction: out

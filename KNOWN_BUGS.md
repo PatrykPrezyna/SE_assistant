@@ -25,13 +25,13 @@ variable; the value is never written into the repo.
 - **Requirements:** REQ-PARSE-019 (planned), REQ-VAL-003
 - **Source:** TODO.md; `app.py` `_parse_blocks`. Tests: none.
 
-### BUG-062 — The activity editor writes guards the official parser rejects
+### BUG-062 — A new activity has actors and no subject
 
-- **Severity:** medium
-- **Description:** Found while checking spec 0102 with the pilot parser (2026-12-14). (1) A decision is written as `first <step> then decide1;` followed by `if <guard> then <step>;` and `else <step>;`. The pilot parser rejects the `if` there (`mismatched input 'then' expecting '?'`). It accepts the guards directly after `decide decide1;`. The packaged insulin pump (`InsulinPumpUseCases.sysml`, line 84) fails the same way. (2) A use case def made by the editor has actors and no subject, which the pilot parser rejects (`Subject must be first parameter`). (3) `attribute <guard> : Boolean;` has no `ScalarValues` import, so `Boolean` does not resolve. (4) `verify`, `#derivation`, `#refinement`, and `#trace` references with an unquoted hyphen are read with no warning, through the same pattern `satisfy` used. The explorer reads all of these and `--check` is clean.
-- **Workaround:** Run `python -m system_explorer.official_check` before handing a model on. Move each `if` / `else` line directly under its `decide` line, give each use case a `subject`, add `private import ScalarValues::*;`, and quote hyphenated references.
+- **Severity:** low
+- **Description:** A use case the activity editor creates has actors and no subject, which the pilot parser rejects (`Subject must be first parameter`). The editor does not know which lane is the system. An edit keeps a `subject` that is there. Also, `verify`, `#derivation`, `#refinement`, and `#trace` references with an unquoted hyphen are read with no warning, through the same pattern `satisfy` used. `--check` is clean on both. The rest of this entry (guards after a succession, and the missing `ScalarValues` import) was fixed by spec 0105.
+- **Workaround:** Run `python -m system_explorer.official_check` before handing a model on. In the use case, write the system's lane as `subject` instead of `actor` and put it first, and quote hyphenated references.
 - **Requirements:** REQ-ACT-002, REQ-VAL-003
-- **Source:** spec 0102, Not in scope. Tests: none.
+- **Source:** spec 0102, Not in scope; spec 0105. Tests: none.
 
 ### BUG-005 — Constraint and objective bodies are not parsed
 
@@ -39,7 +39,7 @@ variable; the value is never written into the repo.
 - **Description:** `assert constraint`, `assume constraint`, and `require constraint` are skipped, including the power invariant and the objective pre- and post-conditions in the Masterclass infusion pump. The bodies are not nodes, attributes, or edges. They do not warn, so `--check` is clean while those statements are absent from the diagram. REQ-PARSE-014 is the current contract; REQ-PARSE-012 and REQ-PARSE-013 are the intended replacement.
 - **Workaround:** Read the `.sysml` file for the invariant and the objective. The curated views show the use case, the actors, and the states.
 - **Requirements:** REQ-PARSE-012, REQ-PARSE-013, REQ-PARSE-014
-- **Source:** specs/0007; FEATURES.md, Projects; `ValidationTests.test_known_but_unrendered_constructs_stay_silent`. `ProjectLibraryTests.test_infusion_example_is_the_masterclass_file_and_checks_clean` keeps the source lines and expects no warnings. It does not assert that the constraint text is absent from the model.
+- **Source:** specs/0007; FEATURES.md, Projects; `ValidationTests.test_known_but_unrendered_constructs_stay_silent`. `ProjectLibraryTests.test_state_machine_and_untyped_use_case_parse_without_warnings` expects no warnings. It does not assert that the constraint text is absent from the model.
 
 ### BUG-006 — Standard-library imports and the book view declaration are dropped
 
@@ -110,7 +110,7 @@ variable; the value is never written into the repo.
 ### BUG-025 — A failed hosted push is only written to the server log
 
 - **Severity:** medium
-- **Description:** A hosted save commits in the container and pushes about a second later. When that push fails twice, `GitSync._push_background` prints a warning to stderr. The page has already shown **All changes saved**. The commit is only on the container's disk, which Render drops on restart.
+- **Description:** A hosted save commits in the container and pushes about a second later. When that push fails twice, `GitSync._push_background` prints a warning to stderr. The page shows no warning: the header's **Changes not saved** is about a save the server refused or never got (spec 0103). The commit is only on the container's disk, which Render drops on restart.
 - **Workaround:** Check the model repo's history after an important session.
 - **Requirements:** REQ-HOST-003, REQ-HOST-011 (planned)
 - **Source:** code review, 2026-12-01; `cloud.py`. Tests: none. Proposed fix: specs/0024.

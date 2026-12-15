@@ -325,6 +325,24 @@ def move_on_line(activity):
     return f"{done}, let's {start}"
 
 
+def activity_asked_for(text):
+    """The name of the activity the team's message starts, or "" (spec 0103).
+
+    A chip that moves on, or a request that names the activity after its
+    verb, such as the Overview's "Let's continue Identify stakeholders.". A
+    message that only mentions an activity does not start it.
+    """
+    text = " ".join((text or "").split())
+    for activity in ACTIVITIES:
+        if text in (move_on_line(activity), _START_OPTIONAL.get(activity.id)):
+            return activity.name
+        if re.search(
+                r"\b(?:start|continue|review|work on|go back to)\s+(?:with\s+)?"
+                + re.escape(activity.name) + r"(?!\w)", text, re.IGNORECASE):
+            return activity.name
+    return ""
+
+
 def _load_state(path):
     if not path.is_file():
         return None
@@ -338,10 +356,26 @@ def _load_state(path):
     return state
 
 
+def _open_points(state):
+    """What each unmet exit rule still asks for: its details, or its text."""
+    points = []
+    for rule in state.get("exit") or []:
+        if not isinstance(rule, dict) or rule.get("met"):
+            continue
+        details = [str(detail) for detail in rule.get("detail") or []]
+        points += details or ([rule["text"]] if rule.get("text") else [])
+    return points
+
+
 def _continue(state, methodology_path=None):
+    """The opening of an activity that has started: what is next, not all.
+
+    Spec 0106: the whole state is in the system message of every turn, so
+    the team can ask for the rest.
+    """
     activity_id = state.get("activity") or ""
-    activity = (activity_id or "the current activity").replace("-", " ")
-    lines = [f"{activity} is still open."]
+    line = (activity_id or "the current activity").replace("-", " ")
+    line = line[:1].upper() + line[1:] + " is still open"
     methods = methods_of(activity_id, methodology_path or default_methodology()) \
         if activity_id else []
     if len(methods) > 1:
@@ -349,18 +383,16 @@ def _continue(state, methodology_path=None):
         name = next(
             (method["name"] for method in methods if method["id"] == in_use), in_use
         )
-        lines[0] = f"{activity} is still open, with the method {name}."
-    for rule in state.get("exit") or []:
-        if isinstance(rule, dict) and not rule.get("met"):
-            if rule.get("text"):
-                lines.append(rule["text"])
-            for detail in rule.get("detail") or []:
-                lines.append(str(detail))
-    for hint in state.get("hints") or []:
-        if isinstance(hint, str):
-            lines.append(hint)
-    lines.append("We can continue from here.")
-    return "\n".join(lines)
+        line += f", with the method {name}"
+    points = _open_points(state)
+    if not points:
+        return f"{line}. We can continue from here."
+    if len(points) == 1:
+        return f"{line}. One point is left: {points[0]}\n\nShall we start there?"
+    return (
+        f"{line}. {len(points)} points are left. The first one: {points[0]}"
+        "\n\nShall we start there?"
+    )
 
 
 def activity_state(model_folder, activity):
@@ -986,7 +1018,8 @@ def run_turn(messages, settings, complete_fn=None):
 
     Returns `(messages, notes, view_id)`. `view_id` is the activity view
     to open, or `""`. `messages` contains only user and assistant turns.
-    Tool traffic stays inside this call.
+    Tool traffic stays inside this call. The reply names the guided
+    activity the turn wrote to under `activity`; chat_payload takes it off.
     """
     if complete_fn is None:
         def complete_fn(msgs, tools):
@@ -1001,6 +1034,7 @@ def run_turn(messages, settings, complete_fn=None):
     handoff = None
     wrote = False
     corrected = False
+    worked_on = ""
     for _ in range(MAX_TOOL_ROUNDS):
         result = complete_fn(working, tool_list)
         calls = result.get("tool_calls") or []
@@ -1021,6 +1055,8 @@ def run_turn(messages, settings, complete_fn=None):
             if replies:
                 # Taken off again by chat_payload, which sends them as chips.
                 reply["replies"] = replies
+            if worked_on:
+                reply["activity"] = worked_on
             return messages + [reply], notes, focus
         working.append({
             "role": "assistant",
@@ -1041,6 +1077,9 @@ def run_turn(messages, settings, complete_fn=None):
             output = run_tool(call["name"], call["arguments"], settings)
             if _wrote(call["name"], output):
                 wrote = True
+                activity, _command = activities.for_tool(call["name"])
+                if activity is not None:
+                    worked_on = activity.name
             confirmed = team_confirmed_complete(
                 call.get("arguments"), _last_user_text(messages))
             view_id, offer = _focus_and_handoff(
@@ -1086,7 +1125,7 @@ def run_turn(messages, settings, complete_fn=None):
             "I stopped after several tool calls without a final answer. "
             "Tell me how you want to continue."
         )
-    return messages + [{
-        "role": "assistant",
-        "content": _with_offer(text, handoff),
-    }], notes, focus
+    reply = {"role": "assistant", "content": _with_offer(text, handoff)}
+    if worked_on:
+        reply["activity"] = worked_on
+    return messages + [reply], notes, focus

@@ -20,8 +20,7 @@ already shown on the decomposition view.
   Connector edges and every other edge kind stay.
 - An interconnections view is a block View (not an activity View) whose
   name or id contains "interconnection", ignoring case
-  (`isInterconnectionsView` in `viewer.html`; the same text test in
-  `publish_viewer.html`).
+  (`isInterconnectionsView` in `viewer.html`).
 - As on the decomposition view (spec 0035), the edges are not added to
   the View's `hiddenEdges`, so **Unhide connections** does not bring
   them back.
@@ -31,4 +30,3 @@ already shown on the decomposition view.
 ## Tests
 
 - `ViewRenderingTests.test_interconnections_view_draws_no_composition`
-- `ViewRenderingTests.test_published_interconnections_view_draws_no_composition`

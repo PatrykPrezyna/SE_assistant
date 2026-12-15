@@ -8,9 +8,11 @@ diagnostics, but needs Java 21+ and the kernel installed (see the
 "Setting up the validation parsers" section of docs/validation.md).
 
 Every .sysml file directly inside <folder> (not recursive, name-sorted —
-the same set system-explorer serves) is evaluated in one kernel session, so
-cross-file references resolve. Exits nonzero if the parser reports any
-ERROR/WARNING lines.
+the same set system-explorer serves) is sent to the kernel as one unit, so
+a reference resolves whatever file it points to, also when two files refer to
+each other. Line numbers are given in the file they belong to. Exits nonzero
+if the parser reports any ERROR/WARNING lines. A syntax error stops the
+parser before it checks references: fix it and run the check again.
 
 Ships with the system_explorer package but imports nothing from it, and
 imports jupyter_client only when run, so the explorer itself stays
@@ -26,8 +28,42 @@ one-liners like `conda run -n sysml python -c "import sys; ..."` are fine).
 """
 
 import argparse
+import bisect
+import re
 import sys
 from pathlib import Path
+
+
+_POSITION = re.compile(r"\s*\([^()]*line : (\d+) column : (\d+)\)\s*$")
+
+
+def combine(sources):
+    """`(text, starts)`: the sources as one text, and the line each starts on."""
+    parts, starts, line = [], [], 1
+    for source in sources:
+        source = source.lstrip("\ufeff").rstrip("\r\n") + "\n"
+        starts.append(line)
+        parts.append(source)
+        line += source.count("\n")
+    return "".join(parts), starts
+
+
+def diagnostics(output, names, starts):
+    """`(file name or "", message)` for each ERROR/WARNING line of the kernel."""
+    found = []
+    for line in output.splitlines():
+        if "ERROR" not in line and "WARNING" not in line:
+            continue
+        line = line.strip()
+        match = _POSITION.search(line)
+        if not match:
+            found.append(("", line))
+            continue
+        number = int(match.group(1))
+        index = max(bisect.bisect_right(starts, number) - 1, 0)
+        found.append((names[index], f"{line[:match.start()]} "
+                      f"(line {number - starts[index] + 1}, column {match.group(2)})"))
+    return found
 
 
 def main():
@@ -36,7 +72,7 @@ def main():
     ap.add_argument("--kernel", default="sysml", help="Jupyter kernel name")
     ap.add_argument(
         "--timeout", type=int, default=900,
-        help="seconds to allow for kernel startup and for each file. "
+        help="seconds to allow for kernel startup and for the check. "
              "Startup includes loading the ~200-file standard library, "
              "which can take >10 minutes cold (antivirus scanning) but "
              "runs in a couple of minutes once the OS file cache is warm",
@@ -65,41 +101,41 @@ def main():
     km, kc = start_new_kernel(
         kernel_name=args.kernel, startup_timeout=args.timeout
     )
-    problems = 0
+    chunks = []
+
+    def collect(msg):
+        mtype = msg["msg_type"]
+        content = msg["content"]
+        if mtype == "stream":
+            chunks.append(content["text"])
+        elif mtype == "execute_result":
+            chunks.append(content["data"].get("text/plain", ""))
+        elif mtype == "error":
+            chunks.append("\n".join(content.get("traceback", [])))
+
+    names = [p.name for p in files]
+    text, starts = combine([p.read_text(encoding="utf-8") for p in files])
     try:
-        for p in files:
-            chunks = []
-
-            def collect(msg):
-                mtype = msg["msg_type"]
-                content = msg["content"]
-                if mtype == "stream":
-                    chunks.append(content["text"])
-                elif mtype == "execute_result":
-                    chunks.append(content["data"].get("text/plain", ""))
-                elif mtype == "error":
-                    chunks.append("\n".join(content.get("traceback", [])))
-
-            kc.execute_interactive(
-                p.read_text(encoding="utf-8"),
-                output_hook=collect, allow_stdin=False, timeout=args.timeout,
-            )
-            bad = [
-                ln.strip() for ln in "".join(chunks).splitlines()
-                if "ERROR" in ln or "WARNING" in ln
-            ]
-            if bad:
-                problems += len(bad)
-                for ln in bad:
-                    print(f"{p.name}: {ln}")
-            else:
-                print(f"{p.name}: OK")
+        kc.execute_interactive(
+            text, output_hook=collect, allow_stdin=False, timeout=args.timeout,
+        )
     finally:
         kc.stop_channels()
         km.shutdown_kernel(now=True)
 
-    if problems:
-        sys.exit(f"{problems} problem(s) reported by the official parser")
+    found = diagnostics("".join(chunks), names, starts)
+    for name in names:
+        bad = [message for where, message in found if where == name]
+        for message in bad:
+            print(f"{name}: {message}")
+        if not bad:
+            print(f"{name}: OK")
+    for where, message in found:
+        if not where:
+            print(message)
+
+    if found:
+        sys.exit(f"{len(found)} problem(s) reported by the official parser")
     print(f"OK - official parser reports no problems in {len(files)} file(s)")
 
 

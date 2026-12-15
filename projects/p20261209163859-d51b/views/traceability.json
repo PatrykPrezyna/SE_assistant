@@ -1,0 +1,260 @@
+{
+  "version": 1,
+  "name": "Traceability",
+  "description": "From each stakeholder to the needs, the system requirements, the elements that satisfy them, and their verification.",
+  "kind": "traceability",
+  "elements": [
+    "Stakeholders::CleaningPersonnel",
+    "Stakeholders::Teacher",
+    "Stakeholders::ShoolDirectors",
+    "Stakeholders::FacilityTechnician",
+    "Stakeholders::ProductSafetyAuthority",
+    "StakeholderNeeds::ReducedWorkload",
+    "StakeholderNeeds::QuickCleanup",
+    "StakeholderNeeds::ChildSafety",
+    "StakeholderNeeds::ComplianceDocumentation",
+    "StakeholderNeeds::CostEffectiveness",
+    "StakeholderNeeds::MaintenanceCostReduction",
+    "StakeholderNeeds::TeacherSatisfaction",
+    "StakeholderNeeds::IntuitiveMaintenance",
+    "StakeholderNeeds::ApplianceSafetyCompliance",
+    "SystemRequirements::EfficientCleaning",
+    "SystemRequirements::AutonomousCleanup",
+    "SystemRequirements::ToyDetection",
+    "SystemRequirements::SafetyHazardDetection",
+    "SystemRequirements::DefectDocumentation",
+    "SystemRequirements::CostEffective",
+    "SystemRequirements::ToolFreeWearParts",
+    "SystemRequirements::TeacherWorkloadReduction",
+    "SystemRequirements::IntuitiveParts",
+    "SystemRequirements::QuarterlyMaintenance",
+    "SystemRequirements::ApplianceSafetyStandard",
+    "SystemRequirements::ServiceRepairGuide",
+    "SystemRequirements::FaultDiagnosis",
+    "SystemRequirements::RemoteTroubleshooting",
+    "SystemRequirements::RemoteFaultReadout",
+    "SystemRequirements::RemoteStatusReporting",
+    "Architecture::CleaningMechanism",
+    "Architecture::VacuumMotor",
+    "Architecture::BrushAssembly",
+    "Architecture::DustBin",
+    "Architecture::DetectionSystem",
+    "Architecture::Camera",
+    "Architecture::LidarSensor",
+    "Architecture::ProcessingUnit",
+    "Architecture::ImageDatabase",
+    "Architecture::NavigationSystem",
+    "Architecture::WheelMotors",
+    "Architecture::PositioningSystem",
+    "Architecture::MappingAlgorithm",
+    "Architecture::ControlSystem",
+    "Architecture::DecisionEngine",
+    "Architecture::MaintenanceInterface",
+    "Architecture::RemoteSupportModule"
+  ],
+  "nodes": {
+    "Stakeholders::CleaningPersonnel": {
+      "x": 40,
+      "y": 40
+    },
+    "Stakeholders::Teacher": {
+      "x": 40,
+      "y": 220
+    },
+    "Stakeholders::ShoolDirectors": {
+      "x": 40,
+      "y": 580
+    },
+    "Stakeholders::FacilityTechnician": {
+      "x": 40,
+      "y": 1480
+    },
+    "Stakeholders::ProductSafetyAuthority": {
+      "x": 40,
+      "y": 1840
+    },
+    "StakeholderNeeds::ReducedWorkload": {
+      "x": 460,
+      "y": 40
+    },
+    "StakeholderNeeds::QuickCleanup": {
+      "x": 460,
+      "y": 220
+    },
+    "StakeholderNeeds::ChildSafety": {
+      "x": 460,
+      "y": 580
+    },
+    "StakeholderNeeds::ComplianceDocumentation": {
+      "x": 460,
+      "y": 760
+    },
+    "StakeholderNeeds::CostEffectiveness": {
+      "x": 460,
+      "y": 940
+    },
+    "StakeholderNeeds::MaintenanceCostReduction": {
+      "x": 460,
+      "y": 1120
+    },
+    "StakeholderNeeds::TeacherSatisfaction": {
+      "x": 460,
+      "y": 1300
+    },
+    "StakeholderNeeds::IntuitiveMaintenance": {
+      "x": 460,
+      "y": 1480
+    },
+    "StakeholderNeeds::ApplianceSafetyCompliance": {
+      "x": 462,
+      "y": 1851
+    },
+    "SystemRequirements::EfficientCleaning": {
+      "x": 880,
+      "y": 40
+    },
+    "SystemRequirements::AutonomousCleanup": {
+      "x": 880,
+      "y": 220
+    },
+    "SystemRequirements::ToyDetection": {
+      "x": 880,
+      "y": 400
+    },
+    "SystemRequirements::SafetyHazardDetection": {
+      "x": 880,
+      "y": 580
+    },
+    "SystemRequirements::DefectDocumentation": {
+      "x": 880,
+      "y": 760
+    },
+    "SystemRequirements::CostEffective": {
+      "x": 880,
+      "y": 940
+    },
+    "SystemRequirements::ToolFreeWearParts": {
+      "x": 880,
+      "y": 1120
+    },
+    "SystemRequirements::TeacherWorkloadReduction": {
+      "x": 880,
+      "y": 1300
+    },
+    "SystemRequirements::IntuitiveParts": {
+      "x": 880,
+      "y": 1480
+    },
+    "SystemRequirements::QuarterlyMaintenance": {
+      "x": 880,
+      "y": 1660
+    },
+    "SystemRequirements::ApplianceSafetyStandard": {
+      "x": 880,
+      "y": 1840
+    },
+    "SystemRequirements::ServiceRepairGuide": {
+      "x": 880,
+      "y": 2020
+    },
+    "SystemRequirements::FaultDiagnosis": {
+      "x": 880,
+      "y": 2200
+    },
+    "SystemRequirements::RemoteTroubleshooting": {
+      "x": 880,
+      "y": 2380
+    },
+    "SystemRequirements::RemoteFaultReadout": {
+      "x": 880,
+      "y": 2560
+    },
+    "SystemRequirements::RemoteStatusReporting": {
+      "x": 880,
+      "y": 2740
+    },
+    "Architecture::CleaningMechanism": {
+      "x": 2035,
+      "y": 316
+    },
+    "Architecture::VacuumMotor": {
+      "x": 1300,
+      "y": 190
+    },
+    "Architecture::BrushAssembly": {
+      "x": 1300,
+      "y": 340
+    },
+    "Architecture::DustBin": {
+      "x": 1300,
+      "y": 490
+    },
+    "Architecture::DetectionSystem": {
+      "x": 2067,
+      "y": 982
+    },
+    "Architecture::Camera": {
+      "x": 1300,
+      "y": 790
+    },
+    "Architecture::LidarSensor": {
+      "x": 1300,
+      "y": 940
+    },
+    "Architecture::ProcessingUnit": {
+      "x": 1300,
+      "y": 1090
+    },
+    "Architecture::ImageDatabase": {
+      "x": 1300,
+      "y": 1240
+    },
+    "Architecture::NavigationSystem": {
+      "x": 2010,
+      "y": 1627
+    },
+    "Architecture::WheelMotors": {
+      "x": 1300,
+      "y": 1540
+    },
+    "Architecture::PositioningSystem": {
+      "x": 1300,
+      "y": 1690
+    },
+    "Architecture::MappingAlgorithm": {
+      "x": 1300,
+      "y": 1840
+    },
+    "Architecture::ControlSystem": {
+      "x": 1881,
+      "y": 2232
+    },
+    "Architecture::DecisionEngine": {
+      "x": 1300,
+      "y": 2140
+    },
+    "Architecture::MaintenanceInterface": {
+      "x": 1300,
+      "y": 2290
+    },
+    "Architecture::RemoteSupportModule": {
+      "x": 1300,
+      "y": 2440
+    }
+  },
+  "hiddenEdges": [],
+  "view": {
+    "tx": 192.7291195522714,
+    "ty": 140.1784792308749,
+    "s": 0.5091263255808248
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  },
+  "created": "2026-12-09T16:38:59.137046Z"
+}

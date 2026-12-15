@@ -27,6 +27,27 @@
   const $input = document.getElementById("assistantInputText");
   const $send = document.getElementById("assistantSend");
   const $sync = document.getElementById("assistantSync");
+  const $context = document.getElementById("assistantContext");
+  const $contextName = document.getElementById("assistantContextName");
+  const $contextNote = document.getElementById("assistantContextNote");
+
+  // What the conversation is about (spec 0103): the name of a guided
+  // activity, or "" for a free conversation. `openingActivity` is the one
+  // the server's opening message continues or offers. `talkActivity` is
+  // this conversation's own, and null until the team has said something.
+  let openingActivity = "";
+  let talkActivity = null;
+
+  function showContext() {
+    if (!$context) return;
+    $context.hidden = !haveSession || !isConfigured;
+    const name = talkActivity === null ? openingActivity : talkActivity;
+    $context.classList.toggle("free", !name);
+    $contextName.textContent = name ? "Guided activity: " + name : "Free conversation";
+    $contextNote.textContent = name
+      ? "The assistant asks the questions of this activity and writes your answers into the model."
+      : "Not part of a guided activity. Ask anything about the model, or start an activity from the Overview.";
+  }
 
   // Sent as the team's own message by the Write-to-diagram button
   // (spec 0089). Pressing the button is the team's go-ahead.
@@ -73,6 +94,10 @@
 
   function takeSuggestions(data) {
     serverSuggestions = stringsFrom(data);
+  }
+
+  function takeOpeningActivity(data) {
+    openingActivity = data && typeof data.activity === "string" ? data.activity : "";
   }
 
   // Whether the chat can be used for the project that is open. With no
@@ -148,12 +173,15 @@
         localStorage.removeItem(key);
         return;
       }
-      localStorage.setItem(key, JSON.stringify({ version: 1, messages: stored }));
+      localStorage.setItem(key, JSON.stringify({
+        version: 1, messages: stored, activity: talkActivity,
+      }));
     } catch (err) {
       try {
         localStorage.setItem(key, JSON.stringify({
           version: 1,
           messages: stored.slice(-20),
+          activity: talkActivity,
         }));
       } catch (err2) { /* the browser refused the write */ }
     }
@@ -165,13 +193,19 @@
       if (!raw) return null;
       const data = JSON.parse(raw);
       if (!data || !Array.isArray(data.messages)) return null;
-      return persistable(data.messages);
+      const list = persistable(data.messages);
+      // A transcript from before spec 0103 does not say: it follows the
+      // project's open activity, like the opening message.
+      if (list.length)
+        talkActivity = typeof data.activity === "string" ? data.activity : null;
+      return list;
     } catch (err) {
       return null;
     }
   }
 
   function showTranscript() {
+    talkActivity = null;
     const stored = readTranscript();
     messages = stored && stored.length ? stored : openingMessages.slice();
     renderMessages();
@@ -180,6 +214,7 @@
 
   function showOpening() {
     messages = openingMessages.slice();
+    talkActivity = null;
     turnSuggestions = [];
     renderMessages();
     updateInputState();
@@ -199,6 +234,7 @@
       if (ticket !== openingTicket || projectId !== forProject) return;
       takeAvailability(data);
       takeSuggestions(data);
+      takeOpeningActivity(data);
       if (data.user) userLogin = data.user;
       openingMessages = persistable(data.messages || []);
       if (messages.some(msg => msg && msg.role === "user")) {
@@ -223,6 +259,8 @@
     // them now; the neutral ones show until this project's list arrives.
     serverSuggestions = [];
     turnSuggestions = [];
+    openingActivity = "";
+    talkActivity = null;
     const stored = readTranscript();
     if (stored && stored.length) {
       messages = stored;
@@ -275,6 +313,7 @@
     if (!haveSession || isLoading) return;
     messages = openingMessages.slice();
     turnSuggestions = [];
+    talkActivity = null;
     try { localStorage.removeItem(storageKey()); } catch (err) { /* ignore */ }
     renderMessages();
     updateInputState();
@@ -287,7 +326,6 @@
     if ($panel) $panel.classList.toggle("open", isOpen);
     document.body.classList.toggle("assistant-open", isOpen);
     if ($toggle) {
-      $toggle.textContent = isOpen ? "Close" : "Chat";
       $toggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
     }
     if (isOpen && focus && $input && !isLoading && isConfigured) {
@@ -302,11 +340,12 @@
   // The Overview starts or picks up any activity from its row (spec 0059):
   // the sentence goes out as the team's own. While a reply is on its way,
   // or the chat cannot be used, it waits in the input box instead.
-  window.assistantSay = function(text) {
+  // `activity` is the name of the activity the sentence is about.
+  window.assistantSay = function(text, activity) {
     setPanelOpen(true, false);
     if (!text) return;
     if (!isLoading && isConfigured && haveSession) {
-      sendMessage(text);
+      sendMessage(text, { activity: activity });
       return;
     }
     if ($input && isConfigured) {
@@ -317,6 +356,9 @@
 
   // A free chat (spec 0059): open the panel with the cursor in the input.
   window.assistantFocus = function() {
+    talkActivity = "";
+    showContext();
+    persistTranscript();
     setPanelOpen(true, true);
   };
 
@@ -351,6 +393,7 @@
   function renderMessages() {
     $messages.innerHTML = "";
     updateSyncState();
+    showContext();
 
     if (!isConfigured) {
       const $disabled = document.createElement("div");
@@ -427,6 +470,8 @@
 
     messages.push({ role: "user", content: text });
     turnSuggestions = [];
+    if (opts.activity) talkActivity = opts.activity;
+    else if (talkActivity === null) talkActivity = openingActivity;
     // The Write-to-diagram button leaves a draft in the box alone.
     if ($input && !opts.sync) {
       $input.value = "";
@@ -475,6 +520,9 @@
         messages = data.messages || messages;
         notes.forEach(note => messages.push({ role: "note", content: note }));
         turnSuggestions = stringsFrom(data);
+        // The turn started, or wrote to, a guided activity.
+        if (typeof data.activity === "string" && data.activity)
+          talkActivity = data.activity;
         focusView = typeof data.view === "string" ? data.view : "";
         replied = true;
         changed = !!focusView || notes.some(note => /model|sysml/i.test(note));
@@ -525,6 +573,7 @@
       openingMessages = persistable(data.messages || []);
       takeAvailability(data);
       takeSuggestions(data);
+      takeOpeningActivity(data);
       haveSession = true;
       if (!haveProject) {
         const fromUrl = new URLSearchParams(location.search).get("project");

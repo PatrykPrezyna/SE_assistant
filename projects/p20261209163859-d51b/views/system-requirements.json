@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "name": "System requirements",
+  "description": "Each stakeholder need, and the system requirements derived from it.",
+  "elements": [
+    "StakeholderNeeds::ReducedWorkload",
+    "SystemRequirements::EfficientCleaning",
+    "StakeholderNeeds::QuickCleanup",
+    "SystemRequirements::AutonomousCleanup",
+    "SystemRequirements::ToyDetection",
+    "StakeholderNeeds::ChildSafety",
+    "SystemRequirements::SafetyHazardDetection",
+    "StakeholderNeeds::ComplianceDocumentation",
+    "SystemRequirements::DefectDocumentation",
+    "StakeholderNeeds::CostEffectiveness",
+    "SystemRequirements::CostEffective",
+    "StakeholderNeeds::MaintenanceCostReduction",
+    "SystemRequirements::ToolFreeWearParts",
+    "StakeholderNeeds::TeacherSatisfaction",
+    "SystemRequirements::TeacherWorkloadReduction",
+    "StakeholderNeeds::IntuitiveMaintenance",
+    "SystemRequirements::IntuitiveParts",
+    "SystemRequirements::QuarterlyMaintenance",
+    "StakeholderNeeds::ApplianceSafetyCompliance",
+    "SystemRequirements::ApplianceSafetyStandard",
+    "StakeholderNeeds::RepairInstructions",
+    "SystemRequirements::ServiceRepairGuide",
+    "StakeholderNeeds::FaultIdentification",
+    "SystemRequirements::FaultDiagnosis",
+    "StakeholderNeeds::RemoteDiagnostics",
+    "SystemRequirements::RemoteFaultReadout",
+    "StakeholderNeeds::RemoteGuidance",
+    "SystemRequirements::RemoteTroubleshooting",
+    "StakeholderNeeds::RemoteMonitoring",
+    "SystemRequirements::RemoteStatusReporting"
+  ],
+  "nodes": {
+    "StakeholderNeeds::ReducedWorkload": {
+      "x": 40,
+      "y": 40
+    },
+    "SystemRequirements::EfficientCleaning": {
+      "x": 480,
+      "y": 40
+    },
+    "StakeholderNeeds::QuickCleanup": {
+      "x": 40,
+      "y": 220
+    },
+    "SystemRequirements::AutonomousCleanup": {
+      "x": 480,
+      "y": 220
+    },
+    "SystemRequirements::ToyDetection": {
+      "x": 480,
+      "y": 400
+    },
+    "StakeholderNeeds::ChildSafety": {
+      "x": 40,
+      "y": 580
+    },
+    "SystemRequirements::SafetyHazardDetection": {
+      "x": 480,
+      "y": 580
+    },
+    "StakeholderNeeds::ComplianceDocumentation": {
+      "x": 40,
+      "y": 760
+    },
+    "SystemRequirements::DefectDocumentation": {
+      "x": 480,
+      "y": 760
+    },
+    "StakeholderNeeds::CostEffectiveness": {
+      "x": 40,
+      "y": 940
+    },
+    "SystemRequirements::CostEffective": {
+      "x": 480,
+      "y": 940
+    },
+    "StakeholderNeeds::MaintenanceCostReduction": {
+      "x": 40,
+      "y": 1120
+    },
+    "SystemRequirements::ToolFreeWearParts": {
+      "x": 480,
+      "y": 1120
+    },
+    "StakeholderNeeds::TeacherSatisfaction": {
+      "x": 40,
+      "y": 1300
+    },
+    "SystemRequirements::TeacherWorkloadReduction": {
+      "x": 480,
+      "y": 1300
+    },
+    "StakeholderNeeds::IntuitiveMaintenance": {
+      "x": 40,
+      "y": 1480
+    },
+    "SystemRequirements::IntuitiveParts": {
+      "x": 480,
+      "y": 1480
+    },
+    "SystemRequirements::QuarterlyMaintenance": {
+      "x": 480,
+      "y": 1660
+    },
+    "StakeholderNeeds::ApplianceSafetyCompliance": {
+      "x": 40,
+      "y": 1840
+    },
+    "SystemRequirements::ApplianceSafetyStandard": {
+      "x": 480,
+      "y": 1840
+    },
+    "StakeholderNeeds::RepairInstructions": {
+      "x": 40,
+      "y": 2020
+    },
+    "SystemRequirements::ServiceRepairGuide": {
+      "x": 480,
+      "y": 2020
+    },
+    "StakeholderNeeds::FaultIdentification": {
+      "x": 40,
+      "y": 2200
+    },
+    "SystemRequirements::FaultDiagnosis": {
+      "x": 480,
+      "y": 2200
+    },
+    "StakeholderNeeds::RemoteDiagnostics": {
+      "x": 40,
+      "y": 2380
+    },
+    "SystemRequirements::RemoteFaultReadout": {
+      "x": 480,
+      "y": 2380
+    },
+    "StakeholderNeeds::RemoteGuidance": {
+      "x": 40,
+      "y": 2560
+    },
+    "SystemRequirements::RemoteTroubleshooting": {
+      "x": 480,
+      "y": 2560
+    },
+    "StakeholderNeeds::RemoteMonitoring": {
+      "x": 40,
+      "y": 2740
+    },
+    "SystemRequirements::RemoteStatusReporting": {
+      "x": 480,
+      "y": 2740
+    }
+  },
+  "hiddenEdges": [],
+  "view": {
+    "tx": 276.97370580942055,
+    "ty": -208.43823014466338,
+    "s": 0.3749138137705694
+  },
+  "options": {
+    "attrs": true,
+    "parts": false,
+    "keywords": false,
+    "edgeLabels": true,
+    "packages": false,
+    "docsOnNode": true
+  }
+}

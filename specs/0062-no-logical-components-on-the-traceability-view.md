@@ -47,5 +47,4 @@ Decomposition view already shows them.
 - `TraceabilityTests.test_logical_components_are_left_out`
 - `TraceabilityTests.test_members_fall_in_five_columns`
 - `TraceabilityTests.test_get_view_computes_members_from_the_model`
-- `TraceabilityTests.test_publish_writes_the_computed_members`
 - `TraceabilityTests.test_example_has_traceability_not_default`
