@@ -59,16 +59,41 @@ def run_tool(name, arguments, settings):
     output = _run_tool(name, arguments, settings)
     if before is None:
         return output
-    added = [w for w in _model_warnings(settings) or [] if w not in before]
-    if not added:
+    from system_explorer.app import DIALECT_MARK  # it loaded for `before`
+    after = _model_warnings(settings) or []
+    # A write that adds lines above a statement moves its line number. That
+    # is the same warning, not a new one (spec 0102).
+    seen = {_without_line(w) for w in before}
+    added = [w for w in after if _without_line(w) not in seen]
+    # Spelling the official parser rejects is reported after every write,
+    # even when it was there before, so the team hears about it (spec 0102).
+    standing = [w for w in after if DIALECT_MARK in w and w not in added]
+    if not added and not standing:
         return output
-    return (
-        output.rstrip()
-        + "\n\nThe explorer now warns about the model:\n"
-        + "\n".join(f"- {warning}" for warning in added[:10])
-        + "\nTell the team, and fix it before going on (for example, rename "
-        "the element you just added so that no two elements share a name)."
-    )
+    output = output.rstrip()
+    if added:
+        output += (
+            "\n\nThe explorer now warns about the model:\n"
+            + "\n".join(f"- {warning}" for warning in added[:10])
+            + "\nTell the team, and fix it before going on (for example, rename "
+            "the element you just added so that no two elements share a name)."
+        )
+    if standing:
+        output += (
+            "\n\nThe model still uses spelling that is not standard SysML v2 "
+            "(it was there before this change):\n"
+            + "\n".join(f"- {warning}" for warning in standing[:10])
+            + "\nTell the team. The explorer reads it, but the official "
+            "parser rejects it. Do not rewrite it unless the team asks."
+        )
+    return output
+
+
+_LINE_PREFIX = re.compile(r"\bline \d+: ")
+
+
+def _without_line(warning):
+    return _LINE_PREFIX.sub("", warning, count=1)
 
 
 def _model_warnings(settings):

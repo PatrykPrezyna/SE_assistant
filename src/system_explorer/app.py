@@ -98,8 +98,10 @@ def _extract_about_comments(text, bodies):
         body = re.sub(r"\s+", " ", match.group(4)).strip()
         bodies.append(body)
         target = match.group(2) or match.group(3)
+        # trailing newlines keep later line numbers right (spec 0102)
         return (
             f"comment {match.group(1)} about {target} §{len(bodies) - 1}§;"
+            + "\n" * match.group(0).count("\n")
         )
 
     return _ABOUT_COMMENT.sub(repl, text)
@@ -110,7 +112,10 @@ def _protect_strings(text, strings):
 
     def repl(match):
         strings.append(match.group(1))
-        return f'"§{len(strings) - 1}§"'
+        # The string's newlines stay inside the placeholder, so the block
+        # scanner still counts them (spec 0102). Restoring drops them.
+        newlines = "\n" * match.group(1).count("\n")
+        return f'"§{len(strings) - 1}§{newlines}"'
 
     return _QUOTED_STRING.sub(repl, text)
 
@@ -122,7 +127,7 @@ def _restore_strings(text, strings):
             return match.group(0)
         return '"' + strings[index] + '"'
 
-    return re.sub(r'"§(\d+)§"', repl, text)
+    return re.sub(r'"§(\d+)§\n*"', repl, text)
 
 
 def _restore_tree(blocks, strings):
@@ -153,34 +158,47 @@ def _deferred_reason(body):
 
 
 def _parse_blocks(text, warn=None):
-    """Split source into a tree of {header, children} blocks."""
+    """Split source into a tree of {header, children, line} blocks.
+
+    `line` is the source line the statement starts on (spec 0102), so a
+    warning about one statement can name it.
+    """
     root = []
     stack = [root]
     buf = []
     line = 1
+    start = None
     for ch in text:
         if ch == "\n":
             line += 1
         if ch == "{":
-            node = {"header": "".join(buf).strip(), "children": []}
+            node = {"header": "".join(buf).strip(), "children": [],
+                    "line": start or line}
             stack[-1].append(node)
             stack.append(node["children"])
             buf = []
+            start = None
         elif ch == "}":
             header = "".join(buf).strip()
             if header:
-                stack[-1].append({"header": header, "children": None})
+                stack[-1].append({"header": header, "children": None,
+                                  "line": start or line})
             if len(stack) > 1:
                 stack.pop()
             elif warn:
                 warn(f"unbalanced braces: unexpected '}}' at line {line}")
             buf = []
+            start = None
         elif ch == ";":
             header = "".join(buf).strip()
             if header:
-                stack[-1].append({"header": header, "children": None})
+                stack[-1].append({"header": header, "children": None,
+                                  "line": start or line})
             buf = []
+            start = None
         else:
+            if start is None and not ch.isspace():
+                start = line
             buf.append(ch)
     if len(stack) > 1 and warn:
         warn(f"unbalanced braces: {len(stack) - 1} unclosed '{{' at end of file")
@@ -223,6 +241,45 @@ def _warn_if_unknown(header, warn):
     warn(f"unrecognized statement skipped: '{_snippet(header)}'")
 
 
+# Spellings the explorer still reads but the official pilot parser rejects
+# (spec 0102). Each one warns with the standard spelling to use instead.
+# The older `perform action` swimlane block is not here: the pilot parser
+# accepts it. `assistant.tools` finds these warnings by DIALECT_MARK.
+DIALECT_MARK = "is not standard SysML v2"
+
+
+def _at_line(block):
+    line = block.get("line") if block else None
+    return f"line {line}: " if line else ""
+
+
+def _warn_actor_def(block, name, warn):
+    role = name[:1].lower() + name[1:]
+    warn(
+        f"{_at_line(block)}'actor def {name}' {DIALECT_MARK}. "
+        f"Write 'part def {name}' and use it in a use case as "
+        f"'actor {role} : {name};' (or 'subject {role} : {name};')."
+    )
+
+
+def _quote_hyphenated(ref):
+    return "::".join(
+        f"'{segment}'" if "-" in segment else segment
+        for segment in ref.split("::")
+    )
+
+
+def _warn_unquoted_satisfy(block, ref, warn):
+    """`satisfy REQ-201;` reads as `REQ - 201` to a conforming parser."""
+    if "-" not in ref:
+        return
+    warn(
+        f"{_at_line(block)}'satisfy {ref}' {DIALECT_MARK}. "
+        f"Write \"satisfy {_quote_hyphenated(ref)};\" "
+        "(a name with a hyphen must be quoted)."
+    )
+
+
 RE_PACKAGE = re.compile(r"^package\s+(?:<'([^']*)'>\s*)?(\w+)$")
 RE_PART_DEF = re.compile(
     r"^(abstract\s+)?(part|requirement|verification|item|action|port|actor|use\s+case)\s+def\s+"
@@ -246,7 +303,8 @@ RE_ABOUT_COMMENT = re.compile(
 )
 # the reference may be plain (REQ-123) or quoted ('REQ-123') — the quoted
 # form is the spec-compliant spelling for names with hyphens, and the only
-# one the official SysML v2 parser accepts
+# one the official SysML v2 parser accepts. A plain one with a hyphen is
+# still read, and warns (spec 0102).
 RE_SATISFY = re.compile(
     r"^satisfy\s+(?:requirement\s+)?(?:'([^']+)'|([\w:.\-]+))(?:\s+by\s+.+)?$"
 )
@@ -306,7 +364,9 @@ RE_CONNECTION = re.compile(
 #
 # Older models use `perform action <name> { ... }` plus
 # `perform <activity>.<action>;` on a part, actor, or subject. Still read
-# so those diagrams keep working. See specs/0002-activity-diagram.md.
+# so those diagrams keep working, with no warning: the official pilot
+# parser accepts both (spec 0102). The editor writes the form above. See
+# specs/0002-activity-diagram.md.
 _NAME = r"(?:'([^']*)'|([A-Za-z_]\w*))"
 _STEP = r"(?:'[^']+'|[A-Za-z_]\w*)"
 RE_PERFORM_ACTION = re.compile(r"^perform\s+action\s+(\w+)$")
@@ -836,6 +896,8 @@ def _interpret_def(block, model, pkg_path, warn):
     }
     super_names = [s.strip() for s in (supers or "").split(",") if s.strip()]
     model.add_node(node, warn)
+    if keyword == "actor":
+        _warn_actor_def(block, name, warn)
 
     # swimlane assignments (`perform <activity>.<action>;`) collected from
     # part / actor / subject usage bodies as they're seen, keyed by activity
@@ -890,6 +952,8 @@ def _interpret_def(block, model, pkg_path, warn):
             continue
         sf = RE_SATISFY.match(header)
         if sf:
+            if sf.group(2):
+                _warn_unquoted_satisfy(child, sf.group(2), warn)
             model.edges.append(
                 {
                     "kind": "satisfy",

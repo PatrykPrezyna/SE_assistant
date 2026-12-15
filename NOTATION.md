@@ -153,7 +153,10 @@ sheet.
 **Standard.** Actors are stick figures and use cases are ellipses.
 
 **Explorer.** Both are boxes: actors pale purple, use cases pale green.
-They join any View, like any other node.
+They join any View, like any other node. The purple tint goes only to an
+`actor def` node, which is not standard (spec 0102). A part def used as
+`actor x : X;` in a use case, the standard spelling, is drawn as a part
+def.
 
 **Published Viewer.** Same boxes and the same tints.
 
@@ -188,14 +191,21 @@ usage owned by a use case (or by another action). Who does a step is
 
 **Explorer.** Opening a use case draws that process as swimlanes, one
 column per actor. The older `perform action` block is still drawn the
-same way. The diagram is an Explorer View; see [FEATURES.md](FEATURES.md).
+same way. It is standard SysML v2 (the official parser accepts it), so it
+does not warn; see spec 0102. The diagram is an Explorer View; see
+[FEATURES.md](FEATURES.md).
 
 **Published Viewer.** Activity Views are left out of the published site.
 Block Views are published.
 
 **Model.** Edits from the activity bar and from the chat write the
 standard forms into the `.sysml` files. The older `perform action` blocks
-are left as they are until someone edits that activity.
+are left as they are until someone edits that activity. That edit
+rewrites only that block, and a `subject` or `ref part` lane keeps its
+keyword. The explorer never rewrites a model on its own. `actor def` and
+an unquoted hyphenated `satisfy` reference are read and drawn, and each
+one is a validation warning that gives the standard spelling
+(FEATURES.md, Dialect notes).
 
 **Override.** Fixed.
 

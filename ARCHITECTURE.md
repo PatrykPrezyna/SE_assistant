@@ -275,6 +275,10 @@ confirmed, then the SysML. System requirements is the second activity
    *Status 2026-11:* the explorer no longer parses either form and the
    CoolSpine example no longer uses them; still to do is getting the
    official parser green on the example.
+   *Status 2026-12-14:* `actor def` and `satisfy REQ-201;` warn with the
+   standard spelling (spec 0102). The older `perform action` block passes
+   the pilot parser. The activity editor's decision guards and its use
+   cases without a subject do not (BUG-062).
 2. **Stage 1 — validation hook:** after any `.sysml` edit by the coding
    agent, automatically run the pilot parser and feed errors back. Direct
    edits stay allowed, but a syntax break can never go unnoticed.

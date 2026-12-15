@@ -25,13 +25,13 @@ variable; the value is never written into the repo.
 - **Requirements:** REQ-PARSE-019 (planned), REQ-VAL-003
 - **Source:** TODO.md; `app.py` `_parse_blocks`. Tests: none.
 
-### BUG-004 — Dialect the official parser rejects
+### BUG-062 — The activity editor writes guards the official parser rejects
 
 - **Severity:** medium
-- **Description:** The explorer still accepts `actor def`, an unquoted hyphenated `satisfy` reference (`satisfy REQ-201;`), and the older `perform action` swimlane block. A conforming parser rejects those. New activity edits write the standard forms (`perform` inside the actor, `first`/`then`, `fork`/`join`, `decide`/`merge`, `flow`). `ibd def` and `use case useDiagram` are no longer parsed.
-- **Workaround:** Write quoted satisfy references, model actors as part definitions used with `actor` / `subject`, and keep activities in the standard spelling. See FEATURES.md, Dialect notes.
-- **Requirements:** REQ-PARSE-011, REQ-PARSE-008
-- **Source:** FEATURES.md, Dialect notes; ARCHITECTURE.md, Next steps
+- **Description:** Found while checking spec 0102 with the pilot parser (2026-12-14). (1) A decision is written as `first <step> then decide1;` followed by `if <guard> then <step>;` and `else <step>;`. The pilot parser rejects the `if` there (`mismatched input 'then' expecting '?'`). It accepts the guards directly after `decide decide1;`. The packaged insulin pump (`InsulinPumpUseCases.sysml`, line 84) fails the same way. (2) A use case def made by the editor has actors and no subject, which the pilot parser rejects (`Subject must be first parameter`). (3) `attribute <guard> : Boolean;` has no `ScalarValues` import, so `Boolean` does not resolve. (4) `verify`, `#derivation`, `#refinement`, and `#trace` references with an unquoted hyphen are read with no warning, through the same pattern `satisfy` used. The explorer reads all of these and `--check` is clean.
+- **Workaround:** Run `python -m system_explorer.official_check` before handing a model on. Move each `if` / `else` line directly under its `decide` line, give each use case a `subject`, add `private import ScalarValues::*;`, and quote hyphenated references.
+- **Requirements:** REQ-ACT-002, REQ-VAL-003
+- **Source:** spec 0102, Not in scope. Tests: none.
 
 ### BUG-005 — Constraint and objective bodies are not parsed
 
@@ -196,6 +196,13 @@ variable; the value is never written into the repo.
 - **Source:** spec 0101. Accepted for a single instance. Not a CRDT and not stored.
 
 ## Fixed
+
+### BUG-004 — Dialect the official parser rejects
+
+- **Status:** fixed
+- **Description:** The explorer read `actor def` and an unquoted hyphenated `satisfy` reference (`satisfy REQ-201;`) with no warning, and the pilot parser rejects both. Both are still read, so existing projects draw the same, and each one is now a validation warning with the file, the line, and the standard spelling. The third item, the older `perform action` swimlane block, was checked with the pilot parser and is accepted, so it is no longer listed as a dialect and does not warn. An activity edit of an older block no longer leaves `perform go.step;` in a subject, and no longer drops the use case's other older blocks. What the pilot parser still rejects in the editor's output is BUG-062.
+- **Requirements:** REQ-PARSE-011, REQ-PARSE-008, REQ-ACT-009
+- **Source:** specs/0102
 
 ### BUG-053 — Interconnections showed the parts and none of the connections
 

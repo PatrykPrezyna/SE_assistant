@@ -1093,7 +1093,10 @@ def _guard_lines(outs, indent):
     return lines
 
 
-def _actor_blocks(behavior, indent="    "):
+def _actor_blocks(behavior, indent="    ", keywords=None):
+    """One role per lane. `keywords` maps a role to `subject` or `ref part`
+    when the use case already wrote it that way; the rest are `actor`."""
+    keywords = keywords or {}
     order, actions, types = [], {}, {}
     for lane in behavior["lanes"]:
         role = lane["role"]
@@ -1103,14 +1106,17 @@ def _actor_blocks(behavior, indent="    "):
             types[role] = lane.get("type") or ""
         if lane.get("action") and lane["action"] not in actions[role]:
             actions[role].append(lane["action"])
+    # The subject is the first parameter of a use case.
+    order.sort(key=lambda role: keywords.get(role) != "subject")
     blocks = []
     for role in order:
+        keyword = keywords.get(role, "actor")
         typed = f" : {q(types[role])}" if types[role] else ""
         performs = actions[role]
         if not performs:
-            blocks.append(f"{indent}actor {q(role)}{typed};")
+            blocks.append(f"{indent}{keyword} {q(role)}{typed};")
             continue
-        lines = [f"{indent}actor {q(role)}{typed} {{"]
+        lines = [f"{indent}{keyword} {q(role)}{typed} {{"]
         for action in performs:
             lines.append(f"{indent}    perform {q(action)};")
         lines.append(f"{indent}}}")
@@ -1194,17 +1200,20 @@ def _header_of(statement):
     return re.sub(r"\s+", " ", head).strip().rstrip(";").strip()
 
 
-def _is_dropped(header):
+def _is_dropped(header, behavior_name=""):
     from .app import _is_behavior_header
     if _is_behavior_header(header):
         return True
-    if header.startswith("perform action "):
+    # Only the older `perform action` block this edit rewrites is dropped.
+    # Another one in the same use case stays as written (spec 0102).
+    old = re.match(r"^perform\s+action\s+(\w+)$", header)
+    if old and old.group(1) == behavior_name:
         return True
     return False
 
 
 _ACTOR_HEAD = re.compile(
-    r"^(actor|subject|part)\s+(?:'([^']*)'|([A-Za-z_]\w*))"
+    r"^(actor|subject|part|ref\s+part)\s+(?:'([^']*)'|([A-Za-z_]\w*))"
     r"(?:\s*:\s*(?:'([^']*)'|([A-Za-z_]\w*)))?"
 )
 
@@ -1213,34 +1222,46 @@ def _rewrite_definition(text, owner, behavior):
     kind = "use case def" if owner["kind"] == "use case def" else "action def"
     span = _find_definition(text, kind, owner["name"])
     rendered = _render_behavior(behavior, "        ")
-    actors = _actor_blocks(behavior, "        ")
     if span is None:
+        actors = _actor_blocks(behavior, "        ")
         block = _fresh_block(kind, owner["name"], actors, rendered)
         return _insert_in_package(text, block)
     start, open_brace, end = span
     if open_brace is None:
+        actors = _actor_blocks(behavior, "        ")
         block = _fresh_block(kind, owner["name"], actors, rendered)
         return text[:start] + block.rstrip() + text[end:]
     body = text[open_brace + 1:end - 1]
     kept = []
     seen_roles = set()
+    keywords = {}
+    lane_roles = {lane["role"] for lane in behavior["lanes"]}
     for statement in _scan_statements(body):
         header = _header_of(statement)
-        if not header or _is_dropped(header):
+        if not header or _is_dropped(header, behavior.get("name") or ""):
             continue
         if re.match(r"^attribute\s+\w+\s*:\s*Boolean$", header):
             continue
         actor = _ACTOR_HEAD.match(header)
-        if actor and actor.group(1) in ("actor", "part"):
+        if actor:
+            keyword = re.sub(r"\s+", " ", actor.group(1))
             role = actor.group(2) or actor.group(3)
-            if any(lane["role"] == role for lane in behavior["lanes"]):
+            if role in lane_roles:
+                # Rendered fresh below with `perform <step>;`. A subject or
+                # a `ref part` keeps its keyword, so the role is written
+                # once and an older `perform go.step;` is not left behind
+                # (spec 0102).
+                if keyword in ("subject", "ref part"):
+                    keywords[role] = keyword
                 seen_roles.add(role)
                 continue
-            if role in (behavior.get("removedRoles") or []):
+            if (keyword in ("actor", "part")
+                    and role in (behavior.get("removedRoles") or [])):
                 continue
         kept.append(statement.strip())
-    # Actors the behavior still wants are rendered fresh, so drop nothing
-    # else. Subject lines and docs stay in `kept`.
+    actors = _actor_blocks(behavior, "        ", keywords)
+    # Roles the behavior still wants are rendered fresh, so drop nothing
+    # else. A subject with no step and docs stay in `kept`.
     # Kept statements were stripped; give each the body indent the rendered
     # actors and steps use. Their own inner lines keep their indent.
     pieces = ["        " + statement for statement in kept]

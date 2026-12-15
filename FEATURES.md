@@ -213,20 +213,39 @@ it remains a pure reference.
 
 ### Dialect notes — non-standard constructs
 
-This tool's dialect is **not** fully standard SysML v2; the official
-reference parser (see docs/validation.md, "Setting up the validation parsers")
-rejects these constructs the explorer accepts:
+The official reference parser (see docs/validation.md, "Setting up the
+validation parsers") rejects two spellings the explorer still reads. Each
+one draws as before, and each occurrence is a validation warning with the
+file, the line, and the standard spelling (spec 0102, REQ-PARSE-011). So
+it shows in `--check` (which then exits nonzero), in the toolbar warning
+list, and after every assistant tool that writes the model:
 
-- `actor def` (in standard v2, actors are usages typed by part defs, not defs)
-- unquoted hyphenated satisfy references (`satisfy REQ-201;` — the standard
-  grammar requires `satisfy 'REQ-201';`)
-- `perform action …` / `perform activity.action;` swimlane activity blocks
-  (explorer-only; the spec has no first-class swimlane syntax). New
-  activity edits write the standard forms above instead (`perform` inside
-  the actor, `first`/`then`, `fork`/`join`, `decide`/`merge`, `flow`)
+- `actor def X` — in standard v2 an actor is a usage typed by a part def.
+  The warning says: `<file>: line <n>: 'actor def X' is not standard SysML
+  v2. Write 'part def X' and use it in a use case as 'actor x : X;' (or
+  'subject x : X;').`
+- an unquoted satisfy reference with a hyphen, `satisfy REQ-201;` — the
+  grammar reads `REQ - 201`. The warning says: `<file>: line <n>: 'satisfy
+  REQ-201' is not standard SysML v2. Write "satisfy 'REQ-201';" (a name
+  with a hyphen must be quoted).` In a qualified name only the hyphenated
+  segment is quoted (`Reqs::'REQ-201'`). An unquoted name with no hyphen
+  (`satisfy R1;`) is standard and does not warn.
 
-When writing models meant to pass the official parser, use only standard
-syntax; the explorer accepts both spellings of `satisfy`.
+The older swimlane block, `perform action <name> { … }` with
+`perform <name>.<step>;` in each role, is **standard**: the pilot parser
+accepts it (checked 2026-12-14, spec 0102), so it does not warn. Only the
+explorer's reading of it as swimlanes is its own. New activity edits write
+the newer form (`perform` inside the actor, `first`/`then`, `fork`/`join`,
+`decide`/`merge`, `flow`). An edit to an activity held in an older block
+rewrites that block in the newer form. A `subject` or `ref part` lane
+keeps its keyword, and another older block in the same use case stays as
+written.
+
+Nothing in the tool writes `actor def` or an unquoted hyphenated
+reference, and the explorer never rewrites a model on its own. The
+activity editor still writes two things the pilot parser rejects: decision
+guards after a succession, and a use case with actors and no subject
+(BUG-062).
 
 `#refinement dependency`, `#derivation connection`, and
 `#trace dependency` are parsed and drawn (REQ-PARSE-015). A
@@ -1074,8 +1093,11 @@ chat or the register.
   Home, same as any other View; a saved session reopens it through
   `activeView` in `layout.json`.
 - There is no `activity` keyword and no `perform … by`. The older
-  `perform action` blocks are still read (see Dialect notes). New edits
-  write the standard forms.
+  `perform action` blocks are still read, with no warning, because the
+  official parser accepts them (see Dialect notes). New edits write the
+  newer form. An edit to an older block rewrites that block, keeps a
+  `subject` or `ref part` lane as that keyword, and leaves the use case's
+  other older blocks alone (spec 0102).
 
 ## Version
 
@@ -2564,6 +2586,11 @@ The assistant may also call `add_model_element`, `edit_activity`, and
 explorer parses the model again: a warning that was not there before
 (two elements with one name, say) is listed at the end of the tool's
 result, with the instruction to tell the team and fix it (spec 0067).
+A warning whose only change is its line number is not new. A warning that
+a spelling is not standard SysML v2 (`actor def`, `satisfy REQ-201;`) is
+listed after every such write, even when it was there before, under its
+own heading, with the instruction to tell the team and not to rewrite it
+unless the team asks (spec 0102).
 The tool list, the notes, the hand-off, the opening, and the prompt
 rules are built from one list, `src/assistant/activities.py` (the
 registry that spec 0020 asks for). `check` does not write. `apply` with

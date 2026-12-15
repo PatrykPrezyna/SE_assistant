@@ -64,7 +64,7 @@ package TestPkg {
     abstract part def Motor {
         attribute torque : Real;             // stall torque
         attribute cost : Real default 10.0;
-        satisfy R-1;
+        satisfy 'R-1';
     }
 
     part def BigMotor :> Motor {
@@ -593,7 +593,7 @@ package UcPkg {
         doc /* Starts the system. */
         subject system : System;
         actor operator : Operator;
-        satisfy R-1;
+        satisfy 'R-1';
     }
 
     use case def Stop {
@@ -654,14 +654,19 @@ class UseCaseParserTests(unittest.TestCase):
             [("UcPkg::Start", "UcPkg::Reqs::Fast")],
         )
 
-    def test_sample_associations_and_no_warnings(self):
+    def test_sample_associations_and_only_actor_def_warnings(self):
         self.assertEqual(
             {(e["from"], e["to"]) for e in edges_of(self.model, "association")},
             {("UcPkg::Start", "UcPkg::System"),
              ("UcPkg::Start", "UcPkg::Operator"),
              ("UcPkg::Stop", "UcPkg::Operator")},
         )
-        self.assertEqual(self.model["warnings"], [])
+        # spec 0102: the two `actor def` lines warn, nothing else does
+        self.assertEqual(len(self.model["warnings"]), 2)
+        self.assertIn("line 5: 'actor def Operator' is not standard SysML v2",
+                      self.model["warnings"][0])
+        self.assertIn("line 9: 'actor def Helper' is not standard SysML v2",
+                      self.model["warnings"][1])
 
     def test_use_diagram_dialect_is_no_longer_parsed(self):
         # `use case useDiagram ... for ...` was an explorer-only diagram
@@ -669,7 +674,7 @@ class UseCaseParserTests(unittest.TestCase):
         # other known-keyword construct the explorer doesn't render
         model = parse_sysml("""
         package P {
-            actor def A;
+            part def A;
             use case def U;
             part def Sys;
             use case useDiagram D for Sys {
@@ -687,8 +692,8 @@ class UseCaseParserTests(unittest.TestCase):
     def test_nested_actor_and_subject_in_use_case_become_associations(self):
         model = parse_sysml("""
         package P {
-            actor def Surgeon;
-            actor def Patient;
+            part def Surgeon;
+            part def Patient;
             part def Device;
             use case def Cooling {
                 subject device : Device;
@@ -743,6 +748,187 @@ class UseCaseParserTests(unittest.TestCase):
         """
         assocs = edges_of(parse_sysml(text), "association")
         self.assertEqual([(e["from"], e["to"]) for e in assocs], [("P::U", "P::A")])
+
+
+class DialectWarningTests(unittest.TestCase):
+    """Spec 0102 (REQ-PARSE-011): spellings the official pilot parser
+    rejects are still read, and each one warns with the file, the line,
+    and the standard spelling. The older `perform action` block is
+    accepted by the pilot parser, so it stays silent (REQ-PARSE-008)."""
+
+    def parse(self, text, name="Model.sysml"):
+        return app_mod.parse_models([text], [name])
+
+    def test_actor_def_still_parses_and_warns_with_part_def(self):
+        model = self.parse(
+            "package P {\n"
+            "    part def Pump;\n"
+            "    actor def Operator {\n"
+            "        doc /* The human operator. */\n"
+            "    }\n"
+            "    use case def Start {\n"
+            "        subject pump : Pump;\n"
+            "        actor operator : Operator;\n"
+            "    }\n"
+            "}\n")
+        operator = node(model, "Operator")
+        self.assertEqual(operator["kind"], "actor def")
+        self.assertEqual(operator["doc"], "The human operator.")
+        self.assertIn(("P::Start", "P::Operator"),
+                      {(e["from"], e["to"]) for e in edges_of(model, "association")})
+        self.assertEqual(model["warnings"], [
+            "Model.sysml: line 3: 'actor def Operator' is not standard SysML v2. "
+            "Write 'part def Operator' and use it in a use case as "
+            "'actor operator : Operator;' (or 'subject operator : Operator;')."
+        ])
+
+    def test_unquoted_hyphen_satisfy_still_parses_and_warns_with_quotes(self):
+        model = self.parse(
+            "package P {\n"
+            "    requirement def Req;\n"
+            "    requirement <'REQ-201'> fast : Req;\n"
+            "    part def Pump {\n"
+            "        satisfy REQ-201;\n"
+            "    }\n"
+            "}\n")
+        self.assertEqual(
+            [(e["from"], e["to"]) for e in edges_of(model, "satisfy")],
+            [("P::Pump", "P::fast")])
+        self.assertEqual(model["warnings"], [
+            "Model.sysml: line 5: 'satisfy REQ-201' is not standard SysML v2. "
+            "Write \"satisfy 'REQ-201';\" (a name with a hyphen must be quoted)."
+        ])
+
+    def test_qualified_hyphen_satisfy_quotes_the_segment(self):
+        model = self.parse(
+            "package P {\n"
+            "    package Reqs {\n"
+            "        requirement <'REQ-7'> quick;\n"
+            "    }\n"
+            "    part def Pump { satisfy Reqs::REQ-7; }\n"
+            "}\n")
+        self.assertEqual(len(edges_of(model, "satisfy")), 1)
+        self.assertEqual(len(model["warnings"]), 1)
+        self.assertIn("line 5: 'satisfy Reqs::REQ-7'", model["warnings"][0])
+        self.assertIn("Write \"satisfy Reqs::'REQ-7';\"", model["warnings"][0])
+
+    def test_perform_action_block_still_parses_without_warning(self):
+        model = self.parse(ACTIVITY_SAMPLE)
+        self.assertEqual(model["warnings"], [])
+        activity = model["activities"][0]
+        self.assertEqual(activity["name"], "run")
+        self.assertEqual(
+            {(lane["role"], lane["action"]) for lane in activity["lanes"]},
+            {("alice", "stepOne"), ("bob", "stepTwo")})
+
+    def test_standard_forms_give_no_warning(self):
+        # What the official parser accepts: a part def used as an actor or
+        # subject, quoted and plain satisfy references, and the activity
+        # the editor writes.
+        model = self.parse("""
+        package P {
+            part def Clinician;
+            part def Device;
+            requirement def Req;
+            requirement <'REQ-301'> safe : Req;
+            requirement <'R2'> quiet : Req;
+            part def Pump {
+                satisfy 'REQ-301';
+                satisfy R2;
+                satisfy quiet;
+                satisfy requirement 'REQ-301';
+            }
+            use case def Treat {
+                subject device : Device {
+                    perform 'Self Check';
+                }
+                actor clinician : Clinician {
+                    perform prepare;
+                }
+                action prepare;
+                action 'Self Check';
+                fork fork1;
+                join join1;
+                first start then prepare;
+                first prepare then fork1;
+                first fork1 then 'Self Check';
+                first 'Self Check' then join1;
+                first join1 then done;
+            }
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        self.assertEqual(len(edges_of(model, "satisfy")), 4)
+        self.assertEqual(node(model, "Clinician")["kind"], "part def")
+
+    def test_line_numbers_survive_strings_and_about_comments(self):
+        model = self.parse(
+            "package P {\n"
+            "    requirement <'R-1'> fast {\n"
+            "        doc /* one\n"
+            "        two */\n"
+            "    }\n"
+            "    comment why about fast /* Deferred: three\n"
+            "    four */\n"
+            "    part def Pump {\n"
+            "        attribute note = \"five\n"
+            "six\";\n"
+            "        satisfy R-1;\n"
+            "    }\n"
+            "    actor def Nurse;\n"
+            "}\n")
+        self.assertEqual(
+            [w.split(": ", 2)[1] for w in model["warnings"]],
+            ["line 11", "line 13"])
+
+    def test_check_prints_the_dialect_warning(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "Context.sysml").write_text(
+                "package C {\n    actor def Nurse;\n}\n", encoding="utf-8")
+            env = dict(os.environ, PYTHONPATH=str(SRC))
+            out = subprocess.run(
+                [sys.executable, "-m", "system_explorer", d, "--check"],
+                capture_output=True, text=True, timeout=30, env=env)
+            self.assertEqual(out.returncode, 1)
+            self.assertIn(
+                "Context.sysml: line 2: 'actor def Nurse' is not standard SysML v2",
+                out.stdout)
+            self.assertIn("'part def Nurse'", out.stdout)
+
+    def test_model_endpoint_carries_the_dialect_warning(self):
+        with ServerFixture(
+                text="package P {\n    actor def Nurse;\n}\n") as srv:
+            model = json.loads(srv.get("/api/model"))
+            self.assertEqual(len(model["warnings"]), 1)
+            self.assertIn("model.sysml: line 2: 'actor def Nurse' is not standard",
+                          model["warnings"][0])
+
+    def test_writing_tool_reports_the_dialect_warning(self):
+        from assistant.tools import run_tool
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "Context.sysml").write_text(
+                "package Context {\n    actor def Nurse;\n}\n", encoding="utf-8")
+            settings = SimpleNamespace(model_folder=folder)
+            out = run_tool("add_model_element",
+                           {"element_type": "part", "name": "Valve"}, settings)
+            # it was there before the write, so it is not new...
+            self.assertNotIn("The explorer now warns", out)
+            # ...but the assistant still hears about it, with the fix
+            self.assertIn("not standard SysML v2 (it was there before", out)
+            self.assertIn("'actor def Nurse' is not standard SysML v2", out)
+            self.assertIn("'part def Nurse'", out)
+            # the tool wrote the standard form, never `actor def`
+            texts = "".join(p.read_text(encoding="utf-8")
+                            for p in folder.glob("*.sysml"))
+            self.assertEqual(texts.count("actor def"), 1)
+
+    def test_a_moved_line_is_not_a_new_warning(self):
+        from assistant import tools
+        before = "M.sysml: line 2: 'actor def Nurse' is not standard SysML v2."
+        after = "M.sysml: line 9: 'actor def Nurse' is not standard SysML v2."
+        self.assertEqual(tools._without_line(before), tools._without_line(after))
 
 
 class ActivityParserTests(unittest.TestCase):
@@ -1055,6 +1241,95 @@ class StandardActivityTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=30, env=env,
             )
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
+    OLD_BLOCK = """package P {
+    part def Surgeon;
+    part def Device;
+    part def Nurse;
+
+    use case def Deliver {
+        subject device : Device {
+            perform go.selfCheck;
+        }
+        actor surgeon : Surgeon {
+            perform go.choose;
+        }
+        ref part nurse : Nurse {
+            perform go.prep;
+        }
+
+        perform action go {
+            action prep;
+            action choose;
+            action selfCheck;
+
+            first start;
+            then prep;
+            then choose;
+            then selfCheck;
+            then done;
+        }
+    }
+}
+"""
+
+    def test_editing_an_old_block_keeps_the_subject_once(self):
+        """Spec 0102 (REQ-ACT-009): an edit to an older `perform action`
+        block writes the standard form, keeps a subject and a `ref part`
+        as they were, and leaves no `perform go.step;` behind."""
+        from system_explorer.activity_edit import apply_edit
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "UseCases.sysml").write_text(self.OLD_BLOCK, encoding="utf-8")
+            apply_edit(folder, {"op": "add-action", "owner": "Deliver",
+                                "name": "cool", "lane": "surgeon",
+                                "after": "selfCheck", "splice": True})
+            text = (folder / "UseCases.sysml").read_text(encoding="utf-8")
+            self.assertNotIn("perform action", text)
+            self.assertNotIn("perform go.", text)
+            self.assertNotIn("actor def", text)
+            self.assertEqual(text.count("subject device : Device {"), 1)
+            self.assertNotIn("actor device", text)
+            self.assertEqual(text.count("ref part nurse : Nurse {"), 1)
+            self.assertNotIn("actor nurse", text)
+            for line in ("perform selfCheck;", "perform choose;",
+                         "perform cool;", "perform prep;"):
+                self.assertIn(line, text)
+            # the subject is still the first role of the use case
+            self.assertLess(text.index("subject device"), text.index("actor surgeon"))
+            model, _paths = app_mod.load_folder(folder)
+            self.assertEqual(model["warnings"], [])
+            activity = next(a for a in model["activities"]
+                            if a["owner"] == "P::Deliver")
+            self.assertEqual(
+                {(lane["role"], lane["action"]) for lane in activity["lanes"]},
+                {("device", "selfCheck"), ("surgeon", "choose"),
+                 ("surgeon", "cool"), ("nurse", "prep")})
+            self.assertEqual(activity["flow"][-2:], ["cool", "done"])
+
+    def test_editing_one_old_block_keeps_the_other(self):
+        from system_explorer.activity_edit import apply_edit
+        other = (
+            "        perform action tidyUp {\n"
+            "            action tidy;\n"
+            "            first start;\n"
+            "            then tidy;\n"
+            "            then done;\n"
+            "        }\n"
+        )
+        text = self.OLD_BLOCK.replace("    }\n}\n", other + "    }\n}\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "UseCases.sysml").write_text(text, encoding="utf-8")
+            apply_edit(folder, {"op": "add-action", "owner": "Deliver",
+                                "name": "cool", "lane": "surgeon",
+                                "after": "selfCheck", "splice": True})
+            written = (folder / "UseCases.sysml").read_text(encoding="utf-8")
+            self.assertNotIn("perform action go", written)
+            self.assertIn("perform action tidyUp {", written)
+            self.assertIn("action tidy;", written)
+            model, _paths = app_mod.load_folder(folder)
+            self.assertIn("tidyUp", [a["name"] for a in model["activities"]])
 
     def test_editor_asks_when_the_lane_is_missing(self):
         from system_explorer.activity_edit import ActivityEditError, apply_edit

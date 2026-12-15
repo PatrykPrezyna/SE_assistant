@@ -162,8 +162,8 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 
 - **Priority:** P1
 - **Traces:** AB1. R7. REQ-STK-007.
-- **Requirements:** REQ-PARSE-011, REQ-VAL-003. Bug: BUG-004.
-- **Rationale:** `ibd def` and `use case useDiagram` are gone. `actor def`, unquoted `satisfy`, and the old `perform action` block still fail a conforming parser. The difference list is NOTATION.md and FEATURES.md, Dialect notes.
+- **Requirements:** REQ-ACT-002, REQ-VAL-003. Bug: BUG-062. Done part: REQ-PARSE-011, BUG-004.
+- **Rationale:** `ibd def` and `use case useDiagram` are gone. Spec 0102 made `actor def` and an unquoted hyphenated `satisfy` warn with the standard spelling. It also found that the old `perform action` block passes the pilot parser, so that block is no longer listed as a dialect. What is left is the editor's own output: decision guards after a succession, a use case with no subject, `Boolean` with no import, and unquoted hyphenated `verify` and trace references (BUG-062). The difference list is NOTATION.md and FEATURES.md, Dialect notes.
 
 ### FEAT-019 — String-aware block scanner
 
@@ -405,6 +405,7 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Legend.** REQ-VIEW-006.
 - **Activity diagram and direct editing.** Specs 0002 and 0006. The reason for a decision is FEAT-007.
 - **Dialect list.** NOTATION.md and FEATURES.md. Conformance work left is FEAT-018.
+- **Dialect warnings.** Spec 0102. `actor def` and `satisfy REQ-201;` are still drawn, and each one warns with the file, the line, and the standard spelling, in `--check`, on the page, and after an assistant write (REQ-PARSE-011, BUG-004). An edit to an older `perform action` block keeps a subject once and leaves other older blocks alone (REQ-ACT-009).
 - **Unresolved-reference warning.** REQ-VAL-002. Skipped known constructs are still silent (FEAT-006, BUG-010).
 - **Sidecar views and documentation links.** REQ-VIEW-002, REQ-VIEW-008.
 - **Hosted browser.** REQ-HOST-001. The extension idea is FEAT-035.

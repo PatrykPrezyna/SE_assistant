@@ -103,8 +103,9 @@ rule, `CLAUDE.md`) in the **model** repo. A good one states:
 2. **Dialect.** Spec-compliant SysML v2 textual notation, with the official
    parser as the arbiter. In particular: requirement short names
    (`requirement <'REQ-123'> Name : Base`), and **quoted** satisfy
-   references (`satisfy 'REQ-123';`). The explorer accepts unquoted
-   references; the official grammar does not.
+   references (`satisfy 'REQ-123';`). The explorer still reads an unquoted
+   hyphenated reference and `actor def`, but warns on each one with the
+   standard spelling (spec 0102); the official grammar rejects both.
 3. **How to validate, in order of preference.** First the official parser
    (`python -m system_explorer.official_check`, run once after a batch of
    edits; tell the agent it is slow by design and must not be killed or
