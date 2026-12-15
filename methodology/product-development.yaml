@@ -261,7 +261,7 @@ activities:
   - id: define-operational-scenarios
     name: Define operational scenarios
     order: 4
-    summary: Take one use of the product and write down who does what, and in which order. The result is the activity diagram of a use case.
+    summary: List the uses of the product and who takes part in each. Then take one use and write down who does what, and in which order. The result is the activity diagram of a use case.
     reference:
       repository: systems-engineering-task-map
       activities:
@@ -282,8 +282,10 @@ activities:
         name: Process flow of one use
         source: "INCOSE Systems Engineering Handbook, 5th edition, p. 108 (defining a set of operational scenarios or use cases: tasks INCOSE-024 and -026). The steps are the tool's own."
         steps:
+          - id: list-uses
+            text: List the uses of the product, and for each one the people and external systems that take part. Take them from the stakeholder list and the context. Everyone who interacts with the product should be in at least one use.
           - id: pick-use
-            text: Name one use of the product, and the people and external systems that take part. Take them from the stakeholder list and the context.
+            text: Pick one use to describe first.
           - id: list-steps
             text: List the steps of this use.
           - id: arrange
@@ -335,6 +337,7 @@ activities:
     register: process/life_cycle_concepts.yaml
     outputs:
       state: process/scenarios_state.yaml
+      view: views/use-cases.json
   - id: define-stakeholder-needs
     name: Define stakeholder needs
     order: 5

@@ -10,6 +10,9 @@ scenarios:
       - Surgeon
       - Nurse
       - InfusionPump
+hints:
+  - Patient interacts with the product and takes part in no use case.
+  - ServiceTechnician interacts with the product and takes part in no use case.
 exit:
   - id: has-scenario
     met: true

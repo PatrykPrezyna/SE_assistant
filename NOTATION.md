@@ -141,12 +141,14 @@ def.
 
 **Explorer.** The attribute compartment is shown and the parts compartment
 is hidden; each View can change either. Attribute redefinitions nested under a part follow
-*attributes*, and hide when *parts* is off.
+*attributes*, and hide when *parts* is off. In Standard mode a
+stakeholder's `interacts : Boolean = true` is shown as `interacts: yes`, and
+`false` as `interacts: no` (spec 0110).
 
 **Model.** Unchanged.
 
 **Override.** Display options `attrs` (default on) and `parts` (default
-off).
+off). Expert mode shows the `interacts` line as SysML.
 
 ## N10 — Activity Views
 

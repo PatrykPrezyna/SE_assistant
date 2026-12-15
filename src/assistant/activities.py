@@ -364,15 +364,20 @@ ACTIVITIES = [
         script="operational_scenarios.py",
         state_file="process/scenarios_state.yaml",
         register_file="process/life_cycle_concepts.yaml",
+        # The list of use cases (spec 0111). The activity views are apart.
+        view_id="use-cases",
         writes_activity_views=True,
         offer=(
-            "take one use of the product. Who does what, and in which order? "
-            "Name the use first."
+            "what is the product used for, and who takes part in each use? "
+            "List the uses first; then we take one and put its steps in order."
         ),
         check_description=(
             "Read the use-case activity diagrams in the model and report which "
             "exit rules are still open: a use with steps, somebody for every "
-            "step, and every step in order. Does not write files."
+            "step, and every step in order. Also lists who is connected to a "
+            "use case and does nothing, and who interacts with the product and "
+            "is in no use case; those notes do not mean the activity is open. "
+            "Does not write files."
         ),
         apply_description=(
             "Record the state of the operational scenarios from the use cases "
@@ -461,7 +466,12 @@ ACTIVITIES = [
         },
         rules="""- A scenario is one use of the product as an activity diagram: a use case
   with steps, a lane for whoever does each step, and the order.
-- Start a new scenario with edit_activity, op add-activity: name is the use
+- Start with the list of uses. Ask what the product is used for and who takes
+  part in each use. A stakeholder who takes part in a use case and a lane in
+  its activity are the same thing. Offer a use for each stakeholder who
+  interacts with the product and is in none yet. Then ask which use to
+  describe first. When the team wants to start with one use, do that.
+- Add each use with edit_activity, op add-activity: name is the use
   (UpperCamelCase, such as DeliverInfusion) and actors are the lanes. Take
   the lanes from the stakeholder list and the context. The system itself can
   have a lane. Do not offer the internal stakeholders (category internal) as
@@ -470,14 +480,22 @@ ACTIVITIES = [
   it follows. Use start for the first step, and set splice to true so the
   steps stay in one line.
 - Do not invent a step, a person, or an item the team did not state.
+- When the tool says somebody is not in the model, ask the team whether that
+  person is new or is one of the stakeholders listed. Set newPerson only
+  after the team says the person is new.
 - Call scenarios_apply right after add-activity: it
-  writes the activity view of each use case that has none, so the team sees
+  writes the activity view of each use case that has none, and the Use cases
+  view with who takes part in each, so the team sees
   the diagram from the start. Then add each step with add-action as soon as the team confirms it;
   it appears on that view. Call scenarios_apply again when the scenario is
   complete: it records whether the activity is done. Use scenarios_check to
   see which exit rules are still open.
 - One scenario with every step done by somebody and in order is enough to
   finish under the default method. The team can add more later.
+- The notes on who takes part do not block. Once a scenario has its steps,
+  mention each note once and ask: a person who does no step gets a step or is
+  removed from the use case (on the diagram: click the lane's name, Remove
+  stakeholder); a person in no use case may point at a use that is missing.
 - The method life-cycle-concepts (spec 0076) goes further: the team goes
   through the stages transition, operation, maintenance and disposal, and
   gives each a scenario or a reason why it does not concern the product;

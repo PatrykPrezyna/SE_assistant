@@ -10407,7 +10407,8 @@ class OperationalScenariosTests(unittest.TestCase):
             # The state, and the activity view the explorer draws the use
             # case in (it had none in this folder).
             self.assertIn(
-                "Wrote process/scenarios_state.yaml, views/activity-deliverinfusion.json.",
+                "Wrote process/scenarios_state.yaml, views/activity-deliverinfusion.json, "
+                "views/use-cases.json.",
                 result.report)
             self.assertEqual((folder / "scenarios.sysml").read_bytes(), model_before)
             view = json.loads((folder / "views" / "activity-deliverinfusion.json")
@@ -10421,6 +10422,125 @@ class OperationalScenariosTests(unittest.TestCase):
             expected = (self.example / "process" / "scenarios_state.yaml").read_text(encoding="utf-8")
             self.assertEqual(got.replace("\r\n", "\n"), expected.replace("\r\n", "\n"))
             self.assertNotIn("handovers", got)
+
+    # Spec 0111: the use cases and who takes part in each.
+
+    USES = (
+        "package Uses {\n"
+        "    private import Stakeholders::*;\n"
+        "    use case def DeliverInfusion {\n"
+        "        actor nurse : Nurse {\n"
+        "            perform 'Start Infusion';\n"
+        "        }\n"
+        "        actor surgeon : Surgeon;\n"
+        "        action 'Start Infusion';\n"
+        "        first start then 'Start Infusion';\n"
+        "        first 'Start Infusion' then done;\n"
+        "    }\n"
+        "    use case def ServicePump {\n"
+        "        subject infusionPump : InfusionPump;\n"
+        "        actor serviceTechnician : ServiceTechnician;\n"
+        "    }\n"
+        "}\n"
+    )
+
+    def _uses_copy(self, tmp):
+        folder = self._example_copy(tmp)
+        (folder / "scenarios.sysml").write_text(self.USES, encoding="utf-8")
+        return folder
+
+    def test_notes_name_an_idle_participant_and_a_person_in_no_use_case(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._uses_copy(tmp)
+            result = self.tool.execute("apply", folder, self.methodology)
+            # the notes do not keep the activity open
+            self.assertEqual(result.code, 0, result.report)
+            idle = ("DeliverInfusion: Surgeon is connected to this use case and "
+                    "does no step. Add a step for them, or remove them from the use case.")
+            alone = "Patient interacts with the product and takes part in no use case."
+            self.assertIn("Who takes part (does not block done):\n"
+                          f"  - {idle}\n  - {alone}\n\n", result.report)
+            state = self.tool._sa().load_yaml_file(
+                folder / "process" / "scenarios_state.yaml")
+            self.assertEqual(state["status"], "done")
+            # A use case without steps is still being written: nobody in it
+            # is idle yet. The team itself (SystemsEngineer) is not asked for.
+            self.assertEqual(state["hints"], [idle, alone])
+
+    def test_notes_count_a_step_in_a_sub_activity(self):
+        from system_explorer.activity_edit import apply_edit
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._uses_copy(tmp)
+            apply_edit(folder, {
+                "op": "add-subactivity", "owner": "DeliverInfusion",
+                "name": "Start Infusion", "lane": "Nurse"})
+            apply_edit(folder, {
+                "op": "add-action", "owner": "Uses::DeliverInfusion::sub::Start Infusion",
+                "name": "Confirm Dose", "lane": "Surgeon", "after": "start", "splice": True})
+            report = self.tool.execute("check", folder, self.methodology).report
+            self.assertNotIn("Surgeon is connected", report)
+
+    def test_use_cases_view_shows_everyone_and_keeps_what_the_team_did(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._uses_copy(tmp)
+            self.tool.execute("apply", folder, self.methodology)
+            path = folder / "views" / "use-cases.json"
+            view = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(view["name"], "Use cases")
+            # Not the system (InfusionPump): the context's connections would
+            # join everyone to it.
+            self.assertEqual(set(view["elements"]), {
+                "Uses::DeliverInfusion", "Uses::ServicePump", "Stakeholders::Nurse",
+                "Stakeholders::Surgeon", "Stakeholders::ServiceTechnician",
+                "Stakeholders::Patient"})
+            spots = [(p["x"], p["y"]) for p in view["nodes"].values()]
+            self.assertEqual(len(set(spots)), 6)
+            # Nothing changed: the file is not written again.
+            again = self.tool.execute("apply", folder, self.methodology)
+            self.assertIn("Wrote process/scenarios_state.yaml.", again.report)
+
+            view["name"] = "What the pump is for"
+            view["nodes"]["Uses::DeliverInfusion"] = {"x": 700, "y": 11}
+            view["elements"].append("Stakeholders::NotifiedBody")
+            path.write_text(json.dumps(view), encoding="utf-8")
+            text = self.USES.replace("ServicePump", "CleanPump")
+            (folder / "scenarios.sysml").write_text(text, encoding="utf-8")
+            self.tool.execute("apply", folder, self.methodology)
+            after = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(after["name"], "What the pump is for")
+            self.assertEqual(after["nodes"]["Uses::DeliverInfusion"], {"x": 700, "y": 11})
+            self.assertIn("Stakeholders::NotifiedBody", after["elements"])
+            self.assertIn("Uses::CleanPump", after["elements"])
+            self.assertNotIn("Uses::ServicePump", after["elements"])
+            self.assertNotIn("Uses::ServicePump", after["nodes"])
+
+    def test_use_cases_view_opens_while_the_uses_are_listed(self):
+        from assistant.agent import _focus_and_handoff
+        listed = self.USES.replace(
+            " {\n            perform 'Start Infusion';\n        }", ";"
+        ).replace("        action 'Start Infusion';\n", "").replace(
+            "        first start then 'Start Infusion';\n"
+            "        first 'Start Infusion' then done;\n",
+            "        first start then done;\n")
+        for text, opened in ((listed, "use-cases"),
+                             (self.USES, "activity-deliverinfusion")):
+            with self.subTest(opened=opened), tempfile.TemporaryDirectory() as tmp:
+                folder = self._uses_copy(tmp)
+                (folder / "scenarios.sysml").write_text(text, encoding="utf-8")
+                report = self.tool.execute("apply", folder, self.methodology).report
+                self.assertIn("views/use-cases.json", report)
+                self.assertIn("views/activity-deliverinfusion.json", report)
+                self.assertEqual(
+                    _focus_and_handoff("scenarios_apply", report, None)[0], opened)
+
+    def test_use_cases_view_is_listed_before_the_activities(self):
+        from system_explorer.app import view_sort_key
+        rows = [("activity-a", {"kind": "activity", "name": "Activity — A"}),
+                ("use-cases", {"name": "Use cases"}), ("context", {"name": "Context"}),
+                ("stakeholders", {"name": "Stakeholders"})]
+        rows.sort(key=lambda row: view_sort_key(*row))
+        self.assertEqual([row[0] for row in rows],
+                         ["stakeholders", "context", "use-cases", "activity-a"])
 
     def test_empty_folder_is_open_and_check_writes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -14850,6 +14970,33 @@ class ReadableNameTests(unittest.TestCase):
         self.assertEqual(got["standard"], "REQ-1 Motor cut off at 25 km/h")
         self.assertEqual(got["expert"], "REQ-1 MotorCutOffAt25KmH")
         self.assertEqual(got["expertName"], "MotorCutOffAt25KmH")
+
+    def test_interacts_reads_yes_or_no_and_expert_keeps_the_sysml(self):
+        # spec 0110
+        names = viewer_js("function shownName(name)", "function sheetTitle(n)")
+        nodes = viewer_js("function buildNodeContent(d)", "function fontFor(item)")
+        got = run_js(
+            "function displayOpts() { return { attrs: true }; }\n"
+            "let expertMode = false;\n" + names + nodes,
+            """(() => {
+                const lines = () => buildNodeContent({
+                    name: "BusyParent", kind: "part def", shortName: null,
+                    abstract: false, parts: [],
+                    attributes: ["interacts : Boolean = true",
+                                 "interacts : Boolean = false",
+                                 "interacts : Boolean",
+                                 "ready : Boolean = true"],
+                }).compartments[0].map(item => item.text);
+                const standard = lines();
+                expertMode = true;
+                return { standard, expert: lines() };
+            })()""")
+        self.assertEqual(got["standard"], [
+            "interacts: yes", "interacts: no",
+            "interacts : Boolean", "ready : Boolean = true"])
+        self.assertEqual(got["expert"], [
+            "interacts : Boolean = true", "interacts : Boolean = false",
+            "interacts : Boolean", "ready : Boolean = true"])
 
     def test_a_view_shows_the_words_on_the_diagram_and_in_the_table(self):
         text = (
@@ -20516,6 +20663,149 @@ class ContextEditDomTests(unittest.TestCase):
         self.assertIn("hidden", self.bar(self.render("Logical Architecture")))
 
 
+class UseCaseParticipantTests(unittest.TestCase):
+    """Spec 0111: who can be connected to a use case."""
+
+    EXAMPLE = Path(__file__).resolve().parents[1] / "methodology" / "example"
+
+    def _folder(self, tmp):
+        folder = Path(tmp)
+        for name in ("stakeholders.sysml", "context.sysml", "scenarios.sysml",
+                     "stakeholder_needs.sysml", "system_requirements.sysml"):
+            shutil.copy(self.EXAMPLE / name, folder / name)
+        (folder / "process").mkdir()
+        (folder / "views").mkdir()
+        for name in ("stakeholders.yaml", "context.yaml"):
+            shutil.copy(self.EXAMPLE / "process" / name, folder / "process" / name)
+        shutil.copy(self.EXAMPLE / "views" / "activity-deliverinfusion.json",
+                    folder / "views")
+        return folder
+
+    def test_the_chat_asks_before_a_lane_adds_a_new_person(self):
+        from assistant.config import load_settings
+        from assistant.tools import run_tool
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._folder(tmp)
+            settings = load_settings(
+                environ={"MODEL_FOLDER": str(folder)}, files={})
+            step = {"op": "add-lane", "owner": "DeliverInfusion", "name": "Nurze"}
+            before = (folder / "scenarios.sysml").read_text(encoding="utf-8")
+            refused = run_tool("edit_activity", step, settings)
+            self.assertTrue(refused.startswith("Not written"), refused)
+            self.assertIn("Nurze is not in the model.", refused)
+            self.assertIn("ServiceTechnician", refused)
+            self.assertEqual(
+                (folder / "scenarios.sysml").read_text(encoding="utf-8"), before)
+            # somebody in the model, and somebody the team says is new
+            known = run_tool("edit_activity", dict(step, name="Patient"), settings)
+            self.assertNotIn("Not written", known)
+            new = run_tool("edit_activity",
+                           dict(step, name="Porter", newPerson=True), settings)
+            self.assertNotIn("Not written", new)
+            text = (folder / "scenarios.sysml").read_text(encoding="utf-8")
+            self.assertIn("actor patient : Patient;", text)
+            self.assertIn("part def Porter;", text)
+
+    def test_the_chat_opens_the_activity_it_edits(self):
+        from assistant.tools import activity_view
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._folder(tmp)
+            for owner in ("DeliverInfusion", "Scenarios::DeliverInfusion"):
+                self.assertEqual(activity_view(folder, {"owner": owner}),
+                                 "activity-deliverinfusion")
+            self.assertEqual(activity_view(folder, {"owner": "CleanPump"}), "")
+            self.assertEqual(activity_view(folder, {}), "")
+
+    def test_add_stakeholder_goes_to_the_register_when_there_is_one(self):
+        from system_explorer.model_edit import apply_edit
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._folder(tmp)
+            result = apply_edit(folder, {
+                "action": "add_stakeholder", "name": "Hospital porter"})
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(result["addedIds"], ["Stakeholders::HospitalPorter"])
+            self.assertIn("process/stakeholders.yaml", result["changed"])
+            self.assertFalse((folder / "SystemContext.sysml").exists())
+            undone = apply_edit(folder, {"action": "restore_files", "files": [
+                {"name": f["name"], "text": f["before"]} for f in result["files"]]})
+            self.assertTrue(undone["ok"], undone)
+            self.assertNotIn("HospitalPorter", (
+                folder / "stakeholders.sysml").read_text(encoding="utf-8"))
+
+    def _people_js(self):
+        paths = sorted(self.EXAMPLE.glob("*.sysml"))
+        model = parse_models([p.read_text(encoding="utf-8") for p in paths],
+                             [p.name for p in paths])
+        return "\n".join([
+            "let model = " + json.dumps(model) + ";",
+            "let laneBoxes = [{ role: 'nurse', label: 'Nurse' }];",
+            viewer_js("// The lanes of the open activity, by the name",
+                      "function laneOfStep("),
+        ])
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+    def test_people_offered_are_the_stakeholders_and_not_the_team(self):
+        got = run_js(self._people_js(), """({
+          names: participantNames(),
+          found: ['service technician', 'NURSE', 'Porter'].map(personInModel),
+          bad: unknownLane({ yesLane: 'Nurse', noLane: 'Porter' }, ['yesLane', 'noLane']),
+          good: unknownLane({ yesLane: 'Nurse', noLane: '' }, ['yesLane', 'noLane'])
+        })""")
+        for name in ("Surgeon", "Nurse", "Patient", "ServiceTechnician", "InfusionPump"):
+            self.assertIn(name, got["names"])
+        for name in ("SystemsEngineer", "Stakeholder", "Customer", "SystemContext",
+                     "OperationalContext"):
+            self.assertNotIn(name, got["names"])
+        self.assertEqual(got["found"], ["ServiceTechnician", "Nurse", ""])
+        self.assertEqual(got["bad"]["field"], "noLane")
+        self.assertIsNone(got["good"])
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+    def test_add_stakeholder_form_asks_for_a_name_only_for_someone_new(self):
+        page = VIEWER_HTML.read_text(encoding="utf-8")
+        handler = page.split('document.getElementById("addLaneBtn").addEventListener')[1]
+        handler = handler.split('document.getElementById("addActivityBtn")')[0]
+        setup = "\n".join([
+            "document.body.insertAdjacentHTML('beforeend', '<button id=\"addLaneBtn\"></button>'",
+            "  + '<div id=\"mo\" class=\"hidden\"><div id=\"mh\"></div><div id=\"mb\"></div>'",
+            "  + '<div id=\"mf\"></div></div>');",
+            "const modalOverlay = document.getElementById('mo'), modalHead = document.getElementById('mh'),",
+            "  modalBody = document.getElementById('mb'), modalFoot = document.getElementById('mf');",
+            "function closeModal() { modalOverlay.classList.add('hidden'); }",
+            "function escapeHtml(s) { return String(s); }",
+            "function shownName(s) { return s; }",
+            "const activityOwner = 'Scenarios::DeliverInfusion', sent = [];",
+            "function activityEdit(body) { sent.push(body); }",
+            self._people_js(),
+            viewer_js("function formModal(", "// One text field. Used for a project name"),
+            'document.getElementById("addLaneBtn").addEventListener' + handler,
+            "const el = id => document.getElementById(id);",
+            "function open() { el('addLaneBtn').click(); }",
+            "function pick(v) { el('fld-who').value = v;",
+            "  el('fld-who').dispatchEvent(new Event('change')); }",
+            "open();",
+            "const options = [...el('fld-who').options].map(o => o.value);",
+            "const before = el('fld-name').style.display;",
+            "el('formOk').click(); const none = el('formError').textContent;",
+            "pick('Patient'); el('formOk').click();",
+            "open(); pick('+new'); const after = el('fld-name').style.display;",
+            "el('formOk').click(); const noName = el('formError').textContent;",
+            "el('fld-name').value = 'service technician'; el('formOk').click();",
+            "const listed = el('formError').textContent;",
+            "el('fld-name').value = 'Porter'; el('formOk').click();",
+        ])
+        got = run_js(setup, "({ options, before, none, after, noName, listed,"
+                            " names: sent.map(s => s.op + ' ' + s.name) })")
+        self.assertIn("Patient", got["options"])
+        self.assertNotIn("Nurse", got["options"])   # has a lane already
+        self.assertEqual(got["options"][-1], "+new")
+        self.assertEqual((got["before"], got["after"]), ("none", ""))
+        self.assertEqual(got["none"], "Choose a stakeholder.")
+        self.assertEqual(got["noName"], "Type a name.")
+        self.assertIn("ServiceTechnician is in the model", got["listed"])
+        self.assertEqual(got["names"], ["add-lane Patient", "add-lane Porter"])
+
+
 class EditBarTests(unittest.TestCase):
     """Spec 0057: every diagram's edit bar is the same toolbar."""
 
@@ -20577,6 +20867,9 @@ class EditBarTests(unittest.TestCase):
             "let activeView = {}, mode = 'bdd', expertMode = false;",
             "let selection = { type: 'node', id: 'U::Cook' };",
             "function isInterviewView() { return true; }",
+            "const laneBoxes = [];",
+            viewer_js("// The lanes of the open activity, by the name",
+                      "function laneOfStep("),
             "const asked = [], sent = [];",
             "function formModal(title, fields, done) { asked.push({ title, fields, done }); }",
             "function commitModelEdit(body) { sent.push(body); }",

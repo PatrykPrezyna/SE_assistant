@@ -1593,7 +1593,7 @@ function buildNodeContent(d) {
   if (opts.packages && d.package) header.push({ text: d.package, cls: "pkg" });
   const compartments = [];
   if (opts.attrs && d.attributes.length)
-    compartments.push(d.attributes.map(t => ({ text: t, cls: "" })));
+    compartments.push(d.attributes.map(t => ({ text: shownAttribute(t), cls: "" })));
   if (opts.parts && d.parts.length) {
     const lines = [];
     for (const p of d.parts) {
@@ -1606,6 +1606,17 @@ function buildNodeContent(d) {
   if (opts.docsOnNode && d.doc)
     compartments.push(wrapText(d.doc, 40).map(t => ({ text: t, cls: "doc" })));
   return { header, compartments };
+}
+
+// Spec 0110. Standard mode shows a stakeholder's `interacts` attribute as
+// "interacts: yes" or "interacts: no". Expert mode keeps the SysML line.
+function shownAttribute(line) {
+  // in two steps, as in shownName
+  let expert = false;
+  if (typeof expertMode !== "undefined") expert = !!expertMode;
+  if (expert) return line;
+  const m = /^interacts : Boolean = (true|false)$/.exec(line);
+  return m ? "interacts: " + (m[1] === "true" ? "yes" : "no") : line;
 }
 
 const LINE_H = 16, PAD = 8;
@@ -2911,15 +2922,69 @@ function laneNames() {
     .map(b => b.label || b.role).filter(Boolean);
 }
 
-// People a new lane may be: the stakeholder register, and anyone who has a
-// lane in another activity. Suggestions only; a new name is allowed.
-function stakeholderNames() {
-  const names = new Set((stakeholderInfo && stakeholderInfo.stakeholders) || []);
+// Who can take part in a use case, by name (spec 0111): the stakeholders
+// and external systems of the model, the system itself, and anyone who has
+// a lane already. The team itself (InternalStakeholder) is left out. A
+// model written by hand has none of these packages; there it is the part
+// defs of its context file, or all of them.
+function participantNames() {
+  const all = (model && model.nodes) || [];
+  const links = (model && model.edges) || [];
+  const byId = new Map(all.map(n => [n.id, n]));
+  const kindsOf = id => {
+    const found = new Set(), todo = [id];
+    while (todo.length) {
+      const at = todo.pop();
+      for (const e of links) {
+        if (e.kind !== "specialization" || e.from !== at || found.has(e.to)) continue;
+        found.add(e.to);
+        todo.push(e.to);
+      }
+    }
+    return [...found].map(x => (byId.get(x) || {}).name);
+  };
+  const names = new Set(), team = new Set();
+  const defs = all.filter(n => n.kind === "part def" && !n.usageOwner && !n.abstract);
+  for (const n of defs) {
+    const kinds = kindsOf(n.id);
+    if (kinds.includes("InternalStakeholder")) team.add(n.name);
+    else if (kinds.includes("Stakeholder") || kinds.includes("ExternalEntity"))
+      names.add(n.name);
+  }
+  for (const e of links) {
+    const owner = byId.get(e.from), part = byId.get(e.to);
+    if (e.kind === "composition" && e.usageId && owner && part
+        && (owner.name === "OperationalContext" || owner.name === "SystemContext"))
+      names.add(part.name);
+  }
+  if (!names.size) {
+    const inContext = defs.filter(n =>
+      /context/i.test((n.packagePath || "") + " " + (n.id || "")));
+    for (const n of inContext.length ? inContext : defs) names.add(n.name);
+  }
   for (const act of (model && model.activities) || []) {
     for (const lane of act.lanes || []) if (lane.type) names.add(lane.type);
   }
-  return [...names].sort((a, b) => a.localeCompare(b));
+  return [...names].filter(n => !team.has(n)).sort((a, b) => a.localeCompare(b));
 }
+
+// The name in the model for what somebody typed ("busy parent" is
+// BusyParent), or "" when the model has nobody by that name.
+function personInModel(typed) {
+  const plain = s => String(s).replace(/[\s'_-]+/g, "").toLowerCase();
+  const names = participantNames().concat(laneNames(),
+    ((model && model.nodes) || []).filter(n => n.kind === "part def").map(n => n.name));
+  return names.find(n => plain(n) === plain(typed)) || "";
+}
+
+// A form's "who does it" field that names nobody in the model, or null.
+function unknownLane(values, ids) {
+  const field = ids.find(id => values[id] && !personInModel(values[id]));
+  return field ? { field, message:
+    `${values[field]} is not in the model. Add them with Add stakeholder first.` } : null;
+}
+
+const NEW_PERSON = "+new";   // not a name an element can have
 
 function laneOfStep(name) {
   const act = activityFor(activityOwner);
@@ -3015,6 +3080,10 @@ function formModal(title, fields, onSubmit, validate) {
       values[f.id] = document.getElementById("fld-" + f.id).value.trim();
     }
     for (const f of fields) {
+      if (f.when && values[f.when.id] !== f.when.value) values[f.id] = "";
+    }
+    for (const f of fields) {
+      if (f.when && values[f.when.id] !== f.when.value) continue;
       if (f.required && !values[f.id]) { refuse(f.id, f.required); return; }
     }
     const problem = validate ? validate(values) : null;
@@ -3037,10 +3106,30 @@ function formModal(title, fields, onSubmit, validate) {
       if (evt.key === "Enter") { evt.preventDefault(); submit(); }
     });
   }
+  // A field with `when: { id, value }` is on the form only while that
+  // other field has that value (spec 0111).
+  const shown = f => !f.when
+    || document.getElementById("fld-" + f.when.id).value === f.when.value;
+  const syncShown = () => {
+    for (const f of fields.filter(x => x.when)) {
+      const input = document.getElementById("fld-" + f.id);
+      const show = shown(f);
+      input.style.display = show ? "" : "none";
+      modalBody.querySelector(`label[for="fld-${f.id}"]`).style.display =
+        show ? "block" : "none";
+    }
+  };
+  syncShown();
+  for (const f of fields.filter(x => x.when)) {
+    document.getElementById("fld-" + f.when.id).addEventListener("change", () => {
+      syncShown();
+      if (shown(f)) document.getElementById("fld-" + f.id).focus();
+    });
+  }
   modalOverlay.classList.remove("hidden");
   // The first empty text field: a select already has a choice, and a
   // prefilled field is usually right.
-  const inputs = fields.map(f => document.getElementById("fld-" + f.id));
+  const inputs = fields.filter(shown).map(f => document.getElementById("fld-" + f.id));
   const first = inputs.find(el => el && el.tagName === "INPUT" && !el.value)
     || inputs[0];
   if (first) first.focus();
@@ -3183,6 +3272,10 @@ function commitInline() {
   });
 }
 
+function typedNames(text) {
+  return (text || "").split(",").map(s => s.trim()).filter(Boolean);
+}
+
 function firstLaneLabel() {
   const box = laneBoxes[0];
   return box ? (box.label || box.role) : "";
@@ -3193,22 +3286,42 @@ function wireActivityEditing() {
   if (wireActivityEditing.done) return;
   wireActivityEditing.done = true;
   document.getElementById("addLaneBtn").addEventListener("click", () => {
+    const free = participantNames().filter(n => !laneNames().includes(n));
     formModal("Add stakeholder", [
-      { id: "name", label: "Name (this becomes the lane)", required: "Type a name.",
-        suggestions: stakeholderNames() },
+      { id: "who", label: "Who takes part in this use case?",
+        value: free.length ? "" : NEW_PERSON,
+        required: "Choose a stakeholder.",
+        options: (free.length ? [{ value: "", label: "Choose a stakeholder" }] : [])
+          .concat(free.map(n => ({ value: n, label: shownName(n) })),
+                  [{ value: NEW_PERSON, label: "Someone new…" }]) },
+      { id: "name", label: "Name (added to the model as a new stakeholder)",
+        when: { id: "who", value: NEW_PERSON }, required: "Type a name." },
     ], values => {
-      activityEdit({ op: "add-lane", owner: activityOwner, name: values.name });
-    }, values => (laneNames().some(n => n.toLowerCase() === values.name.toLowerCase())
-      ? { field: "name", message: `${values.name} already has a lane.` } : null));
+      const name = values.who === NEW_PERSON
+        ? personInModel(values.name) || values.name : values.who;
+      activityEdit({ op: "add-lane", owner: activityOwner, name });
+    }, values => {
+      if (values.who !== NEW_PERSON) return null;
+      const known = personInModel(values.name);
+      if (laneNames().includes(known))
+        return { field: "name", message: `${known} already has a lane.` };
+      if (free.includes(known))
+        return { field: "who", message: `${known} is in the model. Choose them from the list.` };
+      return null;
+    });
   });
   document.getElementById("addActivityBtn").addEventListener("click", () => {
     formModal("New activity", [
       { id: "name", label: "Use case name", required: "Type a name for the use case." },
       { id: "actors", label: "Stakeholders, separated by commas (optional)" },
     ], values => {
-      const actors = values.actors
-        ? values.actors.split(",").map(s => s.trim()).filter(Boolean) : [];
-      activityEdit({ op: "add-activity", name: values.name, actors });
+      activityEdit({ op: "add-activity", name: values.name,
+                     actors: typedNames(values.actors).map(personInModel) });
+    }, values => {
+      const unknown = typedNames(values.actors).find(n => !personInModel(n));
+      return unknown ? { field: "actors", message:
+        `${unknown} is not in the model. Leave them out, and add them with `
+        + "Add stakeholder once the activity is open." } : null;
     });
   });
   document.getElementById("actRenameBtn").addEventListener("click", () => {
@@ -3245,9 +3358,10 @@ function wireActivityEditing() {
       activityEdit({
         op: "add-decision", owner: activityOwner, after: step,
         guard: values.guard, yes: values.yes, no: values.no,
-        yesLane: values.yesLane || lane, noLane: values.noLane || lane,
+        yesLane: personInModel(values.yesLane || lane),
+        noLane: personInModel(values.noLane || lane),
       });
-    });
+    }, values => unknownLane(values, ["yesLane", "noLane"]));
   });
   document.getElementById("actForkBtn").addEventListener("click", () => {
     const step = selectedStep();
@@ -3265,11 +3379,11 @@ function wireActivityEditing() {
       activityEdit({
         op: "add-fork", owner: activityOwner, after: step,
         branches: [
-          { name: values.a, lane: values.aLane },
-          { name: values.b, lane: values.bLane },
+          { name: values.a, lane: personInModel(values.aLane) },
+          { name: values.b, lane: personInModel(values.bLane) },
         ],
       });
-    });
+    }, values => unknownLane(values, ["aLane", "bLane"]));
   });
   const input = document.getElementById("actInline");
   input.addEventListener("keydown", evt => {
@@ -8165,14 +8279,10 @@ function setQaMsg(text, bad) {
   el.classList.toggle("bad", !!bad);
 }
 
+// The same people an activity offers as a lane (spec 0111).
 function interviewPeople() {
-  const people = (model.nodes || []).filter(n =>
-    n.kind === "part def" && !n.usageOwner);
-  const inContext = people.filter(n =>
-    /context/i.test((n.packagePath || "") + " " + (n.id || "")));
-  const list = (inContext.length ? inContext : people).slice();
-  list.sort((a, b) => a.name.localeCompare(b.name));
-  return list;
+  const defs = (model.nodes || []).filter(n => n.kind === "part def" && !n.usageOwner);
+  return participantNames().map(name => defs.find(n => n.name === name)).filter(Boolean);
 }
 
 function interviewCases() {

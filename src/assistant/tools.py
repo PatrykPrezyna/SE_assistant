@@ -1,6 +1,7 @@
 """The commands the model may run: activity check and apply, plus model edits."""
 
 import importlib.util
+import json
 from pathlib import Path
 import re
 
@@ -899,8 +900,90 @@ def activity_brief(folder):
     return "\n".join(lines[:12]) if lines else "(none yet)"
 
 
+def activity_view(folder, arguments):
+    """The id of the view that shows the activity an edit changed, or "".
+
+    A new use case has no view yet; scenarios_apply writes it.
+    """
+    owner = arguments.get("owner") if isinstance(arguments, dict) else ""
+    if not isinstance(owner, str) or not owner.strip() or not folder:
+        return ""
+    wanted = owner.strip()
+    for path in sorted((Path(folder) / "views").glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        shown = data.get("activityOwner") if isinstance(data, dict) else None
+        if isinstance(shown, str) and (
+                shown == wanted or ("::sub::" not in shown
+                                    and shown.split("::")[-1] == wanted)):
+            return path.stem
+    return ""
+
+
+def _new_people(arguments, folder):
+    """(names an edit would add to the model as new people, names it knows).
+
+    Only in a project with a stakeholder or a context register: there the
+    team has a list, and a name that is not in the model is more often a
+    misspelling than a new person (spec 0111).
+    """
+    folder = Path(folder)
+    registers = ("process/stakeholders.yaml", "process/context.yaml")
+    if not any((folder / name).is_file() for name in registers):
+        return [], []
+    asked = [arguments.get(key) for key in ("lane", "who", "yesLane", "noLane")]
+    if arguments.get("op") == "add-lane":
+        asked.append(arguments.get("name"))
+    actors = arguments.get("actors") or []
+    asked.extend(actors.split(",") if isinstance(actors, str) else actors)
+    for branch in arguments.get("branches") or []:
+        if isinstance(branch, dict):
+            asked.append(branch.get("lane") or branch.get("who"))
+    from system_explorer.app import parse_models
+    paths = sorted(folder.glob("*.sysml"), key=lambda p: p.name)
+    try:
+        model = parse_models([p.read_text(encoding="utf-8") for p in paths],
+                             [p.name for p in paths])
+    except (OSError, ValueError):
+        return [], []
+    known = {
+        node["name"] for node in model.get("nodes") or []
+        if node.get("kind") in ("part def", "actor def", "item def")
+    }
+    lanes = {
+        str(lane.get(key)).lower() for activity in model.get("activities") or []
+        for lane in activity.get("lanes") or [] for key in ("role", "type")
+        if lane.get(key)
+    }
+    new = []
+    for name in asked:
+        name = name.strip() if isinstance(name, str) else ""
+        if name and name not in known and name.lower() not in lanes and name not in new:
+            new.append(name)
+    people = []
+    for edge in model.get("edges") or []:
+        if (edge.get("kind") == "composition" and edge.get("usageId")
+                and edge["from"].split("::")[-1] in ("OperationalContext", "SystemContext")):
+            who = edge["to"].split("::")[-1]
+            if who not in people:
+                people.append(who)
+    return new, people
+
+
 def _edit_activity(arguments, settings):
     from system_explorer.activity_edit import ActivityEditError, apply_edit
+    if arguments.get("newPerson") is not True:
+        new, people = _new_people(arguments, settings.model_folder)
+        if new:
+            listed = f" The model has {', '.join(people)}." if people else ""
+            return (
+                "Not written. Ask the user this before trying again: "
+                f"{', '.join(new)} is not in the model.{listed} Is this one of "
+                "them, or somebody new? Use the name as it is in the model, or "
+                "pass newPerson true when the team says the person is new."
+            )
     try:
         result = apply_edit(settings.model_folder, arguments)
     except ActivityEditError as exc:

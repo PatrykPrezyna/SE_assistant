@@ -7,6 +7,29 @@ release is in [docs/development.md](docs/development.md), *Versions*.
 
 ## [Unreleased]
 
+### Added
+
+- A **Use cases** view, written by Define operational scenarios: every use
+  case and who takes part in it, with the stakeholders who are in none yet.
+- Notes on a stakeholder who is connected to a use case and does nothing in
+  it, and on one who interacts with the product and is in no use case.
+
+### Changed
+
+- Define operational scenarios starts with the list of uses and who takes
+  part in each, before the steps of one use.
+- **Add stakeholder** in an activity is a list of the people in the model,
+  with **Someone new…** at the end. The chat asks before it adds a person
+  who is not in the model.
+- A stakeholder on the diagram reads `interacts: yes` or `interacts: no`
+  instead of `interacts : Boolean = true`. Expert mode keeps the SysML text.
+
+### Fixed
+
+- On a use-case view, **Connect actor** offers the stakeholders (it listed
+  only the context package), and **Add stakeholder** adds to the
+  stakeholder register.
+
 ## [0.2.0] - 2026-12-15
 
 The first version with a changelog. It covers specs 0001 to 0109; the main

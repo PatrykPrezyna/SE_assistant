@@ -171,6 +171,7 @@ whoever does it, and then records the activity:
 | --- | --- |
 | `Project.sysml` | Gains `use case def GrowSeedlings` |
 | `process/scenarios_state.yaml` | `status: done` |
+| `views/use-cases.json` | The **Use cases** view: each use and who takes part in it |
 
 A use case is never written into a file that an activity generates
 (`stakeholders.sysml`, `context.sysml`), because the next apply would

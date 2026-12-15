@@ -1,6 +1,7 @@
 """Small structured edits that write standard SysML v2 text.
 
-Stakeholders are `part def` elements in the context file. Use cases are
+Stakeholders are `part def` elements in the context file, or entries in the
+stakeholder register when the project has one (spec 0111). Use cases are
 `use case def` elements with `actor` usages. See specs/0003.
 """
 
@@ -51,6 +52,11 @@ def add_stakeholder(folder, name, description=""):
     taken = _name_taken(folder, name)
     if taken:
         return _err(f"{name} is already in {taken.name}.")
+    from . import stakeholder_edit
+    if (folder / stakeholder_edit.REGISTER).is_file():
+        return stakeholder_edit.apply_edit(folder, {
+            "action": "add_stakeholder", "name": name,
+            "description": description})
     path = _context_path(folder)
     before = _read(path)
     package = _package_name(before, _package_ident(path.stem, "SystemContext"))

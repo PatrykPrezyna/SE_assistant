@@ -5,15 +5,15 @@ method: process-flow
 status: done
 scenarios:
   - name: CleanClassroom
-    steps: 14
+    steps: 19
     performers:
-      - CleaningPersonnel
       - DayCareVacuumCleaner
+      - ChargingStation
   - name: LearnEnvironment
     steps: 5
     performers:
-      - CleaningPersonnel
       - DayCareVacuumCleaner
+      - CleaningPersonnel
 exit:
   - id: has-scenario
     met: true

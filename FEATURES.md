@@ -590,6 +590,10 @@ switches back.
   an older version wrote is ignored on load and dropped on the next
   save (`STALE_LAYOUT_KEYS`). The tree panel's own open/closed state
   (`treeOpen`) is still saved.
+- **Interacts in words** (spec 0110). In Standard mode a stakeholder's
+  `interacts : Boolean = true` is shown on the diagram as `interacts: yes`,
+  and `false` as `interacts: no`. Expert mode shows the SysML line, and the
+  file does not change. Other attributes are shown as written.
 - **Names a person can read** (spec 0100). In Standard mode a CamelCase
   identifier is shown as words: `MotorCutOffAt25KmH` reads "Motor cut
   off at 25 km/h". A short acronym stays (`Display HMI`, `USB port`)
@@ -1028,7 +1032,11 @@ chat or the register.
 - The legend gains an **association (actor/subject ↔ use case)** row
   whenever association edges are visible.
 - There is no separate use case diagram mode: a View containing the use
-  cases and their participants *is* the use case diagram.
+  cases and their participants *is* the use case diagram. Define
+  operational scenarios writes one, **Use cases** (spec 0111).
+- A stakeholder connected to a use case and a swimlane of its activity are
+  the same `actor` line in the file. Connecting someone gives them a lane,
+  and removing the lane disconnects them.
 
 ## Activity diagrams (`viewer.html`, REQ-ACT)
 
@@ -1060,8 +1068,10 @@ chat or the register.
   into a merge on the left. Flow guards are always shown (not
   gated by the edge-labels Display toggle).
 - The activity's edit bar sits at the top centre of the canvas (both
-  modes, spec 0057): **Add stakeholder** (a new lane, and a `part def` if
-  that person is not in the model yet), **New activity** (a new use
+  modes, spec 0057): **Add stakeholder** (a new lane, chosen from the
+  stakeholders and external systems in the model that have none yet;
+  internal stakeholders are not listed, and **Someone new…** asks for a
+  name and adds a `part def`, spec 0111), **New activity** (a new use
   case), and, with a step selected, **Connect** (then click the next
   step), **Decision**, **Fork**, **Rename** and **Delete**. Clicking an empty
   part of a lane and typing a name adds a step in that lane. A selected
@@ -1207,7 +1217,9 @@ is a file-format number and is separate.
   user.
 - `POST /api/model/edit` — interview quick-add and undo of those writes
   (`src/system_explorer/model_edit.py`). Body `{"action": ...}`:
-  - `add_stakeholder` — `{name, description?}`. Writes a `part def` (not
+  - `add_stakeholder` — `{name, description?}`. Adds to the stakeholder
+    register when the project has one, like `POST /api/stakeholders`
+    (spec 0111). Otherwise writes a `part def` (not
     an `actor def`) into the existing `*Context.sysml` file, or a new
     `SystemContext.sysml`. A phrase such as "the nurse" is stored as
     `TheNurse`. An optional description becomes `doc /* … */`.
@@ -1665,7 +1677,7 @@ infusion pump taken through all nine.
 | 1 | Describe the project | `project_description.py` | the project's description (doc of the system part def, or `overview.json`) | Overview | none (EC1) |
 | 2 | Identify stakeholders | `stakeholder_analysis.py` | `stakeholders.sysml` | Stakeholders | TP02-A01 |
 | 3 | Define the system context | `context_diagram.py` | `context.sysml` | Context | TP02-A02, TP04-A01, TP04-A02 |
-| 4 | Define operational scenarios | `operational_scenarios.py` | use cases in the model | the activity diagram | TP02-A02 |
+| 4 | Define operational scenarios | `operational_scenarios.py` | use cases in the model | Use cases, and the activity diagram of each | TP02-A02 |
 | 5 | Define stakeholder needs | `stakeholder_analysis.py --activity needs` | `stakeholder_needs.sysml` | Stakeholders | TP02-A03, PDD6-A10 |
 | 6 | Define system requirements | `system_requirements.py` | `system_requirements.sysml` | System requirements | TP03-A02, TP02-A05, TP02-A06, TP03-A03, TP03-A04, PDD6-A11 |
 | 7 | Decompose the system | `system_architecture.py` | `architecture.sysml` | Decomposition | TP04-A02, TP04-A04, PDD6-A16 |
@@ -2005,7 +2017,8 @@ python methodology/operational_scenarios.py apply <model-folder>
 ```
 
 **Method.** The tool's own steps for the handbook's tasks on operational
-scenarios (p. 108, INCOSE-024 and -026): name one use and who takes part, list the
+scenarios (p. 108, INCOSE-024 and -026): list the uses and who takes part
+in each, pick one, list its
 steps, put them in order with who does each, and walk through the
 result with someone who knows the use.
 
@@ -2044,9 +2057,27 @@ view yet: kind `activity`, named "Activity — <use case>", the file the
 explorer writes when it opens an activity. A view that already shows the
 use case is left alone. The assistant opens the view it wrote.
 
-**Note that does not block.** A performer who is neither on the
+**Use cases view (spec 0111, REQ-ACTV-038).** `apply` also writes
+`views/use-cases.json`: every use case, everyone connected to one, and
+every stakeholder who interacts with the product (`interacts: true`, not
+internal) and is in none yet, so a missing use case shows as a person with
+no line. The system is left out, because the context's connections would
+join everyone to it. Positions, the name and elements the team added stay. A
+stakeholder or use case taken off the view comes back on the next apply;
+one that left the model is taken out. The chat opens this view while the
+uses are listed, and the activity once one has steps.
+
+**Notes that do not block.** A performer who is neither on the
 stakeholder list nor on the context is listed. The note is left out
-when the folder has neither register.
+when the folder has neither register. Also listed (spec 0111,
+REQ-ACTV-039) are a stakeholder who is connected to a use case with steps
+and does none of them, and a stakeholder who interacts with the product
+and is in no use case. Nobody is removed automatically.
+
+**New people in the chat (spec 0111, REQ-ASSIST-031).** In a project with
+a stakeholder or context register, `edit_activity` does not write a lane
+for somebody who is not in the model. The assistant asks whether the
+person is new, and passes `newPerson` when the team says so.
 
 **apply** writes `process/scenarios_state.yaml`: open or done, each
 scenario with its number of steps and its performers, the notes, and the exit-rule results.

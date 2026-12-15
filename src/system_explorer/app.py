@@ -1481,12 +1481,14 @@ def view_order(view_id, data):
 
 
 def view_sort_key(view_id, data):
-    """Activity order first, then creation order (`created`, written when
-    a view is made from the explorer), then the name. A view without
-    `created` was written before the stamp existed, so it comes first."""
+    """Activity order first, then the list of use cases before the activity
+    views (spec 0111), then creation order (`created`, written when a view
+    is made from the explorer), then the name. A view without `created`
+    was written before the stamp existed, so it comes first."""
     data = data if isinstance(data, dict) else {}
     created = data.get("created")
     return (view_order(view_id, data),
+            1 if data.get("kind") == "activity" else 0,
             created if isinstance(created, str) else "",
             str(data.get("name") or view_id).lower())
 # Project folder ids, plus example / infusion / repository / model.

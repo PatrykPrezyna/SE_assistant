@@ -14,6 +14,10 @@ of each, a usability note for each person who does a step, the
 constraints on the solution, and the operational concept. The script
 checks the register against the model; `apply` rewrites only the state.
 
+`apply` also writes the views the team looks at: one activity view per use
+case (spec 0029), and views/use-cases.json, every use case with who takes
+part in it (spec 0111).
+
     python methodology/operational_scenarios.py check <model-folder>
     python methodology/operational_scenarios.py apply <model-folder>
 
@@ -40,6 +44,15 @@ KNOWN_EXIT = EXIT_IDS + LIFE_CYCLE_EXIT_IDS
 REGISTER_KEYS = ("stages", "usability", "constraints", "no_constraints", "operational_concept")
 STAKEHOLDER_REGISTER = "process/stakeholders.yaml"
 CONTEXT_REGISTER = "process/context.yaml"
+# The overview of the use cases and who takes part (spec 0111)
+USE_CASES_VIEW = "use-cases"
+USE_CASES_NAME = "Use cases"
+USE_CASES_DESCRIPTION = (
+    "Each use of the product and who takes part in it. A stakeholder with no "
+    "line is in no use case yet."
+)
+# Two columns: who takes part, and the use cases
+PEOPLE_X, CASES_X, VIEW_TOP, VIEW_ROW = 40, 480, 40, 160
 
 _SA = None
 
@@ -189,19 +202,23 @@ def _parse_models():
     return parse_models
 
 
-def _scenarios(model_folder):
-    """Each use case that has an activity, as plain data."""
+def _read_model(model_folder):
+    """The parsed .sysml files of the folder, {} when there are none."""
     paths = sorted(model_folder.glob("*.sysml"), key=lambda item: item.name)
     if not paths:
-        return []
+        return {}
     parse_models = _parse_models()
     try:
-        model = parse_models(
+        return parse_models(
             [path.read_text(encoding="utf-8") for path in paths],
             [path.name for path in paths],
         )
     except (OSError, ValueError) as exc:
         raise _sa().MethodologyError(f"cannot read the model: {exc}") from exc
+
+
+def _scenarios(model):
+    """Each use case that has an activity, as plain data."""
     scenarios = []
     for activity in model.get("activities") or []:
         steps = [
@@ -209,8 +226,11 @@ def _scenarios(model_folder):
             if action.get("name")
         ]
         performer = {}
+        lanes = []
         for lane in activity.get("lanes") or []:
             who = lane.get("type") or lane.get("role")
+            if who and who not in lanes:
+                lanes.append(who)
             if lane.get("action") and who:
                 performer.setdefault(lane["action"], who)
         edges = [
@@ -222,9 +242,81 @@ def _scenarios(model_folder):
             "owner": activity.get("owner") or "",
             "steps": steps,
             "performer": performer,
+            "lanes": lanes,
             "edges": edges,
         })
     return scenarios
+
+
+def _use_cases(model):
+    """Each use case in the model, and the ids of everyone connected to it."""
+    cases = [
+        node for node in model.get("nodes") or []
+        if node.get("kind") in ("use case def", "use case")
+    ]
+    connected = {}
+    for edge in model.get("edges") or []:
+        if edge.get("kind") == "association" and edge.get("to"):
+            people = connected.setdefault(edge.get("from"), [])
+            if edge["to"] not in people:
+                people.append(edge["to"])
+    return [
+        {"id": node["id"], "name": node["name"], "people": connected.get(node["id"], [])}
+        for node in cases
+    ]
+
+
+def _stakeholder_register(model_folder):
+    path = model_folder / STAKEHOLDER_REGISTER
+    if not path.is_file():
+        return {}
+    try:
+        data = load_yaml_file(path)
+    except _sa().YamlError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _system_name(model_folder):
+    return _stakeholder_register(model_folder).get("system")
+
+
+def _interacting(model_folder):
+    """Names of the stakeholders who interact with the product. The team
+    itself (category internal) is left out."""
+    return [
+        row["name"] for row in _stakeholder_register(model_folder).get("stakeholders") or []
+        if isinstance(row, dict) and isinstance(row.get("name"), str)
+        and row.get("interacts") is True and row.get("category") != "internal"
+    ]
+
+
+def _participation_notes(model_folder, model, scenarios):
+    """Who is connected and does nothing, and who is in no use case (spec 0111)."""
+    notes = []
+    for item in scenarios:
+        owner = item["owner"]
+        if "::sub::" in owner or not item["steps"]:
+            continue
+        busy = set(item["performer"].values())
+        for sub in scenarios:
+            if sub["owner"].startswith(owner + "::sub::"):
+                busy.update(sub["performer"].values())
+        notes.extend(
+            f"{item['name']}: {who} is connected to this use case and does no step. "
+            "Add a step for them, or remove them from the use case."
+            for who in item["lanes"] if who not in busy
+        )
+    taking_part = {
+        person.split("::")[-1] for case in _use_cases(model) for person in case["people"]
+    }
+    for item in scenarios:
+        taking_part.update(item["lanes"])
+    notes.extend(
+        f"{who} interacts with the product and takes part in no use case."
+        for who in _interacting(model_folder) if who not in taking_part
+    )
+    return notes
 
 
 def _known_names(model_folder):
@@ -282,7 +374,8 @@ def validate_register(register, model_folder, methodology_path=None):
     _methodology_id, activity = load_methodology(methodology_path)
     _sa().choose_method(activity, methodology_path, Path(model_folder),
                         "life-cycle-concepts", KNOWN_EXIT)
-    return _register_errors(register, activity, _scenarios(Path(model_folder)))
+    return _register_errors(
+        register, activity, _scenarios(_read_model(Path(model_folder))))
 
 
 def _register_errors(register, activity, scenarios):
@@ -458,7 +551,8 @@ def _life_cycle_rules(activity, scenarios, register, model_folder):
 
 
 def _analyse(model_folder, methodology_id, activity, command):
-    scenarios = _scenarios(model_folder)
+    model = _read_model(model_folder)
+    scenarios = _scenarios(model)
     register = _read_register(model_folder, activity)
     if register is not None:
         errors = _register_errors(register, activity, scenarios)
@@ -469,12 +563,23 @@ def _analyse(model_folder, methodology_id, activity, command):
     rules = _exit_rules(activity, scenarios, register, model_folder)
     status = "done" if all(rule["met"] for rule in rules) else "open"
     notes = _performer_notes(model_folder, scenarios)
+    part_notes = _participation_notes(model_folder, model, scenarios)
     state_rel = _relative_path(activity["outputs"]["state"], "outputs.state")
     files = [(state_rel, _state_text(_state(
-        methodology_id, activity, status, scenarios, rules, notes, register,
+        methodology_id, activity, status, scenarios, rules,
+        (notes or []) + part_notes, register,
     )))]
-    files.extend(_missing_views(model_folder, scenarios))
-    report = _report(activity, status, scenarios, rules, notes, files, command, register)
+    new_views = _missing_views(model_folder, scenarios)
+    overview = _use_cases_view(model_folder, model)
+    # The chat opens the first view named here. While the team lists the
+    # uses that is the list; once a new one has steps, its activity.
+    drawn = {item["owner"] for item in scenarios if item["steps"]}
+    if any(json.loads(text)["activityOwner"] in drawn for _path, text in new_views):
+        files.extend(new_views + overview)
+    else:
+        files.extend(overview + new_views)
+    report = _report(activity, status, scenarios, rules, notes, files, command,
+                     register, part_notes)
     code = 0 if status == "done" else 2
     return Result(code, report, files)
 
@@ -535,6 +640,81 @@ def _missing_views(model_folder, scenarios):
         text = json.dumps(document, indent=2) + "\n"
         files.append((Path("views") / f"{slug}.json", text))
     return files
+
+
+def _use_cases_view(model_folder, model):
+    """views/use-cases.json, when it is missing or out of date (spec 0111).
+
+    It shows every use case, everyone connected to one, and every
+    stakeholder who interacts with the product and is in none. The system
+    is left out: every use case is about it, and the lines of the context
+    would join everyone to it, so a person in no use case would not stand
+    out. What the
+    team did to the view stays: positions, name, options, and elements it
+    added. An element that is no longer in the model is taken out.
+    """
+    nodes = {node["id"]: node for node in model.get("nodes") or []}
+    by_name = {}
+    for node in nodes.values():
+        if node.get("kind") in ("part def", "actor def"):
+            by_name.setdefault(node["name"], node["id"])
+    cases = _use_cases(model)
+    system = _system_name(model_folder)
+    people = [
+        person for case in cases for person in case["people"]
+        if person in nodes and person.split("::")[-1] != system
+    ]
+    people.extend(
+        by_name[who] for who in _interacting(model_folder) if who in by_name)
+    people = list(dict.fromkeys(people))
+    wanted = people + [case["id"] for case in cases]
+    path = model_folder / "views" / f"{USE_CASES_VIEW}.json"
+    current = None
+    if path.is_file():
+        try:
+            current = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            current = None
+    if not isinstance(current, dict):
+        if not wanted:
+            return []
+        current = {
+            "version": 1,
+            "name": USE_CASES_NAME,
+            "description": USE_CASES_DESCRIPTION,
+            "elements": [],
+            "nodes": {},
+            "hiddenEdges": [],
+            "view": None,
+            "options": {},
+        }
+        old = None
+    else:
+        old = current.get("elements")
+    listed = old if isinstance(old, list) else []
+    elements = [item for item in listed if item in nodes]
+    added = [item for item in wanted if item not in elements]
+    if old is not None and elements == old and not added:
+        return []
+    placed = current.get("nodes") if isinstance(current.get("nodes"), dict) else {}
+    placed = {key: value for key, value in placed.items() if key in nodes}
+    for item in added:
+        if item not in placed:
+            placed[item] = _free_spot(placed, PEOPLE_X if item in people else CASES_X)
+    document = dict(current, elements=elements + added, nodes=placed)
+    text = json.dumps(document, indent=2) + "\n"
+    return [(Path("views") / f"{USE_CASES_VIEW}.json", text)]
+
+
+def _free_spot(placed, x):
+    """Under whatever stands in this column."""
+    below = [
+        spot["y"] + VIEW_ROW for spot in placed.values()
+        if isinstance(spot, dict)
+        and isinstance(spot.get("x"), (int, float)) and isinstance(spot.get("y"), (int, float))
+        and abs(spot["x"] - x) < (CASES_X - PEOPLE_X) / 2
+    ]
+    return {"x": x, "y": max(below, default=VIEW_TOP)}
 
 
 def _exit_rules(activity, scenarios, register=None, model_folder=None):
@@ -702,7 +882,8 @@ def _life_cycle_lines(activity, register):
     return lines
 
 
-def _report(activity, status, scenarios, rules, notes, files, command, register=None):
+def _report(activity, status, scenarios, rules, notes, files, command,
+            register=None, part_notes=()):
     lines = [f"{activity['name']} is {status}.", ""]
     summary = activity.get("summary")
     if isinstance(summary, str) and summary:
@@ -739,6 +920,10 @@ def _report(activity, status, scenarios, rules, notes, files, command, register=
             lines.extend(f"  - {note}" for note in notes)
         else:
             lines.append("  - none")
+        lines.append("")
+    if part_notes:
+        lines.append("Who takes part (does not block done):")
+        lines.extend(f"  - {note}" for note in part_notes)
         lines.append("")
     if files:
         written = ", ".join(relative.as_posix() for relative, _text in files)

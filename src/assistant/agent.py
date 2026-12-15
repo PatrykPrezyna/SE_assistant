@@ -10,6 +10,7 @@ from .provider import complete
 from .config import default_methodology
 from .tools import (
     activity_brief,
+    activity_view,
     folder_context,
     methods_of,
     run_tool,
@@ -125,6 +126,13 @@ _MODEL_TOOLS = [
                         "items": {"type": "string"},
                         "description": "Stakeholders for a new activity.",
                     },
+                    "newPerson": {
+                        "type": "boolean",
+                        "description": (
+                            "True only when the team said that a person named "
+                            "here is new and is to be added to the model."
+                        ),
+                    },
                     "branches": {
                         "type": "array",
                         "description": "Parallel steps after a fork. At least two.",
@@ -203,7 +211,10 @@ for _activity in ACTIVITIES:
 # View id the explorer should open after a tool that wrote that file.
 _VIEW_BY_TOOL = {
     activity.apply_tool: activity.view_id
-    for activity in ACTIVITIES if activity.view_id
+    # The scenarios activity writes several views; its report names the one
+    # to open first (spec 0111).
+    for activity in ACTIVITIES
+    if activity.view_id and not activity.writes_activity_views
 }
 
 
@@ -897,8 +908,9 @@ def _focus_and_handoff(name, output, settings, team_confirmed=False):
     if view_id and f"views/{view_id}.json" in (output or ""):
         focus = view_id
     elif not view_id and name.endswith("_apply"):
-        # An activity without a fixed view (scenarios) names the view it
-        # wrote, such as the activity diagram of a new use case.
+        # An activity without one fixed view (scenarios) names the views it
+        # wrote, the one to open first: the list of use cases, or the
+        # activity diagram of a new use case that has steps.
         written = re.search(r"^Wrote .*?views/([a-z0-9-]+)\.json", output or "", re.M)
         if written:
             focus = written.group(1)
@@ -1084,6 +1096,11 @@ def run_turn(messages, settings, complete_fn=None):
                 call.get("arguments"), _last_user_text(messages))
             view_id, offer = _focus_and_handoff(
                 call["name"], output, settings, confirmed)
+            if not view_id and call["name"] == "edit_activity" and _wrote(
+                    call["name"], output):
+                # The steps of a use case are on its activity view, not on
+                # the list of use cases (spec 0111).
+                view_id = activity_view(settings.model_folder, call["arguments"])
             if view_id:
                 focus = view_id
             if offer:
