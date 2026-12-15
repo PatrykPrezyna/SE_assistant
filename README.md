@@ -94,6 +94,7 @@ Every `.sysml` file directly in that folder is read as one model
 | `system-explorer <folder> --no-open` | Start without opening the browser. |
 | `system-explorer <folder> --workspace` | Treat the folder as a workspace with several projects under `projects/`. |
 | `system-explorer <folder> --check` | Check the model and list any problems. Exits nonzero if there are problems, so it works in CI. |
+| `system-explorer --version` | Print the installed version. |
 
 To update the tool later, run the install command again with `--upgrade`.
 
@@ -130,6 +131,7 @@ system-explorer cool-spine-model
 - [VISION.md](VISION.md): who the tool is for
 - [ARCHITECTURE.md](ARCHITECTURE.md): design direction
 - [ROADMAP.md](ROADMAP.md) and [KNOWN_BUGS.md](KNOWN_BUGS.md): what is planned and what is broken
+- [CHANGELOG.md](CHANGELOG.md): what each version changed
 
 ### Contributing
 
@@ -138,6 +140,20 @@ Set up a development copy with `pip install -e .` and run the tests with
 are in [docs/development.md](docs/development.md). Rules for changes
 (specs, requirements, tests) are in [AGENTS.md](AGENTS.md); requirements
 are in [REQUIREMENTS.md](REQUIREMENTS.md) and specs in [specs/](specs/).
+
+### License
+
+SE Assistant, including System Explorer, will be released under the
+[GNU Affero General Public License 3.0](https://www.gnu.org/licenses/agpl-3.0.html)
+(AGPL-3.0). **The license is not in effect yet:** it applies from the
+release that adds a `LICENSE` file to this repository.
+
+In short, once it applies:
+
+- You may use, change and share the tool, also commercially.
+- If you pass on a changed version, or let others use one over a network,
+  you must offer them its source code under the same license.
+- The license is not meant to cover the models you create with the tool.
 
 ### About
 

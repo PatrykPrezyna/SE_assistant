@@ -20,6 +20,7 @@ system-explorer <folder> [--port 8199] [--no-open]
   references (e.g. `satisfy`) resolve.
 - `--port` — HTTP port, default 8199. `--no-open` — don't open the browser.
 - `--print` — dump the parsed model as JSON and exit (debugging aid).
+- `--version` — print the version and exit; no folder is needed (spec 0109).
 - `--check` — run only the validation: print every warning (see
   **Validation**) and exit nonzero if there are any, usable as a
   pre-commit/CI gate.
@@ -173,9 +174,12 @@ Both levels coexist, and a View picks whichever it wants:
 - Usage nodes are opt-in: a View lists them when the activity that
   writes it does.
 - **Singleton collapse (viewer only):** if a part def has exactly one
-  usage in the model, that usage is omitted from the element tree; if both are View members, only the def box is drawn
-  (see [NOTATION.md](NOTATION.md) N4). Multi-usage types still
-  show each member usage in the tree and on the canvas.
+  usage in the model, and that usage has the def's name (ignoring case) and
+  no short id, attribute, part or `doc` of its own, it is omitted from the
+  element tree; if both are View members, only the def box is drawn
+  (see [NOTATION.md](NOTATION.md) N4, spec 0108). A single usage with
+  another name or its own content, and each usage of a multi-usage type,
+  is shown in the tree and on the canvas.
 - A type-level edge is dropped from the canvas as soon as the usage node it
   stands for is **drawn** (not merely a View member), since
   `Reservoir ◆── inputTempSensor ▷ Thermistor` already says what
@@ -522,7 +526,7 @@ diagnostics use the validators listed under CLI above.
 - parse errors are shown in a banner instead of a broken page
 - A **legend** (bottom-left) explains the arrow styles for edge kinds
   currently visible. Human-friendly labels: specialization → **kind of**,
-  composition → **consists of**, typing → **is a** (model edge kinds unchanged; [NOTATION.md](NOTATION.md)
+  composition → **consists of**, typing → **has type** (model edge kinds unchanged; [NOTATION.md](NOTATION.md)
   N6). Satisfy edges are drawn dark yellow so they stay distinguishable
   from typing without labels. **Derive** edges (a derivation dependency)
   are a brown dashed line labeled "derives from"; **refine** edges are a
@@ -974,8 +978,9 @@ not let you drop a member from a View, and the element tree is read-only
   diagram.
 - Each row gets a small color dot matching its kind (yellow = requirement,
   purple = actor, green = use case, blue = non-part usages; `part` /
-  `part def` and other def-level elements are uncolored). Singleton part
-  usages are omitted from the tree (their part def stands in for them).
+  `part def` and other def-level elements are uncolored). A single
+  part usage that only repeats its part def is omitted from the tree (the
+  def stands in for it).
 - Disabled (greyed out, non-interactive) while an activity View is
   active, since View membership only applies to the block definition
   diagram.
@@ -1118,10 +1123,16 @@ chat or the register.
 ## Version
 
 The package version lives only in `src/system_explorer/version.py`
-(`__version__`, currently **0.1.0**); `pyproject.toml` reads it from there
+(`__version__`); `pyproject.toml` reads it from there
 (`dynamic = ["version"]`), so there is no second copy to keep in sync. It is
-not shown in the viewer UI; `GET /api/model` reports it as
-`explorerVersion`.
+not shown in the viewer UI; `system-explorer --version` prints it and
+`GET /api/model` reports it as `explorerVersion`.
+
+It follows [semantic versioning](https://semver.org/) (spec 0109,
+REQ-CLI-005). [CHANGELOG.md](CHANGELOG.md) says what each version changed;
+[docs/development.md](docs/development.md), *Versions*, says when to raise
+which number and how to release. The `version` field in the saved JSON files
+is a file-format number and is separate.
 
 ## Server (`src/system_explorer/app.py`)
 

@@ -13,6 +13,7 @@ Usage (after `pip install -e .` in this repo, or the git URL in README.md):
     system-explorer <folder> [--port 8199] [--no-open]
     system-explorer <folder> --check   # validate only, nonzero on warnings
     system-explorer <folder> --print   # dump parsed JSON
+    system-explorer --version          # print the version
 
 Without installing, from a checkout of this repo:
     python -m system_explorer <folder>   # run from src/
@@ -1064,7 +1065,7 @@ def _interpret_def(block, model, pkg_path, warn):
                         "id": usage_id,
                         "name": uname,
                         "kind": keyword,
-                        "shortName": None,
+                        "shortName": um.group(3),
                         "abstract": False,
                         "package": node["package"],
                         "packagePath": node["packagePath"],
@@ -3426,6 +3427,9 @@ def merge_stale_view(on_disk, stale):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument(
+        "--version", action="version", version=f"system-explorer {__version__}",
+    )
     ap.add_argument(
         "folder",
         help="path to a folder containing .sysml files; every .sysml file "

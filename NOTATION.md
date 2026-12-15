@@ -45,22 +45,24 @@ tree dot as a `part def`. Other non-def kinds can still take a tint.
 `inputTempSensor : Thermistor`.
 
 **Explorer.** The header shows the role name (`inputTempSensor`). The type
-stays in the model as `usageType` and on the typing edge (N6, **is a**).
+stays in the model as `usageType` and on the typing edge (N6, **has type**).
 A parts-compartment line inside a definition still shows `role : Type`.
 
 **Model.** Unchanged.
 
 **Override.** Fixed.
 
-## N4 — Singleton part usages collapse onto their definition
+## N4 — A single part usage that repeats its definition is hidden
 
 **Standard.** `part battery : Battery` and `part def Battery` are two
 elements, and both can appear.
 
-**Explorer.** When a part def has exactly one part usage in the whole model,
-that usage is omitted from the element tree. When
-both are members of the View, only the definition is drawn. A type with
-several usages (two Thermistors) keeps every usage.
+**Explorer.** A part usage is omitted from the element tree when it is the
+only part usage of its part def in the whole model, has the same name as the
+def (ignoring case), and has no short id, attribute, part, or `doc` of its
+own. When both are members of the View, only the definition is drawn.
+`part mainPump : Pump`, or a `pump` that sets its own `rate`, stays visible
+(spec 0108). A type with several usages (two Thermistors) keeps every usage.
 
 **Model.** Unchanged. Both elements remain in the model.
 
@@ -97,7 +99,7 @@ non-modeler meets first. The model edge kind is unchanged.
 |-----------------|----------------------|-------------|
 | `specialization` | specialization (`A :> B`) | kind of |
 | `composition` | composition (`part def A { part x : B; }`) | consists of |
-| `typing` | typed by (`part x : Def`) | is a |
+| `typing` | typed by (`part x : Def`) | has type |
 
 Satisfy edges are dark yellow, so they stay distinct from typing edges
 (both dashed, open arrow) while labels are off (N5).
@@ -219,6 +221,21 @@ the role name.
 **Override.** Fixed. When the label shows follows N5, except that a
 traceability view always shows it.
 
+## N14 — Names in words
+
+**Standard.** A node shows the name as it is declared, such as
+`MotorCutOffAt25KmH`.
+
+**Explorer.** In Standard mode a CamelCase name is shown as words: "Motor
+cut off at 25 km/h". Acronyms and units are kept. A one-word name, and a
+name that already has a space, is shown as written. The element tree and
+the edit dialog keep the identifier (spec 0100).
+
+**Model.** Unchanged. The file keeps the identifier.
+
+**Override.** Expert mode shows the identifier. It is a mode of the open
+page, not an option saved on the View.
+
 ## Implementation notes
 
 These are the code sites behind the fixed rules. The rules above stay
@@ -229,8 +246,9 @@ normative; this appendix is only where to edit them.
   and `treeDotClass` so parts get `.usage` / `k-usage` again.
 - **N3.** In `buildNodeContent`, append
   `+ (d.usageType ? " : " + d.usageType : "")` to the name line again.
-- **N4.** Remove `singletonPartUsageIds` filtering in `filterTreeNodes`,
-  and `suppressedSingletonUsages` in `buildBddNodesEdges`.
+- **N4.** Remove `singletonPartUsages` filtering in `filterTreeNodes`,
+  and `suppressedSingletonUsages` in `buildBddNodesEdges`. What counts as
+  repeating the definition is `usageRepeatsDef`.
 - **N6.** Labels live in `LEGEND_LABELS`. Textbook wording is
   `specialization: "specialization (is a)"`, `composition: "composition"`
   and `typing: "typed by"`.
@@ -240,3 +258,4 @@ normative; this appendix is only where to edit them.
   comes from `stakeholderEdgeLabel`; the line style is the
   `.edge.stakeholder line.wire` rule. Update
   `NotationProfileTests.test_stakeholder_edge_is_an_undirected_keyword_line`.
+- **N14.** `shownName` and `readableWords`. Update `ReadableNameTests`.

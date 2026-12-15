@@ -18,6 +18,7 @@ methodology/         guided-activity scripts and product-development.yaml
 tests/test_system_explorer.py
 FEATURES.md          feature reference
 NOTATION.md          graphical notation profile
+CHANGELOG.md         what each version changed
 ```
 
 Set up with `pip install -e .`. To run the current checkout without
@@ -42,3 +43,34 @@ Every new feature gets, in the same change:
 
 1. a bullet (or section) in **[FEATURES.md](../FEATURES.md)**, and
 2. a test in `tests/test_system_explorer.py` proving it works.
+
+## Versions
+
+The version is `__version__` in `src/system_explorer/version.py`, and nowhere
+else. It follows [semantic versioning](https://semver.org/),
+`MAJOR.MINOR.PATCH`.
+
+A change is **breaking** when something that worked before stops working
+without the user doing anything: a command-line option, an environment
+variable of the hosted mode, an HTTP route, or a project folder (`.sysml`,
+`layout.json`, `views/`, `overview.json`) that the older version could open.
+
+| Change since the last release | Before 1.0.0 | From 1.0.0 |
+|---|---|---|
+| Breaking | minor: 0.2.0 to 0.3.0 | major: 1.2.0 to 2.0.0 |
+| New feature | minor: 0.2.0 to 0.3.0 | minor: 1.2.0 to 1.3.0 |
+| Only fixes | patch: 0.2.0 to 0.2.1 | patch: 1.2.0 to 1.2.1 |
+
+To release:
+
+1. Raise `__version__`.
+2. In `CHANGELOG.md`, rename **Unreleased** to `[X.Y.Z] - YYYY-MM-DD` and
+   start a new empty **Unreleased** above it. A test fails when the newest
+   entry is not `__version__`.
+3. Run the tests and commit.
+4. Tag that commit and push the tag:
+
+   ```
+   git tag -a vX.Y.Z -m "System Explorer X.Y.Z"
+   git push origin vX.Y.Z
+   ```

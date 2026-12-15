@@ -81,6 +81,14 @@ variable; the value is never written into the repo.
 - **Requirements:** REQ-PARSE-001, REQ-VIEW-059
 - **Source:** spec 0100. Tests: none (the drop is not the contract).
 
+### BUG-063 — An element with an unquoted short id is dropped, with no warning
+
+- **Severity:** medium
+- **Description:** The parser reads a short id only in single quotes. `part <L1> lamp : Lamp;` and `requirement <R1> r : Req;` match no pattern, so the element is not a node, and no warning is emitted because the first word is a known keyword.
+- **Workaround:** Quote the short id: `<'L1'>`.
+- **Requirements:** REQ-PARSE-002
+- **Source:** spec 0108. Tests: none (the drop is not the contract).
+
 ## Tool limits
 
 ### BUG-011 — The viewer is one large script

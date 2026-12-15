@@ -1586,7 +1586,7 @@ function buildNodeContent(d) {
   if (opts.keywords)
     header.push({ text: "«" + d.kind + "»", cls: "stereo" });
   // Usage nodes show only the role name (not `role : Type`). The type is
-  // already on the typing edge ("is a"); see NOTATION.md N3. `usageType`
+  // already on the typing edge ("has type"); see NOTATION.md N3. `usageType`
   // stays on the model for edges / menus.
   header.push({ text: (d.shortName ? d.shortName + " " : "") + shownName(d.name),
                 cls: "name", italic: d.abstract });
@@ -2144,7 +2144,7 @@ const LEGEND_ORDER = ["specialization", "composition", "typing", "satisfy",
 const LEGEND_LABELS = {
   specialization: "kind of",
   composition: "consists of",
-  typing: "is a",
+  typing: "has type",
   satisfy: "satisfies requirement",
   verify: "verifies requirement",
   derive: "derives from",
@@ -3399,10 +3399,10 @@ function treeKindMatch(kind, filter) {
 }
 
 function filterTreeNodes(nodeList) {
-  const hide = singletonPartUsageIds();
+  const hide = singletonPartUsages();
   const q = treeQuery.trim().toLowerCase();
   return nodeList.filter(n => {
-    // singleton part usages are represented by their part def only
+    // a single usage that only repeats its part def is listed as the def
     if (hide.has(n.id)) return false;
     if (!treeKindMatch(n.kind, treeKind)) return false;
     if (!q) return true;
@@ -4580,23 +4580,31 @@ function partUsagesByTypeId() {
   return map;
 }
 
-// Usages of a part def that appears only once in the model. Those are
-// hidden in the tree / Show usages, and suppressed on the canvas when the
-// def is also a View member (see NOTATION.md N4).
-function singletonPartUsageIds() {
-  const out = new Set();
-  for (const usageIds of partUsagesByTypeId().values()) {
-    if (usageIds.length === 1) out.add(usageIds[0]);
+// A part usage that says nothing its def does not: the def's own name and
+// no short id, attribute, part or doc of its own (NOTATION.md N4).
+function usageRepeatsDef(usage, def) {
+  return usage.name.toLowerCase() === def.name.toLowerCase()
+    && !usage.shortName && !usage.doc
+    && !(usage.attributes || []).length && !(usage.parts || []).length;
+}
+
+// usage id → part def id, for each part def with a single usage in the
+// model that only repeats it. Those usages are hidden in the tree, and
+// suppressed on the canvas when the def is also a View member (N4).
+function singletonPartUsages() {
+  const byId = Object.fromEntries(model.nodes.map(n => [n.id, n]));
+  const out = new Map();
+  for (const [typeId, usageIds] of partUsagesByTypeId()) {
+    if (usageIds.length === 1 && usageRepeatsDef(byId[usageIds[0]], byId[typeId]))
+      out.set(usageIds[0], typeId);
   }
   return out;
 }
 
 function suppressedSingletonUsages(vis) {
   const suppressed = new Set();
-  for (const [typeId, usageIds] of partUsagesByTypeId()) {
-    if (usageIds.length !== 1) continue;
-    const u = usageIds[0];
-    if (vis.has(typeId) && vis.has(u)) suppressed.add(u);
+  for (const [usageId, typeId] of singletonPartUsages()) {
+    if (vis.has(typeId) && vis.has(usageId)) suppressed.add(usageId);
   }
   return suppressed;
 }

@@ -537,6 +537,14 @@ class UsageNodeTests(unittest.TestCase):
             self.assertEqual(n["usageOwner"], "P::Reservoir")
             self.assertEqual(n["usageType"], "Thermistor")
 
+    def test_nested_usage_keeps_its_short_id(self):
+        # spec 0108
+        model = parse_sysml(
+            "package P { part def Lamp; part def Rig {"
+            " part <'L-1'> lamp : Lamp; part spare : Lamp; } }")
+        self.assertEqual(node(model, "lamp")["shortName"], "L-1")
+        self.assertIsNone(node(model, "spare")["shortName"])
+
     def test_usage_node_is_composed_by_its_owner_and_typed_by_its_def(self):
         comps = {(e["from"], e["to"], e["label"])
                  for e in edges_of(self.model, "composition")}
@@ -2116,6 +2124,16 @@ class CliFolderTests(unittest.TestCase):
             self.assertIn("unrecognized arguments: --publish", out.stderr)
             self.assertFalse(site.exists())
 
+    def test_version_option_prints_the_version(self):
+        # spec 0109: no folder is needed to ask for the version
+        env = dict(os.environ, PYTHONPATH=str(SRC))
+        out = subprocess.run(
+            [sys.executable, "-m", "system_explorer", "--version"],
+            capture_output=True, text=True, timeout=30, env=env,
+        )
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.strip(), f"system-explorer {__version__}")
+
     def test_empty_folder_errors_out(self):
         with tempfile.TemporaryDirectory() as d:
             out = self.run_print(d)
@@ -2400,6 +2418,15 @@ class ServerTests(unittest.TestCase):
         self.assertIn('attr = "system_explorer.version.__version__"', pyproject)
         self.assertRegex(__version__, r"^\d+\.\d+\.\d+$")
         self.assertEqual(app_mod.__version__, __version__)
+
+    def test_changelog_leads_with_the_current_version(self):
+        # spec 0109: raising the version without a changelog entry fails here
+        log = (SRC.parent / "CHANGELOG.md").read_text(encoding="utf-8")
+        releases = re.findall(
+            r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}$", log, re.M)
+        self.assertEqual(releases[0], __version__)
+        as_numbers = [tuple(map(int, r.split("."))) for r in releases]
+        self.assertEqual(as_numbers, sorted(set(as_numbers), reverse=True))
 
     def test_toolbar_has_no_title_or_version_chrome(self):
         # the view switcher already names what's on screen, so the toolbar's
@@ -3461,19 +3488,49 @@ class ViewRenderingTests(unittest.TestCase):
                 'data-key="composition|TestPkg::Robot|TestPkg::BigMotor|drive"',
                 dump_dom(srv.url))
 
+    # One usage per def. `battery` only repeats Battery; the others carry a
+    # role name, a value, a doc or a short id of their own (spec 0108).
+    SINGLE_USAGES = """
+    package P {
+        part def Battery; part def Pump; part def Valve; part def Fan;
+        part def Lamp;
+        part def Rig {
+            part battery : Battery;
+            part mainPump : Pump;
+            part valve : Valve { attribute :>> rate = 5.0; }
+            part fan : Fan { doc /* Cools the battery. */ }
+            part <'L-1'> lamp : Lamp;
+        }
+    }
+    """
+
     def test_singleton_usage_collapsed_when_def_also_a_member(self):
-        # BigMotor has one usage (drive). Both members → only the def box.
-        elements = ["TestPkg::Robot", "TestPkg::Robot::drive", "TestPkg::BigMotor"]
-        with self.serve({"v": self.make_view("V", elements)}, "v") as srv:
+        # battery : Battery is the only usage. Both members → only the def.
+        elements = ["P::Rig", "P::Rig::battery", "P::Battery"]
+        with self.serve({"v": self.make_view("V", elements)}, "v",
+                        text=self.SINGLE_USAGES) as srv:
             dom = dump_dom(srv.url)
-            self.assertNotIn('data-id="TestPkg::Robot::drive"', dom)
-            self.assertIn('data-id="TestPkg::BigMotor"', dom)
+            self.assertNotIn('data-id="P::Rig::battery"', dom)
+            self.assertIn('data-id="P::Battery"', dom)
             # type-level composition kept (usage not drawn)
             self.assertIn(
-                'data-key="composition|TestPkg::Robot|TestPkg::BigMotor|drive"',
-                dom)
-            self.assertNotIn('data-key="typing|TestPkg::Robot::drive'
-                             '|TestPkg::BigMotor|"', dom)
+                'data-key="composition|P::Rig|P::Battery|battery"', dom)
+            self.assertNotIn(
+                'data-key="typing|P::Rig::battery|P::Battery|"', dom)
+
+    def test_single_usage_with_its_own_content_is_drawn(self):
+        # spec 0108: a role name, a value, a doc or a short id of its own
+        # keeps the usage on the diagram next to its def
+        pairs = {"P::Rig::mainPump": "P::Pump", "P::Rig::valve": "P::Valve",
+                 "P::Rig::fan": "P::Fan", "P::Rig::lamp": "P::Lamp"}
+        elements = ["P::Rig", *pairs, *pairs.values()]
+        with self.serve({"v": self.make_view("V", elements)}, "v",
+                        text=self.SINGLE_USAGES) as srv:
+            dom = dump_dom(srv.url)
+        for usage, definition in pairs.items():
+            self.assertIn(f'data-id="{usage}"', dom)
+            self.assertIn(f'data-id="{definition}"', dom)
+            self.assertIn(f'data-key="typing|{usage}|{definition}|"', dom)
 
     def test_singleton_usage_shown_when_def_not_a_member(self):
         elements = ["TestPkg::Robot", "TestPkg::Robot::drive"]
@@ -3570,7 +3627,7 @@ class ViewRenderingTests(unittest.TestCase):
         with self.serve(reqs, "v") as srv2:
             dom = dump_dom(srv2.url)
             self.assertEqual(self.legend_rows(dom), 1)
-            self.assertIn("is a", dom.split('id="legend"')[1][:400])
+            self.assertIn("has type", dom.split('id="legend"')[1][:400])
 
     def test_bootstrap_creates_traceability_view(self):
         # a folder with no views/ at all gets the Traceability view on
@@ -3687,12 +3744,10 @@ class ElementTreeRenderingTests(unittest.TestCase):
 
     def test_tree_lists_every_element_and_package_header(self):
         dom = self.render()
-        # singleton part usages (robot1, drive, …) are hidden — defs only
+        # a single usage with a name of its own (robot1) is listed too
         for name in ["Motor", "BigMotor", "Wheel", "Chassis", "Robot",
-                     "Req", "Fast"]:
+                     "robot1", "Req", "Fast"]:
             elem_row(dom, name)  # raises if the row is missing
-        with self.assertRaises(AssertionError):
-            elem_row(dom, "robot1")
         self.assertIn(">Reqs<", dom.split('id="tree"')[1].split('<svg id="canvas"')[0])
 
     def test_checkbox_checked_for_view_member(self):
@@ -3744,6 +3799,20 @@ class ElementTreeRenderingTests(unittest.TestCase):
             elem_row(dom, "inputTempSensor")
             elem_row(dom, "outputTempSensor")
             elem_row(dom, "Thermistor")
+
+    def test_tree_lists_a_single_usage_with_its_own_content(self):
+        # spec 0108: only `battery`, which repeats Battery, is left out
+        with ServerFixture(text=ViewRenderingTests.SINGLE_USAGES, views={
+            "v": {"name": "V", "elements": ["P::Rig"], "nodes": {},
+                  "hiddenEdges": [], "view": None, "options": {}},
+        }) as srv:
+            srv.layout_path.write_text(
+                json.dumps({"activeView": "v"}), encoding="utf-8")
+            dom = dump_dom(srv.url)
+        for name in ("mainPump", "valve", "fan", "lamp", "Battery"):
+            elem_row(dom, name)
+        with self.assertRaises(AssertionError):
+            elem_row(dom, "battery")
 
     def test_package_checkbox_checked_when_all_descendants_are_members(self):
         dom = self.render()  # default view = every element
@@ -8003,13 +8072,13 @@ class NotationProfileTests(unittest.TestCase):
 
     def test_legend_wording_matches_the_profile(self):
         # N6: specialization is "kind of", composition is "consists of",
-        # typing is "is a".
+        # typing is "has type".
         block = re.search(
             r"const LEGEND_LABELS = \{([^}]+)\}", self.explorer).group(1)
         labels = dict(re.findall(r'(\w+):\s*"([^"]*)"', block))
         self.assertEqual(labels["specialization"], "kind of")
         self.assertEqual(labels["composition"], "consists of")
-        self.assertEqual(labels["typing"], "is a")
+        self.assertEqual(labels["typing"], "has type")
 
     def test_stakeholder_edge_is_an_undirected_keyword_line(self):
         # N13: a stakeholder parameter is not a dependency. The line is
@@ -8046,12 +8115,26 @@ class NotationProfileTests(unittest.TestCase):
         self.assertNotIn("usageType", name_line)
 
     def test_singleton_collapse_is_applied(self):
-        # N4: the tree drops singleton part usages; the canvas drops one
-        # only when its part def is also a member (suppressedSingletonUsages).
+        # N4: the tree drops a single usage that repeats its part def; the
+        # canvas drops it only when the def is also a member.
         tree = viewer_js("function filterTreeNodes", "function renderTreeElem")
-        self.assertIn("singletonPartUsageIds()", tree)
+        self.assertIn("singletonPartUsages()", tree)
         canvas = viewer_js("function buildBddNodesEdges()", "function packageTree")
         self.assertIn("suppressedSingletonUsages(vis)", canvas)
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+    def test_collapse_needs_the_same_name_and_no_own_content(self):
+        # N4 (spec 0108)
+        fn = viewer_js("function usageRepeatsDef", "// usage id → part def id")
+        base = {"name": "pump", "shortName": None, "doc": None,
+                "attributes": [], "parts": []}
+        cases = [{}, {"name": "mainPump"}, {"shortName": "P-1"},
+                 {"doc": "Keeps flow."}, {"attributes": ["rate = 5"]},
+                 {"parts": [{"text": "cell : Cell"}]}]
+        got = run_js(fn, "[" + ", ".join(
+            f'usageRepeatsDef({json.dumps({**base, **case})}, {{name: "Pump"}})'
+            for case in cases) + "]")
+        self.assertEqual(got, [True] + [False] * 5)
 
 
 def _load_stakeholder_tool():
