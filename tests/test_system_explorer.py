@@ -31,6 +31,9 @@ sys.path.insert(0, str(SRC))
 # that in the developer's own clone; LocalBaselineGitTests turn it back on
 # inside throwaway repositories.
 os.environ["SYSTEM_EXPLORER_NO_GIT"] = "1"
+# Spec 0112: a baseline starts the official parser, a Java process, when it
+# is installed. The tests that need a check pass a stand-in for it.
+os.environ["SYSTEM_EXPLORER_SYSML_PYTHON"] = "off"
 from system_explorer import (  # noqa: E402
     __version__,
     make_handler,
@@ -2271,6 +2274,190 @@ class ValidatorModuleTests(unittest.TestCase):
         self.assertEqual(len(_extract_diags({"valid": False})), 1)
 
 
+class OfficialCheckOnCommitTests(unittest.TestCase):
+    """Spec 0112 (REQ-VAL-010): a named save starts the official parser in
+    the background. A stand-in script takes the place of the parser."""
+
+    def setUp(self):
+        from unittest.mock import patch
+        from system_explorer import background_check
+        self.mod = background_check
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name) / "model"
+        self.folder.mkdir()
+        self.model = self.folder / "a.sysml"
+        self.model.write_text("package A;", encoding="utf-8")
+        env = patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop(background_check.ENV_PYTHON, None)
+
+    def checker(self, run, python="python"):
+        return self.mod.BackgroundChecker(find=lambda: python, run=run)
+
+    def wait(self, checker, folder=None):
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            status = checker.status(folder or self.folder)
+            if status["state"] != "running":
+                return status
+            time.sleep(0.01)
+        self.fail("the check did not finish")
+
+    def run_script(self, body):
+        """run_check with `body` in the place of official_check.py; it has
+        `model` (the folder it was given) and `report` (the --json file)."""
+        from unittest.mock import patch
+        script = self.folder.parent / "stand_in.py"
+        script.write_text(
+            "import json, sys\nfrom pathlib import Path\n"
+            "model, report = Path(sys.argv[1]), Path(sys.argv[3])\n" + body,
+            encoding="utf-8")
+        with patch.object(self.mod, "SCRIPT", script):
+            return self.mod.run_check(
+                sys.executable, self.mod.read_sources(self.folder), timeout=30)
+
+    def test_the_save_does_not_wait_and_the_result_follows(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def run(python, sources):
+            release.wait(20)
+            return {"state": "passed", "reason": "", "problems": []}
+
+        checker = self.checker(run)
+        self.assertEqual(checker.status(self.folder)["state"], "none")
+        checker.start(self.folder)
+        self.assertEqual(checker.status(self.folder)["state"], "running")
+        release.set()
+        status = self.wait(checker)
+        self.assertEqual(status["state"], "passed")
+        self.assertFalse(status["stale"])
+        self.assertTrue(status["checkedAt"])
+        # an edit after the check: the result no longer speaks for the model
+        self.model.write_text("package A { }", encoding="utf-8")
+        self.assertTrue(checker.status(self.folder)["stale"])
+
+    def test_a_newer_save_replaces_the_older_check(self):
+        release, seen = threading.Event(), []
+        self.addCleanup(release.set)
+
+        def run(python, sources):
+            seen.append(sources["a.sysml"])
+            release.wait(20)
+            bad = sources["a.sysml"] != b"three"
+            return {"state": "failed" if bad else "passed", "reason": "",
+                    "problems": [{"file": "a.sysml", "message": "old"}] if bad else []}
+
+        checker = self.checker(run)
+        self.model.write_bytes(b"one")
+        checker.start(self.folder)
+        while not seen:
+            time.sleep(0.01)
+        for text in (b"two", b"three"):
+            self.model.write_bytes(text)
+            checker.start(self.folder)
+        release.set()
+        self.assertEqual(self.wait(checker)["state"], "passed")
+        self.assertEqual(seen, [b"one", b"three"])  # "two" was never started
+
+    def test_a_crash_or_a_missing_parser_is_not_a_pass(self):
+        def crash(python, sources):
+            raise RuntimeError("boom")
+
+        checker = self.checker(crash)
+        checker.start(self.folder)
+        status = self.wait(checker)
+        self.assertEqual(status["state"], "not-checked")
+        self.assertIn("boom", status["reason"])
+        checker = self.checker(crash, python=None)
+        checker.start(self.folder)
+        status = checker.status(self.folder)
+        self.assertEqual(status["state"], "not-checked")
+        self.assertIn("not installed", status["reason"])
+
+    def test_off_starts_nothing(self):
+        os.environ[self.mod.ENV_PYTHON] = "off"
+        checker = self.checker(lambda *args: self.fail("started"))
+        checker.start(self.folder)
+        self.assertEqual(checker.status(self.folder)["state"], "none")
+        self.assertIsNone(self.mod.find_python())
+
+    def test_run_check_reads_the_report_of_a_copy(self):
+        result = self.run_script(
+            "text = (model / 'a.sysml').read_text()\n"
+            "report.write_text(json.dumps({'problems': ["
+            "{'file': 'a.sysml', 'message': text + str(model)}]}))\n"
+            "sys.exit('1 problem(s)')\n")
+        self.assertEqual(result["state"], "failed")
+        self.assertEqual(result["count"], 1)
+        message = result["problems"][0]["message"]
+        self.assertTrue(message.startswith("package A;"), message)
+        copy = Path(message[len("package A;"):])
+        self.assertNotEqual(copy, self.folder)
+        self.assertFalse(copy.exists())  # the copy is removed afterwards
+        result = self.run_script("report.write_text(json.dumps({'problems': []}))")
+        self.assertEqual(result["state"], "passed")
+
+    def test_run_check_without_a_report_is_not_a_pass(self):
+        # exit code 0 alone does not say that the check finished
+        self.assertEqual(self.run_script("print('OK')")["state"], "not-checked")
+        result = self.run_script("sys.exit('the kernel died')")
+        self.assertEqual(result["state"], "not-checked")
+        self.assertIn("the kernel died", result["reason"])
+        result = self.run_script("sys.exit('jupyter_client is not installed in this')")
+        self.assertIn("not installed on the machine", result["reason"])
+
+    def test_the_conda_environment_is_found(self):
+        from unittest.mock import patch
+        root = self.folder.parent / "conda"
+        names = (("pythonw.exe", "python.exe") if os.name == "nt"
+                 else ("bin/python",))
+        with patch.object(self.mod, "_conda_roots", lambda: [root]):
+            self.assertIsNone(self.mod.find_python())
+            for name in names:  # pythonw.exe only while python.exe is missing
+                path = root / "envs" / "sysml" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"")
+                self.assertEqual(self.mod.find_python(), str(path))
+            os.environ[self.mod.ENV_PYTHON] = str(self.model)
+            self.assertEqual(self.mod.find_python(), str(self.model))
+
+    def test_set_baseline_starts_the_check_and_an_edit_does_not(self):
+        ran = []
+
+        def run(python, sources):
+            ran.append(sorted(sources))
+            return {"state": "failed", "reason": "", "count": 1, "problems": [
+                {"file": "a.sysml", "message": "ERROR:bad (line 1, column 2)"}]}
+
+        checker = self.checker(run)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(
+            self.folder, self.folder / "layout.json", checker=checker))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        port = server.server_address[1]
+
+        def status():
+            code, _, body = _http(port, "GET", "/api/official-check")
+            self.assertEqual(code, 200, body)
+            return json.loads(body)
+
+        _http(port, "POST", "/api/overview", {"op": "describe", "summary": "x"})
+        self.assertEqual(status()["state"], "none")
+        code, _, body = _http(port, "POST", "/api/overview",
+                              {"op": "baseline", "name": "Review 1"})
+        self.assertEqual(code, 200, body)
+        self.wait(checker)
+        got = status()
+        self.assertEqual(got["state"], "failed")
+        self.assertEqual(got["problems"][0]["file"], "a.sysml")
+        self.assertNotIn("mark", got)
+        self.assertEqual(ran, [["a.sysml"]])
+
+
 _AUTO_VIEWS = object()  # sentinel: auto-seed one "Default" view with every element
 
 
@@ -3661,6 +3848,89 @@ class WarningBannerRenderingTests(unittest.TestCase):
             dom = dump_dom(srv.url)
         # button stays hidden and empty: no "⚠ <count>" text anywhere
         self.assertNotRegex(dom, r"⚠ \d")
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class OfficialCheckButtonDomTests(unittest.TestCase):
+    """Spec 0112 (REQ-VAL-011): the header shows the official parser's
+    result, and a tick only for a finished check of the model as it is."""
+
+    JS = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.JS = viewer_js("// Spec 0112: after a baseline",
+                           'document.getElementById("officialBtn").addEventListener')
+
+    def test_label_of_each_state(self):
+        got = run_js(self.JS, """(() => {
+            const bad = [{ file: "a.sysml", message: "ERROR:x (line 2, column 1)" }];
+            const text = c => { const l = officialLabel(c); return l && [l.text, l.tone]; };
+            return {
+              none: text({ state: "none" }),
+              running: text({ state: "running" }),
+              passed: text({ state: "passed", problems: [] }),
+              stale: text({ state: "passed", problems: [], stale: true }),
+              failed: text({ state: "failed", count: 3, problems: bad }),
+              lines: officialLabel({ state: "failed", count: 3, problems: bad }).lines,
+              missing: text({ state: "not-checked", reason: "r" }),
+              why: officialLabel({ state: "not-checked", reason: "r" }).lines,
+            };
+        })()""")
+        self.assertIsNone(got["none"])
+        self.assertEqual(got["running"], ["SysML: checking…", ""])
+        self.assertEqual(got["passed"], ["SysML ✓", "ok"])
+        self.assertEqual(got["stale"], ["SysML: model changed", ""])
+        self.assertEqual(got["failed"], ["SysML ✗ 3", "bad"])
+        self.assertEqual(got["lines"],
+                         ["a.sysml: ERROR:x (line 2, column 1)", "and 2 more"])
+        self.assertEqual(got["missing"], ["SysML: not checked", ""])
+        self.assertEqual(got["why"], ["r"])
+
+    def test_the_page_shows_the_result_of_the_open_model(self):
+        from unittest.mock import patch
+        from system_explorer.background_check import BackgroundChecker
+        result = {"state": "failed", "reason": "", "count": 1, "stale": False,
+                  "problems": [{"file": "model.sysml", "message": "ERROR:bad"}]}
+        with ServerFixture() as srv:
+            dom = dump_dom(srv.url)
+            self.assertRegex(dom, r'<button id="officialBtn"[^>]*hidden')
+            with patch.object(BackgroundChecker, "status", lambda self, f: result):
+                dom = dump_dom(srv.url)
+        button = re.search(r'<button id="officialBtn"[^>]*>([^<]*)<', dom)
+        self.assertEqual(button.group(1), "SysML ✗ 1")
+        self.assertNotIn("hidden", button.group(0))
+        self.assertIn("<div>model.sysml: ERROR:bad</div>", dom)
+
+    def test_an_opened_list_is_above_the_overview(self):
+        """A baseline is set on the Overview, so its result is read there."""
+        from unittest.mock import patch
+        from system_explorer.background_check import BackgroundChecker
+        result = {"state": "passed", "reason": "", "problems": [], "stale": False}
+        script = """<script>setTimeout(() => {
+            const top = id => {
+              const box = document.getElementById(id);
+              const r = box.getBoundingClientRect();
+              return box.contains(document.elementFromPoint(
+                r.left + 40, r.top + r.height / 2));
+            };
+            document.getElementById("officialBtn").click();
+            const official = top("officialList");
+            document.getElementById("warnBtn").click();
+            document.body.dataset.probe = [overviewOpen, official,
+              top("warnings"),
+              document.getElementById("officialList").style.display].join(" ");
+        }, 1500);</script></body>"""
+        page = app_mod.VIEWER.read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            viewer = Path(tmp) / "viewer.html"
+            viewer.write_text(page.replace("</body>", script), encoding="utf-8")
+            bad = "package P { part def A { satisfy MISSING; } }"
+            with ServerFixture(text=bad) as srv, \
+                    patch.object(app_mod, "VIEWER", viewer), \
+                    patch.object(BackgroundChecker, "status", lambda self, f: result):
+                dom = dump_dom(srv.url)
+        self.assertIn('data-probe="true true true none"', dom)
 
 
 def dump_edge_count(dom):
@@ -11997,7 +12267,8 @@ class AssistantTests(unittest.TestCase):
             self._done(folder, "stakeholders", "context")
             text = opening_text(folder)
         self.assertIn("Next is Define operational scenarios", text)
-        self.assertIn("one use of the product", text)
+        # spec 0111: the uses first, then the steps of one
+        self.assertIn("what is the product used for", text)
         self.assertNotIn(GREETING, text)
         self.assertNotIn("Define system requirements", text)
 
@@ -12016,8 +12287,9 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual(len(activities.ACTIVITIES), 9)
         self.assertEqual(
             activities.view_files(),
-            ["stakeholders.json", "context.json", "system-requirements.json",
-             "decomposition.json", "interconnections.json", "benchmark.json"],
+            ["stakeholders.json", "context.json", "use-cases.json",
+             "system-requirements.json", "decomposition.json",
+             "interconnections.json", "benchmark.json"],
         )
         example = Path(__file__).resolve().parents[1] / "methodology" / "example"
         prompt = system_message(self.settings(example))["content"]
@@ -15090,6 +15362,7 @@ class ProjectUrlTests(unittest.TestCase):
             "function setExpertMode() {}",
             "function setTreeOpen() {}",
             "function showWarnings() {}",
+            "function loadOfficialCheck() {}",
             "let atModel = '';",
             "async function fetchModel() {",
             "  atModel = location.search;",
@@ -16747,6 +17020,20 @@ class DeferredCommitTests(unittest.TestCase):
         info = self.status(cookie)
         self.assertFalse(info["pending"])
         self.assertIsNone(info["unnamedSeconds"])
+
+    def test_save_version_starts_the_official_check(self):
+        from unittest.mock import patch
+        from system_explorer.background_check import BackgroundChecker
+        cookie = self.login()
+        with patch.object(BackgroundChecker, "start") as start:
+            self.save_view(cookie)
+            self.sync.autosave()
+            start.assert_not_called()  # only a save with a name
+            status, _, body = self.request(
+                "POST", "/api/save-version", {"message": "Draw the context"},
+                cookie)
+            self.assertEqual(status, 200, body)
+            start.assert_called_once()
 
     def test_save_version_names_the_changes(self):
         cookie = self.login()

@@ -282,6 +282,9 @@ confirmed, then the SysML. System requirements is the second activity
 2. **Stage 1 — validation hook:** after any `.sysml` edit by the coding
    agent, automatically run the pilot parser and feed errors back. Direct
    edits stay allowed, but a syntax break can never go unnoticed.
+   *Status 2026-12-15:* the explorer runs the pilot parser in the
+   background when a baseline is set or a version is saved (spec 0112).
+   The check after each edit by the agent is still to do.
 3. **Convention linter v1:** deterministic style checks — def/usage case
    rules, single-usage-named-after-def — wired into the same hook and CI
    as the parser. Grows rule-by-rule from there.

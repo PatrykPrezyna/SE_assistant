@@ -13,6 +13,9 @@ release is in [docs/development.md](docs/development.md), *Versions*.
   case and who takes part in it, with the stakeholders who are in none yet.
 - Notes on a stakeholder who is connected to a use case and does nothing in
   it, and on one who interacts with the product and is in no use case.
+- **Set baseline** and **Save version** check the model with the official
+  SysML v2 parser in the background. The result is beside the warning
+  counter; it reads "not checked" when the parser is not installed.
 
 ### Changed
 
@@ -29,6 +32,7 @@ release is in [docs/development.md](docs/development.md), *Versions*.
 - On a use-case view, **Connect actor** offers the stakeholders (it listed
   only the context package), and **Add stakeholder** adds to the
   stakeholder register.
+- The warnings list opens above the Overview. It was hidden behind it.
 
 ## [0.2.0] - 2026-12-15
 

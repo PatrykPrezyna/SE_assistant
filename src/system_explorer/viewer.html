@@ -215,11 +215,15 @@
   #toolbar #warnBtn { color: #8a5300; background: #fff8e1; border-color: #ecd596;
     font-weight: 600; }
   #toolbar #warnBtn:hover { background: #fdf0c4; border-color: #dfc26c; }
-  #warnings { position: fixed; top: var(--bar); left: 0; right: 0; z-index: 9;
+  /* the official parser's result (spec 0112): grey unless it found problems */
+  #toolbar #officialBtn.ok { color: #1d6b3a; }
+  #toolbar #officialBtn.bad { color: #8a5300; background: #fff8e1; border-color: #ecd596;
+    font-weight: 600; }
+  #warnings, #officialList { position: fixed; top: var(--bar); left: 0; right: 0; z-index: 10;
     background: #fff8e1; color: #7a5c00; border-bottom: 1px solid #e0c060;
     padding: 4px 12px; display: none; max-height: 30%; overflow-y: auto;
     font-size: 12px; }
-  #warnings div { padding: 1px 0; }
+  #warnings div, #officialList div { padding: 1px 0; }
   #warnings div.goto { cursor: pointer; }
   #warnings div.goto:hover { text-decoration: underline; }
   #emptyHint { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
@@ -616,7 +620,7 @@
     color: var(--muted); white-space: nowrap; }
   /* everything on the canvas starts to the right of the panel */
   #canvas { margin-left: var(--nav); width: calc(100% - var(--nav)); }
-  #tree, #legend, #warnings, #error,
+  #tree, #legend, #warnings, #officialList, #error,
   #linkNotice, #leaseBanner { margin-left: var(--nav); }
   #activityBar, #contextBar, #stakeholderBar, #quickAdd, #emptyHint { margin-left: calc(var(--nav) / 2); }
   body.has-nav .editbar {
@@ -930,6 +934,7 @@
     </div>
   </div>
   <button id="warnBtn" style="display:none" title="Model validation warnings — click to show/hide"></button>
+  <button id="officialBtn" type="button" hidden></button>
   <span class="grow"></span>
   <button id="saveVersionBtn" type="button" hidden title="Commit this project's changes to the repository with a message">Save version</button>
   <button id="reviewBtn" type="button" hidden title="Answer the review questions and send them by e-mail">Review</button>
@@ -1017,6 +1022,7 @@
 </div>
 <div id="error"></div>
 <div id="warnings"></div>
+<div id="officialList"></div>
 <div id="emptyHint" class="hidden"><span id="emptyHintText">This view is empty. The method activity that owns it adds its elements.</span><button type="button" id="emptyChatBtn" hidden>Open Chat</button></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="ctxmenu"></div>
@@ -3646,8 +3652,10 @@ function layoutChrome() {
     legend.style.left = left + "px";
     legend.style.bottom = "10px";
   }
-  const warnings = document.getElementById("warnings");
-  if (warnings) warnings.style.left = (left - 12) + "px";
+  for (const id of ["warnings", "officialList"]) {
+    const banner = document.getElementById(id);
+    if (banner) banner.style.left = (left - 12) + "px";
+  }
   // the requirements table starts right of the tree (spec 0087)
   const table = document.getElementById("reqTable");
   if (table) table.style.left = treeVisible()
@@ -4298,8 +4306,10 @@ window.addEventListener("keydown", evt => {
     shConnectFrom = null;
     connectFrom = null;
     closeMenus();
-    const warnings = document.getElementById("warnings");
-    if (warnings) warnings.style.display = "none";
+    for (const id of ["warnings", "officialList"]) {
+      const banner = document.getElementById(id);
+      if (banner) banner.style.display = "none";
+    }
     hideMenu();
     hideEdgePopover();
     closeInline();
@@ -4472,6 +4482,9 @@ const HELP_ROWS = [
     + "<b>What changed</b> can compare with it later."],
   ["Save version", "Commit the project to its repository, with a message.",
     0, "saveVersionBtn"],
+  ["SysML check", "After a baseline or a saved version, the official SysML v2 "
+    + "parser checks the model in the background. Click the result in the header "
+    + "to read it.", 0, "officialBtn"],
   ["Review", "Answer the review questions and send them by e-mail.", 4, "reviewBtn"],
   ["Help", "This page. The <kbd>?</kbd> key opens it too.", 5],
   ["Expert", "Adds the element tree, the display options, and the commands to "
@@ -5693,6 +5706,70 @@ function showWarnings(list) {
 }
 document.getElementById("warnBtn").addEventListener("click", () => {
   const box = document.getElementById("warnings");
+  document.getElementById("officialList").style.display = "none";
+  box.style.display = box.style.display === "block" ? "none" : "block";
+});
+
+// Spec 0112: after a baseline or Save version the server runs the official
+// SysML v2 parser in the background. Only a finished check with no problem,
+// on the model as it is now, shows the tick.
+const OFFICIAL_POLL_MS = 3000;
+let officialTimer = null;
+
+function officialLabel(check) {
+  const count = check.count || (check.problems || []).length;
+  if (check.state === "running")
+    return { text: "SysML: checking\u2026", tone: "",
+             lines: ["The official SysML v2 parser is checking the saved model."] };
+  if (check.state === "not-checked")
+    return { text: "SysML: not checked", tone: "", lines: [check.reason] };
+  if (check.state !== "passed" && check.state !== "failed") return null;
+  const lines = (check.problems || []).map(
+    p => (p.file ? p.file + ": " : "") + p.message);
+  if (count > lines.length) lines.push("and " + (count - lines.length) + " more");
+  if (!count) lines.push("The official SysML v2 parser reports no problems.");
+  if (check.stale) {
+    lines.unshift("The model has changed since this check. "
+      + "The next baseline or saved version checks it again.");
+    return { text: "SysML: model changed", tone: "", lines };
+  }
+  return count ? { text: "SysML \u2717 " + count, tone: "bad", lines }
+               : { text: "SysML \u2713", tone: "ok", lines };
+}
+
+function renderOfficialCheck(check) {
+  const btn = document.getElementById("officialBtn");
+  const box = document.getElementById("officialList");
+  const label = officialLabel(check || {});
+  btn.hidden = !label;
+  box.textContent = "";
+  if (!label) { box.style.display = "none"; return; }
+  btn.textContent = label.text;
+  btn.className = label.tone;
+  btn.title = "Official SysML v2 parser \u2014 click to show/hide the result";
+  for (const line of label.lines) {
+    const d = document.createElement("div");
+    d.textContent = line;
+    box.appendChild(d);
+  }
+}
+
+async function loadOfficialCheck() {
+  clearTimeout(officialTimer);
+  let check = null;
+  try {
+    const res = await fetch("/api/official-check");
+    if (res.ok) check = await res.json();
+  } catch (err) { /* the server is away: show no result */ }
+  renderOfficialCheck(check);
+  clearTimeout(officialTimer);
+  if (check && check.state === "running")
+    officialTimer = setTimeout(loadOfficialCheck, OFFICIAL_POLL_MS);
+}
+
+document.getElementById("officialBtn").addEventListener("click", () => {
+  const box = document.getElementById("officialList");
+  document.getElementById("warnings").style.display = "none";
   box.style.display = box.style.display === "block" ? "none" : "block";
 });
 
@@ -5726,6 +5803,7 @@ async function loadModel() {
   }
   errEl.style.display = "none";
   showWarnings(m.warnings || []);
+  if (typeof loadOfficialCheck === "function") loadOfficialCheck();
   model = m;
   stakeholderInfoKey = null;
   // an activity whose owner vanished from the reloaded model falls back
@@ -6671,6 +6749,8 @@ async function init() {
     clearInterval(leaseTimer);
     leaseTimer = null;
   }
+  // first, so that a locked project does not keep the last one's result
+  loadOfficialCheck();
   const listed = await loadProjectChrome();
   const link = linkQuery();
   const projectOk = !link.project || !currentProjectId
@@ -8067,6 +8147,7 @@ function setBaseline() {
     overviewSince = data.changes.since.id;
     renderOverview();
     flash(baselineGitNote(data.git));
+    loadOfficialCheck();
   }, values => (values.name.length > 80
     ? { field: "name", message: "The name is longer than 80 characters." } : null));
 }
@@ -9139,6 +9220,7 @@ function openSaveVersion(reminder) {
       saveStatus = data;
       renderSaveStatus();
       flash("Version saved to the repository");
+      loadOfficialCheck();
     } catch (err) { flash("The version could not be saved."); }
   }, values => (values.message.length > 200
     ? { field: "message", message: "The message is longer than 200 characters." } : null));

@@ -53,6 +53,7 @@ validation parsers*):
   the python of the conda env that has the kernel. The folder is checked
   as one unit, so files may refer to each other in any order, and each
   message names its file and the line in that file (REQ-VAL-009).
+  `--json FILE` also writes the result as JSON, only when the check finished.
 - `python -m system_explorer.jamied_check <folder-or-file>` — the JamieD
   `sysml-v2-lsp` community parser; needs Node.js and the VS Code/Cursor
   extension.
@@ -303,6 +304,28 @@ centres it, or says it is not on the open view (spec 0041).
 validation and exits nonzero on warnings, for use as a pre-commit/CI gate.
 These checks are intentionally lightweight; for reference-grade
 diagnostics use the validators listed under CLI above.
+
+**Official check on commit** (`background_check.py`, spec 0112,
+REQ-VAL-010, REQ-VAL-011). **Set baseline** and **Save version** also start
+the official parser, in the background: the save never waits for it and is
+never undone by it. Edits and autosaves do not start it. A button beside
+the ⚠ counter shows the result, and a click lists the messages with file
+and line:
+
+- `SysML: checking…` — running, or waiting for another check to end
+- `SysML ✓` — the parser finished and reported nothing
+- `SysML ✗ n` — it reported n problems
+- `SysML: model changed` — the model was edited after the check
+- `SysML: not checked` — the parser is not installed where the explorer
+  runs, or the check did not finish; the list says which
+
+There is no button before the first check after the server starts: results
+are not kept on disk. The parser is looked up in the conda environment
+`sysml`. `SYSTEM_EXPLORER_SYSML_PYTHON` names another python, and `off`
+turns the check off. The hosted image does not contain the parser, so the
+hosted site shows "not checked". `GET /api/official-check` returns `{state,
+reason, problems: [{file, message}], stale}`, and `count` and `checkedAt`
+after a check.
 
 ## Viewer (`viewer.html`, REQ-VIEW)
 
@@ -790,6 +813,7 @@ same product are.
   pushes the branch (spec 0085); the toast says whether the commit and
   the push went through. A failed push keeps the commit. On the hosted
   site the baseline is committed and pushed by the server (spec 0082).
+  A baseline also starts the official SysML v2 check (see **Validation**).
 - **History of a connected model** (spec 0049): every report is kept,
   newest first, and a card shows **History · N reports**: a
   seven-character id, the message (`message` in the report, or

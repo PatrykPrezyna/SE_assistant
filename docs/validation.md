@@ -58,6 +58,16 @@ the kernel JVM's console output, so the pipe fills and the whole run
 deadlocks (observed as repeated 30-minute hangs). It also buffers all output
 until the end even when it does work.
 
+If `python.exe` is missing from the environment (an antivirus can remove
+it), use `pythonw.exe` and send the output to a file:
+`pythonw.exe -u -m system_explorer.official_check <folder> > check.txt 2>&1`.
+
+**The explorer runs this check too.** Once the `sysml` environment exists,
+**Set baseline** and **Save version** start it in the background, and the
+result is in the header (see *Validation* in [FEATURES.md](../FEATURES.md)).
+Set `SYSTEM_EXPLORER_SYSML_PYTHON` to the python of an environment with
+another name or place, or to `off`.
+
 Every `ERROR:`/`WARNING:` line the reference parser reports is printed with
 its file name (and line/column), and the check exits nonzero if there were
 any. Notes:

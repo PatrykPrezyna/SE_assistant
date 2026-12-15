@@ -217,7 +217,12 @@ def _read_model(model_folder):
         raise _sa().MethodologyError(f"cannot read the model: {exc}") from exc
 
 
-def _scenarios(model):
+def _scenarios(model_folder):
+    """The scenarios of a folder. system_requirements.py calls this too."""
+    return _scenarios_in(_read_model(Path(model_folder)))
+
+
+def _scenarios_in(model):
     """Each use case that has an activity, as plain data."""
     scenarios = []
     for activity in model.get("activities") or []:
@@ -374,8 +379,7 @@ def validate_register(register, model_folder, methodology_path=None):
     _methodology_id, activity = load_methodology(methodology_path)
     _sa().choose_method(activity, methodology_path, Path(model_folder),
                         "life-cycle-concepts", KNOWN_EXIT)
-    return _register_errors(
-        register, activity, _scenarios(_read_model(Path(model_folder))))
+    return _register_errors(register, activity, _scenarios(model_folder))
 
 
 def _register_errors(register, activity, scenarios):
@@ -552,7 +556,7 @@ def _life_cycle_rules(activity, scenarios, register, model_folder):
 
 def _analyse(model_folder, methodology_id, activity, command):
     model = _read_model(model_folder)
-    scenarios = _scenarios(model)
+    scenarios = _scenarios_in(model)
     register = _read_register(model_folder, activity)
     if register is not None:
         errors = _register_errors(register, activity, scenarios)

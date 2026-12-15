@@ -383,7 +383,7 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Priority:** P3
 - **Traces:** AB2. R8. REQ-STK-008.
 - **Requirements:** REQ-VAL-003.
-- **Rationale:** Is the pilot parser fast enough once caches are warm, or should the extension parser stay the everyday check? Both commands exist.
+- **Rationale:** Is the pilot parser fast enough once caches are warm, or should the extension parser stay the everyday check? Both commands exist. On 2026-12-15 a warm pilot check took 12 to 20 seconds on the two projects in `projects/`. That is fast enough for a background check on each baseline (spec 0112) and too slow for each edit. The JamieD parser is not timed yet.
 
 ### FEAT-035 — Editor extension
 

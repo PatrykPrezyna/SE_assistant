@@ -11,6 +11,7 @@ src/system_explorer/
   viewer.html        the Explorer UI
   assistant_panel.js/.css  the chat panel
   official_check.py  OMG pilot-parser validator (python -m system_explorer.official_check)
+  background_check.py  runs official_check after a baseline or a saved version
   jamied_check.py    JamieD parser validator (python -m system_explorer.jamied_check)
 src/assistant/       SE assistant: settings, prompt, tools, provider client,
                      standalone server (python -m assistant / se-assistant)

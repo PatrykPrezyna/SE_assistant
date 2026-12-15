@@ -12,7 +12,8 @@ Layout: `pyproject.toml` at the root; the package is in
 `src/system_explorer/` (`app.py` = parser + local server + CLI, `cloud.py` =
 hosted mode, `request_guard.py` = host, origin and body checks every
 route goes through, `viewer.html` = the whole UI, `official_check.py` /
-`jamied_check.py` = external-parser validators run with `python -m`); tests
+`jamied_check.py` = external-parser validators run with `python -m`,
+`background_check.py` = runs the official one after a named save); tests
 are in `tests/test_system_explorer.py`. Dev install: `pip install -e .`, then
 `system-explorer <folder>`. Without installing: `python -m system_explorer
 <folder>` from `src/`.

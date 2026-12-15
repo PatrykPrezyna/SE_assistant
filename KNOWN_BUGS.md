@@ -29,7 +29,7 @@ variable; the value is never written into the repo.
 
 - **Severity:** low
 - **Description:** A use case the activity editor creates has actors and no subject, which the pilot parser rejects (`Subject must be first parameter`). The editor does not know which lane is the system. An edit keeps a `subject` that is there. Also, `verify`, `#derivation`, `#refinement`, and `#trace` references with an unquoted hyphen are read with no warning, through the same pattern `satisfy` used. `--check` is clean on both. The rest of this entry (guards after a succession, and the missing `ScalarValues` import) was fixed by spec 0105.
-- **Workaround:** Run `python -m system_explorer.official_check` before handing a model on. In the use case, write the system's lane as `subject` instead of `actor` and put it first, and quote hyphenated references.
+- **Workaround:** Set a baseline (spec 0112) or run `python -m system_explorer.official_check` before handing a model on. In the use case, write the system's lane as `subject` instead of `actor` and put it first, and quote hyphenated references.
 - **Requirements:** REQ-ACT-002, REQ-VAL-003
 - **Source:** spec 0102, Not in scope; spec 0105. Tests: none.
 
@@ -102,7 +102,7 @@ variable; the value is never written into the repo.
 ### BUG-012 — The suite does not run in CI
 
 - **Severity:** low
-- **Description:** Nothing under `.github/workflows` runs `tests/test_system_explorer.py`. The suite is manual. A model push is not gated by the pilot parser or a convention linter.
+- **Description:** Nothing under `.github/workflows` runs `tests/test_system_explorer.py`. The suite is manual. A model push is not gated by the pilot parser or a convention linter. A baseline or a saved version runs the pilot parser and shows the result, but blocks nothing (spec 0112).
 - **Workaround:** Run the suite locally before merging. Use `system-explorer <folder> --check` as a fast gate, and the official or JamieD check for grammar.
 - **Requirements:** REQ-VAL-005, REQ-VAL-007
 - **Source:** TODO.md; ARCHITECTURE.md, Next steps. Proposed fix: specs/0018.

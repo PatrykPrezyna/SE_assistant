@@ -38,6 +38,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from .background_check import BackgroundChecker
 from .edit_lease import leases as edit_leases, model_revision
 from .projects import (
     EXAMPLE_ID,
@@ -1538,7 +1539,7 @@ def _slugify(name, existing):
 
 
 def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings=None,
-                 library=None, review_email=""):
+                 library=None, review_email="", checker=None):
     """Build the request handler class for `folder`.
 
     `cloud` is None for the local tool. When the server is hosted (see
@@ -1557,8 +1558,11 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
 
     `review_email` turns on the Review form (spec 0081): the address the
     reviewers' answers are sent to. Empty means no Review button.
+
+    `checker` runs the official parser after a named save (spec 0112).
     """
     review_email = review.review_address(review_email)
+    checker = checker or BackgroundChecker()
 
     class Handler(BaseHTTPRequestHandler):
         user = None  # signed-in user dict in cloud mode (see _gate)
@@ -1748,6 +1752,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 self._send(json.dumps({"ok": False, "error": str(exc)}),
                            status=502)
                 return
+            checker.start(self.model_folder)  # spec 0112
             result = self._save_status()
             result.update({"ok": True, "committed": bool(made)})
             self._send(json.dumps(self._note_switch(result)))
@@ -2730,6 +2735,8 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 self._send(json.dumps(review.review_config(review_email)))
             elif path == "/api/save-status":
                 self._send(json.dumps(self._save_status()))
+            elif path == "/api/official-check":
+                self._send(json.dumps(checker.status(self.model_folder)))
             elif path == "/api/session" and assistant_settings:
                 if not self._check_assistant_auth():
                     self.send_error(401, "Authentication required")
@@ -3218,6 +3225,8 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     return
                 self._local_git = None
                 self._saved(written + [target], message, named=named)
+                if named:
+                    checker.start(self.model_folder)  # spec 0112
                 result = self._overview_payload(since or self._overview_since())
                 result["ok"] = True
                 if self._local_git and self._local_git.get("repo"):

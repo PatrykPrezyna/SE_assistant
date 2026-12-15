@@ -29,6 +29,7 @@ one-liners like `conda run -n sysml python -c "import sys; ..."` are fine).
 
 import argparse
 import bisect
+import json
 import re
 import sys
 from pathlib import Path
@@ -77,6 +78,12 @@ def main():
              "which can take >10 minutes cold (antivirus scanning) but "
              "runs in a couple of minutes once the OS file cache is warm",
     )
+    ap.add_argument(
+        "--json", metavar="FILE",
+        help="also write the result to FILE, as {\"files\": [name], "
+             "\"problems\": [{\"file\", \"message\"}]}. The file is written "
+             "only when the check finished",
+    )
     args = ap.parse_args()
 
     try:
@@ -124,6 +131,12 @@ def main():
         km.shutdown_kernel(now=True)
 
     found = diagnostics("".join(chunks), names, starts)
+    if args.json:
+        Path(args.json).write_text(json.dumps({
+            "files": names,
+            "problems": [{"file": where, "message": message}
+                         for where, message in found],
+        }), encoding="utf-8")
     for name in names:
         bad = [message for where, message in found if where == name]
         for message in bad:
