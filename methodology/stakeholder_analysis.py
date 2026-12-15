@@ -1380,7 +1380,7 @@ def _read_needs_file(model, entries, notes):
             words = words or match.group("statement")
         if importance and importance.isdigit():
             need["importance"] = int(importance)
-        if words:
+        if words and not _same_text(words, need["text"]):
             need["statement"] = words
         if len(owners) > 1:
             need["also_stated_by"] = [n for n in owners[1:] if n != owners[0]]
@@ -1682,6 +1682,9 @@ def _read_needs(owner, raw_needs, seen_ids, seen_names):
         seen_names.add(name)
         need = {"id": need_id, "name": name, "text": " ".join(text.split())}
         need.update(extra)
+        # The doc is the need. The same sentence is not also a statement.
+        if _same_text(need.get("statement"), need["text"]):
+            need.pop("statement", None)
         needs.append(need)
     return needs, errors
 
@@ -1769,6 +1772,13 @@ def is_internal(person):
     return person.get("category_id") == INTERNAL_CATEGORY
 
 
+def _same_text(left, right):
+    """True when two sentences are the same need, ignoring space and a final stop."""
+    def norm(text):
+        return " ".join(str(text or "").split()).rstrip(".").lower()
+    return bool(norm(left)) and norm(left) == norm(right)
+
+
 def _exit_rules(activity, people, phase):
     """The exit rules of one activity: the list, or the needs."""
     del phase
@@ -1780,10 +1790,18 @@ def _exit_rules(activity, people, phase):
     }
     # Internal stakeholders are not asked for needs (spec 0058).
     asked = [person for person in people if not is_internal(person)]
-    without_needs = [
-        person["name"] for person in asked
-        if not person["needs"] and person["name"] not in sharing
-    ]
+    without_needs = []
+    for person in asked:
+        if person["needs"] or person["name"] in sharing:
+            continue
+        if person.get("category_id"):
+            without_needs.append(f"{person['name']} has no stakeholder need.")
+        else:
+            without_needs.append(
+                f"{person['name']} has no category and no stakeholder need. "
+                "Ask whether they are customer, internal, regulatory, or other. "
+                "An internal stakeholder is not asked for a need."
+            )
     without_relation = [person["name"] for person in people if not person.get("relation_id")]
     all_needs = [need for person in people for need in person["needs"]]
     without_primary = [need["id"] for need in all_needs if not need.get("primary")]
@@ -1797,7 +1815,7 @@ def _exit_rules(activity, people, phase):
         ),
         "each-has-need": (
             bool(asked) and not without_needs,
-            [f"{name} has no stakeholder need." for name in without_needs]
+            list(without_needs)
             or nothing
             or ["Every stakeholder is internal: there is nobody to ask for a need."],
         ),
@@ -2065,7 +2083,8 @@ def _needs_sysml(people, system, places, prose=False):
                 lines.append(f"        doc /* {body} */")
             if need.get("importance") and not prose:
                 lines.append(f"        attribute :>> importance = {need['importance']};")
-            if need.get("statement") and not prose:
+            if (need.get("statement") and not prose
+                    and not _same_text(need.get("statement"), body)):
                 lines.append(f"        attribute :>> statement = {st.quote(need['statement'])};")
             for name in [person["name"], *(need.get("also_stated_by") or [])]:
                 lines.append(f"        stakeholder {_role(name)} : {name};")
@@ -2206,7 +2225,9 @@ def _merge_view(existing, existed, elements, positions):
         if kept is None and element_id.startswith(NEEDS_PACKAGE + "::"):
             legacy_id = LEGACY_NEEDS_PACKAGE + element_id[len(NEEDS_PACKAGE):]
             kept = _point(nodes.get(legacy_id))
-        merged[element_id] = kept if kept is not None else positions[element_id]
+        if kept is None:
+            kept = record.nudge_clear(positions[element_id], list(merged.values()))
+        merged[element_id] = kept
     name = current.get("name")
     if not isinstance(name, str) or not name.strip():
         name = VIEW_NAME

@@ -107,3 +107,6 @@ exit:
   - id: each-part-described
     met: true
     text: Every subsystem and component has a one-line description.
+  - id: each-requirement-satisfied
+    met: true
+    text: Every system requirement is satisfied by at least one subsystem or component.

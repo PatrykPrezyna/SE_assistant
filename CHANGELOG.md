@@ -52,6 +52,22 @@ release is in [docs/development.md](docs/development.md), *Versions*.
 
 ### Fixed
 
+- An activity is done only when its exit checks pass. Asking to complete
+  an open activity is refused, and the failing checks are named on the
+  Overview and on the activity. Every system requirement must be satisfied
+  by a subsystem or component. A stakeholder with no category is not
+  treated as internal.
+- A need is shown once. The same sentence is not stored as both the doc
+  and `statement`.
+- A new project no longer starts with "A new project. Say what the system
+  is…". That sentence does not count as a description, and the Overview
+  warns while it remains.
+- **Auto-arrange** on the Stakeholders, Context and Competitive benchmark
+  views separates overlapping boxes. A new element is placed in free space.
+  Saved positions stay until Auto-arrange is clicked.
+- A reply that says an element is now in the model, or that an activity is
+  done, is kept to what the tool report of that turn actually says.
+
 - On a use-case view, **Connect actor** offers the stakeholders (it listed
   only the context package), and **Add stakeholder** adds to the
   stakeholder list.

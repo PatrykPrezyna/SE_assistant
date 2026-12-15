@@ -279,7 +279,11 @@ ACTIVITIES = [
   answer. The questions are prompts, not exit rules.
 - Do not invent stakeholders, categories, relations, or interacts values the
   team did not state.
-- A category is an optional tag: customer, internal, regulatory, or other.
+- Ask the category of each stakeholder before you treat the list as
+  finished: customer, internal, regulatory, or other. Pass it on
+  stakeholder_apply. Internal is the team that develops the product.
+  They are not asked for needs. A stakeholder with no category is not
+  internal, so Define stakeholder needs will ask them for a need.
 - A relation is an optional tag: affected, influences, or supports.
 - interacts is optional. true means this stakeholder interacts with the
   system (an actor; not necessarily a person). false means they have a stake
@@ -639,6 +643,8 @@ ACTIVITIES = [
   not say why the stakeholder cares. Do not ask for numbers or test
   conditions here: they come with the system requirements.
 - Need names are UpperCamelCase. Need ids look like NEED-1.
+- The need text is the doc. Pass statement only when the stakeholder's own
+  words differ from that text. Do not copy the same sentence into both.
 - Do not invent a need, and do not add or remove a stakeholder here. A new
   stakeholder goes on the list with stakeholder_apply first.
 - needs_apply changes the needs you pass. The others stay as they are.
@@ -970,7 +976,12 @@ ACTIVITIES = [
   the requirement ids that are already in the model. Do not invent an id.
 - Do not invent a subsystem, a component, or a description the team did
   not state.
-- A requirement nothing covers is a note. It does not keep the activity open.
+- Every system requirement must be satisfied by at least one subsystem or
+  component before the activity is done. A requirement nothing covers
+  keeps the activity open.
+- A missing power part or communication part is a suggestion. It does not
+  keep the activity open. A subsystem that covers no requirement is a note,
+  not an exit check.
 - Use decomposition_check to see which exit rules are still open.
 - Call decomposition_apply as soon as the team confirms a subsystem (with
   the components confirmed for it so far). One subsystem can be written; the

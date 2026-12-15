@@ -123,7 +123,8 @@ def _run_tool(name, arguments, settings):
         # is in the model.
         arguments = dict(arguments)
         # complete is the team's "the list is finished" signal (spec 0097).
-        arguments.pop("complete", None)
+        # It does not mark the activity done. The exit check does that.
+        wanted_complete = arguments.pop("complete", None) is True
         # keep says which one is right when a project from before spec 0113
         # has a register that disagrees with the model.
         keep = arguments.pop("keep", None)
@@ -146,8 +147,14 @@ def _run_tool(name, arguments, settings):
             register, refusal = writer(arguments, settings, keep)
             if refusal:
                 return refusal
-            return _report(_execute(activity, command, settings, method, register, keep))
-        return _report(_execute(activity, command, settings, method, keep=keep))
+            report = _report(_execute(activity, command, settings, method, register, keep))
+            if wanted_complete and command == "apply" and "Status: open" in report:
+                report = _completion_refused(report)
+            return report
+        report = _report(_execute(activity, command, settings, method, keep=keep))
+        if wanted_complete and command == "apply" and "Status: open" in report:
+            report = _completion_refused(report)
+        return report
     if name == "add_model_element":
         return _add_model_element(arguments, settings)
     if name == "edit_activity":
@@ -1125,6 +1132,26 @@ def project_system(folder):
     """The project's system part def name, or None."""
     from system_explorer import system_element
     return system_element.name_of(folder) if folder else None
+
+
+_OPEN_RULE = re.compile(r"^  \[open\] (.*)$")
+
+
+def _completion_refused(report):
+    """The team's request to finish, with the exit checks that are still open.
+
+    Status stays open. The report names each failing check so the reply
+    cannot treat the activity as done.
+    """
+    lines = ["Completion refused. The activity is not done. These exit checks are still open:"]
+    for line in (report or "").splitlines():
+        found = _OPEN_RULE.match(line)
+        if found:
+            lines.append("- " + found.group(1).strip())
+    if len(lines) == 1:
+        lines.append("- An exit check is still open. Read the Exit section below.")
+    lines.append("Do not tell the team the activity is done.")
+    return "\n".join(lines) + "\n\n" + (report or "")
 
 
 def _report(result):

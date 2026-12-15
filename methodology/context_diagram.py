@@ -1010,7 +1010,9 @@ def _merge_view(existing, existed, elements, positions):
         kept = _point(nodes.get(element_id))
         if kept is None:
             default = positions[element_id]
-            kept = {"x": default["x"] + dx, "y": default["y"] + dy}
+            kept = record.nudge_clear(
+                {"x": default["x"] + dx, "y": default["y"] + dy},
+                list(merged.values()))
         merged[element_id] = kept
     name = current.get("name")
     if not isinstance(name, str) or not name.strip():

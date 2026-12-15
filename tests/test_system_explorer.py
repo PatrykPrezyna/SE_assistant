@@ -283,6 +283,25 @@ class ParserTests(unittest.TestCase):
             'rationale = "Stop; keep {the} brace."',
         ])
 
+    def test_a_statement_that_repeats_the_doc_is_hidden(self):
+        model = parse_sysml("""
+        package StakeholderNeeds {
+            requirement <'NEED-1'> Quiet {
+                doc /* The room stays quiet. */
+                attribute :>> statement = "The room stays quiet.";
+            }
+            requirement <'NEED-2'> Warm {
+                doc /* The room stays warm. */
+                attribute :>> statement = "I can't look away";
+            }
+        }
+        """)
+        self.assertEqual(model["warnings"], [])
+        quiet = next(n for n in model["nodes"] if n["name"] == "Quiet")
+        warm = next(n for n in model["nodes"] if n["name"] == "Warm")
+        self.assertEqual(quiet["attributes"], [])
+        self.assertIn('statement = "I can\'t look away"', warm["attributes"])
+
     def test_satisfy_edge_resolves_requirement_short_name(self):
         sats = edges_of(self.model, "satisfy")
         self.assertEqual(
@@ -6860,7 +6879,14 @@ class OverviewProgressTests(unittest.TestCase):
             self.assertEqual(rows[0]["rules"], {"total": 1, "met": 1})
             self.assertEqual(rows[0]["id"], first.id)
             self.assertEqual(rows[1]["rules"], {"total": 2, "met": 1})
+            self.assertEqual(rows[1]["open"], [{"text": "Two.", "detail": []}])
             self.assertEqual(rows[2]["id"], third.id)
+            page = (SRC / "system_explorer" / "viewer.html").read_text(encoding="utf-8")
+            self.assertIn('id="arrangeBtn"', page)
+            self.assertIn("Nothing overlaps.", page)
+            self.assertIn("stakeholders: true, context: true, benchmark: true", page)
+            self.assertIn('id="activityChecks"', page)
+            self.assertIn("is not done", page)
 
     def test_attention_is_told_in_words(self):
         data = {"connections": [{"name": "Housing", "behind": True},
@@ -8478,7 +8504,7 @@ class StakeholderAnalysisTests(unittest.TestCase):
             self.assertTrue(method["choose"])
         self.assertEqual(
             [step["id"] for step in methods[0]["steps"]],
-            ["list", "who-is-missing"],
+            ["list", "who-is-missing", "category"],
         )
         self.assertEqual(
             [question["id"] for question in methods[0]["questions"]],
@@ -8671,8 +8697,12 @@ stakeholders:
             self.assertEqual(state["stakeholders"][1]["relation"], "supports")
             needs = self.tool.execute("check", folder, self.methodology, self.NEEDS)
             self.assertEqual(needs.code, 2)
-            self.assertIn("Gardener has no stakeholder need.", needs.report)
-            self.assertIn("Supplier has no stakeholder need.", needs.report)
+            self.assertIn(
+                "Gardener has no category and no stakeholder need.", needs.report)
+            self.assertIn(
+                "Supplier has no category and no stakeholder need.", needs.report)
+            self.assertIn(
+                "An internal stakeholder is not asked for a need.", needs.report)
 
     def test_bad_relation_does_not_change_the_model(self):
         register = """
@@ -8841,6 +8871,49 @@ stakeholders:
             self.assertEqual(self.tool.execute("apply", folder, self.methodology).code, 0)
             again = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(again["nodes"]["Stakeholders::Customer"], {"x": 3, "y": 4})
+
+    def test_a_new_stakeholder_is_not_placed_on_one_already_there(self):
+        document = json.loads(self.tool._merge_view(
+            {"nodes": {"Stakeholders::Gardener": {"x": 40, "y": 40}}, "name": "Kept"},
+            True,
+            ["Stakeholders::Gardener", "Stakeholders::Nurse"],
+            {
+                "Stakeholders::Gardener": {"x": 40, "y": 40},
+                "Stakeholders::Nurse": {"x": 40, "y": 40},
+            },
+        ))
+        self.assertEqual(document["nodes"]["Stakeholders::Gardener"], {"x": 40, "y": 40})
+        self.assertEqual(document["nodes"]["Stakeholders::Nurse"], {"x": 40, "y": 220})
+        self.assertEqual(document["name"], "Kept")
+
+    def test_the_need_text_is_written_once(self):
+        register = """
+system: GreenhouseBox
+stakeholders:
+  - name: Gardener
+    category: customer
+    description: Sets the temperature.
+    needs:
+      - id: NEED-1
+        name: WarmSeedlings
+        text: The seedlings stay warm.
+        statement: The seedlings stay warm.
+      - id: NEED-2
+        name: OwnWords
+        text: The seedlings stay warm overnight.
+        statement: I can't look away
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._write_register(folder, register)
+            result = self.tool.execute("apply", folder, self.methodology, self.NEEDS)
+            self.assertEqual(result.code, 0, result.report)
+            text = (folder / "stakeholder_needs.sysml").read_text(encoding="utf-8")
+            warm = text.split("requirement <'NEED-1'>")[1].split("requirement <'NEED-2'>")[0]
+            own = text.split("requirement <'NEED-2'>")[1]
+            self.assertIn("The seedlings stay warm.", warm)
+            self.assertNotIn("attribute :>> statement", warm)
+            self.assertIn('attribute :>> statement = "I can\'t look away";', own)
 
     def test_missing_need_stays_open_and_still_writes_the_model(self):
         register = """
@@ -11107,9 +11180,7 @@ class SystemArchitectureTests(unittest.TestCase):
         # methodology file. A guided activity names the source activities
         # it draws on, the handbook tasks it carries out, and the methods
         # and method steps of Ulrich and Eppinger it follows.
-        import yaml
-
-        declared = yaml.safe_load(self.methodology.read_text(encoding="utf-8"))
+        declared = self.tool.load_yaml_file(self.methodology)
         references = {a["id"]: a["reference"] for a in declared["activities"]}
         self.assertEqual(
             {activity: reference.get("activities")
@@ -11165,7 +11236,7 @@ class SystemArchitectureTests(unittest.TestCase):
         self.assertIn("pp. 193-196", chunks["methods"][0]["source"])
         self.assertEqual(
             [rule["id"] for rule in chunks["method"]["exit"]],
-            ["has-subsystems", "each-part-described"],
+            ["has-subsystems", "each-part-described", "each-requirement-satisfied"],
         )
         _, interfaces = self.tool.load_methodology(self.methodology, self.INTERFACES)
         self.assertEqual(interfaces["id"], "define-the-interfaces")
@@ -11465,6 +11536,45 @@ class SystemArchitectureTests(unittest.TestCase):
             self.assertIn("doc CoversUnknown1 /* REQ-1 */", text)
             self.assertNotIn("satisfy", text)
             self.assertNotIn("SystemRequirements", text)
+
+    def test_an_uncovered_requirement_keeps_decomposition_open(self):
+        """Every system requirement is an exit check. A part the product
+        might want, such as power, is not."""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "system_requirements.sysml").write_text(
+                "package SystemRequirements {\n"
+                "    requirement def SystemRequirement;\n"
+                "    requirement <'REQ-1'> WarmAir : SystemRequirement {\n"
+                "        doc /* The air stays warm. */\n"
+                "    }\n"
+                "    requirement <'REQ-2'> SafeStop : SystemRequirement {\n"
+                "        doc /* It stops safely. */\n"
+                "    }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            self._register(folder, {"system": "GreenhouseBox", "subsystems": [
+                {"name": "Heating", "description": "Keeps the box warm.",
+                 "requirements": ["REQ-1"]},
+                {"name": "Housing", "description": "Holds the seedlings."},
+            ]})
+            result = self._run("apply", folder, self.methodology)
+            self.assertEqual(result.code, 2, result.report)
+            self.assertIn(
+                "REQ-2 is satisfied by no subsystem or component.", result.report)
+            self.assertIn("Status: open", result.report)
+            self.assertIn("Housing covers no system requirement.", result.report)
+            self.assertIn("does not block done", result.report)
+            self._register(folder, {"system": "GreenhouseBox", "subsystems": [
+                {"name": "Heating", "description": "Keeps the box warm.",
+                 "requirements": ["REQ-1", "REQ-2"]},
+                {"name": "Housing", "description": "Holds the seedlings."},
+            ]})
+            done = self._run("apply", folder, self.methodology)
+            self.assertEqual(done.code, 0, done.report)
+            self.assertIn("Status: done", done.report)
+            self.assertNotIn("power", done.report.lower())
 
     def test_one_chunk_or_no_description_stays_open_and_still_writes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -12829,12 +12939,25 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("The surgeon needs a quiet pump.", content)
         self.assertIn("brief.pdf (PDF, not read)", content)
         self.assertIn("only after the team has confirmed", content)
-        self.assertIn("A category is an optional tag", content)
+        self.assertIn("Ask the category of each stakeholder", content)
+        self.assertNotIn("A category is an optional tag", content)
         self.assertIn("do not mean the activity is still open", content)
         self.assertNotIn(
             "Categories are only customer, internal, or regulatory.", content
         )
         self.assertNotIn("sk-test-secret", content)
+
+    def test_a_done_claim_is_tied_to_the_tool_report(self):
+        from assistant.agent import NOT_DONE_NOTE, _tie_claims
+        tied = _tie_claims("NEED-14 is now in the model.", ["Nothing was changed."])
+        self.assertIn("does not name NEED-14", tied)
+        self.assertIn("was not written in this turn", tied)
+        kept = _tie_claims("NEED-14 is now in the model.", ["Added NEED-14."])
+        self.assertNotIn("was not written", kept)
+        open_claim = _tie_claims("Every activity is done.", ["Status: open"])
+        self.assertIn(NOT_DONE_NOTE, open_claim)
+        done_claim = _tie_claims("The activity is done.", ["Status: done"])
+        self.assertNotIn("did not mark", done_claim)
 
     def test_session_and_chat_hide_the_key(self):
         from assistant.agent import GREETING
@@ -16784,9 +16907,8 @@ class DescribeProjectTests(unittest.TestCase):
         return methodology_module("project_description.py")
 
     def test_methodology_puts_the_description_first(self):
-        import yaml
-        declared = yaml.safe_load(
-            (self.METHODOLOGY / "product-development.yaml").read_text(encoding="utf-8"))
+        declared = _load_methodology_tool("stakeholder_analysis.py").load_yaml_file(
+            self.METHODOLOGY / "product-development.yaml")
         first = declared["activities"][0]
         self.assertEqual(first["id"], "describe-the-project")
         self.assertEqual(first["order"], 1)
@@ -16846,6 +16968,71 @@ class DescribeProjectTests(unittest.TestCase):
                 encoding="utf-8")
             self.assertIn("status: done", state)
             self.assertIn("system: VacuumCleaner", state)
+
+    def test_a_new_project_has_no_placeholder_sentence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.new_project(tmp)
+            text = "\n".join(
+                path.read_text(encoding="utf-8") for path in folder.glob("*.sysml"))
+            self.assertNotIn("A new project. Say what the system is", text)
+            self.assertFalse(overview_mod.placeholder_remains(folder))
+
+    def test_a_placeholder_is_not_a_description_and_describe_replaces_it(self):
+        script = self.script()
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "project.json").write_text("{}\n", encoding="utf-8")
+            (folder / "stakeholders.sysml").write_text(
+                "package Stakeholders {\n"
+                "    part def VacuumCleaner {\n"
+                "        doc /* The system of interest. Later activities add its structure. */\n"
+                "    }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (folder / "NewProject.sysml").write_text(
+                "package NewProject {\n"
+                "    doc /*\n"
+                "    A new project. Say what the system is, in a sentence or two.\n"
+                "    */\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (folder / "process").mkdir()
+            (folder / "process" / "stakeholders_state.yaml").write_text(
+                "activity: identify-stakeholders\n"
+                "system: VacuumCleaner\n"
+                "status: done\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(overview_mod.project_description(folder), "")
+            self.assertTrue(overview_mod.placeholder_remains(folder))
+            self.assertIn(
+                "still the placeholder",
+                overview_mod.attention({"placeholder": True}, None)[0])
+            refused = script.execute("apply", folder)
+            self.assertIn("Status: open", refused.report)
+            done = script.execute(
+                "apply", folder, text="A robot that vacuums day care floors.")
+            self.assertEqual(done.code, 0, done.report)
+            self.assertIn("Status: done", done.report)
+            part = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
+            self.assertIn("A robot that vacuums day care floors.", part)
+            self.assertNotIn("Later activities", part)
+            package = (folder / "NewProject.sysml").read_text(encoding="utf-8")
+            self.assertNotIn("A new project", package)
+            meta = json.loads((folder / "project.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["system"], "VacuumCleaner")
+            self.assertFalse(overview_mod.placeholder_remains(folder))
+
+    def test_completion_is_refused_while_the_description_is_open(self):
+        from assistant.tools import run_tool
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.new_project(tmp)
+            report = run_tool("description_apply", {"complete": True}, self.settings(folder))
+            self.assertTrue(report.startswith("Completion refused."))
+            self.assertIn("Status: open", report)
+            self.assertIn("Do not tell the team the activity is done.", report)
 
     def test_chat_tool_writes_the_description(self):
         from assistant.tools import run_tool

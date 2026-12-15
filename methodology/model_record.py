@@ -383,6 +383,43 @@ def _renamed(value, ids):
     return value
 
 
+def nudge_clear(spot, taken, step=180, span=120):
+    """A point near ``spot`` that does not sit on one already taken.
+
+    ``taken`` is the positions already placed, each ``{"x", "y"}``. A new
+    element moves down its column until it is clear. A position the team
+    saved is not passed in as the spot: the caller only asks for a spot
+    that was not saved. ``span`` is smaller than a column's row step, so
+    a layout that already spaces boxes a row apart is left as it is.
+    """
+    if not isinstance(spot, dict):
+        return spot
+    x, y = spot.get("x"), spot.get("y")
+    if isinstance(x, bool) or isinstance(y, bool):
+        return spot
+    if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+        return spot
+
+    def hits(py):
+        for other in taken or []:
+            if not isinstance(other, dict):
+                continue
+            ox, oy = other.get("x"), other.get("y")
+            if isinstance(ox, bool) or isinstance(oy, bool):
+                continue
+            if not isinstance(ox, (int, float)) or not isinstance(oy, (int, float)):
+                continue
+            if abs(ox - x) < span and abs(oy - py) < span:
+                return True
+        return False
+
+    guard = 0
+    while hits(y) and guard < 30:
+        y += step
+        guard += 1
+    return {"x": x, "y": y}
+
+
 def write(folder, files, removed=()):
     """Write the files of a result and delete the ones it replaces."""
     folder = Path(folder)
