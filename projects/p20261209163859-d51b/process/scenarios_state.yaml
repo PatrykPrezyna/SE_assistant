@@ -5,7 +5,7 @@ method: process-flow
 status: done
 scenarios:
   - name: CleanClassroom
-    steps: 20
+    steps: 24
     performers:
       - DayCareVacuumCleaner
       - ChargingStation
@@ -16,7 +16,6 @@ scenarios:
       - DayCareVacuumCleaner
       - CleaningPersonnel
 hints:
-  - "CleanClassroom: Toys is connected to this use case and does no step. Add a step for them, or remove them from the use case."
   - "LearnEnvironment: Classroom is connected to this use case and does no step. Add a step for them, or remove them from the use case."
   - Teacher interacts with the product and takes part in no use case.
   - FacilityTechnician interacts with the product and takes part in no use case.
