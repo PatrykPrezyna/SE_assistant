@@ -99,6 +99,59 @@ def name_of(folder):
     return name if isinstance(name, str) and IDENT.match(name) else None
 
 
+def find_system(folder):
+    """The part def that is the system of the model, or None (spec 0118).
+
+    The first place that names one element answers: `project.json`, the part
+    `system` of SystemContext, the one part of SystemContext and then of
+    OperationalContext that is no stakeholder and no external entity, and the
+    subject of the requirements and the use cases.
+    """
+    from . import app
+    from .names import Head
+    supers, system_parts, subjects = {}, set(), set()
+    in_context, around = [], []  # the types of each part of the two contexts
+
+    def walk(blocks, owner):
+        for block in blocks or []:
+            head = Head(block["header"])
+            if head.is_def and head.kind == "part":
+                match = app.RE_PART_DEF.match(block["header"])
+                supers.setdefault(head.name, set()).update(
+                    s.strip().split("::")[-1]
+                    for s in ((match and match.group(5)) or "").split(",") if s.strip())
+            elif head.types and head.kind == "part" and not head.redefines:
+                if owner == ("part", "SystemContext"):
+                    in_context.append(head.types)
+                    if head.name == "system":
+                        system_parts.add(head.types[0])
+                elif owner == ("part", "OperationalContext"):
+                    around.append(head.types)
+            elif head.types and head.kind == "subject" \
+                    and owner[0] in ("requirement", "use case"):
+                subjects.add(head.types[0])
+            walk(block.get("children"), (head.kind, head.name))
+
+    for path in sorted(Path(folder).glob("*.sysml")):
+        try:
+            walk(app.read_statements(path.read_text(encoding="utf-8")), ("", ""))
+        except (OSError, UnicodeError):
+            continue
+
+    def outside(name, seen=()):
+        return name in ("Stakeholder", "ExternalEntity") or any(
+            outside(s, (*seen, name)) for s in supers.get(name, ()) if s not in seen)
+
+    def inside(parts):
+        return {types[0] for types in parts if not any(outside(name) for name in types)}
+
+    for place in ({name_of(folder)}, system_parts, inside(in_context), inside(around),
+                  subjects):
+        if len(place) == 1 and place <= set(supers):
+            return next(iter(place))
+    return None
+
+
 def _skip_comment(text, i):
     """The index after a comment starting at i, or i when there is none."""
     if text.startswith("/*", i):

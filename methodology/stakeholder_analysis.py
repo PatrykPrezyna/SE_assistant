@@ -2023,9 +2023,9 @@ def _stakeholders_sysml(activity, people, system, places, prose=False):
         lines += ["    }", ""]
     lines.append(f"    part def {CONTEXT_DEF} {{")
     lines.append("        doc /* The system of interest and the stakeholders around it. */")
-    lines.append(f"        part {places.role(system)} : {system};")
+    lines.append(f"        part {st.spell(places.role(system))} : {system};")
     for person in people:
-        lines.append(f"        part {places.role(person['name'])} : {person['name']};")
+        lines.append(f"        part {st.spell(places.role(person['name']))} : {person['name']};")
     lines += ["    }", "}", ""]
     return "\n".join(lines)
 
@@ -2087,7 +2087,7 @@ def _needs_sysml(people, system, places, prose=False):
                     and not _same_text(need.get("statement"), body)):
                 lines.append(f"        attribute :>> statement = {st.quote(need['statement'])};")
             for name in [person["name"], *(need.get("also_stated_by") or [])]:
-                lines.append(f"        stakeholder {_role(name)} : {name};")
+                lines.append(f"        stakeholder {st.spell(_role(name))} : {name};")
             lines += ["    }", ""]
     for _name, phrase, _members in primaries:
         # The needs it groups are the refinements below (spec 0071).

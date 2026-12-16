@@ -219,11 +219,20 @@
   #toolbar #officialBtn.ok { color: #1d6b3a; }
   #toolbar #officialBtn.bad { color: #8a5300; background: #fff8e1; border-color: #ecd596;
     font-weight: 600; }
-  #warnings, #officialList { position: fixed; top: var(--bar); left: 0; right: 0; z-index: 10;
+  /* grey: a statement that is not shown can be correct (spec 0119) */
+  #toolbar #skippedBtn { color: var(--muted); }
+  /* above the edit bar (16) and the zoom bar (18), which stand under it */
+  #warnings, #officialList, #skippedList { position: fixed; top: var(--bar); left: 0; right: 0; z-index: 19;
     background: #fff8e1; color: #7a5c00; border-bottom: 1px solid #e0c060;
     padding: 4px 12px; display: none; max-height: 30%; overflow-y: auto;
     font-size: 12px; }
-  #warnings div, #officialList div { padding: 1px 0; }
+  /* left of the chat panel, which covers the whole page on a phone */
+  @media (min-width: 700px) {
+    body.assistant-open :is(#warnings, #officialList, #skippedList) { right: 400px; }
+  }
+  #warnings div, #officialList div, #skippedList div { padding: 1px 0; }
+  #skippedList { background: var(--surface); color: var(--ink); border-bottom-color: var(--line); }
+  #skippedList .file { font-weight: 600; margin-top: 4px; }
   #warnings div.goto { cursor: pointer; }
   #warnings div.goto:hover { text-decoration: underline; }
   #emptyHint { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
@@ -630,7 +639,7 @@
     color: var(--muted); white-space: nowrap; }
   /* everything on the canvas starts to the right of the panel */
   #canvas { margin-left: var(--nav); width: calc(100% - var(--nav)); }
-  #tree, #legend, #warnings, #officialList, #error,
+  #tree, #legend, #warnings, #officialList, #skippedList, #error,
   #linkNotice, #leaseBanner { margin-left: var(--nav); }
   #activityBar, #contextBar, #stakeholderBar, #quickAdd, #emptyHint { margin-left: calc(var(--nav) / 2); }
   body.has-nav .editbar {
@@ -945,6 +954,7 @@
     </div>
   </div>
   <button id="warnBtn" style="display:none" title="Model validation warnings — click to show/hide"></button>
+  <button id="skippedBtn" type="button" hidden title="Statements of the model that no view shows. Click for the list."></button>
   <button id="officialBtn" type="button" hidden></button>
   <span class="grow"></span>
   <button id="saveVersionBtn" type="button" hidden title="Commit this project's changes to the repository with a message">Save version</button>
@@ -1034,6 +1044,7 @@
 <div id="error"></div>
 <div id="warnings"></div>
 <div id="officialList"></div>
+<div id="skippedList"></div>
 <div id="emptyHint" class="hidden"><span id="emptyHintText">This view is empty. The method activity that owns it adds its elements.</span><button type="button" id="emptyChatBtn" hidden>Open Chat</button></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="ctxmenu"></div>
@@ -3035,6 +3046,10 @@ async function activityEdit(body) {
     if (hint) { hint.textContent = "Could not update the diagram"; hint.classList.add("bad"); }
     return;
   }
+  if (data.ask === "system") {
+    askSystem(data.choices, system => activityEdit({ ...body, system }));
+    return;
+  }
   if (!res.ok || data.error) {
     const hint = document.getElementById("activityHint");
     if (hint) {
@@ -3659,6 +3674,18 @@ function applyTreePanel() {
   layoutChrome();
 }
 
+// The lists a button of the header opens under it. One is open at a time.
+const BANNERS = ["warnings", "officialList", "skippedList"];
+
+function toggleBanner(id) {
+  for (const other of BANNERS) {
+    const banner = document.getElementById(other);
+    if (!banner) continue;
+    banner.style.display = other === id && banner.style.display !== "block"
+      ? "block" : "none";
+  }
+}
+
 // The tree panel, the legend, the quick-add forms and the warnings banner
 // share the left edge (spec 0041). Keep them all right of the tree.
 function layoutChrome() {
@@ -3670,7 +3697,7 @@ function layoutChrome() {
     legend.style.left = left + "px";
     legend.style.bottom = "10px";
   }
-  for (const id of ["warnings", "officialList"]) {
+  for (const id of BANNERS) {
     const banner = document.getElementById(id);
     if (banner) banner.style.left = (left - 12) + "px";
   }
@@ -4324,10 +4351,7 @@ window.addEventListener("keydown", evt => {
     shConnectFrom = null;
     connectFrom = null;
     closeMenus();
-    for (const id of ["warnings", "officialList"]) {
-      const banner = document.getElementById(id);
-      if (banner) banner.style.display = "none";
-    }
+    toggleBanner(null);
     hideMenu();
     hideEdgePopover();
     closeInline();
@@ -4503,6 +4527,8 @@ const HELP_ROWS = [
   ["SysML check", "After a baseline or a saved version, the official SysML v2 "
     + "parser checks the model in the background. Click the result in the header "
     + "to read it.", 0, "officialBtn"],
+  ["Not shown", "How many statements of the model no view shows. Click the number "
+    + "in the header to list them by file.", 0, "skippedBtn"],
   ["Review", "Answer the review questions and send them by e-mail.", 4, "reviewBtn"],
   ["Help", "This page. The <kbd>?</kbd> key opens it too.", 5],
   ["Expert", "Adds the element tree, the display options, and the commands to "
@@ -5733,9 +5759,35 @@ function showWarnings(list) {
   }
 }
 document.getElementById("warnBtn").addEventListener("click", () => {
-  const box = document.getElementById("warnings");
-  document.getElementById("officialList").style.display = "none";
-  box.style.display = box.style.display === "block" ? "none" : "block";
+  toggleBanner("warnings");
+});
+
+// Spec 0119: the statements of the model that no view shows. A diagram that
+// leaves something out says so; a statement here can be correct.
+function showSkipped(list) {
+  const btn = document.getElementById("skippedBtn");
+  const box = document.getElementById("skippedList");
+  box.textContent = "";
+  btn.hidden = !list.length;
+  if (!list.length) { box.style.display = "none"; return; }
+  btn.textContent = list.length + " not shown";
+  const line = (text, name) => {
+    const div = document.createElement("div");
+    div.textContent = text;
+    if (name) div.className = name;
+    box.appendChild(div);
+  };
+  line(list.length === 1 ? "1 statement of the model is not shown in the views."
+    : list.length + " statements of the model are not shown in the views.");
+  for (const file of new Set(list.map(s => s.file))) {
+    const own = list.filter(s => s.file === file);
+    line((file || "Model") + " (" + own.length + ")", "file");
+    for (const s of own) line("line " + s.line + ": " + s.word
+      + (s.text && s.text !== s.word ? " (" + s.text + ")" : ""), "row");
+  }
+}
+document.getElementById("skippedBtn").addEventListener("click", () => {
+  toggleBanner("skippedList");
 });
 
 // Spec 0112: after a baseline or Save version the server runs the official
@@ -5796,9 +5848,7 @@ async function loadOfficialCheck() {
 }
 
 document.getElementById("officialBtn").addEventListener("click", () => {
-  const box = document.getElementById("officialList");
-  document.getElementById("warnings").style.display = "none";
-  box.style.display = box.style.display === "block" ? "none" : "block";
+  toggleBanner("officialList");
 });
 
 async function fetchModel() {
@@ -5831,6 +5881,7 @@ async function loadModel() {
   }
   errEl.style.display = "none";
   showWarnings(m.warnings || []);
+  showSkipped(m.skipped || []);
   if (typeof loadOfficialCheck === "function") loadOfficialCheck();
   model = m;
   stakeholderInfoKey = null;
@@ -6840,6 +6891,7 @@ async function init() {
   }
   errEl.style.display = "none";
   showWarnings(m.warnings || []);
+  showSkipped(m.skipped || []);
   model = m;
 
   await bootstrapViews();
@@ -8529,6 +8581,24 @@ function askNewElement(title, action) {
     { action: action, name: values.name, description: values.description }));
 }
 
+// A use case has the system as its subject (spec 0118). When the model does
+// not say which element that is, nothing is written; the answer sends the
+// same edit again.
+function askSystem(choices, send) {
+  const other = "+other";   // not a name an element can have
+  const known = choices || [];
+  formModal("Which element is the system?", [
+    { id: "system", label: "Every use case has the system as its subject, and the model "
+        + "does not say which element that is.",
+      value: known.length ? "" : other, required: "Choose the system.",
+      options: (known.length ? [{ value: "", label: "Choose an element" }] : [])
+        .concat(known.map(n => ({ value: n, label: shownName(n) })),
+                [{ value: other, label: "Another name…" }]) },
+    { id: "name", label: "Name of the system (added to the model)",
+      when: { id: "system", value: other }, required: "Type a name." },
+  ], values => send(values.system === other ? values.name : values.system));
+}
+
 // The selected stakeholder or use case is filled in.
 function askActorLink() {
   const choices = (items, label) => [{ value: "", label: label }].concat(
@@ -8668,8 +8738,11 @@ async function postModelEdit(body) {
   try { data = await res.json(); }
   catch (err) { data = {}; }
   if (res.ok && typeof noteRevision === "function") noteRevision(data);
-  if (!res.ok || !data.ok)
-    throw new Error(data.error || "Could not update the model.");
+  if (!res.ok || !data.ok) {
+    const refused = new Error(data.error || "Could not update the model.");
+    if (data.ask === "system") refused.systemChoices = data.choices || [];
+    throw refused;
+  }
   if (switchedAway(data)) return null;
   return data;
 }
@@ -8700,7 +8773,9 @@ async function commitModelEdit(body) {
     await save();
     setQaMsg(data.message || "Saved", false);
   } catch (err) {
-    setQaMsg(err.message || "Could not update the model.", true);
+    if (err.systemChoices)
+      askSystem(err.systemChoices, system => commitModelEdit({ ...body, system }));
+    else setQaMsg(err.message || "Could not update the model.", true);
   } finally {
     qaBusy = false;
   }

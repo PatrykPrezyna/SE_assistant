@@ -279,10 +279,12 @@ confirmed in the SysML (spec 0113). System requirements is the second activity
    official parser green on the example.
    *Status 2026-12-14:* `actor def` and `satisfy REQ-201;` warn with the
    standard spelling (spec 0102). The older `perform action` block passes
-   the pilot parser. A use case the activity editor creates has no
-   subject, and does not (BUG-062).
+   the pilot parser.
    *Status 2026-12-15:* both projects in `projects/` pass the pilot parser
    (spec 0105).
+   *Status 2026-12-16:* a new use case has a subject and passes (spec 0118),
+   and every spelling the explorer reads and the pilot parser rejects warns
+   (spec 0120).
 2. **Stage 1 — validation hook:** after any `.sysml` edit by the coding
    agent, automatically run the pilot parser and feed errors back. Direct
    edits stay allowed, but a syntax break can never go unnoticed.
@@ -292,6 +294,9 @@ confirmed in the SysML (spec 0113). System requirements is the second activity
 3. **Convention linter v1:** deterministic style checks — def/usage case
    rules, single-usage-named-after-def — wired into the same hook and CI
    as the parser. Grows rule-by-rule from there.
+   *Status 2026-12-16:* the name rules run when a model loads, with
+   `--check`, and after each write of the assistant (`names.py`, spec 0121).
+   CI is step 4.
 4. **CI validation:** run parser + linter + consistency checks (unresolved
    refs, trace gaps, stale views) on every commit/PR.
 5. **Methodology Agent v1:** encode one methodology as a YAML checklist

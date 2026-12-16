@@ -59,8 +59,8 @@ decision.
 
 - **Priority:** P1
 - **Traces:** AB8. R7. REQ-STK-007.
-- **Requirements:** REQ-VIEW-009, REQ-VAL-006. Warnings that already show are REQ-VAL-002.
-- **Rationale:** Generate the three default views (`context`, `decomposition`, `interconnections`) and overwrite only those ids. The CoolSpine hand-made views are the reference: context shows the context block, its members, and their connections; decomposition shows the system and up to three levels, docs on, connectors hidden; interconnections shows connections among the system's first-level parts and omits the system block. Also show how many known constructs a file skipped, so the picture cannot look more complete than the text. This merges the earlier generated-views item and the skipped-construct count. The context-diagram activity now owns `views/context.json` for a model that runs that activity (spec 0014). A general generator must leave that file in place when the activity wrote it, and must still be able to create a context view for a model that has no context register. This item is not done. Standard mode now spells a CamelCase identifier as words (spec 0100, REQ-VIEW-059). A quoted name with a space is still dropped (BUG-059).
+- **Requirements:** REQ-VIEW-009. Done part: REQ-VAL-006 (spec 0119), REQ-VAL-002.
+- **Rationale:** Generate the three default views (`context`, `decomposition`, `interconnections`) and overwrite only those ids. The CoolSpine hand-made views are the reference: context shows the context block, its members, and their connections; decomposition shows the system and up to three levels, docs on, connectors hidden; interconnections shows connections among the system's first-level parts and omits the system block. The second half of this item is done: the header shows how many statements of the model no view shows, with a list by file (spec 0119). The context-diagram activity now owns `views/context.json` for a model that runs that activity (spec 0014). A general generator must leave that file in place when the activity wrote it, and must still be able to create a context view for a model that has no context register. The generated views are not done. Standard mode now spells a CamelCase identifier as words (spec 0100, REQ-VIEW-059). An element with a quoted name that contains a space is listed as not shown, and is still not drawn (BUG-059).
 
 ### FEAT-007 — Record decisions and rationale
 
@@ -169,8 +169,9 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 
 - **Priority:** P1
 - **Traces:** AB1. R7. REQ-STK-007.
-- **Requirements:** REQ-ACT-012, REQ-VAL-013. Builds on REQ-ACT-002 and REQ-VAL-003. Bug: BUG-062. Done part: REQ-PARSE-011, BUG-004.
-- **Rationale:** `ibd def` and `use case useDiagram` are gone. Spec 0102 made `actor def` and an unquoted hyphenated `satisfy` warn with the standard spelling. It also found that the old `perform action` block passes the pilot parser, so that block is no longer listed as a dialect. Spec 0105 moved the editor's decision guards and added its `Boolean` import. What is left is a new use case with no subject, and unquoted hyphenated `verify` and trace references (BUG-062). The difference list is NOTATION.md and FEATURES.md, Dialect notes.
+- **Status:** done on 2026-12-16 (specs 0102, 0105, 0118, 0120).
+- **Requirements:** REQ-ACT-012, REQ-VAL-013, REQ-PARSE-011. Builds on REQ-ACT-002 and REQ-VAL-003. Bugs: BUG-004, BUG-062.
+- **Rationale:** `ibd def` and `use case useDiagram` are gone. Spec 0102 made `actor def` and an unquoted hyphenated `satisfy` warn with the standard spelling. It also found that the old `perform action` block passes the pilot parser, so that block is no longer listed as a dialect. Spec 0105 moved the editor's decision guards and added its `Boolean` import. Spec 0118 gave a new use case the system as its subject. Spec 0120 compared every pattern the parser accepts with the pilot parser and warns on each one that it rejects. The difference list is NOTATION.md and FEATURES.md, Dialect notes.
 
 ### FEAT-019 — String-aware block scanner
 
@@ -225,8 +226,9 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 
 - **Priority:** P2
 - **Traces:** AB1. R3. REQ-STK-003.
+- **Status:** the name rules are done (spec 0121, 2026-12-16). CI is FEAT-026.
 - **Requirements:** REQ-VAL-007.
-- **Rationale:** ARCHITECTURE.md specifies UpperCamelCase definitions, lowerCamelCase usages, and a single usage named after its definition. Stakeholder analysis checks some names. A general model has no linter.
+- **Rationale:** ARCHITECTURE.md specifies UpperCamelCase definitions, lowerCamelCase usages, and a single usage named after its definition. Every name in every `.sysml` file is checked now, when the model loads, with `--check`, and after each write of the assistant. Other rules of simple style, such as fewer levels of nesting, have no requirement yet.
 
 ### FEAT-054 — Coach the team to good element names
 
@@ -241,7 +243,7 @@ These keep the parser and trust gaps from the first backlog. They serve R7 and D
 - **Traces:** AB9. R8. REQ-STK-008.
 - **Requirements:** REQ-VAL-005, REQ-VAL-007, REQ-VAL-012. Bug: BUG-012.
 - **Spec:** specs/0018 (proposed) covers the suite and the packaged-model checks. The linter half stays FEAT-025.
-- **Rationale:** The unittest suite, and later the pilot parser plus the linter, never run on a pull request. On 2026-12-01 `main` had a test that failed only on Windows (BUG-023, fixed). The code review recommends doing this before the items under Tool foundations. The pilot parser is too slow for every pull request, so it runs in a nightly run of the suite, on the models that the guided activities write (REQ-VAL-012). That run fails on a new use case until BUG-062 is fixed.
+- **Rationale:** The unittest suite, and later the pilot parser plus the linter, never run on a pull request. On 2026-12-01 `main` had a test that failed only on Windows (BUG-023, fixed). The code review recommends doing this before the items under Tool foundations. The pilot parser is too slow for every pull request, so it runs in a nightly run of the suite, on the models that the guided activities write (REQ-VAL-012). A new use case passes the pilot parser since spec 0118.
 
 ## Hosting the models
 
@@ -425,9 +427,9 @@ FEAT-042 shipped on 2026-12-01 (spec 0022).
 - **Nested connections and activity completion.** Specs 0096 and 0097. A connection through nested parts is drawn between those parts (REQ-PARSE-020, BUG-053). Define the interfaces stays open when the system context is empty, and the assistant's "activity complete / next" line waits until the team says the list is complete (REQ-ACTV-036, REQ-ASSIST-029, BUG-054).
 - **Legend.** REQ-VIEW-006.
 - **Activity diagram and direct editing.** Specs 0002 and 0006. The reason for a decision is FEAT-007.
-- **Dialect list.** NOTATION.md and FEATURES.md. Conformance work left is FEAT-018.
+- **Dialect list.** NOTATION.md and FEATURES.md. The conformance work is FEAT-018 (done, specs 0118 and 0120).
 - **Dialect warnings.** Spec 0102. `actor def` and `satisfy REQ-201;` are still drawn, and each one warns with the file, the line, and the standard spelling, in `--check`, on the page, and after an assistant write (REQ-PARSE-011, BUG-004). An edit to an older `perform action` block keeps a subject once and leaves other older blocks alone (REQ-ACT-009).
-- **Unresolved-reference warning.** REQ-VAL-002. Skipped known constructs are still silent (FEAT-006, BUG-010).
+- **Unresolved-reference warning.** REQ-VAL-002. Skipped constructs are counted and listed (REQ-VAL-006, spec 0119).
 - **Sidecar views and documentation links.** REQ-VIEW-002, REQ-VIEW-008.
 - **Hosted browser.** REQ-HOST-001. The extension idea is FEAT-035.
 - **Guest sign-in.** Spec 0054, REQ-HOST-014. Anyone with the URL signs in with a name, and their saves are committed under that name with no GitHub account. `GUEST_SIGN_IN=0` keeps it collaborators only.

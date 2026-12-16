@@ -513,8 +513,10 @@ ACTIVITIES = [
   describe first. When the team wants to start with one use, do that.
 - Add each use with edit_activity, op add-activity: name is the use
   (UpperCamelCase, such as DeliverInfusion) and actors are the lanes. Take
-  the lanes from the stakeholder list and the context. The system itself can
-  have a lane. Do not offer the internal stakeholders (category internal) as
+  the lanes from the stakeholder list and the context. The tool writes the
+  system as the subject of the use case, with a lane of its own, so do not
+  list it as an actor. When the tool asks which element is the system, ask
+  the team and pass their answer as system. Do not offer the internal stakeholders (category internal) as
   lanes; use one only when the team asks for it.
 - Add each step with edit_activity, op add-action, with its lane and the step
   it follows. Use start for the first step, and set splice to true so the

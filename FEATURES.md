@@ -23,7 +23,8 @@ system-explorer <folder> [--port 8199] [--no-open]
 - `--version` — print the version and exit; no folder is needed (spec 0109).
 - `--check` — run only the validation: print every warning (see
   **Validation**) and exit nonzero if there are any, usable as a
-  pre-commit/CI gate.
+  pre-commit/CI gate. It also prints each statement no view shows
+  (`not shown: <file>: line <n>: …`); those do not change the exit code.
 - `--review-email <address>` — show the **Review** form of the expert
   review; its answers are e-mailed to `<address>` (see **Expert review
   form**). The default is the `REVIEW_EMAIL` environment variable, else
@@ -224,22 +225,50 @@ it remains a pure reference.
 ### Dialect notes — non-standard constructs
 
 The official reference parser (see docs/validation.md, "Setting up the
-validation parsers") rejects two spellings the explorer still reads. Each
+validation parsers") rejects some spellings the explorer still reads. Each
 one draws as before, and each occurrence is a validation warning with the
-file, the line, and the standard spelling (spec 0102, REQ-PARSE-011). So
-it shows in `--check` (which then exits nonzero), in the toolbar warning
-list, and after every assistant tool that writes the model:
+file, the line, and the standard spelling (specs 0102 and 0120,
+REQ-PARSE-011, REQ-VAL-013). So it shows in `--check` (which then exits
+nonzero), in the toolbar warning list, and after every assistant tool that
+writes the model. The code is `spelling.py`.
 
-- `actor def X` — in standard v2 an actor is a usage typed by a part def.
-  The warning says: `<file>: line <n>: 'actor def X' is not standard SysML
-  v2. Write 'part def X' and use it in a use case as 'actor x : X;' (or
-  'subject x : X;').`
-- an unquoted satisfy reference with a hyphen, `satisfy REQ-201;` — the
-  grammar reads `REQ - 201`. The warning says: `<file>: line <n>: 'satisfy
-  REQ-201' is not standard SysML v2. Write "satisfy 'REQ-201';" (a name
-  with a hyphen must be quoted).` In a qualified name only the hyphenated
-  segment is quoted (`Reqs::'REQ-201'`). An unquoted name with no hyphen
-  (`satisfy R1;`) is standard and does not warn.
+| Read | Standard spelling |
+|---|---|
+| `actor def X` | `part def X`, used as `actor x : X;` or `subject x : X;` |
+| a hyphen without quotes in a reference: `satisfy REQ-201;`, `verify REQ-201;`, either end of `#derivation dependency`, of `#refinement dependency` and of `#trace dependency`, an end of a `#derivation connection` | quotes around the segment: `satisfy 'REQ-201';`, `Reqs::'REQ-201'` |
+| a reserved word as a name (`part filter : Filter;`) | `part 'filter' : Filter;` |
+| a name that starts with a digit or has a letter outside A to Z | quotes |
+| `verify X;` outside the `objective` of a verification def | `objective { verify X; }` |
+| `verify X by Y;` | `verify X;` |
+| `satisfy X;` or `verify X;` where X is a requirement **definition** | `satisfy requirement : X;` |
+| a derivation connection that ends at a requirement definition | `#derivation dependency from <derived> to <original>;` |
+| `actor` or `subject` in an action | `ref part x : X;` |
+| `stakeholder` outside a requirement | the same line in the requirement |
+| `actor`, `stakeholder` or a parameter with no `subject` before it | the `subject` first |
+| a second `subject` | one subject |
+| a part, item, action or other usage in a port | `ref part x : X;` |
+| `connection c : a to b;` | `connection c connect a to b;` |
+| `if` or `else` that does not stand right after its `decide` | right after it |
+| a guard of several words (`if battery low then …`) | one name, declared: `attribute batteryLow : Boolean;` |
+| a value of several words, or a number with a bare unit | `"very light"`, `120 [mm]` |
+| a `first` or `then` to a `fork`, `join`, `merge` or `decide` with no name | give it a name |
+| `flow a to b;` | `flow a.item to b.item;` |
+| `part :>> <'x'> y;` | `part <'x'> :>> y;` |
+| a comma at the end of a list (`part def X :> A, ;`) | no comma |
+| a statement without `;`, or a `;` that ends nothing | one `;` |
+| `import X::*;` | `private import X::*;` |
+
+In a qualified name only the segment that needs it is quoted. An unquoted
+name with no hyphen (`satisfy R1;`) is standard and does not warn. A
+statement the explorer does not read gets no dialect warning; it is in the
+list of statements that are not shown (see Validation).
+
+**What still gives no warning** is not a spelling, and takes the meaning of
+names to find: a name used without the `import` of its package, a name in a
+guard or a value that nothing declares, a type of the wrong kind, a name
+that an element inherits and declares again, and `#derivation`,
+`#refinement` or `#trace` without the import of its library. The official
+parser finds those.
 
 The older swimlane block, `perform action <name> { … }` with
 `perform <name>.<step>;` in each role, is **standard**: the pilot parser
@@ -251,12 +280,11 @@ rewrites that block in the newer form. A `subject` or `ref part` lane
 keeps its keyword, and another older block in the same use case stays as
 written.
 
-Nothing in the tool writes `actor def` or an unquoted hyphenated
-reference, and the explorer never rewrites a model on its own. The
-activity editor still writes one thing the pilot parser rejects: a new use
-case with actors and no subject (BUG-062). It writes the guards of a
+Nothing in the tool writes one of these spellings, and the explorer never
+rewrites a model on its own. The activity editor writes the guards of a
 decision right after its `decide`, and reads them there and after the
-succession that leads to the decision (spec 0105).
+succession that leads to the decision (spec 0105). A new use case has the
+system as its `subject` (spec 0118, see Activity diagrams).
 
 `#refinement dependency`, `#derivation connection`, and
 `#trace dependency` are parsed and drawn (REQ-PARSE-015). A
@@ -264,13 +292,15 @@ succession that leads to the decision (spec 0105).
 other than the swimlane forms above is not. Constraint bodies, a
 `ScalarValues` or `SI` import, a `DS_Views` view declaration, and an
 initial `transition … start then …` with no source state are skipped
-without a warning (REQ-PARSE-014).
+without a warning (REQ-PARSE-014). Except for the imports, they are in the
+list of statements that are not shown (spec 0119).
 
 No longer supported (removed in 0.1.0, as part of moving the dialect to
 standard SysML v2): `use case useDiagram Name for Subject { ... }` blocks
 and their use case diagram drilldown, and earlier `ibd def X of Owner`.
-Such a block now starts with a known keyword, so it is skipped silently like
-any other unrendered construct. Model use cases as a `use case def` with
+Such a block now starts with a known keyword, so it is skipped like any
+other unrendered construct, and is in the list of statements that are not
+shown. Model use cases as a `use case def` with
 nested `actor` / `subject` usages instead; they render as association edges
 in any View.
 
@@ -286,8 +316,9 @@ model is. Checked:
   a known SysML v2/KerML keyword is reported (catches keyword typos like
   `atribute`, and SysML v1 leftovers like `block`). Statements starting
   with a *known* keyword the tool doesn't render (`constraint`, `state def`,
-  `subject`, …) are legitimate model content and stay silent. A `state`
-  block that contains nested states is parsed (REQ-PARSE-010).
+  …) are legitimate model content and do not warn; they are counted and
+  listed instead (see **Not shown** below). A `state` block that contains
+  nested states is parsed (REQ-PARSE-010).
 - **ambiguous names** — references are resolved by simple name (or
   requirement short name), so the same name defined in more than one
   package is flagged; resolution keeps the first definition. A fully
@@ -297,6 +328,19 @@ model is. Checked:
   derivation (`#derivation dependency`), specialization (`:>`), typing,
   composition, or association target that doesn't resolve to any element.
   The edge is still dropped, but with a warning.
+- **spellings the official parser rejects** — see Dialect notes.
+- **names** (`names.py`, spec 0121, REQ-VAL-007) — a definition, a use case
+  and a requirement are UpperCamelCase, a part usage is lowerCamelCase, a
+  name contains no spaces, and the only usage of a part definition is named
+  after it (`part battery : Battery`). Every `.sysml` file is checked,
+  whoever wrote it. The warning gives the file, the line, the rule and a
+  name that follows it: `M.sysml: line 4: the name 'hub_motor' breaks a
+  naming rule: a definition is UpperCamelCase. A name that follows it:
+  HubMotor.` Nothing is renamed, and a name never stops an edit on the page.
+  Not checked: a step of an activity (`action 'Set Temperature'`), which is
+  the label on the diagram; a short id; and a name that comes from a
+  redefinition. An `attribute`, a port or another usage is checked for
+  spaces only.
 
 Warnings are surfaced in three places: the model JSON (`warnings` array in
 `/api/model`, prefixed with the source file name where applicable), the
@@ -310,6 +354,36 @@ centres it, or says it is not on the open view (spec 0041).
 validation and exits nonzero on warnings, for use as a pre-commit/CI gate.
 These checks are intentionally lightweight; for reference-grade
 diagnostics use the validators listed under CLI above.
+
+**Not shown** (spec 0119, REQ-VAL-006). The header says how many statements
+of the model no view shows, **n not shown**, beside the ⚠ counter, in both
+modes and with the Overview or any view open. A click lists them by file,
+each with its line and first word. The list is apart from the warnings: such
+a statement can be correct, so it does not change the exit code of
+`--check`, and the assistant is not told about it. A statement with a body
+counts once. An open list lies above the edit bar of a view and beside the
+chat panel. `/api/model` has the list as `skipped`: `{file, line, word,
+text}`. A statement the parser does not know at all is in both lists.
+
+In the list, for example: a constraint, a calculation, `state def`, an
+interface def, an enumeration or metadata of the team's own, item flows with
+their `in` / `out` items, a `ref part` with no step, and an element with a
+quoted name that contains a space (BUG-059). Not in the list, because it is
+no content or is shown in another way:
+
+- `import`, comments and `doc` (a doc is on the detail card)
+- the statements of an activity, which its diagram draws, with the attribute
+  that declares a guard (the guard is on the arrow)
+- the `subject` of a requirement, and the `objective` around a `verify`
+- the attributes `direction`, `kind` and `incidental` of a connection (they
+  are its label)
+- the value lists and records of the guided activities: `StakeRelation`,
+  `FlowDirection`, `InterfaceKind`, `StageScenario`, `StageNotRelevant`,
+  `Usability`, `SolutionConstraint`, `DeferredStep`, `DeferredConstraint`,
+  `ResolvedIssue`
+
+An element that the model has and the open view does not include is not in
+the list either; the element tree shows it.
 
 **Official check on commit** (`background_check.py`, spec 0112,
 REQ-VAL-010, REQ-VAL-011). **Set baseline** and **Save version** also start
@@ -631,8 +705,8 @@ switches back.
   table, on the detail card and its links, in What changed, and in the
   one-sentence summary above that list. The
   element tree and the edit dialog keep the identifier, and the file
-  stays UpperCamelCase (a quoted name with a space is dropped; see
-  BUG-059).
+  stays UpperCamelCase (an element with a quoted name that contains a
+  space is not drawn, and is listed under **not shown**; see BUG-059).
 
 ## Views panel and header (`viewer.html`, spec 0050)
 
@@ -659,7 +733,8 @@ switches back.
 - **Header order.** From the left: the project name, **Projects**,
   undo, redo, the save warning when a save failed, in Expert
   mode **Tree**, **+**, **Save**, **Revert**, **Display** and **More**,
-  and the warnings button when there are warnings. **Help**,
+  the warnings button when there are warnings, and **n not shown** when
+  the model has statements no view shows. **Help**,
   **Chat** and **Expert** are on the right, after **Save version** and
   **Review** where those are on.
 
@@ -1149,6 +1224,24 @@ chat or in the SysML text.
   with Yes / No and a `merge` back to the original target, the same
   shape as the Decision tool). Each of these is one undo step and is
   committed in hosted mode through the same save as the activity bar.
+- **The system is the subject** (spec 0118, REQ-ACT-012). A new use case,
+  from **New activity**, **Add use case** or the chat, starts with
+  `subject <system> : <System>;`, and the packages it needs are imported.
+  The official parser accepts it with no edit by hand. The lane of the
+  system is that subject: it is there before it has a step, is never an
+  `actor`, and cannot be removed. The system is the one `project.json`
+  names, else the part `system` or the one part of `SystemContext` that is
+  not outside the system, else the same in `OperationalContext`, else the
+  subject the requirements and use cases share. When none of these says it,
+  nothing is written: the page asks **Which element is the system?** and
+  sends the edit again with the answer, and the chat asks the team. An edit
+  of an older use case with actors and no subject adds it; an actor that is
+  the system becomes the subject with its steps. A use case nobody edits
+  does not change. A sub-activity is an `action`, which may have no subject
+  or actor, so its lanes are `ref part`.
+- A use case and a new person get an UpperCamelCase name, whatever was
+  typed. A guard of several words becomes one name: "battery low" is written
+  `batteryLow`.
 - A control node can still be nudged vertically until the next edit,
   which lays the diagram out again. Switch away with the views panel or
   Home, same as any other View; a saved session reopens it through
@@ -2044,7 +2137,8 @@ now a guiding question of the stakeholder list.
   and `Environment`; a part def for each entity that is not already
   defined in another file, specializing its kind; the system part def
   when it is not already defined; and `part def SystemContext` with
-  `part system : <System>`, one part per entity, and one `connection` per
+  `part <system> : <System>` (named after the system; an older file
+  that says `part system` keeps it), one part per entity, and one `connection` per
   interaction. The purpose is `doc Purpose` of `SystemContext`. The
   interaction line is the connection's `doc`, and the direction its
   attribute `direction`. Direction
@@ -2652,7 +2746,11 @@ A warning whose only change is its line number is not new. A warning that
 a spelling is not standard SysML v2 (`actor def`, `satisfy REQ-201;`) is
 listed after every such write, even when it was there before, under its
 own heading, with the instruction to tell the team and not to rewrite it
-unless the team asks (spec 0102).
+unless the team asks (spec 0102). A name that breaks a naming rule is listed
+after every write as well, with the suggested name and the instruction not
+to rename anything unless the team agrees (spec 0121). When a new use case
+needs the system and the model does not say which element it is, the tool
+writes nothing and the assistant asks the team (spec 0118).
 The tool list, the notes, the hand-off, the opening, and the prompt
 rules are built from one list, `src/assistant/activities.py` (the
 registry that spec 0020 asks for). `check` does not write. `apply` with

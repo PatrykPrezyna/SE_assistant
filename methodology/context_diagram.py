@@ -832,7 +832,8 @@ def _context_sysml(activity, entities, system, purpose, found=None, prose=False)
     """
     roles = dict(found.roles) if found else {}
     system_name = system["name"] if system else SYSTEM_DEFAULT
-    system_role = roles.get(system_name) or SYSTEM_ROLE
+    # named after its definition, as the only usage of it has to be (spec 0121)
+    system_role = roles.get(system_name) or (SYSTEM_ROLE if prose else _role(system_name))
     owns_system = not (system and system.get("defined_in"))
     imports = []
     if system and system.get("defined_in"):
@@ -885,13 +886,13 @@ def _context_sysml(activity, entities, system, purpose, found=None, prose=False)
         if purpose:
             lines.append(f"        doc Purpose /* {purpose} */")
         lines.append(f"        doc /* {BOUNDARY} */")
-    lines.append(f"        part {system_role} : {system_name};")
+    lines.append(f"        part {st.spell(system_role)} : {system_name};")
     for entity in entities:
         types = [entity["name"]]
         if entity.get("defined_in") and entity["kind"] and not prose:
             types.append(entity["kind"]["sysml"])
         role = roles.get(entity["name"]) or _role(entity["name"])
-        lines.append(f"        part {role} : {', '.join(types)};")
+        lines.append(f"        part {st.spell(role)} : {', '.join(types)};")
     used = {SYSTEM_ROLE, system_role}
     used.update(roles.get(e["name"]) or _role(e["name"]) for e in entities)
     known = {}
@@ -914,7 +915,7 @@ def _context_sysml(activity, entities, system, purpose, found=None, prose=False)
             left, right = system_role, role
         else:
             left, right = role, system_role
-        lines.append(f"        connection {cname} connect {left} to {right} {{")
+        lines.append(f"        connection {st.spell(cname)} connect {st.spell(left)} to {st.spell(right)} {{")
         if prose:
             lines.append(
                 f"            doc /* {_sentence(entity['interaction'], entity['direction'])} */")

@@ -284,8 +284,11 @@ def _scenarios_in(model):
         ]
         performer = {}
         lanes = []
+        subject = ""
         for lane in activity.get("lanes") or []:
             who = lane.get("type") or lane.get("role")
+            if lane.get("subject"):
+                subject = who
             if who and who not in lanes:
                 lanes.append(who)
             if lane.get("action") and who:
@@ -300,6 +303,7 @@ def _scenarios_in(model):
             "steps": steps,
             "performer": performer,
             "lanes": lanes,
+            "subject": subject,
             "edges": edges,
         })
     return scenarios
@@ -370,7 +374,8 @@ def _participation_notes(model_folder, model, scenarios):
         notes.extend(
             f"{item['name']}: {who} is connected to this use case and does no step. "
             "Add a step for them, or remove them from the use case."
-            for who in item["lanes"] if who not in busy
+            # the system is the subject of every use case, with or without a step
+            for who in item["lanes"] if who not in busy and who != item["subject"]
         )
     taking_part = {
         person.split("::")[-1] for case in _use_cases(model) for person in case["people"]

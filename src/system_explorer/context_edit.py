@@ -133,14 +133,14 @@ def _new_entity(tool, methodology, folder, register, entities, body):
 # ---------------------------------------------------------------- writing
 
 def _write(folder, register, message, name):
-    from .model_edit import _ids_for, _warnings
+    from .model_edit import _ids_for, _warnings, new_warnings
     before = af.Snapshot(folder)
     before_warnings = _warnings(folder)
     try:
         for activity in af.activities():
             if activity.id == ACTIVITY:
                 af.run(folder, activity, register)
-        extra = [w for w in _warnings(folder) if w not in before_warnings]
+        extra = new_warnings(folder, before_warnings)
         if extra:
             raise ContextEditError(extra[0])
     except Exception:

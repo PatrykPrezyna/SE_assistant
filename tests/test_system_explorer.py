@@ -101,6 +101,24 @@ package TestPkg {
 """
 
 
+def _clean_sample():
+    """SAMPLE with standard spellings and names that follow the rules."""
+    clean = SAMPLE
+    for said, standard in (
+            ("part w : Wheel", "part wheel : Wheel"),
+            ("part drive : BigMotor", "part bigMotor : BigMotor"),
+            ("part frame : Chassis", "part chassis : Chassis"),
+            ("part robot1 : Robot", "part robot : Robot"),
+            ("connection driveLink : drive.shaft to frame.mount",
+             "connection driveLink connect bigMotor.shaft to chassis.mount")):
+        assert said in clean, said
+        clean = clean.replace(said, standard)
+    return clean
+
+
+CLEAN_SAMPLE = _clean_sample()
+
+
 def node(model, name):
     return next(n for n in model["nodes"] if n["name"] == name)
 
@@ -324,7 +342,7 @@ class ParserTests(unittest.TestCase):
             requirement def <'SYS-1'> TopReq {
                 doc /* Top-level requirement. */
             }
-            part def A { satisfy 'SYS-1'; }
+            part def A { satisfy requirement : 'SYS-1'; }
         }
         """)
         req = node(model, "TopReq")
@@ -472,8 +490,8 @@ class ConnectionParserTests(unittest.TestCase):
                     to driveSubsystem.motorController {
                     doc /* Torque (signal). */
                 }
-                connection current connect powerSubsystem.batteryPack.out
-                    to driveSubsystem.motorController.in;
+                connection current connect powerSubsystem.batteryPack.'out'
+                    to driveSubsystem.motorController.'in';
             }
         }
         """)
@@ -627,6 +645,7 @@ package UcPkg {
     }
 
     use case def Stop {
+        subject system : System;
         actor operator : Operator;
     }
 
@@ -689,6 +708,7 @@ class UseCaseParserTests(unittest.TestCase):
             {(e["from"], e["to"]) for e in edges_of(self.model, "association")},
             {("UcPkg::Start", "UcPkg::System"),
              ("UcPkg::Start", "UcPkg::Operator"),
+             ("UcPkg::Stop", "UcPkg::System"),
              ("UcPkg::Stop", "UcPkg::Operator")},
         )
         # spec 0102: the two `actor def` lines warn, nothing else does
@@ -715,7 +735,10 @@ class UseCaseParserTests(unittest.TestCase):
         }
         """)
         self.assertNotIn("ucds", model)
-        self.assertEqual(model["warnings"], [])
+        # it is reported as one statement that is not shown (spec 0119)
+        self.assertEqual([s["line"] for s in model["skipped"]], [6])
+        self.assertTrue(all("breaks a naming rule" in w for w in model["warnings"]),
+                        model["warnings"])
         self.assertEqual(edges_of(model, "association"), [])
         self.assertEqual({n["name"] for n in model["nodes"]}, {"A", "U", "Sys"})
 
@@ -816,14 +839,14 @@ class DialectWarningTests(unittest.TestCase):
         model = self.parse(
             "package P {\n"
             "    requirement def Req;\n"
-            "    requirement <'REQ-201'> fast : Req;\n"
+            "    requirement <'REQ-201'> Fast : Req;\n"
             "    part def Pump {\n"
             "        satisfy REQ-201;\n"
             "    }\n"
             "}\n")
         self.assertEqual(
             [(e["from"], e["to"]) for e in edges_of(model, "satisfy")],
-            [("P::Pump", "P::fast")])
+            [("P::Pump", "P::Fast")])
         self.assertEqual(model["warnings"], [
             "Model.sysml: line 5: 'satisfy REQ-201' is not standard SysML v2. "
             "Write \"satisfy 'REQ-201';\" (a name with a hyphen must be quoted)."
@@ -833,7 +856,7 @@ class DialectWarningTests(unittest.TestCase):
         model = self.parse(
             "package P {\n"
             "    package Reqs {\n"
-            "        requirement <'REQ-7'> quick;\n"
+            "        requirement <'REQ-7'> Quick;\n"
             "    }\n"
             "    part def Pump { satisfy Reqs::REQ-7; }\n"
             "}\n")
@@ -860,12 +883,12 @@ class DialectWarningTests(unittest.TestCase):
             part def Clinician;
             part def Device;
             requirement def Req;
-            requirement <'REQ-301'> safe : Req;
-            requirement <'R2'> quiet : Req;
+            requirement <'REQ-301'> Safe : Req;
+            requirement <'R2'> Quiet : Req;
             part def Pump {
                 satisfy 'REQ-301';
                 satisfy R2;
-                satisfy quiet;
+                satisfy Quiet;
                 satisfy requirement 'REQ-301';
             }
             use case def Treat {
@@ -894,11 +917,11 @@ class DialectWarningTests(unittest.TestCase):
     def test_line_numbers_survive_strings_and_about_comments(self):
         model = self.parse(
             "package P {\n"
-            "    requirement <'R-1'> fast {\n"
+            "    requirement <'R-1'> Fast {\n"
             "        doc /* one\n"
             "        two */\n"
             "    }\n"
-            "    comment why about fast /* Deferred: three\n"
+            "    comment why about Fast /* Deferred: three\n"
             "    four */\n"
             "    part def Pump {\n"
             "        attribute note = \"five\n"
@@ -1157,7 +1180,9 @@ class StandardActivityTests(unittest.TestCase):
     package Surgery {
         part def Surgeon;
         part def Nurse;
+        part def Robot;
         use case def PerformSurgery {
+            subject robot : Robot;
             actor surgeon : Surgeon {
                 perform 'Assess Patient';
                 perform 'Perform Surgery';
@@ -1172,13 +1197,13 @@ class StandardActivityTests(unittest.TestCase):
             fork fork1;
             join join1;
             decide decide1;
+            if stable then 'Perform Surgery';
+            else 'Monitor Vital Signs';
             merge merge1;
             attribute stable : Boolean;
             first start then 'Prepare OR';
             first 'Prepare OR' then 'Assess Patient';
             first 'Assess Patient' then decide1;
-            if stable then 'Perform Surgery';
-            else 'Monitor Vital Signs';
             first 'Perform Surgery' then merge1;
             first 'Monitor Vital Signs' then merge1;
             first merge1 then fork1;
@@ -1221,7 +1246,8 @@ class StandardActivityTests(unittest.TestCase):
             )
             owner = "PerformSurgery"
             steps = [
-                {"op": "add-lane", "owner": owner, "name": "Surgeon"},
+                # the use case has no subject, and nothing names the system yet
+                {"op": "add-lane", "owner": owner, "name": "Surgeon", "system": "Robot"},
                 {"op": "add-lane", "owner": owner, "name": "Nurse"},
                 {"op": "add-lane", "owner": owner, "name": "Anesthesiologist"},
                 {"op": "add-action", "owner": owner, "name": "Prepare OR",
@@ -1384,7 +1410,7 @@ class StandardActivityTests(unittest.TestCase):
             created = json.loads(srv.post("/api/activity", {
                 "op": "add-action", "owner": "PerformSurgery",
                 "name": "Prepare OR", "lane": "Nurse",
-                "after": "start", "splice": True,
+                "after": "start", "splice": True, "system": "Robot",
             }))
             self.assertTrue(created["ok"])
             written = (srv.folder / "model.sysml").read_text(encoding="utf-8")
@@ -1417,8 +1443,10 @@ class ActivityDirectEditTests(unittest.TestCase):
     package Clinic {
         part def Nurse;
         part def Surgeon;
+        part def Pump;
         use case def Treat {
             doc /* A visit */
+            subject pump : Pump;
             actor nurse : Nurse {
                 perform Prepare;
             }
@@ -1438,8 +1466,10 @@ class ActivityDirectEditTests(unittest.TestCase):
     package Clinic {
         part def Nurse;
         part def Surgeon;
+        part def Pump;
         use case def Treat {
             doc /* A visit */
+            subject pump : Pump;
             actor nurse : Nurse {
                 perform Prepare;
                 perform Recover;
@@ -1459,13 +1489,13 @@ class ActivityDirectEditTests(unittest.TestCase):
             action 'Call Help';
             action Recover;
             decide decide1;
+            if stable then TreatPatient;
+            else 'Call Help';
             merge merge1;
             attribute stable : Boolean;
             first start then Prepare;
             first Prepare then Assess;
             first Assess then decide1;
-            if stable then TreatPatient;
-            else 'Call Help';
             first TreatPatient then merge1;
             first 'Call Help' then merge1;
             first merge1 then Recover;
@@ -1479,7 +1509,9 @@ class ActivityDirectEditTests(unittest.TestCase):
     package Clinic {
         part def Nurse;
         part def Surgeon;
+        part def Pump;
         use case def Treat {
+            subject pump : Pump;
             actor nurse : Nurse {
                 perform Prepare;
                 perform Monitor;
@@ -1565,7 +1597,7 @@ class ActivityDirectEditTests(unittest.TestCase):
             ("start", "Prepare", ""), ("Prepare", "done", ""),
         })
         roles = [lane["role"] for lane in model["activities"][0]["lanes"]]
-        self.assertEqual(roles[:2], ["nurse", "surgeon"])
+        self.assertEqual(roles[:3], ["pump", "nurse", "surgeon"])
 
     def test_remove_lane_drops_an_empty_stakeholder(self):
         # Spec 0090: a lane header click offers Remove stakeholder.
@@ -1578,7 +1610,7 @@ class ActivityDirectEditTests(unittest.TestCase):
         self.assertIn("part def Surgeon;", text)
         self.assertIn("            perform Prepare;", self.actor_body(text, "nurse"))
         roles = [lane["role"] for lane in model["activities"][0]["lanes"]]
-        self.assertEqual(roles, ["nurse"])
+        self.assertEqual(roles, ["pump", "nurse"])
         self.assertEqual(model["warnings"], [], model["warnings"])
         self.assertIn("Removed the Surgeon lane", results[-1]["message"])
 
@@ -1841,7 +1873,11 @@ class ActivityDirectEditTests(unittest.TestCase):
         older = text.replace(guards, "").replace(
             "        first Check then d1;\n",
             "        first Check then d1;\n" + guards)
-        self.assertEqual(self.edges(parse_models([older])), wanted)
+        read = parse_models([older])
+        # it warns: the official parser rejects that place (spec 0120)
+        self.assertEqual(len(read["warnings"]), 1)
+        self.assertIn("right after the 'decide'", read["warnings"][0])
+        self.assertEqual(self.edges({**read, "warnings": []}), wanted)
         _folder, _before, written, model, _results = self.edit(older, {
             "op": "rename", "owner": "Treat", "name": "Check",
             "newName": "Look",
@@ -1988,7 +2024,7 @@ class ValidationTests(unittest.TestCase):
         return parse_sysml(text)["warnings"]
 
     def test_clean_model_has_no_warnings(self):
-        self.assertEqual(parse_sysml(SAMPLE)["warnings"], [])
+        self.assertEqual(parse_sysml(CLEAN_SAMPLE)["warnings"], [])
 
     def test_cross_package_name_collision_warns(self):
         w = self.warnings_of(
@@ -2171,7 +2207,7 @@ class CliFolderTests(unittest.TestCase):
 
     def test_check_passes_clean_model(self):
         with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "m.sysml").write_text(SAMPLE, encoding="utf-8")
+            (Path(d) / "m.sysml").write_text(CLEAN_SAMPLE, encoding="utf-8")
             out = self.run_check(d)
             self.assertEqual(out.returncode, 0, out.stderr)
             self.assertIn("no warnings", out.stdout)
@@ -2755,8 +2791,9 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(model["file"], "model.sysml")
 
     def test_model_endpoint_includes_warnings(self):
-        # SAMPLE is a clean model: the warnings key is present and empty
-        model = json.loads(self.srv.get("/api/model"))
+        # a clean model: the warnings key is present and empty
+        with ServerFixture(text=CLEAN_SAMPLE) as srv:
+            model = json.loads(srv.get("/api/model"))
         self.assertEqual(model["warnings"], [])
 
     def test_model_endpoint_warnings_carry_file_name(self):
@@ -3884,7 +3921,7 @@ class WarningBannerRenderingTests(unittest.TestCase):
         self.assertIn("unresolved satisfy target 'MISSING'", dom)
 
     def test_clean_model_hides_warning_button(self):
-        with ServerFixture() as srv:  # SAMPLE is warning-free
+        with ServerFixture(text=CLEAN_SAMPLE) as srv:
             dom = dump_dom(srv.url)
         # button stays hidden and empty: no "⚠ <count>" text anywhere
         self.assertNotRegex(dom, r"⚠ \d")
@@ -4432,8 +4469,8 @@ class UseCaseRenderingTests(unittest.TestCase):
         cls.srv.close()
 
     def test_nested_actor_and_subject_render_as_association_edges(self):
-        # Start->System, Start->Operator, Stop->Operator; Helper has none
-        self.assertEqual(self.dom.count('class="edge association"'), 3)
+        # Start and Stop -> System and Operator; Helper has none
+        self.assertEqual(self.dom.count('class="edge association"'), 4)
 
     def test_association_legend_row_shown(self):
         legend = self.dom.split('id="legend"')[1].split('<svg id="canvas"')[0]
@@ -5496,7 +5533,8 @@ class ExploratoryFixesTests(unittest.TestCase):
         self.assertEqual(got["saved"], {"x": got["x"], "y": got["y"]})
 
     def test_edit_bars_and_banner_sit_right_of_the_tree(self):
-        js = viewer_js("function layoutChrome()", "function setTreeOpen(")
+        js = (viewer_js("const BANNERS", "function toggleBanner(")
+              + viewer_js("function layoutChrome()", "function setTreeOpen("))
         dom = ('<div id="legend" style="position:fixed"></div>'
                '<div id="activityBar" style="position:fixed;height:40px"></div>'
                '<div id="contextBar" style="display:none"></div>'
@@ -10313,7 +10351,7 @@ class ContextDiagramTests(unittest.TestCase):
             self.assertIn("part def InfusionPump", text)
             self.assertIn("part def Nurse :> ExternalEntity", text)
             self.assertIn("part def PowerSupply :> ExternalSystem", text)
-            self.assertIn("connection startsThePump connect nurse to system", text)
+            self.assertIn("connection startsThePump connect nurse to infusionPump", text)
             self.assertNotIn("connect powerSupply", text)
             self.assertTrue((folder / "views" / "context.json").is_file())
 
@@ -10964,7 +11002,8 @@ class OperationalScenariosTests(unittest.TestCase):
             hand = folder / "sub"
             hand.mkdir()
             (hand / "Model.sysml").write_text("package Model {\n}\n", encoding="utf-8")
-            kept = apply_edit(hand, {"op": "add-activity", "name": "CleanPump"})
+            kept = apply_edit(hand, {"op": "add-activity", "name": "CleanPump",
+                                     "system": "Pump"})
             self.assertEqual(kept["files"], ["Model.sysml"])
 
 
@@ -12386,7 +12425,7 @@ class AssistantTests(unittest.TestCase):
             self.assertIn("Status: done", report)
             text = (folder / "context.sysml").read_text(encoding="utf-8")
             self.assertIn("part def PowerSupply :> ExternalSystem", text)
-            self.assertIn("connection suppliesPower connect powerSupply to system", text)
+            self.assertIn("connection suppliesPower connect powerSupply to infusionPump", text)
             self.assertIn("FlowDirection::intoSystem", text)
             self.assertFalse((folder / "process" / "context.yaml").exists())
             refused = run_tool(
@@ -12689,7 +12728,7 @@ class AssistantTests(unittest.TestCase):
             self.assertIn("part def GreenhouseBoxArchitecture :> GreenhouseBox {", text)
             self.assertIn("connection switchingSignal connect controller to heater {", text)
             # The interface to someone outside is in the model too (spec 0113).
-            self.assertIn("connect gardener to system.controller", text)
+            self.assertIn("connect gardener to greenhouseBox.controller", text)
             # A subsystem left out stays. Removing one removes the interfaces
             # that ended at it.
             more = run_tool("decomposition_apply", {
@@ -12702,7 +12741,7 @@ class AssistantTests(unittest.TestCase):
             self.assertNotIn("Switching signal", text)
             self.assertNotIn("Heater", text)
             self.assertIn("part def Lamp", text)
-            self.assertIn("connect gardener to system.controller", text)
+            self.assertIn("connect gardener to greenhouseBox.controller", text)
 
     def test_scenarios_are_edited_with_the_activity_tool_and_then_recorded(self):
         from assistant.tools import run_tool
@@ -12734,7 +12773,7 @@ class AssistantTests(unittest.TestCase):
             )
             recorded = run_tool("scenarios_apply", {}, settings)
             self.assertIn("Define operational scenarios is done.", recorded)
-            self.assertIn("GrowSeedlings — 2 steps — Gardener, GreenhouseBox", recorded)
+            self.assertIn("GrowSeedlings — 2 steps — GreenhouseBox, Gardener", recorded)
             state = (folder / "process" / "scenarios_state.yaml").read_text(encoding="utf-8")
             self.assertIn("status: done", state)
             # Applying the list again does not lose the scenario.
@@ -13159,7 +13198,8 @@ class AssistantTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             (folder / "surgery.sysml").write_text(
-                "package Surgery {\n    use case def PerformSurgery {}\n}\n",
+                "package Surgery {\n    part def Robot;\n    use case def PerformSurgery {\n"
+                "        subject robot : Robot;\n    }\n}\n",
                 encoding="utf-8",
             )
             settings = self.settings(folder)
@@ -14012,8 +14052,10 @@ class TraceLinkParserTests(unittest.TestCase):
             part def Surgeon;
             requirement def UserNeed;
             requirement <'NEED-1'> Warm : UserNeed {
+                subject pump : Pump;
                 stakeholder surgeon : Surgeon;
             }
+            part def Pump;
             requirement <'REQ-1'> Heat;
             #derivation dependency deriveHeat from 'REQ-1' to 'NEED-1';
         }
@@ -14034,7 +14076,9 @@ class TraceLinkParserTests(unittest.TestCase):
         model = parse_sysml("""
         package P {
             part def Surgeon;
+            part def Pump;
             requirement def Need {
+                subject pump : Pump;
                 stakeholder lead : Surgeon;
                 stakeholder backup : Surgeon;
             }
@@ -14076,8 +14120,8 @@ class TraceLinkParserTests(unittest.TestCase):
         )
         reversed_ends = parse_sysml("""
         package P {
-            requirement def Warm;
-            requirement def Heat;
+            requirement Warm;
+            requirement Heat;
             #derivation connection deriveHeat {
                 end #derive ::> Heat;
                 end #original ::> Warm;
@@ -14162,6 +14206,7 @@ class ModelEditTests(unittest.TestCase):
                 "action": "add_use_case",
                 "name": "Deliver cooling",
                 "description": "Cool the patient to the target.",
+                "system": "CoolingSystem",
             })
             self.assertTrue(case["ok"], case)
             use_text = (folder / "UseCases.sysml").read_text(encoding="utf-8")
@@ -14958,8 +15003,10 @@ class RequirementsTableTests(unittest.TestCase):
         model = parse_sysml("""
         package Req {
             part def Cyclist;
+            part def Light;
             requirement <'NEED-5'> Fits {
                 doc /* Fits with other cyclists. */
+                subject light : Light;
                 stakeholder cyclist : Cyclist;
             }
             comment DeferredNeed5 about Fits /* Deferred: Already covered by the speed limit. */
@@ -15838,7 +15885,7 @@ class ProjectLibraryTests(unittest.TestCase):
                 entry action switchToBackup;
                 entry action alertClinician;
             }
-            state Finished { entry action end; }
+            state Finished { entry action stop; }
             transition Running accept evStart then Running;
             transition Running accept evLowPower then LowPower;
             transition LowPower accept evRestored then Running;
@@ -15846,7 +15893,7 @@ class ProjectLibraryTests(unittest.TestCase):
             transition Actions::Action::start then Running;
         }
     }
-    view 'Use case view' : DS_Views::SymbolicViews::gv;
+    view useCaseView : DS_Views::SymbolicViews::gv;
 }
 '''])
         self.assertEqual(model["warnings"], [])
@@ -19166,6 +19213,7 @@ class EndToEndFlowTests(unittest.TestCase):
         self.assertEqual(status, 200, body)
         model = json.loads(body)
         self.assertEqual(model["warnings"], [])
+        self.assertEqual(model["skipped"], [])
         return model
 
     def _view(self, port, cookie, view_id):
@@ -21015,7 +21063,7 @@ class ContextEditTests(unittest.TestCase):
             result = apply_edit(folder, {"action": "add_entity", "name": "Grid", "kind": "system"})
             self.assertTrue(result["ok"], result)
             text = (folder / "context.sysml").read_text(encoding="utf-8")
-            self.assertIn("part system : InfusionPump;", text)
+            self.assertIn("part infusionPump : InfusionPump;", text)
 
     def test_http_options_add_and_undo(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -22759,6 +22807,7 @@ class SingleSourceEditorTests(unittest.TestCase):
             "    part def Person;\n"
             "    part def Nurse specializes Person;\n"
             "    part def Pump { doc /* It pumps. */ }\n"
+            "    part def Ward { part system : Pump; }\n"
             "    part def Context {\n"
             "        doc Purpose /* Delivers fluid. */\n"
             "        part system : Pump;\n"
@@ -22811,6 +22860,1229 @@ class SingleSourceEditorTests(unittest.TestCase):
         report = run_tool("benchmark_apply", {"remove": [product]}, settings)
         self.assertIn(f"Removed: {product}", report)
         self.assertNotIn(product, self._texts()["benchmark.sysml"])
+
+# ---------------------------------------------------------------- spec 0118
+
+from system_explorer import activity_edit as activity_edit_mod  # noqa: E402
+from system_explorer import model_edit as model_edit_mod  # noqa: E402
+from system_explorer import use_case as use_case_mod  # noqa: E402
+
+SUBJECT_CONTEXT = """package Plant {
+    part def HeatPump;
+    part def Nurse;
+    part def Filter;
+}
+"""
+
+
+def _subject_project(folder, context=SUBJECT_CONTEXT, system="HeatPump"):
+    """A model folder. ``system`` is what project.json says, if anything."""
+    folder = Path(folder)
+    (folder / "Plant.sysml").write_text(context, encoding="utf-8")
+    if system:
+        (folder / "project.json").write_text(
+            json.dumps({"name": "Plant", "system": system}), encoding="utf-8")
+    return folder
+
+
+def _by_editor(folder, **more):
+    return activity_edit_mod.apply_edit(
+        folder, {"op": "add-activity", "name": "DeliverCooling",
+                 "actors": ["Nurse"], **more})
+
+
+def _by_button(folder, **more):
+    data = model_edit_mod.apply_edit(
+        folder, {"action": "add_use_case", "name": "DeliverCooling",
+                 "description": "Cools the patient.", **more})
+    if data.get("ok"):
+        linked = model_edit_mod.apply_edit(
+            folder, {"action": "link_actor", "stakeholder": "Nurse",
+                     "useCase": "DeliverCooling"})
+        assert linked.get("ok"), linked
+    return data
+
+
+def _by_chat(folder, **more):
+    from types import SimpleNamespace
+    from assistant.tools import run_tool
+    return run_tool("add_model_element",
+                    {"element_type": "use_case", "name": "DeliverCooling",
+                     "description": "Cools the patient.", **more},
+                    SimpleNamespace(model_folder=Path(folder)))
+
+
+def _case_text(folder, name="DeliverCooling"):
+    """The text of the use case, from the file that has it."""
+    for path in sorted(Path(folder).glob("*.sysml")):
+        text = path.read_text(encoding="utf-8")
+        span = use_case_mod.find_definition(text, "use case def", name)
+        if span:
+            return text[span[0]:span[2]], text
+    raise AssertionError(f"{name} is in no file")
+
+
+class UseCaseSubjectTests(unittest.TestCase):
+    """Spec 0118 (REQ-ACT-012): the system is the subject of a new use case."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = Path(self.tmp.name)
+
+    def _statements(self, name="DeliverCooling"):
+        case, text = _case_text(self.folder, name)
+        body = use_case_mod.scan_statements(
+            case[case.index("{") + 1:case.rindex("}")])
+        return [use_case_mod.header_of(s) for s in body], text
+
+    def _two_packages(self):
+        """A model as the Projects menu makes it: the system and its people."""
+        _subject_project(self.folder, "package Plant {\n    part def HeatPump;\n}\n")
+        (self.folder / "People.sysml").write_text(
+            "package People {\n    part def Nurse;\n}\n", encoding="utf-8")
+
+    def _subject_is_first(self, actor=True):
+        heads, text = self._statements()
+        parameters = [h for h in heads if h.split()[0] in ("subject", "actor", "in", "out")]
+        self.assertEqual(parameters[0], "subject heatPump : HeatPump")
+        self.assertEqual(sum(h.startswith("subject") for h in heads), 1)
+        if actor:
+            self.assertIn("actor nurse : Nurse", parameters[1:])
+        package = re.search(r"package (\w+)", text).group(1)
+        for home in ("Plant", "People") if actor else ("Plant",):
+            if home != package:
+                self.assertIn(f"private import {home}::*;", text)
+        self.assertNotEqual(package, "Plant")  # so the import is needed
+        model, _paths = app_mod.load_folder(self.folder)
+        self.assertEqual(model["warnings"], [])
+        self.assertEqual(model["skipped"], [])
+
+    # ------------------------------------------------ the three ways
+
+    def test_the_activity_editor_writes_the_subject_first(self):
+        self._two_packages()
+        _by_editor(self.folder)
+        self._subject_is_first()
+
+    def test_the_add_use_case_button_writes_the_subject_first(self):
+        self._two_packages()
+        self.assertTrue(_by_button(self.folder)["ok"])
+        self._subject_is_first()
+
+    def test_the_chat_tool_writes_the_subject_first(self):
+        self._two_packages()
+        out = _by_chat(self.folder)
+        self.assertIn("Added use case def 'DeliverCooling'", out)
+        self.assertNotIn("The explorer now warns", out)
+        self._subject_is_first(actor=False)
+
+    def test_edit_activity_of_the_chat_writes_the_subject_first(self):
+        from types import SimpleNamespace
+        from assistant.tools import run_tool
+        self._two_packages()
+        run_tool("edit_activity",
+                 {"op": "add-activity", "name": "DeliverCooling", "actors": ["Nurse"]},
+                 SimpleNamespace(model_folder=self.folder))
+        self._subject_is_first()
+
+    def test_a_use_case_next_to_the_system_needs_no_import(self):
+        _subject_project(self.folder)
+        _by_editor(self.folder)
+        heads, text = self._statements()
+        self.assertIn("subject heatPump : HeatPump", heads)
+        self.assertIn("part def HeatPump;", text)
+        self.assertNotIn("import", text)
+
+    # ------------------------------------------------ the lane
+
+    def test_the_lane_of_the_system_is_the_subject_and_never_an_actor(self):
+        _subject_project(self.folder)
+        _by_editor(self.folder)
+        for step in (
+                {"op": "add-action", "name": "Switch on", "lane": "Nurse",
+                 "after": "start", "splice": True},
+                {"op": "add-action", "name": "Cool", "lane": "HeatPump",
+                 "after": "Switch on", "splice": True},
+                {"op": "add-action", "name": "Report", "lane": "the system",
+                 "after": "Cool", "splice": True},
+                {"op": "add-lane", "name": "HeatPump"}):
+            try:
+                activity_edit_mod.apply_edit(self.folder, {"owner": "DeliverCooling", **step})
+            except activity_edit_mod.ActivityEditError:
+                self.assertEqual(step["op"], "add-lane")  # it is a lane already
+        case, _text = _case_text(self.folder)
+        self.assertRegex(case, r"subject heatPump : HeatPump \{[^}]*perform Cool;"
+                               r"[^}]*perform Report;")
+        self.assertNotRegex(case, r"actor \w+ : HeatPump")
+        self.assertEqual(case.count(": HeatPump"), 1)
+        model, _paths = app_mod.load_folder(self.folder)
+        self.assertEqual(model["warnings"], [])
+        lanes = model["activities"][0]["lanes"]
+        self.assertEqual({lane["type"] for lane in lanes if lane.get("subject")},
+                         {"HeatPump"})
+
+    def test_the_system_has_a_lane_before_it_has_a_step(self):
+        _subject_project(self.folder)
+        _by_editor(self.folder)
+        model, _paths = app_mod.load_folder(self.folder)
+        activity = model["activities"][0]
+        self.assertIn("heatPump", {lane["role"] for lane in activity["lanes"]})
+
+    def test_the_lane_of_the_system_cannot_be_removed(self):
+        _subject_project(self.folder)
+        _by_editor(self.folder)
+        before = _case_text(self.folder)[0]
+        with self.assertRaises(activity_edit_mod.ActivityEditError):
+            activity_edit_mod.apply_edit(self.folder, {
+                "op": "remove-lane", "owner": "DeliverCooling", "name": "heatPump"})
+        self.assertEqual(_case_text(self.folder)[0], before)
+
+    def test_a_sub_activity_has_no_subject_and_no_actor(self):
+        # An action takes neither; the pilot parser refuses both (spec 0118).
+        _subject_project(self.folder)
+        _by_editor(self.folder)
+        edit = lambda **c: activity_edit_mod.apply_edit(self.folder, c)  # noqa: E731
+        edit(op="add-subactivity", owner="DeliverCooling", name="CheckAll",
+             lane="Nurse", after="start")
+        model, _paths = app_mod.load_folder(self.folder)
+        sub = next(a["owner"] for a in model["activities"] if "::sub::" in a["owner"])
+        edit(op="add-action", owner=sub, name="Look", lane="Nurse",
+             after="start", splice=True)
+        edit(op="add-action", owner=sub, name="SelfTest", lane="HeatPump",
+             after="Look", splice=True)
+        case, _text = _case_text(self.folder)
+        inner = case[case.index("action CheckAll"):]
+        inner = inner[:use_case_mod.matching_brace(inner, inner.index("{"))]
+        self.assertIn("ref part", inner)
+        self.assertNotRegex(inner, r"\b(?:subject|actor)\b")
+        model, _paths = app_mod.load_folder(self.folder)
+        self.assertEqual(model["warnings"], [])
+
+    # ------------------------------------------------ which element
+
+    def test_the_places_that_name_the_system_in_order(self):
+        context = SUBJECT_CONTEXT + (
+            "package C {\n    private import Plant::*;\n"
+            "    part def SystemContext { part system : Filter; }\n}\n")
+        _subject_project(self.folder, context)
+        self.assertEqual(system_mod.find_system(self.folder), "HeatPump")
+        (self.folder / "project.json").unlink()
+        self.assertEqual(system_mod.find_system(self.folder), "Filter")
+
+    def test_the_one_part_of_the_context_that_is_not_outside(self):
+        _subject_project(self.folder, """package C {
+    abstract part def ExternalEntity;
+    part def Mains :> ExternalEntity;
+    part def HeatPump;
+    part def SystemContext {
+        part heatPump : HeatPump;
+        part mains : Mains;
+    }
+}
+""", system=None)
+        self.assertEqual(system_mod.find_system(self.folder), "HeatPump")
+
+    def test_the_shared_subject_names_the_system(self):
+        _subject_project(self.folder, SUBJECT_CONTEXT.replace(
+            "    part def Filter;\n",
+            "    part def Filter;\n"
+            "    requirement def Quiet { subject pump : HeatPump; }\n"), system=None)
+        self.assertEqual(system_mod.find_system(self.folder), "HeatPump")
+
+    def test_two_subjects_do_not_name_the_system(self):
+        _subject_project(self.folder, SUBJECT_CONTEXT.replace(
+            "    part def Filter;\n",
+            "    part def Filter;\n"
+            "    requirement def Quiet { subject pump : HeatPump; }\n"
+            "    requirement def Clean { subject filter1 : Filter; }\n"), system=None)
+        self.assertIsNone(system_mod.find_system(self.folder))
+
+    def test_a_system_the_model_does_not_define_does_not_count(self):
+        _subject_project(self.folder, system="Chiller")
+        self.assertIsNone(system_mod.find_system(self.folder))
+
+    def test_each_way_asks_and_writes_nothing_when_the_system_is_unknown(self):
+        _subject_project(self.folder, system=None)
+        before = _folder_texts(self.folder)
+        with self.assertRaises(use_case_mod.SystemUnknown) as caught:
+            _by_editor(self.folder)
+        self.assertEqual(caught.exception.choices, ["Filter", "HeatPump", "Nurse"])
+        asked = _by_button(self.folder)
+        self.assertFalse(asked["ok"])
+        self.assertEqual(asked["ask"], "system")
+        self.assertEqual(asked["choices"], ["Filter", "HeatPump", "Nurse"])
+        said = _by_chat(self.folder)
+        self.assertTrue(said.startswith("Not written. Ask the user"), said)
+        self.assertIn("Which element is the system?", said)
+        self.assertIn("HeatPump", said)
+        self.assertIn("Do not choose the system yourself", said)
+        self.assertEqual(_folder_texts(self.folder), before)
+
+    def test_each_way_uses_the_answer(self):
+        for way in (_by_editor, _by_button, _by_chat):
+            with self.subTest(way=way.__name__), tempfile.TemporaryDirectory() as tmp:
+                folder = _subject_project(tmp, system=None)
+                way(folder, system="heat pump")
+                self.assertIn("subject heatPump : HeatPump;", _case_text(folder)[0])
+                # the subject is in the model now, so the next one does not ask
+                self.assertEqual(system_mod.find_system(folder), "HeatPump")
+
+    def test_an_answer_that_is_not_in_the_model_is_added(self):
+        _subject_project(self.folder, system=None)
+        _by_chat(self.folder, system="Cooling unit")
+        case, text = _case_text(self.folder)
+        self.assertIn("subject coolingUnit : CoolingUnit;", case)
+        self.assertEqual(text.count("part def CoolingUnit;"), 1)
+        self.assertEqual(app_mod.load_folder(self.folder)[0]["warnings"], [])
+
+    def test_an_answer_that_contradicts_the_model_is_refused(self):
+        _subject_project(self.folder)
+        before = _folder_texts(self.folder)
+        with self.assertRaises(use_case_mod.ActivityEditError) as caught:
+            _by_editor(self.folder, system="Filter")
+        self.assertIn("The system of this model is HeatPump, not Filter",
+                      str(caught.exception))
+        self.assertEqual(_folder_texts(self.folder), before)
+
+    def test_a_reserved_word_as_the_system_gets_another_role(self):
+        _subject_project(self.folder, system="Filter")
+        _by_chat(self.folder)
+        self.assertIn("subject systemOfInterest : Filter;", _case_text(self.folder)[0])
+
+    # ------------------------------------------------ a use case that is there
+
+    OLD = SUBJECT_CONTEXT.replace("    part def Filter;\n", """    part def Filter;
+    use case def DeliverCooling {
+        doc /* Cools. */
+        actor nurse : Nurse {
+            perform start1;
+        }
+        action start1;
+        first start then start1;
+        first start1 then done;
+    }
+    use case def Untouched {
+        actor nurse : Nurse;
+    }
+""")
+
+    def test_an_edit_adds_the_missing_subject(self):
+        _subject_project(self.folder, self.OLD)
+        activity_edit_mod.apply_edit(self.folder, {
+            "op": "add-action", "owner": "DeliverCooling", "name": "Cool",
+            "lane": "HeatPump", "after": "start1", "splice": True})
+        heads, _text = self._statements()
+        parameters = [h for h in heads if h.split()[0] in ("subject", "actor")]
+        self.assertEqual(parameters,
+                         ["subject heatPump : HeatPump", "actor nurse : Nurse"])
+
+    def test_connect_actor_adds_the_missing_subject(self):
+        _subject_project(self.folder, self.OLD)
+        data = model_edit_mod.apply_edit(self.folder, {
+            "action": "link_actor", "stakeholder": "Filter",
+            "useCase": "DeliverCooling"})
+        self.assertTrue(data["ok"], data)
+        heads, _text = self._statements()
+        self.assertEqual(
+            next(h for h in heads if h.split()[0] in ("subject", "actor")),
+            "subject heatPump : HeatPump")
+
+    def test_a_use_case_nobody_edits_stays_as_it_is(self):
+        _subject_project(self.folder, self.OLD)
+        before = _case_text(self.folder, "Untouched")[0]
+        activity_edit_mod.apply_edit(self.folder, {
+            "op": "add-action", "owner": "DeliverCooling", "name": "Cool",
+            "lane": "Nurse", "after": "start1", "splice": True})
+        self.assertEqual(_case_text(self.folder, "Untouched")[0], before)
+        self.assertNotIn("subject", before)
+
+    def test_an_actor_that_is_the_system_becomes_the_subject(self):
+        _subject_project(self.folder, self.OLD.replace(
+            "        action start1;\n",
+            "        actor pump : HeatPump {\n            perform cool;\n        }\n"
+            "        action start1;\n        action cool;\n").replace(
+            "first start1 then done;",
+            "first start1 then cool;\n        first cool then done;"))
+        activity_edit_mod.apply_edit(self.folder, {
+            "op": "rename", "owner": "DeliverCooling", "name": "start1",
+            "newName": "Switch on"})
+        case, _text = _case_text(self.folder)
+        self.assertRegex(case, r"subject pump : HeatPump \{\s*perform cool;")
+        self.assertNotRegex(case, r"actor pump")
+        self.assertLess(case.index("subject pump"), case.index("actor nurse"))
+        model, _paths = app_mod.load_folder(self.folder)
+        steps = {lane["action"] for lane in model["activities"][0]["lanes"]}
+        self.assertIn("cool", steps)
+
+    def test_an_edit_of_an_old_use_case_asks_before_it_writes(self):
+        _subject_project(self.folder, self.OLD, system=None)
+        before = _folder_texts(self.folder)
+        with self.assertRaises(use_case_mod.SystemUnknown):
+            activity_edit_mod.apply_edit(self.folder, {
+                "op": "add-action", "owner": "DeliverCooling", "name": "Cool",
+                "lane": "Nurse", "after": "start1", "splice": True})
+        data = model_edit_mod.apply_edit(self.folder, {
+            "action": "link_actor", "stakeholder": "Filter",
+            "useCase": "DeliverCooling"})
+        self.assertEqual(data.get("ask"), "system")
+        self.assertEqual(_folder_texts(self.folder), before)
+
+    def test_a_subject_that_is_there_stays(self):
+        _subject_project(self.folder, self.OLD.replace(
+            "        actor nurse : Nurse {\n",
+            "        subject theUnit : HeatPump;\n        actor nurse : Nurse {\n", 1))
+        activity_edit_mod.apply_edit(self.folder, {
+            "op": "add-action", "owner": "DeliverCooling", "name": "Cool",
+            "lane": "the system", "after": "start1", "splice": True})
+        case, _text = _case_text(self.folder)
+        self.assertEqual(case.count("subject"), 1)
+        self.assertRegex(case, r"subject theUnit : HeatPump \{\s*perform Cool;")
+
+    # ------------------------------------------------ names
+
+    def test_names_typed_as_words_follow_the_rules(self):
+        _subject_project(self.folder)
+        activity_edit_mod.apply_edit(self.folder, {
+            "op": "add-activity", "name": "Deliver cooling", "actors": ["scrub nurse"]})
+        case, text = _case_text(self.folder)
+        self.assertIn("actor scrubNurse : ScrubNurse;", case)
+        self.assertIn("part def ScrubNurse;", text)
+        self.assertEqual(app_mod.load_folder(self.folder)[0]["warnings"], [])
+
+    def test_an_actor_named_with_a_reserved_word_gets_another_role(self):
+        _subject_project(self.folder)
+        activity_edit_mod.apply_edit(self.folder, {
+            "op": "add-activity", "name": "DeliverCooling", "actors": ["Filter"]})
+        case, _text = _case_text(self.folder)
+        self.assertNotIn("actor filter ", case)
+        self.assertRegex(case, r"actor \w+ : Filter;")
+        self.assertEqual(app_mod.load_folder(self.folder)[0]["warnings"], [])
+
+    # ------------------------------------------------ the page's requests
+
+    def test_the_page_gets_the_question_and_sends_the_answer(self):
+        with ServerFixture(text=SUBJECT_CONTEXT) as srv:
+            for path, body in (
+                    ("/api/activity", {"op": "add-activity", "name": "FirstCase",
+                                       "actors": ["Nurse"]}),
+                    ("/api/model/edit", {"action": "add_use_case", "name": "FirstCase",
+                                         "description": "One."})):
+                with self.subTest(path=path):
+                    before = srv.model_path.read_text(encoding="utf-8")
+                    with self.assertRaises(urllib.error.HTTPError) as caught:
+                        srv.post(path, body)
+                    self.assertEqual(caught.exception.code, 400)
+                    data = json.loads(caught.exception.read())
+                    self.assertEqual(data["ask"], "system")
+                    self.assertEqual(data["choices"], ["Filter", "HeatPump", "Nurse"])
+                    self.assertEqual(srv.model_path.read_text(encoding="utf-8"), before)
+                    self.assertFalse(any(
+                        "FirstCase" in p.read_text(encoding="utf-8")
+                        for p in srv.folder.glob("*.sysml")))
+            srv.post("/api/activity", {"op": "add-activity", "name": "FirstCase",
+                                       "actors": ["Nurse"], "system": "HeatPump"})
+            self.assertIn("subject heatPump : HeatPump;",
+                          _case_text(srv.folder, "FirstCase")[0])
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class UseCaseSubjectDomTests(unittest.TestCase):
+    """Spec 0118: the page asks which element is the system."""
+
+    STUBS = (
+        "const asked = [], sent = [];"
+        "const shownName = n => n;"
+        "function formModal(title, fields, send) { asked.push({title, fields}); "
+        "  window.answer = send; }\n")
+
+    def _ask(self):
+        return viewer_js("function askSystem(", "// The selected stakeholder or use case")
+
+    def test_the_dialog_offers_the_parts_and_another_name(self):
+        result = run_js(
+            self.STUBS + self._ask()
+            + "askSystem(['HeatPump', 'Filter'], s => sent.push(s));"
+              "answer({system: 'HeatPump', name: ''});"
+              "answer({system: '+other', name: 'Chiller'});"
+              "askSystem([], s => sent.push(s));"
+              "answer({system: '+other', name: 'Cooler'});",
+            "{asked, sent}")
+        first = result["asked"][0]
+        self.assertEqual(first["title"], "Which element is the system?")
+        self.assertEqual([o["value"] for o in first["fields"][0]["options"]],
+                         ["", "HeatPump", "Filter", "+other"])
+        self.assertEqual(first["fields"][0]["value"], "")  # nothing chosen for them
+        self.assertEqual([o["value"] for o in result["asked"][1]["fields"][0]["options"]],
+                         ["+other"])
+        self.assertEqual(result["sent"], ["HeatPump", "Chiller", "Cooler"])
+
+    def test_both_edits_of_the_page_ask_and_send_the_same_edit_again(self):
+        page = VIEWER_HTML.read_text(encoding="utf-8")
+        self.assertIn("askSystem(data.choices, system => activityEdit({ ...body, system }));",
+                      page)
+        self.assertIn("askSystem(err.systemChoices, system => "
+                      "commitModelEdit({ ...body, system }));", page)
+
+
+class ReferenceParserUseCaseTests(unittest.TestCase):
+    """REQ-ACT-012: the reference parser accepts a use case from each way.
+
+    Skipped when the conda env with the parser is not installed. The three
+    models are sent in one run, because the kernel starts slowly.
+    """
+
+    def test_the_reference_parser_accepts_a_use_case_from_each_way(self):
+        from system_explorer import background_check
+        setting = os.environ.pop(background_check.ENV_PYTHON, None)
+        try:
+            python = background_check.find_python()
+        finally:
+            if setting is not None:
+                os.environ[background_check.ENV_PYTHON] = setting
+        if not python:
+            self.skipTest("the reference parser is not installed "
+                          "(conda env 'sysml', see docs/validation.md)")
+        sources = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            for way in (_by_editor, _by_button, _by_chat):
+                library = projects_mod.ProjectLibrary(Path(tmp) / way.__name__)
+                folder = library.create_empty(name="Heat Pump")["dir"]
+                # the packages of the three projects are in one run
+                label = way.__name__.replace("_by_", "").capitalize()
+                context = folder / "ProjectContext.sysml"
+                text = context.read_text(encoding="utf-8")
+                at = text.rindex("}")
+                context.write_text(text[:at] + "    part def Nurse;\n" + text[at:],
+                                   encoding="utf-8")
+                way(folder)
+                case, _text = _case_text(folder)
+                self.assertIn("subject heatPump : HeatPump;", case)
+                packages = set()
+                texts = {p.name: p.read_text(encoding="utf-8")
+                         for p in folder.glob("*.sysml")}
+                for text in texts.values():
+                    packages.update(re.findall(r"(?m)^package (\w+)", text))
+                for name, text in texts.items():
+                    for package in packages:
+                        text = re.sub(rf"(?<=package ){package}(?= )|"
+                                      rf"(?<=import ){package}(?=::)",
+                                      label + package, text)
+                    sources[f"{label}_{name}"] = text.encode("utf-8")
+        self.assertEqual(sum(b"use case def DeliverCooling" in t
+                             for t in sources.values()), 3)
+        result = background_check.run_check(python, sources)
+        if result["state"] == "not-checked":
+            self.skipTest(result["reason"])
+        self.assertEqual(result["problems"], [])
+        self.assertEqual(result["state"], "passed")
+
+
+# ---------------------------------------------------------------- spec 0119
+
+# Each kind of body the parser reads, with {S} where a statement goes.
+_BODIES = {
+    "package": "{S}",
+    "library package": "library package X {{ {S} }}",
+    "part def": "part def X {{ {S} }}",
+    "item def": "item def X {{ {S} }}",
+    "port def": "port def X {{ {S} }}",
+    "action def": "action def X {{ {S} }}",
+    "requirement def": "requirement def X {{ subject s0 : A; {S} }}",
+    "verification def": "verification def X {{ subject s0 : A; {S} }}",
+    "objective": "verification def X {{ subject s0 : A; "
+                 "objective {{ verify Need2; {S} }} }}",
+    "use case def": "use case def X {{ subject s0 : A; {S} }}",
+    "use case": "use case X {{ subject s0 : A; {S} }}",
+    "part": "part x : A {{ {S} }}",
+    "ref part": "part def X {{ ref part a0 : A {{ {S} }} }}",
+    "nested part": "part def X {{ part x : A {{ {S} }} }}",
+    "requirement": "requirement X : Rq {{ subject s0 : A; {S} }}",
+    "item": "item x : I {{ {S} }}",
+    "port": "port x : P {{ {S} }}",
+    "attribute": "part def X {{ attribute a0 : Real {{ {S} }} }}",
+    "action": "action x {{ {S} }}",
+    "step": "use case def X {{ subject s0 : A; action x {{ {S} }} }}",
+    "sub-activity": "use case def X {{ subject s0 : A; "
+                    "action x {{ action y0; first start then y0; {S} }} }}",
+    "perform action": "part def X {{ perform action go {{ action y0; "
+                      "first start then y0; {S} }} }}",
+    "actor": "use case def X {{ subject s0 : A; action y0; "
+             "actor u0 : User {{ {S} }} }}",
+    "state machine": "part def X {{ state sm {{ state Q0 {{ }} {S} }} }}",
+    "state": "part def X {{ state sm {{ state Q0 {{ {S} }} }} }}",
+    "connection": "part def X {{ part a0 : A; part b0 : A; "
+                  "connection c0 connect a0 to b0 {{ {S} }} }}",
+    "satisfy": "part def X {{ satisfy Need1 {{ {S} }} }}",
+}
+# Each kind of statement the parser has a pattern for, and some it has none for.
+_STATEMENTS = """
+    part p1 : A;
+    part p1;
+    part p1 : A { }
+    part p1 : A [2];
+    ref part p1 : A;
+    requirement R3 : Rq;
+    item i1 : I;
+    action a1;
+    action a1 : AD;
+    port q1 : P;
+    attribute at1 : Real;
+    attribute at1 : Real = 5;
+    in x : Real;
+    inout attribute x : Real;
+    actor u : User;
+    subject s9 : A;
+    stakeholder u : User;
+    satisfy Need1;
+    satisfy requirement : Rq;
+    verify Need1;
+    objective { verify Need1; }
+    part c1 : A; part c2 : A; connect c1 to c2;
+    part c1 : A; part c2 : A; connection k connect c1 to c2;
+    perform action go1 { action a1; }
+    action a1; perform a1;
+    action a1; actor l1 : User { perform a1; }
+    action a1; ref part l1 : User { perform a1; }
+    action a1; action a2; first a1 then a2;
+    action a1; then done;
+    action a1; action a2; decide d; if g then a1; else a2;
+    action a1; fork f; first f then a1;
+    action a1 { out item x; } action a2 { in item x; } flow a1.x to a2.x;
+    state s1 { state S1 { entry action e1; } state S2 { } transition S1 accept ev then S2; }
+    state S1 { } state S2 { } transition S1 accept ev then S2;
+    state S1;
+    entry action e1;
+    part def D1;
+    abstract part def D1;
+    requirement def D1;
+    use case def U1 { subject s1 : A; }
+    use case U1 { subject s1 : A; }
+    verification def V1 { subject s1 : A; objective { verify Need1; } }
+    package K1 { part def D1; }
+    enum def E1 { enum a; }
+    constraint def C1;
+    calc def C1;
+    interface def I1;
+    allocate p1 to p2;
+    #derivation dependency from Need1 to Need2;
+    #derivation connection { end #original ::> Need1; end #derive ::> Need2; }
+    #refinement dependency from Need1 to Need2;
+    #trace dependency from Need1 to Need2;
+    end #original ::> Need1;
+    @Rationale about Need1 { text = "x"; }
+""".strip().splitlines()
+_PRELUDE = (
+    "part def A; part def User; item def I; port def P; action def AD;\n"
+    "requirement def Rq; requirement <'R-1'> Need1 : Rq; "
+    "requirement <'R-2'> Need2 : Rq;\n")
+
+
+class SkippedStatementTests(unittest.TestCase):
+    """Spec 0119 (REQ-VAL-006): what the views leave out is in a list."""
+
+    def skipped(self, text, name="Model.sysml"):
+        return app_mod.parse_models([text], [name])["skipped"]
+
+    def test_a_skipped_statement_has_its_file_line_and_first_word(self):
+        self.assertEqual(self.skipped(
+            "package P {\n"
+            "    part def Pump;\n"
+            "    constraint def MassLimit {\n"
+            "        attribute mass;\n"
+            "    }\n"
+            "    calc def Total;\n"
+            "}\n"), [
+            {"file": "Model.sysml", "line": 3, "word": "constraint",
+             "text": "constraint def MassLimit"},
+            {"file": "Model.sysml", "line": 6, "word": "calc",
+             "text": "calc def Total"},
+        ])
+
+    def test_each_file_has_its_own_statements(self):
+        model = app_mod.parse_models(
+            ["package P {\n    calc def A1;\n}\n",
+             "package Q {\n\n    calc def B1;\n}\n"], ["P.sysml", "Q.sysml"])
+        self.assertEqual([(s["file"], s["line"]) for s in model["skipped"]],
+                         [("P.sysml", 2), ("Q.sysml", 3)])
+
+    def test_a_skipped_statement_is_no_warning(self):
+        model = app_mod.parse_models(
+            ["package P {\n    calc def Total;\n}\n"], ["P.sysml"])
+        self.assertEqual(model["warnings"], [])
+        self.assertEqual(len(model["skipped"]), 1)
+
+    def test_a_statement_the_parser_does_not_know_is_in_both_lists(self):
+        model = app_mod.parse_models(
+            ["package P {\n    atribute def Mass;\n}\n"], ["P.sysml"])
+        self.assertEqual([s["word"] for s in model["skipped"]], ["atribute"])
+        self.assertEqual(len(model["warnings"]), 1)
+        self.assertIn("atribute", model["warnings"][0])
+
+    def test_a_quoted_name_with_a_space_is_reported(self):
+        # BUG-059: such an element is not drawn. It no longer goes unseen.
+        model = app_mod.parse_models(
+            ["package P {\n    part def 'Hub motor';\n}\n"], ["P.sysml"])
+        self.assertEqual(model["nodes"], [])
+        self.assertEqual([(s["line"], s["text"]) for s in model["skipped"]],
+                         [(2, "part def 'Hub motor'")])
+        self.assertEqual(len([w for w in model["warnings"]
+                              if "breaks a naming rule" in w]), 1)
+
+    def test_a_short_id_without_quotes_is_drawn(self):
+        # BUG-063: `<L1>` is standard, and the element disappeared.
+        model = app_mod.parse_models(
+            ["package P {\n    part def Lamp;\n    part <L1> lamp : Lamp;\n"
+             "    requirement <R1> Bright;\n    part def Pump { satisfy R1; }\n}\n"],
+            ["P.sysml"])
+        self.assertEqual(model["skipped"], [])
+        self.assertEqual(model["warnings"], [])
+        self.assertEqual(node(model, "lamp")["kind"], "part")
+        self.assertEqual(len(edges_of(model, "satisfy")), 1)
+
+    def test_a_model_the_views_show_has_an_empty_list(self):
+        for text in (SAMPLE, ACTIVITY_SAMPLE):
+            self.assertEqual(self.skipped(text), [])
+
+    def test_what_is_text_or_drawn_elsewhere_is_not_reported(self):
+        self.assertEqual(self.skipped("""
+package P {
+    private import ScalarValues::*;
+    // a note
+    /* another note */
+    comment /* a comment */
+    doc /* the package */
+    part def Pump {
+        doc /* moves the fluid */
+    }
+    part def Nurse;
+    requirement Quiet { subject pump : Pump; }
+    verification def QuietTest {
+        subject pump : Pump;
+        objective { verify Quiet; }
+    }
+    use case def Deliver {
+        subject pump : Pump { perform run; }
+        actor nurse : Nurse { perform look; }
+        attribute stable : Boolean;
+        action run;
+        action look;
+        decide check;
+        first start then run;
+        first run then check;
+        if stable then look;
+        else run;
+        first look then done;
+    }
+}
+"""), [])
+
+    def test_a_metadata_definition_of_the_team_counts(self):
+        # The records of the Activity tools do not; the team's own do.
+        own = self.skipped("package P {\n    metadata def Reviewed;\n}\n")
+        self.assertEqual([s["text"] for s in own], ["metadata def Reviewed"])
+        self.assertEqual(self.skipped(
+            "package P {\n    metadata def StageScenario;\n}\n"), [])
+
+    def test_flows_and_pins_and_an_idle_lane_count(self):
+        found = self.skipped("""package P {
+    part def Pump;
+    part def Nurse;
+    item def Fluid;
+    use case def Deliver {
+        subject pump : Pump { perform run; perform stop; }
+        ref part nurse : Nurse;
+        action run { out item fluid : Fluid; }
+        action stop { in item fluid : Fluid; }
+        first start then run;
+        flow run.fluid to stop.fluid;
+        first run then stop;
+        first stop then done;
+    }
+}
+""")
+        words = [s["word"] for s in found]
+        for word in ("ref", "out", "in", "flow"):
+            self.assertIn(word, words)
+        self.assertNotIn("first", words)
+
+    def test_every_statement_is_read_or_reported(self):
+        """Each statement in each body changes the model or is in a list."""
+        def parse(body, statement):
+            return app_mod.parse_models([
+                "package V {\n" + _PRELUDE + _BODIES[body].format(S=statement) + "\n}"],
+                ["V.sysml"])
+
+        lost = []
+        for body in _BODIES:
+            base = parse(body, "")
+            for statement in _STATEMENTS:
+                if parse(body, statement.strip()) == base:
+                    lost.append(f"{body}: {statement.strip()}")
+        self.assertEqual(lost, [])
+
+    def test_the_bundled_models_have_no_skipped_statement(self):
+        root = Path(__file__).resolve().parents[1]
+        model, _paths = app_mod.load_folder(root / "methodology" / "example")
+        self.assertEqual(model["skipped"], [])
+
+    def test_check_prints_the_list_and_still_passes(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "P.sysml").write_text(
+                "package P {\n    part def Pump;\n    calc def Total;\n}\n",
+                encoding="utf-8")
+            out = subprocess.run(
+                [sys.executable, "-m", "system_explorer", d, "--check"],
+                capture_output=True, text=True, timeout=60,
+                env=dict(os.environ, PYTHONPATH=str(SRC)))
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("not shown: P.sysml: line 3: calc def Total", out.stdout)
+        self.assertIn("1 statement(s) of the model are not shown in the views", out.stdout)
+
+    def test_the_assistant_is_not_told(self):
+        from types import SimpleNamespace
+        from assistant.tools import run_tool
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "P.sysml").write_text(
+                "package P {\n    calc def Total;\n}\n", encoding="utf-8")
+            out = run_tool("add_model_element",
+                           {"element_type": "part", "name": "Valve"},
+                           SimpleNamespace(model_folder=Path(tmp)))
+        self.assertNotIn("calc", out)
+        self.assertNotIn("not shown", out)
+
+    def test_the_model_request_carries_the_list(self):
+        with ServerFixture(text="package P {\n    calc def Total;\n}\n") as srv:
+            self.assertEqual(json.loads(srv.get("/api/model"))["skipped"], [
+                {"file": "model.sysml", "line": 2, "word": "calc",
+                 "text": "calc def Total"}])
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class SkippedStatementDomTests(unittest.TestCase):
+    """Spec 0119: the header says how many statements no view shows."""
+
+    TEXT = ("package P {\n    part def Pump;\n    calc def Total;\n"
+            "    constraint def Limit;\n}\n")
+
+    def _button(self, dom):
+        return re.search(r'<button id="skippedBtn"[^>]*>[^<]*</button>', dom).group(0)
+
+    def test_the_number_and_the_list_are_there_with_a_view_open(self):
+        with ServerFixture(text=self.TEXT) as srv:
+            dom = dump_dom(srv.url + "/?view=default")
+        self.assertIn("2 not shown", self._button(dom))
+        self.assertNotIn("hidden", self._button(dom))
+        listed = re.search(r'<div id="skippedList"[^>]*>(.*?)<div id="emptyHint"',
+                           dom, re.S).group(1)
+        self.assertIn("2 statements of the model are not shown in the views.", listed)
+        self.assertIn("model.sysml (2)", listed)
+        self.assertIn("line 3: calc (calc def Total)", listed)
+        self.assertIn("line 4: constraint (constraint def Limit)", listed)
+
+    def test_nothing_covers_an_open_list(self):
+        # The edit bar of a view stood on the list, and the chat cut its lines.
+        script = """<script>setTimeout(() => {
+            const seen = id => {
+              const box = document.getElementById(id);
+              const r = box.getBoundingClientRect();
+              return [0.05, 0.25, 0.5, 0.75, 0.95].every(x => box.contains(
+                document.elementFromPoint(r.left + r.width * x, r.top + 10)));
+            };
+            const bar = document.getElementById("contextBar").getBoundingClientRect();
+            document.getElementById("skippedBtn").click();
+            const skipped = seen("skippedList");
+            document.getElementById("warnBtn").click();
+            document.body.dataset.probe = [bar.width > 0,
+              document.body.classList.contains("assistant-open"),
+              skipped, seen("warnings")].join(" ");
+        }, 1500);</script></body>"""
+        from unittest.mock import patch
+        page = app_mod.VIEWER.read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            viewer = Path(tmp) / "viewer.html"
+            viewer.write_text(page.replace("</body>", script), encoding="utf-8")
+            views = {"context": {"name": "Context", "elements": ["P::hub"], "nodes": {},
+                                 "hiddenEdges": [], "view": None, "options": {}}}
+            text = self.TEXT.replace("part def Pump;", "part def hub;")
+            with patch.object(app_mod, "VIEWER", viewer), \
+                    ServerFixture(text=text, views=views) as srv:
+                dom = dump_dom(srv.url + "/?view=context")
+        self.assertIn('data-probe="true true true true"', dom)
+
+    def test_the_number_is_on_the_overview(self):
+        with ServerFixture(text=self.TEXT) as srv:
+            dom = dump_dom(srv.url)
+        self.assertIn("2 not shown", self._button(dom))
+
+    def test_a_model_the_views_show_has_no_number(self):
+        with ServerFixture() as srv:
+            dom = dump_dom(srv.url)
+        self.assertIn("hidden", self._button(dom))
+        self.assertNotIn("not shown", self._button(dom))
+
+    def test_a_click_opens_the_list_and_closes_the_warnings(self):
+        shown = run_js(
+            "for (const id of ['warnings', 'officialList', 'skippedList']) {"
+            " const d = document.createElement('div'); d.id = id; "
+            " d.style.display = 'none'; document.body.appendChild(d); }\n"
+            + viewer_js("const BANNERS", "// The tree panel, the legend")
+            + "const steps = [];"
+              "const look = () => steps.push(BANNERS.filter("
+              " id => document.getElementById(id).style.display === 'block'));"
+              "toggleBanner('warnings'); look(); toggleBanner('skippedList'); look();"
+              "toggleBanner('skippedList'); look();",
+            "steps")
+        self.assertEqual(shown, [["warnings"], ["skippedList"], []])
+
+
+# ---------------------------------------------------------------- spec 0120
+
+class DialectSpellingTests(unittest.TestCase):
+    """Spec 0120 (REQ-VAL-013): a warning for each spelling the reference
+    parser rejects and the explorer reads."""
+
+    MODEL = (
+        "package M {{\n"
+        "    part def A; part def User; item def I; port def P;\n"
+        "    requirement def Rq;\n"
+        "    requirement <'R-1'> Need1 : Rq;\n"
+        "    requirement <'R-2'> Need2 : Rq;\n"
+        "    {S}\n"
+        "}}\n")
+
+    def dialect(self, statement):
+        model = app_mod.parse_models([self.MODEL.format(S=statement)], ["M.sysml"])
+        return model, [w for w in model["warnings"] if app_mod.DIALECT_MARK in w]
+
+    def one(self, statement, *advice):
+        model, found = self.dialect(statement)
+        self.assertEqual(len(found), 1, (statement, found))
+        self.assertTrue(found[0].startswith("M.sysml: line 6: "), found[0])
+        for text in advice:
+            self.assertIn(text, found[0])
+        return model
+
+    def test_the_model_around_the_statements_has_no_warning(self):
+        self.assertEqual(self.dialect("")[0]["warnings"], [])
+
+    def test_an_unquoted_hyphen_in_each_reference(self):
+        for kind, statement, advice in (
+                ("satisfy", "part def X { satisfy R-1; }", "satisfy 'R-1';"),
+                ("satisfy", "part def X { satisfy M::R-1; }", "satisfy M::'R-1';"),
+                ("verify", "verification def X { subject a : A; "
+                           "objective { verify R-1; } }", "verify 'R-1';"),
+                ("derive", "#derivation dependency from R-2 to Need1;",
+                 "from 'R-2' to Need1;"),
+                ("derive", "#derivation dependency from Need2 to R-1;",
+                 "from Need2 to 'R-1';"),
+                ("derive", "#derivation dependency from M::R-2 to 'R-1';",
+                 "from M::'R-2' to 'R-1';"),
+                ("derive", "#derivation connection { end #original ::> R-1; "
+                           "end #derive ::> Need2; }", "'R-1';"),
+                ("derive", "#derivation connection { end #original ::> Need1; "
+                           "end #derive ::> R-2; }", "'R-2';"),
+                ("refine", "#refinement dependency from R-2 to Need1;", "'R-2'"),
+                ("refine", "#refinement dependency from Need2 to R-1;", "'R-1'"),
+                ("trace", "#trace dependency from R-2 to Need1;", "'R-2'"),
+                ("trace", "#trace dependency from Need2 to R-1;", "'R-1'")):
+            with self.subTest(statement=statement):
+                model = self.one(statement, advice, "a name with a hyphen must be quoted")
+                self.assertEqual(len(edges_of(model, kind)), 1)  # it still draws
+
+    def test_both_ends_with_a_hyphen_are_one_warning(self):
+        self.one("#derivation dependency from R-2 to R-1;", "from 'R-2' to 'R-1';")
+
+    def test_the_quoted_references_give_no_warning(self):
+        for statement in (
+                "part def X { satisfy 'R-1'; }",
+                "part def X { satisfy M::'R-1'; }",
+                "verification def X { subject a : A; objective { verify 'R-1'; } }",
+                "#derivation dependency from 'R-2' to 'R-1';",
+                "#derivation connection { end #original ::> 'R-1'; "
+                "end #derive ::> 'R-2'; }",
+                "#refinement dependency from 'R-2' to 'R-1';",
+                "#trace dependency from 'R-2' to 'R-1';"):
+            with self.subTest(statement=statement):
+                model, found = self.dialect(statement)
+                self.assertEqual(found, [])
+                self.assertEqual(model["skipped"], [])
+
+    def test_a_hyphen_that_is_a_minus_gives_no_warning(self):
+        for statement in ("part def X { attribute n : Real = 5 - 3; }",
+                          "part def X { attribute n : Real = -2; }",
+                          "part def X { doc /* satisfy R-1; */ }",
+                          "part def X { attribute t = \"satisfy R-1;\"; }"):
+            with self.subTest(statement=statement):
+                self.assertEqual(self.dialect(statement)[1], [])
+
+    def test_each_other_spelling_warns_with_the_standard_one(self):
+        for statement, *advice in (
+                ("actor def X;", "part def X", "actor x : X;"),
+                ("part def X { part filter : A; }", "part 'filter' : A;",
+                 "reserved word"),
+                ("part def X { part 2nd : A; }", "'2nd'", "starts with a digit"),
+                ("part def X { part größe : A; }", "'größe'", "letter outside A to Z"),
+                ("part def X { verify Need1; }", "objective { verify Need1; }"),
+                ("verification def X { subject a : A; "
+                 "objective { verify Need1 by test; } }", "\"verify Need1;\""),
+                ("part def X { satisfy Rq; }", "satisfy requirement : Rq;"),
+                ("action def X { actor u : User; }", "ref part u : User;"),
+                ("action def X { actor u : User { perform s; } action s; "
+                 "first start then s; }", "only a use case or a requirement has an actor"),
+                ("part def X { stakeholder u : User; }", "in the requirement"),
+                ("use case def X { actor u : User; }", "with no subject",
+                 "subject system : <System>;"),
+                ("use case def X { actor u : User; subject a : A; }",
+                 "Write the subject before it"),
+                ("use case def X { subject a : A; subject b : A; }",
+                 "Remove it", "one subject"),
+                ("part def X { part a : A; part b : A; connection c : a to b; }",
+                 "connection c connect a to b;"),
+                ("use case def X { subject a : A { perform s; } action s; decide d; "
+                 "first start then s; first s then d; first s then done; "
+                 "if g then s; }", "right after the 'decide'"),
+                ("use case def X { subject a : A { perform s; } action s; "
+                 "first start then s; decide d; if battery low then s; }",
+                 "if batteryLow then", "attribute batteryLow : Boolean;"),
+                ("part def X { attribute m = 120 mm; }", "120 [mm]"),
+                ("part def X { attribute m = very light; }", "\"very light\""),
+                ("use case def X { subject a : A { perform s; } action s; "
+                 "first start then s; fork; first s then fork; }",
+                 "Give the fork a name"),
+                ("use case def X { subject a : A { perform s; perform t; } "
+                 "action s; action t; first start then s; flow s to t; }",
+                 "flow s.item to t.item;"),
+                ("part def X { part :>> <'x'> y; }", "part <'x'> :>> y;"),
+                ("import Other::*;", "private import Other::*;"),
+                ("part def X { part a : A };", "ends with a semicolon"),
+                ("part def X { part a : A; };", "Remove it"),
+                ("port def X { part a : A; }", "ref part a : A;"),
+                ("part def X :> A, ;", "a list ends without a comma")):
+            with self.subTest(statement=statement):
+                _model, found = self.dialect(statement)
+                self.assertTrue(found, statement)
+                for text in advice:
+                    self.assertTrue(any(text in w for w in found), (text, found))
+                for warning in found:
+                    self.assertTrue(warning.startswith("M.sysml: line 6: "), warning)
+
+    def test_the_standard_spelling_of_each_gives_no_warning(self):
+        for statement in (
+                "part def X { part 'filter' : A; }",
+                "part def X { part '2nd' : A; }",
+                "part def X { part 'größe' : A; }",
+                "part def X { satisfy requirement : Rq; }",
+                "part def X { ref part u : User; }",
+                "requirement def X { subject a : A; stakeholder u : User; }",
+                "use case def X { subject a : A; actor u : User; }",
+                "part def X { part a : A; part b : A; connection c connect a to b; }",
+                "use case def X { subject a : A { perform s; } action s; "
+                "attribute g : Boolean; first start then s; decide d; "
+                "if g then s; else done; }",
+                "part def X { attribute m = 120 [mm]; }",
+                "part def X { attribute m = \"very light\"; }",
+                "part def X { part <'x'> :>> y; }",
+                "private import Other::*;",
+                "public import Other::*;",
+                "port def X { ref part a : A; attribute v : Real; in item i : I; }"):
+            with self.subTest(statement=statement):
+                self.assertEqual(self.dialect(statement)[1], [])
+
+    def test_a_dialect_warning_makes_the_check_fail(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "M.sysml").write_text(
+                self.MODEL.format(S="#derivation dependency from R-2 to Need1;"),
+                encoding="utf-8")
+            out = subprocess.run(
+                [sys.executable, "-m", "system_explorer", d, "--check"],
+                capture_output=True, text=True, timeout=60,
+                env=dict(os.environ, PYTHONPATH=str(SRC)))
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("M.sysml: line 6:", out.stdout)
+
+
+# ---------------------------------------------------------------- spec 0121
+
+from system_explorer import names as names_mod  # noqa: E402
+
+
+class NameCheckTests(unittest.TestCase):
+    """Spec 0121 (REQ-VAL-007): every name in the model follows the rules."""
+
+    def found(self, *texts):
+        files = [f"F{n}.sysml" for n, _t in enumerate(texts)]
+        model = app_mod.parse_models(list(texts), files)
+        return [w for w in model["warnings"] if names_mod.NAME_MARK in w]
+
+    def inside(self, statement):
+        return self.found("package P {\n    " + statement + "\n}\n")
+
+    def test_each_rule_gives_the_file_the_line_the_rule_and_a_name(self):
+        for statement, name, rule, suggestion in (
+                ("part def hub_motor;", "hub_motor",
+                 "a definition is UpperCamelCase", "HubMotor"),
+                ("requirement def quiet;", "quiet",
+                 "a definition is UpperCamelCase", "Quiet"),
+                ("port def USB_port;", "USB_port",
+                 "a definition is UpperCamelCase", "USBPort"),
+                ("use case def deliver;", "deliver",
+                 "a definition is UpperCamelCase", "Deliver"),
+                ("use case deliverCooling;", "deliverCooling",
+                 "a use case is UpperCamelCase", "DeliverCooling"),
+                ("requirement <'R-1'> max_noise;", "max_noise",
+                 "a requirement is UpperCamelCase", "MaxNoise"),
+                ("part def 'Hub motor';", "Hub motor",
+                 "a name contains no spaces", "HubMotor"),
+                ("part 'hub motor';", "hub motor",
+                 "a name contains no spaces", "hubMotor"),
+                ("attribute 'max speed';", "max speed",
+                 "a name contains no spaces", "maxSpeed"),
+                ("part MainPump;", "MainPump",
+                 "a part usage is lowerCamelCase", "mainPump"),
+                ("part main_pump;", "main_pump",
+                 "a part usage is lowerCamelCase", "mainPump")):
+            with self.subTest(statement=statement):
+                found = self.inside(statement)
+                self.assertEqual(len(found), 1, found)
+                self.assertTrue(found[0].startswith(
+                    f"F0.sysml: line 2: the name '{name}' breaks a naming rule: "),
+                    found[0])
+                self.assertIn(rule, found[0])
+                self.assertTrue(found[0].endswith(
+                    f"A name that follows it: {suggestion}."), found[0])
+
+    def test_the_only_usage_is_named_after_its_definition(self):
+        self.assertEqual(self.found(
+            "package P {\n    part def Battery;\n    part def Car {\n"
+            "        part pack : Battery;\n    }\n}\n"), [
+            "F0.sysml: line 4: the name 'pack' breaks a naming rule: the only usage "
+            "of a part definition is named after that definition "
+            "(part battery : Battery). A name that follows it: battery."])
+
+    def test_a_second_usage_anywhere_lifts_that_rule(self):
+        one = ("package P {\n    part def Battery;\n"
+               "    part def Car { part pack : Battery; }\n}\n")
+        for other in ("part spare : P::Battery;", "ref part spare : P::Battery;",
+                      "use case def Go { subject spare : P::Battery; }"):
+            with self.subTest(other=other):
+                self.assertEqual(
+                    self.found(one, "package Q {\n    " + other + "\n}\n"), [])
+
+    def test_names_that_follow_the_rules_give_no_warning(self):
+        self.assertEqual(self.inside(
+            "part def USBPort; part def Car { part usbPort : USBPort; }\n"
+            "    part def Wheel; part def Axle { part left : Wheel; part right : Wheel; }\n"
+            "    requirement <'REQ-1'> MaxNoise; part def Box { satisfy MaxNoise; }\n"
+            "    use case def Deliver { subject box : Box; action 'Set Temperature'; }\n"
+            "    attribute def Speed; attribute maxSpeed : Speed;"), [])
+
+    def test_a_step_may_have_spaces(self):
+        # The exception of spec 0121: a step name is the label on the diagram.
+        self.assertEqual(self.inside(
+            "part def Pump;\n"
+            "    use case def Deliver {\n"
+            "        subject pump : Pump { perform 'Set Temperature'; }\n"
+            "        action 'Set Temperature';\n"
+            "        first start then 'Set Temperature';\n"
+            "        first 'Set Temperature' then done;\n    }"), [])
+        self.assertEqual(len(self.inside("action def 'Set Temperature';")), 1)
+
+    def test_a_redefinition_takes_its_name_from_elsewhere(self):
+        self.assertEqual(self.inside(
+            "part def Car { part Engine_1; }").__len__(), 1)
+        self.assertEqual(self.inside("part def Car { part :>> Engine_1; }"), [])
+
+    def test_a_reference_is_not_a_name_given_here(self):
+        self.assertEqual(len(self.inside(
+            "requirement max_noise; part def Box { satisfy max_noise; }\n"
+            "    part def Bin { satisfy requirement max_noise; }")), 1)
+
+    def test_a_reserved_word_is_suggested_in_quotes(self):
+        found = self.inside("part Filter;")
+        self.assertEqual(len(found), 1)
+        self.assertTrue(found[0].endswith("A name that follows it: 'filter'."), found[0])
+
+    def test_every_file_of_the_model_is_checked(self):
+        found = self.found("package P {\n    part def bad1;\n}\n",
+                           "package Q {\n\n    part def bad2;\n}\n")
+        self.assertEqual([w.split(": the name")[0] for w in found],
+                         ["F0.sysml: line 2", "F1.sysml: line 3"])
+
+    def test_the_tools_and_the_check_know_the_same_reserved_words(self):
+        # methodology/ runs alone, so it has its own copy of the list.
+        self.assertEqual(names_mod.RESERVED,
+                         frozenset(_methodology_module("sysml_text").RESERVED))
+
+    def test_the_check_fails_and_prints_the_rule(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "M.sysml").write_text(
+                "package M {\n    part def hub;\n}\n", encoding="utf-8")
+            out = subprocess.run(
+                [sys.executable, "-m", "system_explorer", d, "--check"],
+                capture_output=True, text=True, timeout=60,
+                env=dict(os.environ, PYTHONPATH=str(SRC)))
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("M.sysml: line 2: the name 'hub' breaks a naming rule", out.stdout)
+
+    def test_the_assistant_hears_it_after_each_write_and_nothing_is_renamed(self):
+        from types import SimpleNamespace
+        from assistant.tools import run_tool
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "M.sysml").write_text(
+                "package M {\n    part def hub_motor;\n}\n", encoding="utf-8")
+            settings = SimpleNamespace(model_folder=folder)
+            for name in ("Valve", "Pipe"):
+                out = run_tool("add_model_element",
+                               {"element_type": "part", "name": name}, settings)
+                self.assertIn("These names break a naming rule:", out)
+                self.assertIn("M.sysml: line 2: the name 'hub_motor'", out)
+                self.assertIn("HubMotor", out)
+                self.assertIn("Do not rename anything unless the team agrees.", out)
+                self.assertNotIn("The explorer now warns", out)
+            texts = "".join(_folder_texts(folder).values())
+            self.assertIn("part def hub_motor;", texts)
+            self.assertNotIn("HubMotor", texts)
+
+    def test_the_assistant_is_not_told_when_every_name_follows(self):
+        from types import SimpleNamespace
+        from assistant.tools import run_tool
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "M.sysml").write_text(
+                "package M {\n    part def Hub;\n}\n", encoding="utf-8")
+            out = run_tool("add_model_element",
+                           {"element_type": "part", "name": "Valve"},
+                           SimpleNamespace(model_folder=Path(tmp)))
+        self.assertNotIn("naming rule", out)
+
+    def test_a_name_never_stops_an_edit_on_the_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = _subject_project(tmp, SUBJECT_CONTEXT.replace(
+                "part def Filter;", "part def air_filter;"))
+            data = model_edit_mod.apply_edit(folder, {
+                "action": "add_use_case", "name": "DeliverCooling",
+                "description": "Cools."})
+            self.assertTrue(data["ok"], data)
+            self.assertIn("part def air_filter;",
+                          (folder / "Plant.sysml").read_text(encoding="utf-8"))
+
+    def test_the_example_of_the_activity_tools_follows_the_rules(self):
+        root = Path(__file__).resolve().parents[1]
+        model, _paths = app_mod.load_folder(root / "methodology" / "example")
+        self.assertEqual([w for w in model["warnings"] if names_mod.NAME_MARK in w], [])
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class NameWarningDomTests(unittest.TestCase):
+    """Spec 0121: a name warning is in the list of warnings on the page."""
+
+    def test_the_warning_is_on_the_page_with_its_suggestion(self):
+        with ServerFixture(text="package P {\n    part def hub_motor;\n}\n") as srv:
+            dom = dump_dom(srv.url)
+        self.assertIn("⚠ 1", dom)
+        self.assertIn("model.sysml: line 2: the name 'hub_motor' breaks a naming rule", dom)
+        self.assertIn("A name that follows it: HubMotor.", dom)
 
 
 if __name__ == "__main__":

@@ -159,7 +159,7 @@ def _clean_doc(value):
 
 
 def _apply(folder, body):
-    from .model_edit import _warnings
+    from .model_edit import new_warnings
     element_id = body.get("id")
     model = _load_model(folder)
     target = _target(folder, element_id, model)
@@ -199,7 +199,7 @@ def _apply(folder, body):
                 renamed = _id_map(before_ids, _load_model(folder), old, new)
                 _remap_views(folder, renamed)
             af.follow(folder, changed)
-        extra = [w for w in _warnings(folder) if w not in before_warnings]
+        extra = new_warnings(folder, before_warnings)
         if extra:
             raise ElementEditError(extra[0])
     except Exception:

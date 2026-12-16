@@ -61,7 +61,12 @@ def run_tool(name, arguments, settings):
     if before is None:
         return output
     from system_explorer.app import DIALECT_MARK  # it loaded for `before`
+    from system_explorer.names import NAME_MARK
     after = _model_warnings(settings) or []
+    # A name that breaks a rule is the team's to change: an agreed name is
+    # never renamed for them (spec 0121).
+    misnamed = [w for w in after if NAME_MARK in w]
+    after = [w for w in after if NAME_MARK not in w]
     # A write that adds lines above a statement moves its line number. That
     # is the same warning, not a new one (spec 0102).
     seen = {_without_line(w) for w in before}
@@ -69,7 +74,7 @@ def run_tool(name, arguments, settings):
     # Spelling the official parser rejects is reported after every write,
     # even when it was there before, so the team hears about it (spec 0102).
     standing = [w for w in after if DIALECT_MARK in w and w not in added]
-    if not added and not standing:
+    if not added and not standing and not misnamed:
         return output
     output = output.rstrip()
     if added:
@@ -86,6 +91,14 @@ def run_tool(name, arguments, settings):
             + "\n".join(f"- {warning}" for warning in standing[:10])
             + "\nTell the team. The explorer reads it, but the official "
             "parser rejects it. Do not rewrite it unless the team asks."
+        )
+    if misnamed:
+        output += (
+            "\n\nThese names break a naming rule:\n"
+            + "\n".join(f"- {warning}" for warning in misnamed[:10])
+            + (f"\n- and {len(misnamed) - 10} more" if len(misnamed) > 10 else "")
+            + "\nTell the team the name and the suggested name. Do not rename "
+            "anything unless the team agrees."
         )
     return output
 
@@ -1050,10 +1063,13 @@ def _new_people(arguments, folder):
                              [p.name for p in paths])
     except (OSError, ValueError):
         return [], []
-    known = {
+    from system_explorer.system_element import find_system
+    from system_explorer.use_case import in_model
+    known = [
         node["name"] for node in model.get("nodes") or []
         if node.get("kind") in ("part def", "actor def", "item def")
-    }
+    ]
+    system = find_system(folder)
     lanes = {
         str(lane.get(key)).lower() for activity in model.get("activities") or []
         for lane in activity.get("lanes") or [] for key in ("role", "type")
@@ -1062,7 +1078,10 @@ def _new_people(arguments, folder):
     new = []
     for name in asked:
         name = name.strip() if isinstance(name, str) else ""
-        if name and name not in known and name.lower() not in lanes and name not in new:
+        if system and re.fullmatch(r"(?:the\s+)?system", name, re.I):
+            continue  # the lane of the subject
+        if (name and not in_model(name, known) and name.lower() not in lanes
+                and name not in new):
             new.append(name)
     people = []
     for edge in model.get("edges") or []:
@@ -1075,7 +1094,7 @@ def _new_people(arguments, folder):
 
 
 def _edit_activity(arguments, settings):
-    from system_explorer.activity_edit import ActivityEditError, apply_edit
+    from system_explorer.activity_edit import ActivityEditError, SystemUnknown, apply_edit
     if arguments.get("newPerson") is not True:
         new, people = _new_people(arguments, settings.model_folder)
         if new:
@@ -1088,9 +1107,19 @@ def _edit_activity(arguments, settings):
             )
     try:
         result = apply_edit(settings.model_folder, arguments)
+    except SystemUnknown as exc:
+        return _ask_system(exc)
     except ActivityEditError as exc:
         return "Not written. Ask the user this before trying again: " + str(exc)
     return result.get("message") or "Updated the activity in the SysML model."
+
+
+def _ask_system(exc):
+    return (
+        "Not written. Ask the user this before trying again: " + str(exc)
+        + " Then call the tool again with system set to the answer. Do not choose "
+        "the system yourself."
+    )
 
 
 def _edit_system(arguments, settings):
@@ -1264,6 +1293,17 @@ def _add_model_element(arguments, settings):
         package_name = target_file.stem
         content = f"package {package_name} {{\n{sysml_text}}}\n"
     
+    if element_type == "use_case":
+        # the system is the subject of a use case (spec 0118)
+        from system_explorer import use_case
+        try:
+            content = use_case.complete(
+                folder, target_file.name, content, name, arguments.get("system"), new=True)
+        except use_case.SystemUnknown as exc:
+            return _ask_system(exc)
+        except use_case.ActivityEditError as exc:
+            return "Not written. Ask the user this before trying again: " + str(exc)
+
     target_file.write_text(content, encoding="utf-8")
     
     return f"Added {sysml_keyword} '{name}' to {target_file.name}. The model will refresh automatically."

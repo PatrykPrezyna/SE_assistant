@@ -10,20 +10,15 @@ so an edit does not drop them. See specs/0002-activity-diagram.md.
 import re
 from pathlib import Path
 
+from . import names, spelling, system_element, use_case
 from .activity_files import is_activity_file
 from .app import parse_models
-
-
-class ActivityEditError(Exception):
-    """The edit cannot be applied. The message is safe to show to the user."""
-
+from .use_case import (
+    ActivityEditError, SystemUnknown, find_definition as _find_definition,
+    header_of as _header_of, matching_brace as _matching_brace,
+    scan_statements as _scan_statements)
 
 _IDENT = re.compile(r"[A-Za-z_]\w*")
-_BARE_OK = frozenset({"start", "done"})
-_QUOTE_WORDS = frozenset("""
-    action actor attribute decide else end first flow fork if import in item
-    join merge out package part perform subject then use
-""".split())
 
 
 def _texts(folder):
@@ -62,6 +57,7 @@ def apply_edit(folder, command):
     owner = _resolve_owner(folder, command.get("owner"))
     text, path = _read_owner_file(folder, owner)
     behavior = _behavior_for(folder, owner)
+    _know_people(folder, behavior)
     changed = _mutate(behavior, command, op)
     # A no-op (same name, same lane, drop on the current arrow) must not
     # rewrite the file, or Undo would record a formatting-only step.
@@ -79,7 +75,12 @@ def apply_edit(folder, command):
     else:
         text = _rewrite_definition(text, owner, behavior)
     text = _with_boolean_import(text)
+    case = owner.get("parent") or owner
+    if case["kind"] == "use case def" and use_case.needs_subject(text, case["name"]):
+        # This raises when nobody knows the system, so it stands before any write.
+        text = _with_system(folder, text, case["name"], behavior, command)
     text, extras = _ensure_part_defs(folder, path, text, behavior, command)
+    text = _with_type_imports(folder, path, text, case["name"], case["kind"])
     path.write_text(text, encoding="utf-8", newline="\n")
     written = [path, *extras]
     return {
@@ -92,9 +93,41 @@ def apply_edit(folder, command):
     }
 
 
+def _know_people(folder, behavior):
+    """Give ``behavior`` the part defs and the system of the model.
+
+    A lane that is typed as words is found by them, so `scrub nurse` is the
+    ScrubNurse of the model and not a second one (spec 0118).
+    """
+    model, _paths = _load(folder)
+    behavior["defs"] = [
+        n["name"] for n in model["nodes"]
+        if n["kind"] in ("part def", "actor def", "item def") and not n.get("usageOwner")
+    ]
+    behavior["system"] = system_element.find_system(folder)
+
+
+def _with_system(folder, text, case, behavior, command):
+    """``text`` with the system as the subject of ``case`` (spec 0118)."""
+    system, new = use_case.system_for(folder, command.get("system"))
+    if new:
+        behavior.setdefault("newTypes", []).append(system)
+    return use_case.with_subject(text, case, system)
+
+
+def _with_type_imports(folder, path, text, case, kind):
+    """``text`` with an import for each type the use case names."""
+    return use_case.with_imports(
+        text, case, use_case.types_in(text, case, kind),
+        use_case.parsed(folder, {path.name: text}), kind)
+
+
 def _mutate(behavior, command, op):
     if op == "add-lane":
-        _add_lane(behavior, _need(command, "name", "Who is the new stakeholder?"))
+        name = _need(command, "name", "Who is the new stakeholder?")
+        if _find_lane(behavior, name):
+            return False
+        command["name"] = _add_lane(behavior, name)["type"]
     elif op == "remove-lane":
         _remove_lane(behavior, command)
     elif op == "add-action":
@@ -227,6 +260,15 @@ def _resolve_owner(folder, owner):
     ]
     if len(matches) == 1:
         return matches[0]
+    if not matches:
+        # `Deliver cooling` was written as DeliverCooling
+        matches = [
+            n for n in model["nodes"]
+            if n["kind"] in ("use case def", "action def")
+            and use_case.same_name(n["name"], owner)
+        ]
+        if len(matches) == 1:
+            return matches[0]
     if len(matches) > 1:
         raise ActivityEditError(
             f"More than one '{owner}'. Ask which use case."
@@ -257,7 +299,7 @@ def _behavior_for(folder, owner):
                 continue
             type_name = edge["to"].split("::")[-1]
             behavior["lanes"].append({
-                "role": edge.get("label") or _role_for(type_name, []),
+                "role": edge.get("label") or _role_for(type_name, behavior),
                 "type": type_name, "action": "",
             })
         return behavior
@@ -265,26 +307,46 @@ def _behavior_for(folder, owner):
 
 
 def _copy_behavior(activity):
+    """What an edit changes: a copy of the parsed activity.
+
+    A control node with no name is called by its kind in the parsed model.
+    The standard has no way to refer to it, so it gets a name here.
+    """
+    used = {a["name"] for a in activity.get("actions") or []}
+    for key in _CONTROL_KEYS.values():
+        used.update(activity.get(key) or [])
+    renamed = {}
+    for kind, key in _CONTROL_KEYS.items():
+        if kind in (activity.get(key) or []):
+            n = 1
+            while f"{kind}{n}" in used:
+                n += 1
+            renamed[kind] = f"{kind}{n}"
+            used.add(renamed[kind])
+    nodes = {key: [renamed.get(n, n) for n in activity.get(key) or []]
+             for key in _CONTROL_KEYS.values()}
+    edges = [
+        {"from": renamed.get(e["from"], e["from"]), "to": renamed.get(e["to"], e["to"]),
+         "label": e.get("label") or ""}
+        for e in activity.get("edges") or []
+    ]
     return {
         "name": activity.get("name") or "",
         "actions": [
             {"name": a["name"], "doc": a.get("doc"), "sub": a.get("sub")}
             for a in activity.get("actions") or []
         ],
-        "decisions": list(activity.get("decisions") or []),
-        "forks": list(activity.get("forks") or []),
-        "joins": list(activity.get("joins") or []),
-        "merges": list(activity.get("merges") or []),
-        "edges": [
-            {"from": e["from"], "to": e["to"], "label": e.get("label") or ""}
-            for e in activity.get("edges") or []
-        ],
+        **nodes,
+        "edges": edges,
+        # the attributes that declare these are written again, or go with them
+        "oldGuards": {e["label"] for e in edges if e["label"]},
         "flows": [
             {"from": f["from"], "to": f["to"], "item": f.get("item") or "payload"}
             for f in activity.get("flows") or []
         ],
         "lanes": [
-            {"role": l["role"], "type": l.get("type") or "", "action": l.get("action") or ""}
+            {"role": l["role"], "type": l.get("type") or "", "action": l.get("action") or "",
+             "subject": bool(l.get("subject"))}
             for l in activity.get("lanes") or []
         ],
     }
@@ -300,6 +362,9 @@ def _empty_behavior(name):
 
 
 # ---------------------------------------------------------------- mutations
+
+_CONTROL_KEYS = {"fork": "forks", "join": "joins",
+                 "decide": "decisions", "merge": "merges"}
 
 
 def _names(behavior):
@@ -320,18 +385,9 @@ def _fresh(behavior, kind):
     return f"{kind}{n}"
 
 
-def _role_for(type_name, lanes):
-    base = re.sub(r"[^A-Za-z0-9_]", "", type_name)
-    if not base:
-        base = "actor"
-    role = base[0].lower() + base[1:]
-    taken = {lane["role"] for lane in lanes}
-    if role not in taken:
-        return role
-    n = 2
-    while f"{role}{n}" in taken:
-        n += 1
-    return f"{role}{n}"
+def _role_for(type_name, behavior):
+    taken = {lane["role"] for lane in behavior["lanes"]} | _names(behavior)
+    return names.role_for(type_name, taken)
 
 
 def _find_lane(behavior, who):
@@ -341,15 +397,33 @@ def _find_lane(behavior, who):
     for lane in behavior["lanes"]:
         if lane["role"].lower() == who_l or (lane.get("type") or "").lower() == who_l:
             return lane
-    return None
+    known = _person(behavior, who)
+    return next((lane for lane in behavior["lanes"]
+                 if use_case.same_name(lane.get("type"), known)), None)
+
+
+def _person(behavior, who):
+    """The name in the model that ``who`` spells, or a name for a new person."""
+    known = use_case.in_model(who, behavior.get("defs") or [])
+    if known:
+        return known
+    if re.fullmatch(r"(?:the\s+)?system", who.strip(), re.I) and behavior.get("system"):
+        return behavior["system"]
+    return names.upper_camel(who) or who
 
 
 def _add_lane(behavior, name):
-    if _find_lane(behavior, name):
-        return
-    role = _role_for(name, behavior["lanes"])
-    behavior["lanes"].append({"role": role, "type": name, "action": ""})
+    """The lane of ``name``, added when the activity has none."""
+    lane = _find_lane(behavior, name)
+    if lane:
+        return lane
+    name = _person(behavior, name)
+    if not names.upper_camel(name):
+        raise ActivityEditError("Use a name like Nurse or Notified body.")
+    lane = {"role": _role_for(name, behavior), "type": name, "action": ""}
+    behavior["lanes"].append(lane)
     behavior.setdefault("newTypes", []).append(name)
+    return lane
 
 
 LANE_NOT_EMPTY = (
@@ -367,6 +441,10 @@ def _remove_lane(behavior, command):
     role = lane["role"]
     if any(l["role"] == role and l.get("action") for l in behavior["lanes"]):
         raise ActivityEditError(LANE_NOT_EMPTY)
+    if lane.get("subject"):
+        raise ActivityEditError(
+            f"{lane.get('type') or role} is the subject of this use case, so its "
+            "lane stays. Every use case has one.")
     behavior["lanes"] = [l for l in behavior["lanes"] if l["role"] != role]
     behavior.setdefault("removedRoles", []).append(role)
 
@@ -383,9 +461,7 @@ def _ensure_action(behavior, name, lane_name):
         behavior["actions"].append({"name": name, "doc": None, "sub": None})
     if not lane_name:
         return
-    if not _find_lane(behavior, lane_name):
-        _add_lane(behavior, lane_name)
-    lane = _find_lane(behavior, lane_name)
+    lane = _add_lane(behavior, lane_name)
     if not any(l["role"] == lane["role"] and l.get("action") == name
                for l in behavior["lanes"]):
         behavior["lanes"].append({
@@ -1005,11 +1081,14 @@ def _add_subactivity(behavior, command):
 
 def q(name):
     """A SysML name, quoted when it has spaces or would be read as a keyword."""
-    if name in _BARE_OK:
-        return name
-    if _IDENT.fullmatch(name or "") and name not in _QUOTE_WORDS:
-        return name
-    return "'" + (name or "").replace("'", "") + "'"
+    return names.quoted(name)
+
+
+def _guard(label):
+    """A condition as the standard spells it: `battery low` is batteryLow."""
+    if label in ("", "no", "else") or spelling.is_expression(label):
+        return label
+    return names.lower_camel(label) or "condition"
 
 
 def _render_behavior(behavior, indent="    "):
@@ -1053,8 +1132,8 @@ def _render_behavior(behavior, indent="    "):
                      if e["from"] == cname and e.get("label")], indent))
     guards = []
     for edge in behavior["edges"]:
-        label = edge.get("label") or ""
-        if (_IDENT.fullmatch(label) and label not in ("no", "else")
+        label = _guard(edge.get("label") or "")
+        if (_IDENT.fullmatch(label) and label not in ("no", "else", "true", "false")
                 and label not in guards):
             guards.append(label)
     for guard in guards:
@@ -1095,21 +1174,26 @@ def _succession_lines(behavior, indent):
 def _guard_lines(outs, indent):
     lines = []
     for index, edge in enumerate(outs):
-        label = edge.get("label") or ""
+        label = _guard(edge.get("label") or "")
         if label in ("no", "else") and index == len(outs) - 1:
             lines.append(f"{indent}else {q(edge['to'])};")
         else:
-            lines.append(f"{indent}if {label} then {q(edge['to'])};")
+            said = label if label in ("true", "false") or not _IDENT.fullmatch(label) \
+                else q(label)
+            lines.append(f"{indent}if {said} then {q(edge['to'])};")
     return lines
 
 
-def _actor_blocks(behavior, indent="    ", keywords=None):
+def _actor_blocks(behavior, indent="    ", keywords=None, other="actor", skip=()):
     """One role per lane. `keywords` maps a role to `subject` or `ref part`
-    when the use case already wrote it that way; the rest are `actor`."""
+    when the use case already wrote it that way; the rest are `other`. Only a
+    use case has actors: the lanes of an action are `ref part` (spec 0118)."""
     keywords = keywords or {}
     order, actions, types = [], {}, {}
     for lane in behavior["lanes"]:
         role = lane["role"]
+        if role in skip:
+            continue
         if role not in actions:
             order.append(role)
             actions[role] = []
@@ -1120,7 +1204,7 @@ def _actor_blocks(behavior, indent="    ", keywords=None):
     order.sort(key=lambda role: keywords.get(role) != "subject")
     blocks = []
     for role in order:
-        keyword = keywords.get(role, "actor")
+        keyword = keywords.get(role, other)
         typed = f" : {q(types[role])}" if types[role] else ""
         performs = actions[role]
         if not performs:
@@ -1149,79 +1233,6 @@ def _with_boolean_import(text):
 
 
 
-def _scan_statements(body):
-    items = []
-    i = 0
-    start = 0
-    depth = 0
-    in_line = in_block = in_str = False
-    while i < len(body):
-        c = body[i]
-        nxt = body[i + 1] if i + 1 < len(body) else ""
-        if in_line:
-            if c == "\n":
-                in_line = False
-            i += 1
-            continue
-        if in_block:
-            if c == "*" and nxt == "/":
-                in_block = False
-                i += 2
-                # `doc /* ... */` is a statement even without a semicolon.
-                if depth == 0 and body[start:i].lstrip().startswith("doc"):
-                    items.append(body[start:i])
-                    start = i
-            else:
-                i += 1
-            continue
-        if in_str:
-            if c == "\\" and i + 1 < len(body):
-                i += 2
-                continue
-            if c == "'":
-                in_str = False
-            i += 1
-            continue
-        if c == "/" and nxt == "/":
-            in_line = True
-            i += 2
-            continue
-        if c == "/" and nxt == "*":
-            in_block = True
-            i += 2
-            continue
-        if c == "'":
-            in_str = True
-            i += 1
-            continue
-        if c == "{":
-            depth += 1
-        elif c == "}":
-            depth = max(0, depth - 1)
-            if depth == 0:
-                items.append(body[start:i + 1])
-                i += 1
-                start = i
-                continue
-        elif c == ";" and depth == 0:
-            items.append(body[start:i + 1])
-            i += 1
-            start = i
-            continue
-        i += 1
-    tail = body[start:]
-    if tail.strip():
-        items.append(tail)
-    return items
-
-
-def _header_of(statement):
-    head = statement.split("{", 1)[0]
-    head = re.sub(r"/\*.*?\*/", " ", head, flags=re.S)
-    head = re.sub(r"//[^\n]*", " ", head)
-    return re.sub(r"\s+", " ", head).strip().rstrip(";").strip()
-
-
 def _is_dropped(header, behavior_name=""):
     from .app import _is_behavior_header
     if _is_behavior_header(header):
@@ -1242,27 +1253,32 @@ _ACTOR_HEAD = re.compile(
 
 def _rewrite_definition(text, owner, behavior):
     kind = "use case def" if owner["kind"] == "use case def" else "action def"
+    other = "actor" if kind == "use case def" else "ref part"
     span = _find_definition(text, kind, owner["name"])
     rendered = _render_behavior(behavior, "        ")
     if span is None:
-        actors = _actor_blocks(behavior, "        ")
+        actors = _actor_blocks(behavior, "        ", other=other)
         block = _fresh_block(kind, owner["name"], actors, rendered)
         return _insert_in_package(text, block)
     start, open_brace, end = span
     if open_brace is None:
-        actors = _actor_blocks(behavior, "        ")
+        actors = _actor_blocks(behavior, "        ", other=other)
         block = _fresh_block(kind, owner["name"], actors, rendered)
         return text[:start] + block.rstrip() + text[end:]
     body = text[open_brace + 1:end - 1]
     kept = []
     seen_roles = set()
     keywords = {}
+    as_written = set()
     lane_roles = {lane["role"] for lane in behavior["lanes"]}
+    busy = {lane["role"] for lane in behavior["lanes"] if lane.get("action")}
     for statement in _scan_statements(body):
         header = _header_of(statement)
         if not header or _is_dropped(header, behavior.get("name") or ""):
             continue
-        if re.match(r"^attribute\s+\w+\s*:\s*Boolean$", header):
+        declared = re.match(r"^attribute\s+(?:'([^']*)'|(\w+))\s*:\s*Boolean$", header)
+        if declared and (declared.group(1) or declared.group(2)) in (
+                behavior.get("oldGuards") or ()):
             continue
         actor = _ACTOR_HEAD.match(header)
         if actor:
@@ -1273,7 +1289,12 @@ def _rewrite_definition(text, owner, behavior):
                 # a `ref part` keeps its keyword, so the role is written
                 # once and an older `perform go.step;` is not left behind
                 # (spec 0102).
-                if keyword in ("subject", "ref part"):
+                if (keyword == "subject" and role not in busy
+                        and not re.search(r"\bperform\b", statement)):
+                    kept.append(statement.strip())
+                    as_written.add(role)
+                    continue
+                if keyword in ("subject", "ref part") and kind == "use case def":
                     keywords[role] = keyword
                 seen_roles.add(role)
                 continue
@@ -1281,7 +1302,7 @@ def _rewrite_definition(text, owner, behavior):
                     and role in (behavior.get("removedRoles") or [])):
                 continue
         kept.append(statement.strip())
-    actors = _actor_blocks(behavior, "        ", keywords)
+    actors = _actor_blocks(behavior, "        ", keywords, other, as_written)
     # Roles the behavior still wants are rendered fresh, so drop nothing
     # else. A subject with no step and docs stay in `kept`.
     # Kept statements were stripped; give each the body indent the rendered
@@ -1315,7 +1336,7 @@ def _rewrite_nested(text, owner, behavior):
     body = text[open_brace + 1:end - 1]
     action_span = _find_definition(body, "action", owner["name"])
     rendered = _render_behavior(behavior, "        ")
-    actors = _actor_blocks(behavior, "        ")
+    actors = _actor_blocks(behavior, "        ", other="ref part")
     inner_lines = actors + rendered
     block = "    action " + q(owner["name"]) + " {\n" + "\n".join(inner_lines)
     if inner_lines:
@@ -1329,66 +1350,6 @@ def _rewrite_nested(text, owner, behavior):
     return text[:open_brace + 1] + new_body + text[end - 1:]
 
 
-def _find_definition(text, kind, name):
-    """(start, open_brace or None, end) of `kind name`, or None."""
-    pattern = re.compile(
-        rf"\b{kind}\s+(?:'{re.escape(name)}'|{re.escape(name)})\b"
-    )
-    match = pattern.search(text)
-    if not match:
-        return None
-    i = match.end()
-    while i < len(text) and text[i] in " \t\r\n":
-        i += 1
-    if i < len(text) and text[i] == ";":
-        return match.start(), None, i + 1
-    if i >= len(text) or text[i] != "{":
-        return None
-    depth = 0
-    in_line = in_block = in_str = False
-    j = i
-    while j < len(text):
-        c = text[j]
-        nxt = text[j + 1] if j + 1 < len(text) else ""
-        if in_line:
-            if c == "\n":
-                in_line = False
-            j += 1
-            continue
-        if in_block:
-            if c == "*" and nxt == "/":
-                in_block = False
-                j += 2
-            else:
-                j += 1
-            continue
-        if in_str:
-            if c == "'":
-                in_str = False
-            j += 1
-            continue
-        if c == "/" and nxt == "/":
-            in_line = True
-            j += 2
-            continue
-        if c == "/" and nxt == "*":
-            in_block = True
-            j += 2
-            continue
-        if c == "'":
-            in_str = True
-            j += 1
-            continue
-        if c == "{":
-            depth += 1
-        elif c == "}":
-            depth -= 1
-            if depth == 0:
-                return match.start(), i, j + 1
-        j += 1
-    return None
-
-
 def _insert_in_package(text, block):
     match = re.search(r"\bpackage\s+(?:'[^']+'|\w+)\s*\{", text)
     if not match:
@@ -1400,52 +1361,6 @@ def _insert_in_package(text, block):
     if span_end is None:
         return text.rstrip() + "\n" + block
     return text[:span_end] + "\n" + block + text[span_end:]
-
-
-def _matching_brace(text, open_index):
-    depth = 0
-    in_line = in_block = in_str = False
-    j = open_index
-    while j < len(text):
-        c = text[j]
-        nxt = text[j + 1] if j + 1 < len(text) else ""
-        if in_line:
-            if c == "\n":
-                in_line = False
-            j += 1
-            continue
-        if in_block:
-            if c == "*" and nxt == "/":
-                in_block = False
-                j += 2
-            else:
-                j += 1
-            continue
-        if in_str:
-            if c == "'":
-                in_str = False
-            j += 1
-            continue
-        if c == "/" and nxt == "/":
-            in_line = True
-            j += 2
-            continue
-        if c == "/" and nxt == "*":
-            in_block = True
-            j += 2
-            continue
-        if c == "'":
-            in_str = True
-            j += 1
-            continue
-        if c == "{":
-            depth += 1
-        elif c == "}":
-            depth -= 1
-            if depth == 0:
-                return j
-        j += 1
-    return None
 
 
 def _read_owner_file(folder, owner):
@@ -1557,11 +1472,21 @@ def _add_activity(folder, command):
     folder.mkdir(parents=True, exist_ok=True)
     paths = sorted(folder.glob("*.sysml"), key=lambda p: p.name)
     path, text = _new_activity_file(folder, paths)
-    if _find_definition(text, "use case def", name):
+    typed, name = name, names.upper_camel(name)
+    if not name:
+        raise ActivityEditError(f"'{typed}' has no letter. Use a name like Deliver cooling.")
+    model, _paths = _load(folder)
+    taken = next((n for n in model["nodes"]
+                  if n["name"] == name and not n.get("usageOwner")), None)
+    if taken and taken["kind"] == "use case def":
         raise ActivityEditError(
             f"'{name}' already exists. Open that activity instead of creating it."
         )
+    if taken:
+        raise ActivityEditError(
+            f"'{name}' is a {taken['kind']} in the model. Use another name.")
     behavior = _empty_behavior(name)
+    _know_people(folder, behavior)
     for actor in actors:
         if isinstance(actor, str) and actor.strip():
             _add_lane(behavior, actor.strip())
@@ -1571,7 +1496,9 @@ def _add_activity(folder, command):
     block_lines.append("    }")
     block = "\n".join(block_lines) + "\n"
     text = _insert_in_package(text, block)
+    text = _with_system(folder, text, name, behavior, command)
     text, extras = _ensure_part_defs(folder, path, text, behavior, command)
+    text = _with_type_imports(folder, path, text, name, "use case def")
     path.write_text(text, encoding="utf-8", newline="\n")
     written = [path, *extras]
     model, _paths = _load(folder)

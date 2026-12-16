@@ -472,6 +472,25 @@ def quote(value):
     return '"' + text.replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + '"'
 
 
+# Words that are a name only in quotes: the list of system_explorer/names.py,
+# which this module does not import.
+RESERVED = frozenset("""
+    about abstract accept action actor after alias all allocate allocation
+    analysis and as assert assign assume at attribute bind binding by calc
+    case comment concern connect connection constant constraint crosses
+    decide def default defined dependency derived do doc else end entry
+    enum event exhibit exit expose false filter first flow for fork frame
+    from hastype if implies import in include individual inout interface
+    istype item join language library locale loop merge message meta
+    metadata new not null objective occurrence of or out package parallel
+    part perform port private protected public redefines ref references
+    render rendering rep require requirement return satisfy send snapshot
+    specializes stakeholder standard state subject subsets succession
+    terminate then timeslice to transition true until use variant variation
+    verification verify via view viewpoint when while xor
+""".split())
+
+
 def text_value(info):
     """The text of a string value, or None when there is none."""
     if info is None or not info.value or len(info.value) != 1 or info.value[0].kind != "str":
@@ -967,9 +986,14 @@ class _Merge:
 
 
 def spell(path):
-    """A qualified name with quotes where a part needs them."""
+    """A qualified name or a path with quotes where a part needs them.
+
+    A subsystem Filter has the usage `filter`, which is a reserved word:
+    ``part 'filter' : Filter;``.
+    """
     return "".join(
-        part if part in ("::", ".", "") or re.fullmatch(r"[A-Za-z_]\w*", part)
+        part if part in ("::", ".", "") or (
+            re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", part) and part not in RESERVED)
         else "'" + part.replace("\\", "\\\\").replace("'", "\\'") + "'"
         for part in re.split(r"(::|\.)", path))
 

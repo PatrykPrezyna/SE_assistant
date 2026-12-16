@@ -169,10 +169,10 @@ does not warn; see spec 0102. The diagram is an Explorer View; see
 standard forms into the `.sysml` files. The older `perform action` blocks
 are left as they are until someone edits that activity. That edit
 rewrites only that block, and a `subject` or `ref part` lane keeps its
-keyword. The explorer never rewrites a model on its own. `actor def` and
-an unquoted hyphenated `satisfy` reference are read and drawn, and each
-one is a validation warning that gives the standard spelling
-(FEATURES.md, Dialect notes).
+keyword. The explorer never rewrites a model on its own. `actor def`, an
+unquoted hyphenated reference, and the other spellings listed in
+FEATURES.md, Dialect notes, are read and drawn, and each one is a
+validation warning that gives the standard spelling.
 
 **Override.** Fixed.
 
@@ -182,8 +182,12 @@ one is a validation warning that gives the standard spelling
 
 **Explorer.** The page draws the subset this tool parses. A statement whose
 first word is a known keyword the tool does not draw (`constraint`,
-`state def`, `view`, and the others listed with them in the parser) is skipped
-with no warning. A `state Name { }` block that contains nested states is
+`state def`, `view`, and the others listed with them in the parser) is not
+drawn and gives no warning. The header says how many statements no view
+shows, also while a view is open, and lists them by file with the line and
+the first word (spec 0119). An element with a quoted name that contains a
+space is in that list too. What the list leaves out, such as an `import`, is
+in FEATURES.md, Validation. A `state Name { }` block that contains nested states is
 drawn as state nodes and transition edges (see FEATURES.md, Projects). An unknown first word produces a validation warning
 (`unrecognized statement`).
 

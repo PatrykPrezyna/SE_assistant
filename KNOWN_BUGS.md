@@ -25,18 +25,10 @@ variable; the value is never written into the repo.
 - **Requirements:** REQ-PARSE-019 (planned), REQ-VAL-003
 - **Source:** TODO.md; `app.py` `_parse_blocks`. Tests: none.
 
-### BUG-062 — A new activity has actors and no subject
-
-- **Severity:** low
-- **Description:** A use case the activity editor creates has actors and no subject, which the pilot parser rejects (`Subject must be first parameter`). The editor does not know which lane is the system. An edit keeps a `subject` that is there. Also, `verify`, `#derivation`, `#refinement`, and `#trace` references with an unquoted hyphen are read with no warning, through the same pattern `satisfy` used. `--check` is clean on both. The rest of this entry (guards after a succession, and the missing `ScalarValues` import) was fixed by spec 0105.
-- **Workaround:** Set a baseline (spec 0112) or run `python -m system_explorer.official_check` before handing a model on. In the use case, write the system's lane as `subject` instead of `actor` and put it first, and quote hyphenated references.
-- **Requirements:** REQ-ACT-002, REQ-VAL-003, REQ-ACT-012 (planned), REQ-VAL-013 (planned)
-- **Source:** spec 0102, Not in scope; spec 0105. Tests: none.
-
 ### BUG-005 — Constraint and objective bodies are not parsed
 
 - **Severity:** medium
-- **Description:** `assert constraint`, `assume constraint`, and `require constraint` are skipped, including the power invariant and the objective pre- and post-conditions in the Masterclass infusion pump. The bodies are not nodes, attributes, or edges. They do not warn, so `--check` is clean while those statements are absent from the diagram. REQ-PARSE-014 is the current contract; REQ-PARSE-012 and REQ-PARSE-013 are the intended replacement.
+- **Description:** `assert constraint`, `assume constraint`, and `require constraint` are skipped, including the power invariant and the objective pre- and post-conditions in the Masterclass infusion pump. The bodies are not nodes, attributes, or edges. They do not warn, so `--check` passes while those statements are absent from the diagram. The page and `--check` list them as not shown (spec 0119). REQ-PARSE-014 is the current contract; REQ-PARSE-012 and REQ-PARSE-013 are the intended replacement.
 - **Workaround:** Read the `.sysml` file for the invariant and the objective. The curated views show the use case, the actors, and the states.
 - **Requirements:** REQ-PARSE-012, REQ-PARSE-013, REQ-PARSE-014
 - **Source:** specs/0007; FEATURES.md, Projects; `ValidationTests.test_known_but_unrendered_constructs_stay_silent`. `ProjectLibraryTests.test_state_machine_and_untyped_use_case_parse_without_warnings` expects no warnings. It does not assert that the constraint text is absent from the model.
@@ -44,7 +36,7 @@ variable; the value is never written into the repo.
 ### BUG-006 — Standard-library imports and the book view declaration are dropped
 
 - **Severity:** low
-- **Description:** `public import ScalarValues::*`, `public import SI::*`, and `view 'Infusion Pump UC View' : DS_Views::SymbolicViews::gv` are skipped with no warning. Attribute types still display as written (`Real`). The explorer's views are the JSON files, not that `view` declaration.
+- **Description:** `public import ScalarValues::*`, `public import SI::*`, and `view 'Infusion Pump UC View' : DS_Views::SymbolicViews::gv` are skipped with no warning. The `view` declaration is in the list of statements that are not shown; an import is not (spec 0119). Attribute types still display as written (`Real`). The explorer's views are the JSON files, not that `view` declaration.
 - **Workaround:** Treat `Real` as the library real. Use the JSON views Context, Infuse medication, and Infusion behavior.
 - **Requirements:** REQ-PARSE-014, REQ-PARSE-018
 - **Source:** specs/0007; FEATURES.md, Projects
@@ -52,7 +44,7 @@ variable; the value is never written into the repo.
 ### BUG-007 — The initial state transition is not drawn
 
 - **Severity:** low
-- **Description:** `transition Actions::Action::start then Infusing` has no source state in the parsed machine, so it is dropped. Accept-transitions, including the Infusing self-transition, are drawn (REQ-PARSE-010).
+- **Description:** `transition Actions::Action::start then Infusing` has no source state in the parsed machine, so it is not drawn. It is in the list of statements that are not shown (spec 0119). Accept-transitions, including the Infusing self-transition, are drawn (REQ-PARSE-010).
 - **Workaround:** Read the initial transition in the `.sysml` file. The behavior view shows the accept-transitions.
 - **Requirements:** REQ-PARSE-010, REQ-PARSE-014
 - **Source:** specs/0007; `app.py` `_read_state_machine`. No test asserts that the start edge is absent. The infusion test lists the four accept-transitions and does not mention a start edge.
@@ -65,31 +57,23 @@ variable; the value is never written into the repo.
 - **Requirements:** REQ-PARSE-016, REQ-PARSE-008
 - **Source:** specs/0007. Tests: none.
 
-### BUG-010 — Skipped constructs stay silent
-
-- **Severity:** low
-- **Description:** A statement whose first word is a known keyword the tool does not draw is omitted with no count. Unresolved references do warn, and the toolbar lists them (REQ-VAL-002). The missing piece is a per-file "N constructs skipped" note. Nested state machines are an exception: they are drawn (REQ-PARSE-010). `state def` is still silent.
-- **Workaround:** Run the official or JamieD check when the diagram must be complete. Read FEATURES.md, Dialect notes, for what this parser draws.
-- **Requirements:** REQ-VAL-001, REQ-VAL-006
-- **Source:** TODO.md, coverage-gap note; NOTATION.md N11; FEATURES.md, Validation
-
-### BUG-059 — A quoted name with a space is dropped, with no warning
+### BUG-059 — An element with a quoted name that contains a space is not drawn
 
 - **Severity:** medium
-- **Description:** `part def` and `requirement def` (and a usage) take the name as a word of letters and digits after an optional short id. `part def 'Hub motor';` and `requirement <'REQ-1'> 'Motor cuts off at 25 km/h' { }` match neither pattern, so the element is not a node and no warning is emitted. `requirement` is a known keyword, so the unknown-keyword warning stays silent too. Standard mode spells a CamelCase identifier as words instead (spec 0100); the file keeps the identifier.
+- **Description:** `part def` and `requirement def` (and a usage) take the name as a word of letters and digits after an optional short id. `part def 'Hub motor';` and `requirement <'REQ-1'> 'Motor cuts off at 25 km/h' { }` match neither pattern, so the element is not a node. **It is still not drawn.** What changed (specs 0119 and 0121): it no longer disappears without a message. The page counts it and lists it as not shown, with its file and line, and the name check warns and suggests a name without spaces. The editor no longer writes such a name for a use case or a person. Standard mode spells a CamelCase identifier as words (spec 0100); the file keeps the identifier.
 - **Workaround:** Keep the name UpperCamelCase (`HubMotor`, `MotorCutOffAt25KmH`) and put the sentence in the `doc`.
-- **Requirements:** REQ-PARSE-001, REQ-VIEW-059, REQ-VAL-006 (planned)
-- **Source:** spec 0100. Tests: none (the drop is not the contract).
-
-### BUG-063 — An element with an unquoted short id is dropped, with no warning
-
-- **Severity:** medium
-- **Description:** The parser reads a short id only in single quotes. `part <L1> lamp : Lamp;` and `requirement <R1> r : Req;` match no pattern, so the element is not a node, and no warning is emitted because the first word is a known keyword.
-- **Workaround:** Quote the short id: `<'L1'>`.
-- **Requirements:** REQ-PARSE-002
-- **Source:** spec 0108. Tests: none (the drop is not the contract).
+- **Requirements:** REQ-PARSE-001, REQ-VIEW-059, REQ-VAL-006, REQ-VAL-007
+- **Source:** spec 0100. `SkippedStatementTests.test_a_quoted_name_with_a_space_is_reported` covers the report, not a drawing.
 
 ## Tool limits
+
+### BUG-082 — An edit of a use case empties its sub-activities
+
+- **Severity:** high
+- **Description:** A step can be made a sub-activity and given steps of its own. The next edit of the use case around it, for example adding a step there, writes that sub-activity back as `first start then done;`. Its steps and lanes are lost from the file, with no message. An edit inside the sub-activity itself keeps them. Found on 2026-12-16 while working on spec 0118; the code before that work does the same.
+- **Workaround:** Finish the steps of the use case before you fill a sub-activity. **Undo** right after the edit brings the steps back.
+- **Requirements:** REQ-ACT-002
+- **Source:** `activity_edit.py`, `_render_behavior`. Tests: none.
 
 ### BUG-011 — The viewer is one large script
 
@@ -205,6 +189,27 @@ variable; the value is never written into the repo.
 
 ## Fixed
 
+### BUG-062 — A new activity has actors and no subject
+
+- **Status:** fixed
+- **Description:** A use case made in the activity editor, with **Add use case** or in the chat had actors and no `subject`, which the pilot parser rejects. It now has the system as its `subject`, before the actors, and the page or the chat asks when the model does not say which element the system is. An edit of an older use case adds the missing subject; one that nobody edits does not change, and it warns. `verify`, `#derivation`, `#refinement` and `#trace` references with an unquoted hyphen now warn, as do the other spellings the pilot parser rejects. The guards and the `ScalarValues` import were fixed by spec 0105.
+- **Requirements:** REQ-ACT-012, REQ-VAL-013
+- **Source:** specs/0118, specs/0120; `UseCaseSubjectTests`, `ReferenceParserUseCaseTests`, `DialectSpellingTests`
+
+### BUG-010 — Skipped constructs stay silent
+
+- **Status:** fixed
+- **Description:** A statement whose first word is a known keyword the tool does not draw was left out with no message. The header now shows how many statements no view shows, and a click lists them by file with the line and the first word. `--check` prints them too. The statements themselves are still not drawn; what is not drawn is BUG-005, BUG-006, BUG-007, BUG-009 and BUG-059.
+- **Requirements:** REQ-VAL-006
+- **Source:** specs/0119; `SkippedStatementTests`, `SkippedStatementDomTests`
+
+### BUG-063 — An element with an unquoted short id was dropped
+
+- **Status:** fixed
+- **Description:** The parser read a short id only in single quotes, so `part <L1> lamp : Lamp;` and `requirement <R1> Bright : Req;` were not nodes and gave no message. Both forms are standard and both are read and drawn now.
+- **Requirements:** REQ-PARSE-002, REQ-VAL-006
+- **Source:** specs/0119; `SkippedStatementTests.test_a_short_id_without_quotes_is_drawn`
+
 ### BUG-064 — On Windows, a project repository refused every save
 
 - **Status:** fixed
@@ -222,7 +227,7 @@ variable; the value is never written into the repo.
 ### BUG-004 — Dialect the official parser rejects
 
 - **Status:** fixed
-- **Description:** The explorer read `actor def` and an unquoted hyphenated `satisfy` reference (`satisfy REQ-201;`) with no warning, and the pilot parser rejects both. Both are still read, so existing projects draw the same, and each one is now a validation warning with the file, the line, and the standard spelling. The third item, the older `perform action` swimlane block, was checked with the pilot parser and is accepted, so it is no longer listed as a dialect and does not warn. An activity edit of an older block no longer leaves `perform go.step;` in a subject, and no longer drops the use case's other older blocks. What the pilot parser still rejects in the editor's output is BUG-062.
+- **Description:** The explorer read `actor def` and an unquoted hyphenated `satisfy` reference (`satisfy REQ-201;`) with no warning, and the pilot parser rejects both. Both are still read, so existing projects draw the same, and each one is now a validation warning with the file, the line, and the standard spelling. The third item, the older `perform action` swimlane block, was checked with the pilot parser and is accepted, so it is no longer listed as a dialect and does not warn. An activity edit of an older block no longer leaves `perform go.step;` in a subject, and no longer drops the use case's other older blocks. What the pilot parser then still rejected in the editor's output was BUG-062 (fixed).
 - **Requirements:** REQ-PARSE-011, REQ-PARSE-008, REQ-ACT-009
 - **Source:** specs/0102
 

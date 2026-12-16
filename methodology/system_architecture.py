@@ -1326,7 +1326,7 @@ def _architecture_sysml(facts, system, chunks, interfaces, context_none=False,
                                NOT_FOUND, found)
         # its components are parts of it
         for child in chunk.get("children", []):
-            lines.append(f"        part {_part_name(child, chunk['name'], roles)} : {child};")
+            lines.append(f"        part {st.spell(_part_name(child, chunk['name'], roles))} : {child};")
         for requirement in covered:
             spelled = found.satisfies.get((chunk["name"], requirement)) if found else None
             lines.append("        " + (spelled or f"satisfy '{requirement}';"))
@@ -1338,10 +1338,10 @@ def _architecture_sysml(facts, system, chunks, interfaces, context_none=False,
     top = [chunk for chunk in chunks if not chunk.get("parent")]
     used = {_part_name(chunk["name"], None, roles) for chunk in top}
     for chunk in top:
-        lines.append(f"        part {_part_name(chunk['name'], None, roles)} : {chunk['name']};")
+        lines.append(f"        part {st.spell(_part_name(chunk['name'], None, roles))} : {chunk['name']};")
 
     def connect(interface, name, start, end):
-        lines.append(f"        connection {name} connect {start} to {end} {{")
+        lines.append(f"        connection {st.spell(name)} connect {st.spell(start)} to {st.spell(end)} {{")
         if prose:
             lines.append(f"            doc /* {_interface_text(interface)} */")
         else:
@@ -1371,7 +1371,7 @@ def _architecture_sysml(facts, system, chunks, interfaces, context_none=False,
         lines += [
             "", f"    part def {in_context} :> {_context_tool().CONTEXT_DEF} {{",
             "        doc /* The system in its context: which part takes part in each interaction. */",
-            f"        part :>> {role} : {whole};", ""]
+            f"        part :>> {st.spell(role)} : {whole};", ""]
         for interface, name in zip(external, _connection_names(
                 external, found, facts.taken_in_context())):
             connect(interface, name, end(interface["from"]), end(interface["to"]))

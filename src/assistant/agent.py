@@ -66,6 +66,15 @@ _MODEL_TOOLS = [
                         "type": "string",
                         "description": "Description of the element's purpose, role, or requirement text.",
                     },
+                    "system": {
+                        "type": "string",
+                        "description": (
+                            "For a use case. "
+                            "The part definition that is the system. Pass it only "
+                            "when the tool asked which element is the system and "
+                            "the team answered."
+                        ),
+                    },
                 },
                 "required": ["element_type", "name"],
             },
@@ -125,6 +134,14 @@ _MODEL_TOOLS = [
                         "type": "array",
                         "items": {"type": "string"},
                         "description": "Stakeholders for a new activity.",
+                    },
+                    "system": {
+                        "type": "string",
+                        "description": (
+                            "The part definition that is the system. Pass it only "
+                            "when the tool asked which element is the system and "
+                            "the team answered."
+                        ),
                     },
                     "newPerson": {
                         "type": "boolean",

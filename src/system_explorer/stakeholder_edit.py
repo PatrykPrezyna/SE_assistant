@@ -225,7 +225,7 @@ def _disconnect(people, body):
 # ---------------------------------------------------------------- writing
 
 def _write(folder, register, touches_needs, message, added, show):
-    from .model_edit import _ids_for, _warnings
+    from .model_edit import _ids_for, _warnings, new_warnings
     before = af.Snapshot(folder)
     before_warnings = _warnings(folder)
     # The needs activity keeps its own state. Bring it up to date when the
@@ -237,7 +237,7 @@ def _write(folder, register, touches_needs, message, added, show):
         for activity in af.activities():
             if activity.id in wanted:
                 af.run(folder, activity, register)
-        extra = [w for w in _warnings(folder) if w not in before_warnings]
+        extra = new_warnings(folder, before_warnings)
         if extra:
             raise StakeholderEditError(extra[0])
     except Exception:

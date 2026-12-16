@@ -52,6 +52,7 @@ from .projects import (
 )
 from .request_guard import BadRequestBody, local_refusal, read_json_body
 from . import local_git, overview, review, system_element, traceability
+from . import names as naming
 from .version import __version__
 
 # Assistant imports are done on-demand to avoid circular dependencies
@@ -75,7 +76,8 @@ def _extract_docs(text, docs):
         # trailing newlines keep line numbers stable for brace warnings
         return f"doc{name} §{len(docs) - 1}§;" + "\n" * m.group(0).count("\n")
 
-    return re.sub(r"\bdoc(?:\s+(\w+|'[^'\n]+'))?\s*/\*(.*?)\*/", repl, text, flags=re.S)
+    return re.sub(r"\bdoc(?:\s+(?!locale\b)(\w+|'[^'\n]+'))?(?:\s+locale\s+\"[^\"]*\")?"
+                  r"\s*/\*(.*?)\*/", repl, text, flags=re.S)
 
 
 # `comment Name about Target /* body */` — the body would otherwise be
@@ -84,9 +86,9 @@ def _extract_docs(text, docs):
 # may name several elements.
 _TARGET = r"(?:'[^']+'|[A-Za-z_][\w:.]*)"
 _ABOUT_COMMENT = re.compile(
-    r"\bcomment(?:\s+(?!about\b)(\w+))?"
-    rf"(?:\s+about\s+({_TARGET}(?:\s*,\s*{_TARGET})*))?\s*"
-    r"/\*(.*?)\*/\s*;?",
+    r"\bcomment(?:\s+(?!about\b|locale\b)(\w+|'[^'\n]+'))?"
+    rf"(?:\s+about\s+({_TARGET}(?:\s*,\s*{_TARGET})*))?"
+    r"(?:\s+locale\s+\"[^\"]*\")?\s*/\*(.*?)\*/",
     re.S,
 )
 # A double-quoted string, with backslash escapes. Hidden from the block
@@ -111,7 +113,7 @@ def _extract_about_comments(text, bodies):
             return newlines
         bodies.append(re.sub(r"\s+", " ", match.group(3)).strip())
         return "".join(
-            f"comment {match.group(1) or 'note'} about {target} §{len(bodies) - 1}§;"
+            f"comment {(match.group(1) or 'note')} about {target} §{len(bodies) - 1}§;"
             for target in re.findall(_TARGET, match.group(2))
         ) + newlines
 
@@ -150,13 +152,26 @@ def _restore_tree(blocks, strings):
             _restore_tree(block["children"], strings)
 
 
+_COMMENT = re.compile(
+    r"\"(?:\\.|[^\"\\])*\"|(language\s+\"[^\"]*\"\s*)?/\*.*?\*/|//[^\n]*", re.S)
+
+
 def _strip_comments(text):
-    # newlines inside block comments are kept so brace warnings report the
-    # line numbers of the original source
-    text = re.sub(
-        r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S
-    )
-    return re.sub(r"//[^\n]*", "", text)
+    """``text`` without comments. A `//` inside a string is not one.
+
+    Newlines inside block comments are kept, so a warning names the line of
+    the original source. The body of a `language "x" /* ... */` text ends
+    that statement (spec 0119), or the next one would be read as part of it.
+    """
+
+    def repl(match):
+        found = match.group(0)
+        if found.startswith('"'):
+            return found
+        newlines = "\n" * found.count("\n")
+        return match.group(1) + ";" + newlines if match.group(1) else newlines
+
+    return _COMMENT.sub(repl, text)
 
 
 def _deferred_reason(body):
@@ -172,28 +187,34 @@ def _parse_blocks(text, warn=None):
     """Split source into a tree of {header, children, line} blocks.
 
     `line` is the source line the statement starts on (spec 0102), so a
-    warning about one statement can name it.
+    warning about one statement can name it. `open` marks a statement that a
+    `}` ended instead of a `;`. A `;` that ends nothing is a block of its own,
+    `stray`, and so is text that nothing ends, `unfinished` (spec 0120).
     """
     root = []
     stack = [root]
     buf = []
     line = 1
     start = None
+
+    def add(children=None, **more):
+        nonlocal buf, start
+        header = "".join(buf).strip()
+        if header or children is not None or more.get("stray"):
+            stack[-1].append({"header": header, "children": children,
+                              "line": start or line, **more})
+        buf = []
+        start = None
+
     for ch in text:
         if ch == "\n":
             line += 1
         if ch == "{":
-            node = {"header": "".join(buf).strip(), "children": [],
-                    "line": start or line}
-            stack[-1].append(node)
-            stack.append(node["children"])
-            buf = []
-            start = None
+            add(children=[])
+            stack.append(stack[-1][-1]["children"])
         elif ch == "}":
-            header = "".join(buf).strip()
-            if header:
-                stack[-1].append({"header": header, "children": None,
-                                  "line": start or line})
+            if "".join(buf).strip():
+                add(open=True)
             if len(stack) > 1:
                 stack.pop()
             elif warn:
@@ -201,19 +222,70 @@ def _parse_blocks(text, warn=None):
             buf = []
             start = None
         elif ch == ";":
-            header = "".join(buf).strip()
-            if header:
-                stack[-1].append({"header": header, "children": None,
-                                  "line": start or line})
-            buf = []
-            start = None
+            if "".join(buf).strip():
+                add()
+            else:
+                add(stray=True)
         else:
             if start is None and not ch.isspace():
                 start = line
             buf.append(ch)
+    if "".join(buf).strip():
+        add(unfinished=True)
     if len(stack) > 1 and warn:
         warn(f"unbalanced braces: {len(stack) - 1} unclosed '{{' at end of file")
     return root
+
+
+# A name in quotes that is one word is the same name without them, so it is
+# read that way (spec 0120). The words that give a statement its form stay
+# quoted.
+_QUOTED_WORD = re.compile(r"'(\w+)'")
+_FORM_WORDS = frozenset("""
+    about accept by connect def else first from if specializes
+    redefines subsets then to
+""".split())
+
+
+def _read_names(blocks):
+    """Keep each head as written in `said`, and take the quotes off in `header`."""
+    for block in blocks or []:
+        header = block.get("header") or ""
+        block["said"] = header
+        if "'" in header:
+            block["header"] = _QUOTED_WORD.sub(
+                lambda m: m.group(0) if m.group(1) in _FORM_WORDS else m.group(1), header)
+        _read_names(block.get("children"))
+
+
+class _Report:
+    """Where the parser says what it found in one file.
+
+    Called with a text, it adds a validation warning. `skip` adds a statement
+    that no view shows to the model's `skipped` list (spec 0119). That list is
+    apart from the warnings: such a statement can be correct.
+    """
+
+    def __init__(self, model, label):
+        self._model = model
+        self._label = label
+        self.unread = set()  # id() of the blocks the parser did not read
+
+    def __call__(self, message):
+        self._model.warnings.append(
+            f"{self._label}: {message}" if self._label else message)
+
+    def skip(self, block):
+        if id(block) in self.unread:
+            return
+        self.unread.add(id(block))
+        said = block.get("said") or block.get("header") or ""
+        self._model.skipped.append({
+            "file": self._label or "",
+            "line": block.get("line") or 0,
+            "word": (said.split(None, 1) or [""])[0],
+            "text": _snippet(said),
+        })
 
 
 # Valid SysML v2 / KerML statement keywords, including ones the parser does
@@ -243,13 +315,45 @@ def _snippet(header, n=60):
     return header if len(header) <= n else header[:n] + "…"
 
 
-def _warn_if_unknown(header, warn):
-    """Statements the parser skips are fine if they start with a known SysML
-    keyword; anything else is likely a typo or malformed syntax."""
-    token = header.split(None, 1)[0]
-    if token.startswith(("@", "#")) or token.lower() in KNOWN_KEYWORDS:
+# The enumerations and the metadata the Activity tools write (spec 0113). The
+# values in use are on the labels, and the metadata is the tools' own record,
+# so they do not count as left out (spec 0119). One a team writes does.
+_TOOL_RECORDS = frozenset("""
+    StakeRelation FlowDirection InterfaceKind
+    StageScenario StageNotRelevant Usability SolutionConstraint
+    DeferredStep DeferredConstraint ResolvedIssue
+""".split())
+_RE_NO_CONTENT = re.compile(
+    r"^(?:(?:(?:private|public|protected)\s+)?import\b.*"
+    r"|(?:doc|comment)\b.*§\d+§)$", re.S)
+_RE_TOOL_RECORD = re.compile(r"^(?:(?:enum|metadata)\s+def\s+|@\s*)(\w+)\b")
+
+
+def _leave_out(block, warn):
+    """Report a statement the parser does not read.
+
+    Nothing disappears without a message: it goes on the `skipped` list
+    unless it is no model content. One whose first word is no SysML keyword
+    is likely a typo or malformed syntax, so that is a warning too.
+    """
+    if block.get("stray"):
         return
-    warn(f"unrecognized statement skipped: '{_snippet(header)}'")
+    header = block["header"]
+    record = _RE_TOOL_RECORD.match(header)
+    if _RE_NO_CONTENT.match(header) or (record and record.group(1) in _TOOL_RECORDS):
+        warn.unread.add(id(block))
+        return
+    warn.skip(block)
+    token = (header.split(None, 1) or [""])[0]
+    if not token.startswith(("@", "#")) and token.lower() not in KNOWN_KEYWORDS:
+        warn(f"unrecognized statement skipped: '{_snippet(header)}'")
+
+
+def _leave_out_rest(block, warn, *patterns):
+    """Report the statements in a body that match none of ``patterns``."""
+    for child in block.get("children") or []:
+        if not any(pattern.match(child["header"]) for pattern in patterns):
+            _leave_out(child, warn)
 
 
 # Spellings the explorer still reads but the official pilot parser rejects
@@ -259,48 +363,19 @@ def _warn_if_unknown(header, warn):
 DIALECT_MARK = "is not standard SysML v2"
 
 
-def _at_line(block):
-    line = block.get("line") if block else None
-    return f"line {line}: " if line else ""
+# The checks are in spelling.py (spec 0120).
 
-
-def _warn_actor_def(block, name, warn):
-    role = name[:1].lower() + name[1:]
-    warn(
-        f"{_at_line(block)}'actor def {name}' {DIALECT_MARK}. "
-        f"Write 'part def {name}' and use it in a use case as "
-        f"'actor {role} : {name};' (or 'subject {role} : {name};')."
-    )
-
-
-def _quote_hyphenated(ref):
-    return "::".join(
-        f"'{segment}'" if "-" in segment else segment
-        for segment in ref.split("::")
-    )
-
-
-def _warn_unquoted_satisfy(block, ref, warn):
-    """`satisfy REQ-201;` reads as `REQ - 201` to a conforming parser."""
-    if "-" not in ref:
-        return
-    warn(
-        f"{_at_line(block)}'satisfy {ref}' {DIALECT_MARK}. "
-        f"Write \"satisfy {_quote_hyphenated(ref)};\" "
-        "(a name with a hyphen must be quoted)."
-    )
-
-
-RE_PACKAGE = re.compile(r"^package\s+(?:<'([^']*)'>\s*)?(\w+)$")
+RE_PACKAGE = re.compile(
+    r"^(?:(?:standard\s+)?library\s+)?package\s+(?:<'?([^'>]*)'?>\s*)?('[^']+'|\w+)$")
 RE_PART_DEF = re.compile(
     r"^(abstract\s+)?(part|requirement|verification|item|action|port|actor|use\s+case)\s+def\s+"
-    r"(?:<'([^']*)'>\s*)?(\w+)"
+    r"(?:<'?([^'>]*)'?>\s*)?(\w+)"
     r"(?:\s*(?::>|\bspecializes\b)\s*(.+))?$"
 )
 # A usage may have more than one type, `part surgeon : Surgeon, Person;`.
 # The first one is what it is; _more_types reads the others (spec 0113).
 RE_USAGE = re.compile(
-    r"^(part|requirement|item|action|port)\s+(:>>\s*|redefines\s+)?(?:<'([^']*)'>\s*)?(\w+)"
+    r"^(part|requirement|item|action|port)\s+(:>>\s*|redefines\s+)?(?:<'?([^'>]*)'?>\s*)?(\w+)"
     r"(?:\s*:\s*([\w][\w:]*)(?:\s*,\s*[\w][\w:]*)*)?"
     r"(?:\s*(\[[^\]]+\]))?$"
 )
@@ -313,19 +388,22 @@ RE_DOC = re.compile(r"^doc\s+§(\d+)§$")
 RE_NAMED_DOC = re.compile(r"^doc\s+(\w+|'[^']+')\s+§(\d+)§$")
 # The statement `_extract_about_comments` leaves behind.
 RE_ABOUT_COMMENT = re.compile(
-    r"^comment\s+(\w+)\s+about\s+(?:'([^']+)'|([A-Za-z_][\w:.]*))\s+§(\d+)§$"
+    r"^comment\s+(\w+|'[^']+')\s+about\s+(?:'([^']+)'|([A-Za-z_][\w:.]*))\s+§(\d+)§$"
 )
-# the reference may be plain (REQ-123) or quoted ('REQ-123') — the quoted
-# form is the spec-compliant spelling for names with hyphens, and the only
-# one the official SysML v2 parser accepts. A plain one with a hyphen is
-# still read, and warns (spec 0102).
+# A reference may be plain (REQ-123), quoted ('REQ-123') or qualified
+# (Reqs::'REQ-123'). The quoted form is the standard spelling for a name with
+# a hyphen, and the only one the official SysML v2 parser accepts. A plain one
+# is still read, and warns (specs 0102 and 0116).
+_SEGMENT = r"(?:'[^']+'|[\w.\-]+)"
+_REF = rf"({_SEGMENT}(?:::{_SEGMENT})*)"
+# `satisfy requirement : X` satisfies a requirement definition.
 RE_SATISFY = re.compile(
-    r"^satisfy\s+(?:requirement\s+)?(?:'([^']+)'|([\w:.\-]+))(?:\s+by\s+.+)?$"
+    rf"^satisfy\s+(?:requirement\s*(?::\s*|\s))?{_REF}(?:\s+by\s+.+)?$"
 )
 # same reference spelling as satisfy; lives in an `objective { }` on a
 # verification def (SysML v2), and is also accepted as a direct statement
 RE_VERIFY = re.compile(
-    r"^verify\s+(?:requirement\s+)?(?:'([^']+)'|([\w:.\-]+))(?:\s+by\s+.+)?$"
+    rf"^verify\s+(?:requirement\s*(?::\s*|\s))?{_REF}(?:\s+by\s+.+)?$"
 )
 # stakeholder feature on a requirement (standard SysML v2): who stated it.
 # One edge per (owner, type); a second role of the same type is the same link.
@@ -337,8 +415,7 @@ RE_STAKEHOLDER = re.compile(
 # `from` is the derived element, `to` is the source it is derived from.
 RE_DERIVE = re.compile(
     r"^#derivation\s+dependency\s+(?:\w+\s+)?"
-    r"from\s+(?:'([^']+)'|([\w:.\-]+))\s+"
-    r"to\s+(?:'([^']+)'|([\w:.\-]+))$"
+    rf"from\s+{_REF}\s+to\s+{_REF}$"
 )
 # Book form (SysML v2): a connection with two metadata ends.
 #   #derivation connection {
@@ -348,14 +425,13 @@ RE_DERIVE = re.compile(
 # `#original` is the source. `#derive` is the derived element.
 RE_DERIVATION_CONNECTION = re.compile(r"^#derivation\s+connection(?:\s+\w+)?$")
 RE_CONNECTION_END = re.compile(
-    r"^end\s+#?(original|derive)\s+::>\s+(?:'([^']+)'|([\w:.\-]+))$"
+    rf"^end\s+#?(original|derive)\s+::>\s+{_REF}$"
 )
 # `#refinement dependency` and `#trace dependency`, same from/to direction
 # as a derivation dependency: `from` is the client, `to` is the supplier.
 RE_BOOK_DEPENDENCY = re.compile(
     r"^#(refinement|trace)\s+dependency\s+(?:\w+\s+)?"
-    r"from\s+(?:'([^']+)'|([\w:.\-]+))\s+"
-    r"to\s+(?:'([^']+)'|([\w:.\-]+))$"
+    rf"from\s+{_REF}\s+to\s+{_REF}$"
 )
 # connection statement forms (endpoints may be dotted part paths):
 #   connect a.b to c.d                              (standard SysML v2)
@@ -402,7 +478,7 @@ RE_FLOW = re.compile(
 # instance that some other element composes, so it must not add a second node
 # for the same thing.
 RE_REFERENCE_USAGE = re.compile(
-    r"^(actor|subject|ref\s+part)\s+(?:<'([^']*)'>\s*)?(\w+)"
+    r"^(actor|subject|ref\s+part)\s+(?:<'?([^'>]*)'?>\s*)?(\w+)"
     r"(?:\s*:\s*([\w][\w:]*))?"
     r"(?:\s*(\[[^\]]+\]))?$"
 )
@@ -501,6 +577,11 @@ def _is_behavior_header(header):
     )
 
 
+def _plain(ref):
+    """A reference without its quotes: Reqs::'REQ-1' -> Reqs::REQ-1."""
+    return re.sub(r"'([^']*)'", r"\1", ref)
+
+
 def _match_connection(header):
     """Return (name, from, to) for any supported connection syntax, or None."""
     m = RE_CONNECT.match(header)
@@ -524,6 +605,7 @@ class Model:
         self.about_bodies = []  # bodies of `comment Name about Target`
         self.about_comments = []  # (target name, index into about_bodies)
         self.warnings = []  # human-readable validation messages
+        self.skipped = []  # {file, line, word, text}: statements no view shows
         self._by_name = {}  # simple name -> [ids], in parse order
         self._by_short = {}  # short name -> [ids], in parse order
         self._ids = set()
@@ -656,18 +738,25 @@ def _connection_tags(children):
     return [tag for tag in tags if re.fullmatch(r"\w+", tag)]
 
 
+def _lane_of(header):
+    """(role, type) of a usage that can be a lane, or None."""
+    asu = RE_REFERENCE_USAGE.match(header)
+    if asu:
+        return asu.group(3), asu.group(4) or ""
+    um = RE_USAGE.match(header)
+    if um and um.group(1) == "part":
+        return um.group(4), um.group(5) or ""
+    return None
+
+
 def _lanes_in(children):
-    """Actor and part usages in an action body, and the steps each performs."""
+    """The lanes in an action body, and the steps each performs."""
     lanes = []
     for sub in children or []:
-        asu = RE_REFERENCE_USAGE.match(sub["header"])
-        um = RE_USAGE.match(sub["header"])
-        if asu:
-            role, typ = asu.group(3), asu.group(4) or ""
-        elif um and um.group(1) == "part":
-            role, typ = um.group(4), um.group(5) or ""
-        else:
+        lane = _lane_of(sub["header"])
+        if not lane:
             continue
+        role, typ = lane
         found = False
         for inner in sub["children"] or []:
             pm = RE_PERFORM_LOCAL.match(inner["header"])
@@ -683,11 +772,12 @@ def _lanes_in(children):
     return lanes
 
 
-def _read_behavior(name, children, model, warn):
+def _read_behavior(name, children, model, warn, lanes=False):
     """Read an action body: actions, successions, control nodes, item flows.
 
     Item flows are still read so an edit keeps them, but the viewer does not
-    draw them (spec 0031).
+    draw them (spec 0031), so they and their pins are reported as left out.
+    ``lanes`` says that the caller reads the parts in this body as lanes.
 
     `then` right after an action declaration leaves that action (standard
     shorthand). Consecutive `then`s after a fork all leave the fork, which
@@ -703,6 +793,8 @@ def _read_behavior(name, children, model, warn):
     subs = []
     seen = set()
     control_kind = {}
+    attributes = []
+    guards = " "
 
     def add_node(n):
         if n not in seen:
@@ -796,9 +888,11 @@ def _read_behavior(name, children, model, warn):
         im = RE_IF_THEN.match(header)
         if im:
             guard = im.group(1).strip()
+            guards += guard + " "
             target = _name_at(im.groups(), 1)
             if not current_decide:
                 warn(f"activity '{name}': 'if … then' without a preceding decide")
+                warn.skip(child)
             else:
                 add_edge(current_decide, target, guard)
             last_chain = target
@@ -811,6 +905,7 @@ def _read_behavior(name, children, model, warn):
             target = _name_at(em.groups(), 0)
             if not current_decide:
                 warn(f"activity '{name}': 'else' without a preceding decide")
+                warn.skip(child)
             else:
                 add_edge(current_decide, target, "no")
             last_chain = target
@@ -846,6 +941,7 @@ def _read_behavior(name, children, model, warn):
                 "item": _step_tail(src) or _step_tail(dst),
                 "label": f"{_step_tail(src)} → {_step_tail(dst)}",
             })
+            warn.skip(child)
             continue
         am = RE_ACTION_USAGE.match(header)
         if am:
@@ -853,10 +949,12 @@ def _read_behavior(name, children, model, warn):
             nested = child["children"] or []
             sub_name = None
             if any(_is_behavior_header(sub["header"]) for sub in nested):
-                sub = _read_behavior(aname, nested, model, warn)
+                sub = _read_behavior(aname, nested, model, warn, lanes=True)
                 sub["lanes"] = _lanes_in(nested)
                 sub_name = aname
                 subs.append(sub)
+            else:
+                _leave_out_rest(child, warn)
             actions.append({
                 "name": aname,
                 "doc": _collect_doc(nested, model),
@@ -866,12 +964,20 @@ def _read_behavior(name, children, model, warn):
             prev_kind = "action"
             fork_fanout = None
             continue
-        if (header.startswith(("in ", "out ", "doc ")) or header == "doc"
-                or header.startswith("attribute ")
-                or RE_REFERENCE_USAGE.match(header)
-                or RE_USAGE.match(header)):
+        if lanes and _lane_of(header):
+            _leave_out_rest(child, warn, RE_PERFORM_LOCAL)
             continue
-        _warn_if_unknown(header, warn)
+        if re.match(r"attribute\b", header):
+            attributes.append(child)
+            continue
+        _leave_out(child, warn)
+
+    # The attribute that declares a guard is on the arrow. Another is nowhere.
+    for child in attributes:
+        declared = re.match(r"attribute\s+(?:'([^']*)'|(\w+))", child["header"])
+        word = declared and (declared.group(1) or declared.group(2))
+        if not word or not re.search(rf"(?<!\w){re.escape(word)}(?!\w)", guards):
+            _leave_out(child, warn)
 
     if not edges and len(flow) >= 2:
         for a, b in zip(flow, flow[1:]):
@@ -911,6 +1017,7 @@ def _read_state_machine(block, model, owner, warn):
         return False
     states = {}
     pending = []
+    rest = []
     for child in block["children"] or []:
         nested = RE_STATE.match(child["header"])
         if nested and child.get("children") is not None:
@@ -920,8 +1027,9 @@ def _read_state_machine(block, model, owner, warn):
                 entry = RE_ENTRY_ACTION.match(inner["header"])
                 if entry:
                     attrs.append("entry " + entry.group(1))
+                    _leave_out_rest(inner, warn)
                     continue
-                _warn_if_unknown(inner["header"], warn)
+                _leave_out(inner, warn)
             node_id = f"{owner['id']}::{name}"
             model.add_node(
                 {
@@ -942,14 +1050,21 @@ def _read_state_machine(block, model, owner, warn):
             continue
         transition = RE_TRANSITION.match(child["header"])
         if transition:
-            pending.append(transition.groups())
+            pending.append((child, transition.groups()))
             continue
-        _warn_if_unknown(child["header"], warn)
-    for source, event, target in pending:
+        rest.append(child)
+    if not states:
+        # nothing of it is drawn, so it counts once
+        _leave_out(block, warn)
+        return True
+    for child in rest:
+        _leave_out(child, warn)
+    for child, (source, event, target) in pending:
         src_id = states.get(source) if source and "::" not in source else None
         target_name = target.split("::")[-1]
         if target_name not in states or not src_id:
             # Initial transition, or a target this machine does not own.
+            _leave_out(child, warn)
             continue
         model.edges.append({
             "kind": "transition",
@@ -979,8 +1094,6 @@ def _interpret_def(block, model, pkg_path, warn):
     _add_named_docs(node, block["children"], model)
     super_names = [s.strip() for s in (supers or "").split(",") if s.strip()]
     model.add_node(node, warn)
-    if keyword == "actor":
-        _warn_actor_def(block, name, warn)
 
     # swimlane assignments (`perform <activity>.<action>;`) collected from
     # part / actor / subject usage bodies as they're seen, keyed by activity
@@ -991,16 +1104,23 @@ def _interpret_def(block, model, pkg_path, warn):
     local_lanes = []
     actor_roles = []
     behavior_children = []
+    quoted_attributes = []  # names RE_ATTR does not read; one can be a guard
     owns_flow = keyword in ("use case", "action")
+    has_flow = owns_flow and any(
+        _is_behavior_header(child["header"]) for child in block["children"] or [])
+    roles = []  # (block, whether something else shows it, [(perform block, activity)])
+    drawn_activities = {}  # name -> how many roles stood before it
 
-    def _collect_lane_performs(uname, utype, children):
-        for sub in children or []:
+    def _collect_lane_performs(uname, utype, child, shown):
+        performs = []
+        for sub in child["children"] or []:
             lm = RE_PERFORM_LANE.match(sub["header"])
             if lm:
                 act_name, action_name = lm.groups()
                 lanes_by_activity.setdefault(act_name, []).append(
                     {"role": uname, "type": utype or "", "action": action_name}
                 )
+                performs.append((sub, act_name))
                 continue
             pm = RE_PERFORM_LOCAL.match(sub["header"])
             if pm:
@@ -1008,6 +1128,8 @@ def _interpret_def(block, model, pkg_path, warn):
                     "role": uname, "type": utype or "",
                     "action": pm.group(1) or pm.group(2),
                 })
+                performs.append((sub, None))
+        roles.append((child, shown, performs))
 
     for child in block["children"] or []:
         if owns_flow and _is_behavior_header(child["header"]):
@@ -1017,11 +1139,13 @@ def _interpret_def(block, model, pkg_path, warn):
         am = RE_ATTR.match(header)
         if am:
             node["attributes"].append(_attr_line(am))
+            _leave_out_rest(child, warn)
             continue
         directed = RE_DIRECTED_ATTR.match(header)
         if directed:
             direction, pname, ptype = directed.groups()
             node["attributes"].append(f"{direction} {pname} : {ptype}")
+            _leave_out_rest(child, warn)
             continue
         if _read_state_machine(child, model, node, warn):
             continue
@@ -1030,21 +1154,21 @@ def _interpret_def(block, model, pkg_path, warn):
             activity = _interpret_activity(
                 pa.group(1), child["children"] or [], model, warn
             )
-            activity["lanes"] = lanes_by_activity.get(activity["name"], [])
+            activity["lanes"] = list(lanes_by_activity.get(activity["name"], []))
+            drawn_activities.setdefault(activity["name"], len(roles))
             model.activities.append({"owner": node["id"], **activity})
             continue
         sf = RE_SATISFY.match(header)
         if sf:
-            if sf.group(2):
-                _warn_unquoted_satisfy(child, sf.group(2), warn)
             model.edges.append(
                 {
                     "kind": "satisfy",
                     "from": node["id"],
-                    "to_name": sf.group(1) or sf.group(2),
+                    "to_name": _plain(sf.group(1)),
                     "label": "«satisfy»",
                 }
             )
+            _leave_out_rest(child, warn)
             continue
         vf = RE_VERIFY.match(header)
         if vf:
@@ -1052,39 +1176,44 @@ def _interpret_def(block, model, pkg_path, warn):
                 {
                     "kind": "verify",
                     "from": node["id"],
-                    "to_name": vf.group(1) or vf.group(2),
+                    "to_name": _plain(vf.group(1)),
                     "label": "«verify»",
                 }
             )
+            _leave_out_rest(child, warn)
             continue
         sh = RE_STAKEHOLDER.match(header)
         if sh:
             _add_stakeholder_edge(model, node["id"], sh.group(1), sh.group(2))
+            _leave_out_rest(child, warn)
             continue
         if header == "objective" or header.startswith("objective "):
-            for sub in child["children"] or []:
-                nested = RE_VERIFY.match(sub["header"])
-                if nested:
-                    model.edges.append(
-                        {
-                            "kind": "verify",
-                            "from": node["id"],
-                            "to_name": nested.group(1) or nested.group(2),
-                            "label": "«verify»",
-                        }
-                    )
+            verified = [RE_VERIFY.match(sub["header"]) for sub in child["children"] or []]
+            if not any(verified):
+                _leave_out(child, warn)
+                continue
+            for sub, nested in zip(child["children"], verified):
+                if not nested:
+                    _leave_out(sub, warn)
                     continue
-                if sub["header"].startswith("doc"):
-                    continue
-                _warn_if_unknown(sub["header"], warn)
+                model.edges.append(
+                    {
+                        "kind": "verify",
+                        "from": node["id"],
+                        "to_name": _plain(nested.group(1)),
+                        "label": "«verify»",
+                    }
+                )
+                _leave_out_rest(sub, warn)
             continue
         conn = _match_connection(header)
         if conn:
             cname, cfrom, cto = conn
             doc = _collect_doc(child["children"], model) or ""
             for sub in child["children"] or []:
-                if not RE_DOC.match(sub["header"]):
-                    _warn_if_unknown(sub["header"], warn)
+                said = RE_ATTR.match(sub["header"])
+                if not said or said.group(2) not in ("direction", "kind", "incidental"):
+                    _leave_out(sub, warn)
             model.connections.append(
                 {"owner_id": node["id"], "name": cname, "from": cfrom, "to": cto,
                  "doc": doc, "tags": _connection_tags(child["children"])}
@@ -1093,15 +1222,22 @@ def _interpret_def(block, model, pkg_path, warn):
         asu = RE_REFERENCE_USAGE.match(header)
         if asu:
             role_kw, _short, uname, utype, _mult = asu.groups()
-            _collect_lane_performs(uname, utype, child["children"])
-            if owns_flow and role_kw == "actor":
-                actor_roles.append((uname, utype or ""))
+            association = bool(utype and node["kind"] == "use case def"
+                               and role_kw in ("actor", "subject"))
+            # The subject of a requirement is the system (spec 0119).
+            _collect_lane_performs(uname, utype, child, association or (
+                role_kw == "subject" and keyword in ("requirement", "verification"))
+                or (role_kw == "actor" and owns_flow)
+                # the lanes of an action def (spec 0118)
+                or (role_kw.startswith("ref") and keyword == "action" and has_flow))
+            _leave_out_rest(child, warn, RE_PERFORM_LANE, RE_PERFORM_LOCAL)
+            if owns_flow and (role_kw in ("actor", "subject") or keyword == "action"):
+                actor_roles.append((uname, utype or "", role_kw == "subject"))
             # actor/subject nested in a use case def is the SysML v2 way of
             # saying who participates — surface that as an association to
             # the role's type so the BDD can show use case ↔ actor/subject.
             # `ref part` stays a swimlane-only reference (owned elsewhere).
-            if (utype and node["kind"] == "use case def"
-                    and role_kw in ("actor", "subject")):
+            if association:
                 model.edges.append(
                     {"kind": "association", "from": node["id"],
                      "to_name": utype, "label": uname}
@@ -1109,10 +1245,10 @@ def _interpret_def(block, model, pkg_path, warn):
             continue
         um = RE_USAGE.match(header)
         if um:
-            keyword, redef, _short, uname, utype, mult = um.groups()
+            kind, redef, _short, uname, utype, mult = um.groups()
             text = uname + (f" : {utype}" if utype else "") + (f" {mult}" if mult else "")
             entry = {"text": text, "attrs": [],
-                     "isPort": keyword == "port"}
+                     "isPort": kind == "port"}
             node["parts"].append(entry)
             # attribute redefinitions inside the nested usage, e.g.
             # part :>> mechanics : MechanicalAssembly { attribute :>> length = 120; }
@@ -1120,8 +1256,9 @@ def _interpret_def(block, model, pkg_path, warn):
                 sm = RE_ATTR.match(sub["header"])
                 if sm:
                     entry["attrs"].append(_attr_line(sm))
-            _collect_lane_performs(uname, utype, child["children"])
-            if utype and keyword == "port":
+            _collect_lane_performs(uname, utype, child, True)
+            _leave_out_rest(child, warn, RE_ATTR, RE_PERFORM_LANE, RE_PERFORM_LOCAL)
+            if utype and kind == "port":
                 # a nested `port x : Iface` is interface typing, not part
                 # containment — giving it a composition (has-part) diamond
                 # made port-typed elements like a fluid/electrical interface
@@ -1143,7 +1280,7 @@ def _interpret_def(block, model, pkg_path, warn):
                     {
                         "id": usage_id,
                         "name": uname,
-                        "kind": keyword,
+                        "kind": kind,
                         "shortName": um.group(3),
                         "abstract": False,
                         "package": node["package"],
@@ -1171,16 +1308,48 @@ def _interpret_def(block, model, pkg_path, warn):
                          "to_name": name_, "label": ""}
                     )
             continue
-        _warn_if_unknown(header, warn)
+        if owns_flow and re.match(r"attribute\b", header):
+            quoted_attributes.append(child)
+            continue
+        _leave_out(child, warn)
+    if behavior_children:
+        behavior_children += quoted_attributes
+    else:
+        for child in quoted_attributes:
+            _leave_out(child, warn)
+
+    # A `perform` is shown when its activity draws it in this role's lane.
+    for index, (child, shown, performs) in enumerate(roles):
+        drawn = [sub for sub, activity in performs
+                 if (index < drawn_activities.get(activity, 0) if activity
+                     else owns_flow and behavior_children)]
+        if not shown and not drawn:
+            _leave_out(child, warn)
+            continue
+        for sub, _activity in performs:
+            if sub not in drawn:
+                _leave_out(sub, warn)
 
     if owns_flow and behavior_children:
         behavior = _read_behavior(name, behavior_children, model, warn)
         lanes = list(local_lanes)
         seen_roles = {lane["role"] for lane in lanes}
-        for role, typ in actor_roles:
+        for role, typ, _subject in actor_roles:
             if role not in seen_roles:
                 lanes.append({"role": role, "type": typ, "action": ""})
                 seen_roles.add(role)
+        # A lane keeps its place, the one of its role in the text, when it
+        # gets its first step or loses its last one.
+        place = {role: n for n, (role, _type, _subject) in reversed(
+            list(enumerate(actor_roles)))}
+        if all(lane["role"] in place for lane in lanes):
+            lanes.sort(key=lambda lane: place[lane["role"]])
+        # The system has its lane before it does a step, so that a step can be
+        # given to it (spec 0118). `subject` marks the lane that always stays.
+        subjects = {role for role, _type, subject in actor_roles if subject}
+        for lane in lanes:
+            if lane["role"] in subjects:
+                lane["subject"] = True
         behavior["lanes"] = lanes
         _emit_behavior(model, node["id"], behavior)
     _drop_repeated_doc(node)
@@ -1224,20 +1393,21 @@ def _interpret_usage(header, children, model, pkg_path, warn):
         sh = RE_STAKEHOLDER.match(header)
         if sh:
             _add_stakeholder_edge(model, node["id"], sh.group(1), sh.group(2))
+            _leave_out_rest(child, warn)
             continue
         am = RE_ATTR.match(header)
         if am:
             node["attributes"].append(_attr_line(am))
+            _leave_out_rest(child, warn)
             continue
+        if node["kind"] == "requirement" and re.match(r"subject\b", header):
+            continue
+        _leave_out(child, warn)
     _drop_repeated_doc(node)
     return node
 
 
-def _ref_name(quoted, bare):
-    return quoted if quoted is not None else bare
-
-
-def _read_book_trace(flat, children, model, warn):
+def _read_book_trace(flat, block, model, warn):
     """Book trace forms. Returns True when `flat` is one of those forms.
 
     A derivation connection becomes a derive edge from the `#derive` end
@@ -1247,16 +1417,19 @@ def _read_book_trace(flat, children, model, warn):
     if RE_DERIVATION_CONNECTION.match(flat):
         original = None
         derived = None
-        for child in children or []:
+        for child in block.get("children") or []:
             end = re.sub(r"\s+", " ", child.get("header") or "").strip()
             match = RE_CONNECTION_END.match(end)
+            if child.get("stray") or _RE_NO_CONTENT.match(end):
+                continue
             if not match:
                 warn(
                     "derivation connection end was not understood: "
                     f"'{_snippet(end)}'"
                 )
+                warn.skip(child)
                 continue
-            target = _ref_name(match.group(2), match.group(3))
+            target = _plain(match.group(2))
             if match.group(1) == "original":
                 if original is None:
                     original = target
@@ -1275,6 +1448,7 @@ def _read_book_trace(flat, children, model, warn):
             })
         else:
             warn("derivation connection needs end #original and end #derive")
+            warn.skip(block)
         return True
     match = RE_BOOK_DEPENDENCY.match(flat)
     if not match:
@@ -1282,21 +1456,20 @@ def _read_book_trace(flat, children, model, warn):
     kind = "refine" if match.group(1) == "refinement" else "trace"
     model.edges.append({
         "kind": kind,
-        "from_name": _ref_name(match.group(2), match.group(3)),
-        "to_name": _ref_name(match.group(4), match.group(5)),
+        "from_name": _plain(match.group(2)),
+        "to_name": _plain(match.group(3)),
         "label": f"«{kind}»",
     })
+    _leave_out_rest(block, warn)
     return True
 
 
 def _walk(children, model, pkg_path, deferred_supers, warn):
     for block in children:
         header = block["header"]
-        if header.startswith(("import", "private import", "public import")):
-            continue
         pm = RE_PACKAGE.match(header)
         if pm:
-            name = pm.group(2)
+            name = pm.group(2).strip("'")
             if not pkg_path:
                 model.packages.append(name)
             _walk(block["children"] or [], model, pkg_path + [name],
@@ -1311,7 +1484,7 @@ def _walk(children, model, pkg_path, deferred_supers, warn):
         if usage:
             node, supers = _interpret_def(
                 {"header": f"use case def {usage.group(1)}",
-                 "children": block["children"]},
+                 "children": block["children"], "line": block.get("line")},
                 model, pkg_path, warn,
             )
             node["kind"] = "use case"
@@ -1322,25 +1495,39 @@ def _walk(children, model, pkg_path, deferred_supers, warn):
             _interpret_usage(header, block["children"], model, pkg_path, warn)
             continue
         flat = re.sub(r"\s+", " ", header).strip()
-        if _read_book_trace(flat, block.get("children"), model, warn):
+        if _read_book_trace(flat, block, model, warn):
             continue
         derived = RE_DERIVE.match(flat)
         if derived:
             model.edges.append({
                 "kind": "derive",
-                "from_name": derived.group(1) or derived.group(2),
-                "to_name": derived.group(3) or derived.group(4),
+                "from_name": _plain(derived.group(1)),
+                "to_name": _plain(derived.group(2)),
                 "label": "«derive»",
             })
+            _leave_out_rest(block, warn)
             continue
         about = RE_ABOUT_COMMENT.match(flat)
         if about:
             model.about_comments.append((
-                _ref_name(about.group(2), about.group(3)),
+                about.group(2) or about.group(3),
                 int(about.group(4)),
             ))
             continue
-        _warn_if_unknown(header, warn)
+        _leave_out(block, warn)
+
+
+def read_statements(text, report=None, docs=None, about=None):
+    """The tree of statements of one .sysml text, as `_parse_blocks` gives it."""
+    text = _extract_docs(text, [] if docs is None else docs)
+    text = _extract_about_comments(text, [] if about is None else about)
+    text = _strip_comments(text)
+    strings = []
+    text = _protect_strings(text, strings)
+    blocks = _parse_blocks(text, report)
+    _restore_tree(blocks, strings)
+    _read_names(blocks)
+    return blocks
 
 
 def parse_models(texts, names=None):
@@ -1348,23 +1535,28 @@ def parse_models(texts, names=None):
     cross-file references (e.g. satisfy of an imported requirement) resolve.
 
     Validation warnings (unbalanced braces, unrecognized statements,
-    ambiguous names, unresolved references) are collected under "warnings"
-    in the result; pass `names` (one per text) to prefix each parse-time
-    warning with its source file."""
+    ambiguous names, unresolved references, spellings that are not standard,
+    names that break a rule) are collected under "warnings" in the result;
+    pass `names` (one per text) to prefix each parse-time warning with
+    its source file. The statements no view shows are under "skipped", apart
+    from the warnings (spec 0119)."""
     model = Model()
     deferred = []
+    trees = []
     for i, text in enumerate(texts):
         label = names[i] if names else None
-        def warn(msg, _label=label):
-            model.warnings.append(f"{_label}: {msg}" if _label else msg)
-        text = _extract_docs(text, model.docs)
-        text = _extract_about_comments(text, model.about_bodies)
-        text = _strip_comments(text)
-        strings = []
-        text = _protect_strings(text, strings)
-        blocks = _parse_blocks(text, warn)
-        _restore_tree(blocks, strings)
+        warn = _Report(model, label)
+        blocks = read_statements(text, warn, model.docs, model.about_bodies)
+        for block in [b for b in blocks if b.get("unfinished")]:
+            blocks.remove(block)
+            _leave_out(block, warn)
         _walk(blocks, model, [], deferred, warn)
+        trees.append((label, blocks, warn))
+    from . import spelling  # it reads the patterns above
+    spelling.check(trees, model)
+    for label, line, name, rule, suggestion in naming.check(
+            [(i, blocks) for i, (_label, blocks, _warn) in enumerate(trees)]):
+        trees[label][2](naming.message(line, name, rule, suggestion))
 
     # references are resolved by simple/short name, so a name defined in
     # more than one place is ambiguous — resolution keeps the first
@@ -1526,7 +1718,7 @@ def parse_models(texts, names=None):
     package = " + ".join(model.packages) if model.packages else None
     return {"package": package, "nodes": model.nodes, "edges": collapsed,
             "connections": connections, "activities": model.activities,
-            "warnings": model.warnings}
+            "warnings": model.warnings, "skipped": model.skipped}
 
 
 def parse_sysml(text):
@@ -3399,12 +3591,15 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     "order": view_order(view_id, data),
                 })))
             elif path == "/api/activity":
-                from .activity_edit import ActivityEditError, apply_edit
+                from .activity_edit import ActivityEditError, SystemUnknown, apply_edit
                 try:
                     result = apply_edit(self.model_folder, body)
                 except ActivityEditError as exc:
-                    self._send(json.dumps(self._note_switch(
-                        {"ok": False, "error": str(exc)})), status=400)
+                    refused = {"ok": False, "error": str(exc)}
+                    if isinstance(exc, SystemUnknown):
+                        # the page asks, and sends the edit again (spec 0118)
+                        refused.update({"ask": "system", "choices": exc.choices})
+                    self._send(json.dumps(self._note_switch(refused)), status=400)
                     return
                 written = [
                     self.model_folder / name
@@ -3541,6 +3736,15 @@ def merge_stale_view(on_disk, stale):
     return merged
 
 
+def print_skipped(model):
+    """The statements no view shows. They are no warnings and no failure (spec 0119)."""
+    skipped = model["skipped"]
+    for s in skipped:
+        print(f"not shown: {s['file']}: line {s['line']}: {s['text']}")
+    if skipped:
+        print(f"{len(skipped)} statement(s) of the model are not shown in the views")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument(
@@ -3592,6 +3796,7 @@ def main():
     if args.check:
         for w in model["warnings"]:
             print(f"warning: {w}")
+        print_skipped(model)
         if model["warnings"]:
             n = len(model["warnings"])
             sys.exit(f"{n} warning(s) in {len(model_paths)} file(s)")
@@ -3675,6 +3880,7 @@ def main():
         print(f"  ({', '.join(p.name for p in model_paths)})")
         for w in model["warnings"]:
             print(f"warning: {w}")
+        print_skipped(model)
         print(f"Views will be saved to {folder / 'views'}")
         print(f"Global state will be saved to {layout_path}")
     print("Press Ctrl+C to stop.")

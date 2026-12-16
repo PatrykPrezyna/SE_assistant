@@ -10,7 +10,10 @@ system-explorer <folder> --check
 
 This prints every validation warning (see *Validation* in
 [FEATURES.md](../FEATURES.md)) and exits nonzero if there are any, so it works as
-a pre-commit or CI gate. `--print` dumps the parsed model as JSON.
+a pre-commit or CI gate. A name that breaks a naming rule and a spelling the
+official parser rejects are warnings too. It also prints each statement no
+view shows (`not shown: …`), which does not change the exit code. `--print`
+dumps the parsed model as JSON.
 
 ## Setting up the validation parsers
 
@@ -113,8 +116,9 @@ rule, `CLAUDE.md`) in the **model** repo. A good one states:
    parser as the arbiter. In particular: requirement short names
    (`requirement <'REQ-123'> Name : Base`), and **quoted** satisfy
    references (`satisfy 'REQ-123';`). The explorer still reads an unquoted
-   hyphenated reference and `actor def`, but warns on each one with the
-   standard spelling (spec 0102); the official grammar rejects both.
+   hyphenated reference, `actor def` and some other spellings the official
+   grammar rejects, and warns on each one with the standard spelling (specs
+   0102 and 0120; the list is in FEATURES.md, *Dialect notes*).
 3. **How to validate, in order of preference.** First the official parser
    (`python -m system_explorer.official_check`, run once after a batch of
    edits; tell the agent it is slow by design and must not be killed or

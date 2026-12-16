@@ -9,6 +9,8 @@ import json
 import re
 from pathlib import Path
 
+from . import names, use_case as use_case_text
+
 _UPPER = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 _FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\.sysml$")
 # A state file an edit writes, or a register it replaced (specs 0037, 0113).
@@ -33,9 +35,11 @@ def apply_edit(folder, body):
     if action == "add_stakeholder":
         return add_stakeholder(folder, body.get("name"), body.get("description"))
     if action == "add_use_case":
-        return add_use_case(folder, body.get("name"), body.get("description"))
+        return add_use_case(folder, body.get("name"), body.get("description"),
+                            body.get("system"))
     if action == "link_actor":
-        return link_actor(folder, body.get("stakeholder"), body.get("useCase"))
+        return link_actor(folder, body.get("stakeholder"), body.get("useCase"),
+                          body.get("system"))
     if action == "restore_files":
         return restore_files(folder, body.get("files"))
     if action == "edit_element":
@@ -66,7 +70,16 @@ def add_stakeholder(folder, name, description=""):
                    [f"{package}::{name}"], [f"{package}::{name}"])
 
 
-def add_use_case(folder, name, description=""):
+def _ask(exc):
+    """The refusal of a use case. It asks for the system when that is missing."""
+    result = _err(str(exc))
+    if isinstance(exc, use_case_text.SystemUnknown):
+        result.update({"ask": "system", "choices": exc.choices})
+    return result
+
+
+def add_use_case(folder, name, description="", system=None):
+    """Add a use case with the system as its subject (spec 0118)."""
     folder = Path(folder)
     name = upper_camel(name)
     if not name:
@@ -79,11 +92,16 @@ def add_use_case(folder, name, description=""):
     package = _package_name(before, _package_ident(path.stem, "UseCases"))
     block = _def_block("use case def", name, description)
     after = _insert_member(before, package, block)
+    try:
+        after = use_case_text.complete(folder, path.name, after, name, system, new=True)
+    except use_case_text.ActivityEditError as exc:
+        return _ask(exc)
     return _commit(folder, path, before, after, f"Add use case {name}",
                    [f"{package}::{name}"], [f"{package}::{name}"])
 
 
-def link_actor(folder, stakeholder, use_case):
+def link_actor(folder, stakeholder, use_case, system=None):
+    """Make a stakeholder an actor. The use case gets its subject when it has none."""
     folder = Path(folder)
     who = upper_camel(stakeholder)
     case = upper_camel(use_case)
@@ -103,12 +121,15 @@ def link_actor(folder, stakeholder, use_case):
     if body_span[0] is not None and re.search(
             rf"\bactor\s+\w+\s*:\s*{re.escape(who)}\b", body):
         return _err(f"{who} is already an actor of {case}.")
-    role = _fresh_role(body, lower_camel(who))
+    subject = use_case_text.subject_of(before, case)
+    if subject and subject[1] == who:
+        return _err(f"{who} is the subject of {case}, so it takes part already.")
+    role = _fresh_role(body, names.role_for(who))
     after = _insert_actor(before, case, role, who)
-    who_pkg = _package_containing(who_file.read_text(encoding="utf-8"), who)
-    case_pkg = _package_name(before, "")
-    if who_pkg and who_pkg != case_pkg:
-        after = _ensure_import(after, who_pkg)
+    try:
+        after = use_case_text.complete(folder, case_file.name, after, case, system)
+    except use_case_text.ActivityEditError as exc:
+        return _ask(exc)
     if after == before:
         return _err(f"Could not update use case {case}.")
     who_id = _element_id(who_file, who)
@@ -386,22 +407,33 @@ def _insert_actor(text, use_case, role, type_name):
     return head + "\n" + line + "\n    " + text[close_at:]
 
 
-def _ensure_import(text, package):
-    stmt = f"private import {package}::*;"
-    if stmt in text or f"import {package}::*" in text:
-        return text
-    match = re.search(r"(?m)^[ \t]*package\s+\w+\s*\{", text)
-    if not match:
-        return stmt + "\n" + text
-    return text[:match.end()] + "\n    " + stmt + text[match.end():]
-
-
 def _warnings(folder):
     from .app import load_folder
     model, _paths = load_folder(Path(folder))
     if not model:
         return []
     return list(model.get("warnings") or [])
+
+
+def new_warnings(folder, before):
+    """The warnings an edit caused. The edit is refused when there is one.
+
+    A line number that moved is no new warning. A name that breaks a rule
+    never refuses an edit (spec 0121), and a rename may change the text of a
+    spelling warning but not how many there are (spec 0120).
+    """
+    from .app import DIALECT_MARK
+
+    def plain(warning):
+        return re.sub(r"\bline \d+: ", "", warning, count=1)
+
+    after = _warnings(folder)
+    seen = {plain(w) for w in before}
+    added = [w for w in after if plain(w) not in seen and names.NAME_MARK not in w]
+    if (sum(DIALECT_MARK in w for w in after)
+            <= sum(DIALECT_MARK in w for w in before)):
+        added = [w for w in added if DIALECT_MARK not in w]
+    return added
 
 
 def _commit(folder, path, before, after, message, added_ids, show_ids):
@@ -411,7 +443,7 @@ def _commit(folder, path, before, after, message, added_ids, show_ids):
     path.parent.mkdir(parents=True, exist_ok=True)
     before_warnings = _warnings(folder)
     path.write_text(after, encoding="utf-8")
-    extra = [w for w in _warnings(folder) if w not in before_warnings]
+    extra = new_warnings(folder, before_warnings)
     if extra:
         if existed:
             path.write_text(before, encoding="utf-8")

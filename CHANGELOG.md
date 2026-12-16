@@ -16,6 +16,15 @@ release is in [docs/development.md](docs/development.md), *Versions*.
 - **Set baseline** and **Save version** check the model with the official
   SysML v2 parser in the background. The result is beside the warning
   counter; it reads "not checked" when the parser is not installed.
+- **n not shown** in the header: how many statements of the model no view
+  shows, with a list by file. `--check` prints the same list; its exit code
+  does not change.
+- A warning for every name that breaks a naming rule, with a name that
+  follows it. Nothing is renamed. `--check` now fails on such a name.
+- A warning with the standard spelling for each further spelling the
+  official parser rejects: an unquoted hyphen in a `verify`, `#derivation`,
+  `#refinement` or `#trace` reference, a reserved word as a name, and the
+  others in FEATURES.md, *Dialect notes*. `--check` now fails on them.
 
 - `--keep register|model` on every activity script, for a project whose
   register and model disagree.
@@ -49,6 +58,13 @@ release is in [docs/development.md](docs/development.md), *Versions*.
   who is not in the model.
 - A stakeholder on the diagram reads `interacts: yes` or `interacts: no`
   instead of `interacts : Boolean = true`. Expert mode keeps the SysML text.
+- A new use case has the system as its `subject`, before the actors, and the
+  official parser accepts it. When the model does not say which element the
+  system is, the page and the chat ask. An edit of an older use case adds
+  the missing subject.
+- A use case and a new person get an UpperCamelCase name, whatever was typed.
+- A new context names the part of the system after its definition
+  (`part heatPump : HeatPump`) instead of `part system`.
 
 ### Fixed
 
@@ -72,6 +88,11 @@ release is in [docs/development.md](docs/development.md), *Versions*.
   only the context package), and **Add stakeholder** adds to the
   stakeholder list.
 - The warnings list opens above the Overview. It was hidden behind it.
+- The edit bar of a view and the chat panel no longer cover the warnings list.
+- An element with a short id without quotes (`part <L1> lamp : Lamp;`) is
+  drawn. It disappeared without a message.
+- The lanes of a sub-activity are written as `ref part`. The official parser
+  rejects an `actor` there.
 - A refused save answers with the reason. On Windows the connection was
   sometimes dropped instead.
 - On Windows, a project with its own repository can be saved, baselined and
