@@ -1,0 +1,937 @@
+4
+Requirements
+Chapter 3 introduced SysML v2's major features and, in particular, the idea that requirements are constraints with explicit structure (subject, documentation, assumptions, and required constraints). This chapter takes that high-level picture and drills down into requirements as a day-to-day engineering instrument: how to write them so they are clear and testable for stakeholders, how to organize them so they remain navigable as they scale, and how SysML v2 turns them into precise, analyzable model elements rather than just labeled text.
+You will begin by looking at why requirements matter (and why projects still fail when requirements are weak) before moving into practical taxonomies for classifying requirements. You will then receive concrete guidance for crafting well-formed statements and spotting common defects.
+With that foundation in place, you will see how SysML v2 requirements work in detail: definitions versus usages, how subjects and parameters scope a requirement, how assumptions and required constraints capture applicability and obligation, and how relationships such as satisfaction connect requirements to the design. The chapter closes by showing how requirements are viewed effectively (diagrammatically for relationships and in tables/matrices for review), using expose (and, when needed, deep inclusion) and filter statements to control what a view contains.
+We'll cover the following main topics:
+Why worry about requirements
+Classifying requirements
+Writing well-tempered requirements
+Common requirements defects
+Requirements in SysML v2
+Requirements relationships
+Requirements views
+Why worry about requirements
+Requirements are crucially important in systems engineering, and yet the vast majority of system engineers have never been trained in capturing, analyzing, or managing requirements. Poor requirements have severe consequences, including delivering a product that does not meet the user's needs and incurring enormous cost impact due to rework. System verification testing is based on requirements, so poor requirements inevitably result in poor testing and low product quality.
+Requirements defects are typically introduced early in the project, but are identified late (often after the product ships), so their repair often means throwing away significant design and implementation work and reengineering aspects of the system.
+The purpose of requirements is to provide a common vision of what the system is, what it does, and how well it performs for a variety of stakeholders, including users, purchasing agents, marketers, architects, designers, implementers, testers, and manufacturing engineers.
+A requirement can be understood as an agreement about what the system must deliver to be acceptable, whether stated as a needed capability, a necessary property, a constraint on behavior or performance, or an acceptance criterion. In SysML v2, that intent is captured in a precise, reviewable form: the doc communicates the requirement in stakeholder language, the subject identifies what the requirement applies to, and assumptions and required constraints make applicability and obligation explicit.
+Requirements serve different stakeholders in different ways. Stakeholders express needs and define acceptance criteria; engineers refine those needs into externally visible system properties and allocate work across teams and levels of abstraction; testers derive verification objectives and evidence expectations; and certification bodies assess compliance against standards. A requirement is therefore most valuable when it states what must be true of the system's externally observable outcomes, leaving the internal design choices to architecture and implementation.
+These terms provide useful context for the concepts introduced in this chapter:
+A system is a set of interacting elements that work together to deliver a capability; it may be a product, process, enterprise, or a combination
+A requirement is a statement identifying a necessary system property (functionality, behavior, performance, structure, or compliance), together with the criteria by which that property is judged.
+A good requirement is clear, unambiguous, unique, consistent, achievable, necessary, and verifiable. Poor requirements fail one or more of these qualities and lead directly to rework and weak verification.
+Scope identifies the context and environment in which the requirement applies. Level identifies where the requirement sits in the hierarchy of system decomposition or abstraction.
+Requirements should be black-box at their level: they refer only to externally visible behavior and qualities of the subject at that level, without prescribing internal structure. A statement that is black-box at one level will often appear white-box when viewed from the level above.
+A requirement set is a coherent collection of requirements that, taken together, specify a system or a portion of a system
+Requirements management is the disciplined creation, organization, analysis, verification, and application of a requirement set over time
+Understanding why requirements matter is only the first step. As a requirements set grows, engineers also need useful ways to organize and reason about different kinds of requirements. One way to do that is through requirement classification.
+Classifying requirements
+There are many ways to reason about different kinds of requirements. In SysML v2, this is done by declaring requirement definitions. A common way is to classify them by their semantic content, forming a taxonomy of requirement types.
+Functional requirements are one category in this taxonomy. They represent input-to-output control or data transformations performed by the system. These are essentially verbs in the requirements set. Here are some quick examples of functional requirements:
+Elevator dispatch (control transformation): When a hall-call button is pressed (input), the elevator control system shall assign a car and command it to travel to the requested floor (output)
+Medical ventilator (data-to-control transformation): When the measured airway pressure exceeds the configured high-pressure limit (input), the ventilator shall terminate the inspiratory valve command and open the expiratory valve (output)
+Microwave oven (command-to-actuation transformation): When the user enters a power level and presses Start (input), the microwave controller shall compute the corresponding magnetron duty cycle and drive the power stage to deliver that commanded level (output) for the duration of the active timer.
+Other kinds of requirements from this taxonomy fall in the broad category of nonfunctional requirements. An important class of these are quality of service (QoS) requirements, which specify how well a functional requirement must be performed. They function as adverbs in the requirements set. There are many specialized kinds of QoS requirements, including performance requirements, such as extent, latency, timeliness, accuracy, and capacity requirements. The other category of QoS requirements is called dependability requirements, because they specify the degree to which users can depend upon the systems. These requirements are further specialized into safety, reliability, security, and privacy requirements. Here are some examples of QoS requirements (note that it is common to have many more QoS requirements than functional requirements):
+Elevator dispatch QoS requirements
+When a hall-call is registered, the elevator control system shall issue a dispatch command within 500 ms for at least 95% of hall-calls
+When a hall-call is registered, the elevator control system shall issue a dispatch command within 1.0 s for 100% of hall-calls
+Under peak traffic of 60 hall-calls per minute, the elevator control system shall assign a car correctly on the first attempt for at least 99.5% of hall-calls
+The elevator dispatch function shall achieve ≥ 99.95% availability, measured over each calendar month
+Medical ventilator QoS requirements
+When airway pressure exceeds the configured high-pressure limit, the ventilator shall command the inspiratory valve closed and the expiratory valve open within 50 ms (worst case)
+The ventilator shall measure airway pressure with an accuracy of ±1 cmH₂O or better over the specified operating range
+The ventilator shall exhibit no more than 1 missed or late high-pressure response per 10⁶ breaths
+Microwave oven QoS requirements
+For commanded power levels above 300 W, the microwave shall deliver steady-state output power within ±10% of the commanded value
+For a fixed power command and fixed load, the microwave shall demonstrate run-to-run delivered-power variation of ≤ 5% across 10 consecutive runs
+For line-voltage variations of ±10%, the microwave shall satisfy the delivered-power accuracy requirement of ±10% for commanded power levels above 300 W
+For loads spanning 0.25 L to 1.5 L water-equivalent mass, the microwave shall satisfy the delivered-power accuracy requirement of ±10% for commanded power levels above 300 W
+Figure 4.1 shows an example taxonomy of QoS requirements.
+Figure 4.1 – Taxonomy of QoS requirements based on semantic content
+Table 4.1 gives some examples of the different kinds of requirements:
+Requirement type
+Example
+Functional
+The foot pedal shall control the position of the aircraft rudder
+Accuracy
+The commanded rudder positioning shall be within ±0.1 degrees of the commanded position
+Latency
+The rudder positioning shall be begun within 0.1 s of foot pedal movement
+Timeliness
+The rudder positioning shall be complete within 0.2 s of foot pedal movement
+Extent
+The rudder may be positioned to an angle between -30 and + 30 degrees
+Safety
+The failure of the rudder to achieve the commanded position shall result in pilot notification within 0.5 s
+Reliability
+The foot pedal shall control the position of the rudder with a mean time between failures of 10,000 hours of operation
+Table 4.1 – Example of different kinds of requirements
+Requirements may also be classified by their context (see Figure 4.2). In such a scheme, requirements are subtyped based on the context of the application. Stakeholder requirements (sometimes called customer requirements) are statements of need. System requirements identify required system properties. Subsystem requirements are requirements specified to a particular subsystem.
+Engineering facets is a term I use to describe the contribution made to a system design from a specific engineering discipline such as software or electronics. Requirements can therefore be specialized based on the engineering discipline to which they apply.
+Figure 4.2 – Requirements taxonomy based on context
+It is perfectly reasonable to mix and match these taxonomies. For example, you might have a subsystem functional requirement or a software QoS requirement. The point of the taxonomy is not to complicate things but to help you organize your requirements in useful and meaningful ways.
+It is important not to confuse stakeholder requirements with system requirements. Theoretically, the required system properties (as specified by the system requirements) will satisfy the actual stakeholder need, but that is not necessarily the case, and this results in an air gap between these two different kinds of requirements. This gap has resulted in many systems that are verified (that is, they meet their system requirements) but not validated (that is, they fail to meet the need). The resulting system may not be fit-for-purpose and fail in its operational environment because the system requirements did not adequately address the need. This can be resolved in a number of ways, the most profitable (in my experience) being continuous stakeholder involvement and formal requirements analysis. A detailed discussion of these approaches is outside the scope of this book but is provided in [1].
+Stakeholder requirements tend to be more qualitative and serve as statements of goals, while system requirements tend to be more quantitative and precise. See Table 4.2.
+Stakeholder requirement
+System requirement
+Statement of the stakeholder problem or goal
+Statement of necessary properties of the system
+Describes the problem and its context
+Defines the necessary properties of the system for it to be considered correct within its context
+Goals desired by the stakeholder
+Outputs or outcomes provided by the system
+Specifies the environment but not the technical solution
+Generally should not specify the design or implementation
+Specifies the qualities of the results (timeliness, reliability, safety, etc.) in terms of meeting the need
+Specifies the qualities of the outcomes (timeliness, reliability, safety, etc.) in terms of system performance
+Owned by the stakeholders or their representative (stakeholder, marketing rep)
+Owned by the system engineer or product owner
+Table 4.2 – Differences between stakeholder and system requirements
+In simple terms, stakeholders need to identify why the system needs to be developed; the system requirements specify the system properties necessary to meet those needs, while system design defines how those properties will be implemented. Figure 4.3 illustrates this progression from stakeholder needs to system requirements and, ultimately, to system design.
+Figure 4.3 – Stakeholder needs drive system requirements, which in turn drive system design
+Now that we understand the importance of requirements and ways to classify them, let us consider how to create well-formed requirements.
+Well-tempered requirements
+There are entire engineering cultures built up around ways to state textual requirements. While SysML v2 provides even more precision through inclusion of evaluable formal constraints, good textual statements are crucial, especially for nontechnical stakeholders. In common usage, shall indicates a normative requirement against which the system will be verified; should indicates a nonmandatory but desirable goal or property; will indicates a statement of fact that will not be verified, often a statement of expectation of actor behavior; may indicates an optional provision without stating a recommendation for inclusion.
+For example, a normative system requirement might read as follows: "The foot pedals shall result in rudder movement between -30 and +30 degrees with an accuracy of 0.1 degrees."
+A goal can be stated with should, as in "The flight data should be easily accessible by the pilot while in flight."
+A statement of fact that will not be verified uses will, since the gas refuel line is outside the scope of the system and therefore cannot be controlled by the system. Nevertheless, expectations remain to be stated: "The gas refuel line will provide gasoline for the gas tank."
+An option may be stated without preference with may: "The pilot controls may use a commercial off-the-shelf or a custom display."
+A requirement should be a clear, unambiguous, valuable, singular, testable statement of need only containing information appropriate to its context:
+Clear: it should have a clear meaning to the stakeholders (authors and recipients) of the requirement.
+Unambiguous: the stakeholders of the requirements should only be able to interpret it in one way reasonably.
+Valuable: the property being stated as a need should provide value to the stakeholders of the system.
+Single: the statement should not contain multiple sub-statements of need.
+Achievable: the requirements should be economically achievable.
+Testable: the requirement should be verifiable; that is, there should be an obvious way to demonstrate that the resulting system satisfies or does not satisfy the requirement.
+SMART is an acronym some people use to identify the essential properties of good requirements: Specific, Measurable, Achievable, Realistic, and Testable.
+The best approach I have seen for a consistent form for textual requirements is the Easy Approach to Requirements Syntax (EARS) style from Alistair Mavin [2]. Because the style does not include quality of service (QoS), I have extended the form. The basic structure is this:
+While <optional pre‑condition>, when <optional trigger>, the <system name> shall <system behavior> with <quality of service>
+For example, a requirement using this format might read: "While the door is closed, when the cook button is pressed, the microwave oven shall emit microwaves within 1mW/cm2 of the commanded power for the specified cooking duration ± 0.5 seconds."
+This form works for a wide set of requirements, but EARS also provides specific forms for specific kinds of requirement statements:
+Simplified: The <system name> shall <system behavior> with <quality of service>
+State-driven: While <precondition state(s)>, the <system name> shall <system behavior> with <quality of service>:
+Optional feature: Where <feature is included>, the <system name> shall <system behavior> with <quality of service>
+Unwanted behavior: If <trigger>, then the <system name> shall <system behavior> with <quality of service>
+Requirements are often poorly stated. Table 4.3 gives some guidelines for well-stated requirements.
+Guideline
+Usage
+Elaboration
+Example
+Use good sentence structure
+Use a structured format for standard requirements statements.
+Requirements that follow this guideline follow a consistent format, making them easy to read, parse, and evaluate.
+While under the conditions of gusts up to 40 kph, the system shall maintain airframe stability in all three rotational axes within 2 degrees of arc.
+Use active voice
+Use the active voice in the main sentence structure of the need or requirement statement with the responsible entity clearly identified as the subject of the sentence.
+The active voice requires that the entity performing the action is the subject of the sentence.
+The accounting system shall confirm the customer has a valid account before permitting a transaction to proceed.
+Use defined terms
+Define all the terms in an appendix/glossary.
+Define the term that allows the reader to know exactly what the writer meant when the word was chosen. This is especially important in technical fields or when acronyms are used.
+When in DDD (dual-pace, dual-sense, dual-response) operational mode, the pacemaker shall determine PMT (pacemaker-mediated tachycardia) and reduce pacing rate to default within 10 s of occurrence.
+Enumerations
+Enumerate possible values explicitly when there are finite potential values within the set.
+Avoid using numeric encoding of values (e.g. Error code 17) and provide unique and meaningful names for potential values when the potential values are from a finite set.
+The system shall designate the Combat ID of the target as one of these: UNKNOWN, NEUTRAL, FRIEND, or FOE.
+Always include units
+Always use appropriate units when stating quantities.
+To avoid misinterpretation of values, always include units for numeric values (except, of course, for unitless quantities).
+The system shall set the rudder position to the commanded position ± 0.009 radians (0.5 degrees of planar angle).
+Always state extents for quantities
+Extents are the set of acceptable values for a property.
+It is crucial to know the range of values permissible for a property.
+The valid range of commanded rudder positions shall be between -30 and +30 planar degrees.
+Always state required accuracy
+State how well the system must perform a measurable action
+Infinite accuracy is not possible, so it is imperative to specify how close is "close enough" for the performance of a measurable action.
+The system shall set the rudder position within ± 0.5 degrees of the commanded planar angle.
+State timeliness requirements when appropriate
+For time-critical actions, specify how long the system action can take
+Many actions are considered wrong if they are completed too late, or sometimes too early. Is it OK if the request is satisfied next week?
+The system shall move the rudder to the commanded position within 100 ms of the command issue.
+Avoid conjunctions
+Avoid putting multiple requirements into the same statement.
+Often, the use of and and or indicates that the statement is combining multiple requirements. Keep multiple requirements as separate statements.
+"The system shall move the rudder to the commanded position and then notify the pilot of the new position" should be stated as two requirements.
+Avoid temporal indefinites
+Imprecise statements may lead to incorrect designs.
+Some words and phrases signal nonspecific timing. Terms such as eventually, until, before, when, after, as, once, earliest, latest, instantaneous, simultaneous, while, and at last are ambiguous and not verifiable.
+The Pump shall remove greater than 99% of the Fluid from the Tank in less than 3 hours of continuous operation.
+The system shall notify the user of the error as soon as possible (ASAP).
+Avoid absolutes
+Absolutes are generally unachievable in actual systems.
+Avoid statements like "24/7 availability" because this is not a physically achievable goal.
+The system shall have a 99.9% availability.
+The system mean time between failures shall be at least 10,000 hours of use.
+Never say never
+Avoid the use of negatives.
+The use of not makes requirements statements more difficult to parse. State the requirement in a positive way.
+Rather than "The elevator shall not leave the floor with the door open", it is better to say "The elevator shall only leave the floor when the door is closed."
+Avoid escape clauses
+Providing "a way out" does not provide clear guidance to the designer on what to include in the design.
+If you need to permit the system to violate another requirement, then explicitly state the conditions under which the violation is permitted.
+The system shall provide hot water except when a critical fault is detected.
+A critical fault is defined as one that could lead to injury or death on the part of the personnel.
+Table 4.3 – Some rules for good requirements
+These guidelines also provide a useful basis for avoiding the most common defects in requirements.
+Common requirements defects
+In my decades of engineering experience, I have found very few requirements sets in which all the requirements met these criteria. The most common and egregious errors are related to ambiguity, completeness, and testability. I often see objectives stated when requirements are needed (see Figure 4.4).
+Figure 4.4 – The difference between objectives and requirements
+It should be noted that an Objective inside a Case is really a requirements usage. Table 4.4 outlines the key differences between objectives and requirements.
+Objective
+Requirement
+States a need or a desired business / operational condition or project outcome
+States a required system property to satisfy a business objective
+Correlates directly with business value
+Defines what the design needs to achieve to provide business value
+Assessed by a metric
+Assessed via product test, analysis, demonstration, or inspection
+Is imprecise by nature
+Is precise enough to fulfill its purpose
+Is not testable
+Must be testable
+Objectives drive product requirements
+Requirements drive product design
+Table 4.4 – The difference between objectives and requirements
+[3] is a great reference from the International Council of Systems Engineering (INCOSE) for developing solid requirements. At the time of writing, this version is free, while later versions require purchase.
+Now that we understand the essential properties of good requirements, let's turn our attention to representing requirements in SysML v2.
+Requirements in SysML v2
+Requirements in SysML v2 are a significant step forward in rigor over SysML v1. In SysML v1, requirements were basically just textual statements. In the SysML v1 metamodel, requirements were wrapped up as a kind of classifier but with most of the normal classifier properties removed via metaconstraints. As a result, their most important property was the text field that contained the requirement statement.
+Requirements in SysML v2 can (and generally should) still have text through documentation, but they have so much more, including the following:
+Documentation
+Subjects
+Actors and stakeholders
+Concerns
+Parameters
+Attributes and other properties
+Constraints
+A requirement definition is a kind of constraint definition that specifies a classification of a requirement. This is useful for identifying different kinds of requirements, such as those shown in Figure 4.1. The SysML v2 specification has a minimal set of requirement definitions in the standard library Requirements. This library includes Functional, Physical, Performance, Interface, and Design requirement definitions. Figure 4.5 shows the relationships among these predefined requirement definitions in the SysML v2 standard library.
+Figure 4.5 – Predefined requirement definitions in SysML v2
+Note that in each of the subclasses of RequirementCheck, the subject property is redefined to be more relevant to the extent of the definition. This is optional but may add clarity.
+Treating a requirement definition as a specialized constraint definition does more than label requirements; it provides a reusable template with the right parameters, default structure, and validation logic for that class of requirement. A project-specific requirement definition can add reusable parameters, defaults, structure, and constraints. The standard RequirementCheck specializations shown here primarily classify the requirement kind and constrain the type of subject..
+Redefining subject in each RequirementCheck specialization further sharpens that benefit by making the thing being checked explicit at the appropriate level (for example, a system, a subsystem, or an interface endpoint), which improves readability and reduces ambiguity when requirements are reused across contexts. The net effect is better uniformity, easier traceability, and more reliable automated checking and verification planning.
+I like the taxonomy in Figure 4.1 but in truth, that taxonomy is, at most, a secondary concern. The primary concern is the development of a good set of requirements (that is, requirements usages).
+A requirements usage is what we normally think of as an actual requirement. As defined earlier in this chapter, a system design must ultimately satisfy all requirements; in SysML v2, these are represented as requirement usages. Henceforth, whenever the term requirement is used, it explicitly means a requirement usage. Just as a requirement definition is a kind of constraint definition, a requirement usage is a kind of constraint usage.
+Requirements can have a number of useful properties beyond just the text, including documentation, subjects, attributes, and constraints. These properties are illustrated using the diagram shown in Figure 4.6 and the corresponding SysML text that follows it.
+Figure 4.6 – Requirements diagram for the treadmill example
+The example is broken into three text snippets. The first contains the import statements and the structural elements; the second contains the requirement for controlling the treadmill speed (and its nested requirements); and the third adds another requirement and a concern. Note the use of import statements to access standard library features such as units and the abs() numeric function. The details of the requirements will be discussed shortly.
+Part 1 of the model defines the structural foundation of the treadmill system as well as a key stakeholder concern that influences later requirements. It shows the package, imports, diagrams, and structural elements:
+package 'Req Pkg' {
+ /* import relevant libraries */
+    private import ScalarValues::*;
+    private import USCU::*;
+    private import SI::*;
+    private import RealFunctions::*;
+ /* declare diagrams */
+    view 'Structural  Elements View' : DS_Views::SymbolicViews::gv;
+    view 'Requirements View' : DS_Views::SymbolicViews::gv;
+ /* Structural aspects */
+    part def Treadmill {
+        satisfy requirement 'Set Treadmill Speed' by self;
+        satisfy 'Req Pkg'::'Set Treadmill Speed'.'Stopping the Belt' by belt;
+        satisfy 'Req Pkg'::'Set Treadmill Speed'.'Speed Range' by Treadmill::belt;
+        satisfy 'Treadmill Speed Stability'; // shorthand for "by self"
+        attribute totalWeight : MassValue;
+        part deck : Deck;
+        part belt : Belt;
+        item tFrame : TFrame;
+        part panel : 'Control Panel';
+    }
+    part def Deck;
+    part def Belt {
+        attribute measuredSpeed : SpeedValue = 0 ['mi/h'];
+        attribute commandedSpeed : SpeedValue = 0 ['mi/h'];
+        attribute width : LengthValue = 24 ['in'];
+    }
+    part def TFrame;
+    part def 'Control Panel' {
+        attribute speedIncrement : Real;
+    }
+    concern def 'Long Workout Concern' {
+        subject treadmill : Treadmill;
+        stakeholder Trainer;
+        stakeholder Athlete;
+        attribute maxWworkoutDuration : DurationValue;
+        assume constraint  {
+            doc /* Trainer is in charge of Athlete's workouts */
+        }
+        require constraint  {
+            doc /* long workouts need to be supported */
+            maxWworkoutDuration >= 6 [h]
+        }
+    }
+The package 'Req Pkg' begins by importing several standard libraries—ScalarValues, USCU, SI, and RealFunctions:
+package 'Req Pkg' {
+ /* import relevant libraries */
+    private import ScalarValues::*;
+    private import USCU::*;
+    private import SI::*;
+    private import RealFunctions::*;
+The imported libraries provide numeric value types, US and international units, and mathematical operations necessary for defining the treadmill's attributes and constraints.
+The package then declares two view usages, Structural Elements View and Requirements View, each specializing the symbolic view type DS_Views::SymbolicViews::gv:
+/* declare diagrams */
+    view 'Structural  Elements View' : DS_Views::SymbolicViews::gv;
+    view 'Requirements View' : DS_Views::SymbolicViews::gv;
+These serve as diagrammatic perspectives available for visualizing the system structure and the associated requirements as the model develops.
+The core structural model centers on the Treadmill part definition:
+part def Treadmill {
+    satisfy requirement 'Set Treadmill Speed' by self;
+    satisfy 'Req Pkg'::'Set Treadmill Speed'.'Stopping the Belt' by belt;
+    satisfy 'Req Pkg'::'Set Treadmill Speed'.'Speed Range' by Treadmill::belt;
+    satisfy 'Treadmill Speed Stability';
+    attribute totalWeight : MassValue;
+    part deck : Deck;
+    part belt : Belt;
+    item tFrame : TFrame;
+    part panel : 'Control Panel';
+}
+This definition lays out the treadmill's physical composition: a deck, a belt, a frame item, and a control panel. It also includes a totalWeight attribute. The satisfy relations express how the treadmill and its subparts satisfy specific requirements defined later in the package, linking structural elements to their functional obligations. For example, the belt satisfies the Speed Range requirement, while the treadmill as a whole satisfies Set Treadmill Speed and Treadmill Speed Stability. The supporting structural definitions—Deck, Belt, TFrame, and 'Control Panel'—provide the types used within the treadmill.
+The Belt part definition includes attributes with assigned values and units, as shown:
+attribute measuredSpeed : SpeedValue = 0 ['mi/h'];
+attribute commandedSpeed : SpeedValue = 0 ['mi/h'];
+attribute width : LengthValue = 24 ['in'];
+These define measurable properties that later requirements reference.
+Finally, this segment defines a system-level concern, 'Long Workout Concern', which models a stakeholder issue spanning multiple requirements and system behaviors:
+concern def 'Long Workout Concern' {
+    subject treadmill : Treadmill;
+    stakeholder Trainer;
+    stakeholder Athlete;
+    attribute maxWworkoutDuration : Real;
+    ...
+}
+The concern identifies its subject (the Treadmill), its stakeholders (Trainer and Athlete), and introduces an attribute representing maximum workout duration. A require constraint specifies that the treadmill must support long workouts of at least six hours (triathletes, am I right?). Placing the concern here, alongside the structural elements, allows later requirements to reference and address it, ensuring that the operational context and stakeholder needs are available throughout the model.
+Overall, Part 1 establishes the structural model, the views, and the stakeholder concern that frame the functional requirements. Part 2 defines the requirements that constrain the treadmill's behavior, tying them back to the structural elements and concern introduced in Part 1.
+Here is the second part of the text example, which shows the Set Treadmill Speed requirement and its nested requirements:
+/* part 2: requirements */
+requirement 'Treadmill Speed Stability' {
+    doc /* The treadmill shall vary speed of the belt by less than 1% with each foot 
+           strike by a running athlete.*/
+    subject belt : Belt;
+    attribute speedPreStrike : SpeedValue;
+    attribute speedPostStrike : SpeedValue;
+    attribute athleteMass : MassValue;
+    assume constraint {
+        speedPreStrike > 0 ['mi/h']
+        and speedPostStrike > 0 ['mi/h']
+        and athleteMass > 50 [lb]
+        and athleteMass < 400 [lb]
+    }
+    require constraint {
+        abs(speedPostStrike - speedPreStrike) < 0.01 * speedPreStrike
+    }
+}
+requirement <req10> 'Set Treadmill Speed' {
+    doc /* The Treadmill shall allow the user to set the speed of the treadmill belt in 
+           miles per hour.*/
+    subject treadmill : Treadmill;
+    concern longWorkoutConcern : 'Long Workout Concern';
+    require 'Treadmill Speed Stability';
+    requirement <req10_1> 'Setting Speed' {
+        subject 'Control Panel';
+        doc /* The system shall provide surface-level control to set the speed of the treadmill. */
+    }
+    requirement 'Stopping the Belt' {
+        doc /* The system shall provide the ability to stop the treadmill belt with a 
+               single gesture. */
+        subject treadmill : Treadmill;
+        actor Athlete;
+        stakeholder Trainer;
+    }
+    requirement <req10_3> 'Speed Range' {
+        doc /* The system shall provide belt speeds of from 0.0 to 15.0 mph. */
+        subject belt : Belt;
+        require constraint {
+            belt.commandedSpeed >= 0.0 ['mi/h']
+            and belt.commandedSpeed <= 15.0 ['mi/h']
+        }
+    }
+    requirement 'Speed Accuracy' {
+        doc /* The belt speed shall be within 0.25 mph of the set speed.*/
+        subject belt : Belt;
+        require constraint {
+            abs(belt.commandedSpeed - belt.measuredSpeed) <= 0.25 ['mi/h']
+        }
+    }
+    requirement 'Speed Fidelity' {
+        doc /* The system shall provide the ability to set the commanded belt speed in units of 0.1 mph. */
+        subject cp : 'Control Panel';
+        require constraint name {
+            cp.speedIncrement == 0.1 ['mi/h']
+        }
+    }
+}
+} // closing brace for the package
+The first requirement, Treadmill Speed Stability, specifies how stable the belt speed must remain under the dynamic load of a running athlete:
+requirement 'Treadmill Speed Stability' {
+    doc /* The treadmill shall vary speed of the belt by less than 1% with each foot 
+           strike by an running athlete.*/
+    subject belt : Belt;
+    attribute speedPreStrike : SpeedValue;
+    attribute speedPostStrike : SpeedValue;
+    attribute athleteMass : MassValue;
+    assume constraint {
+        speedPreStrike > 0 ['mi/h']
+        and speedPostStrike > 0 ['mi/h']
+        and athleteMass > 50 [lb]
+        and athleteMass < 400 [lb]
+    }
+    require constraint {
+        abs(speedPostStrike - speedPreStrike) < 0.01 * speedPreStrike
+    }
+}
+Here, the belt is explicitly identified as the subject, and local attributes are introduced to represent pre- and post-strike speeds and athlete mass. The assume constraint defines the valid operating range (positive speeds and realistic athlete mass), while the require constraint states the actual performance objective: the ratio of pre- to post-strike speed must remain within a narrow band, effectively bounding the belt's speed variation with each foot strike.
+The second major element is the top-level functional requirement <req10> 'Set Treadmill Speed', which governs the user's ability to command belt speed:
+requirement <req10> 'Set Treadmill Speed' {
+    doc /* The Treadmill shall allow the user to set the speed of the treadmill belt in 
+           miles per hour.*/
+    subject treadmill : Treadmill;
+    concern longWorkoutConcern : 'Long Workout Concern';
+    require 'Treadmill Speed Stability';
+    ...
+}
+This requirement applies to the Treadmill as its subject, references the Long Workout Concern via a concern usage (longWorkoutConcern), and requires the Treadmill Speed Stability requirement, thereby linking the basic ability to set speed with both performance stability and long-duration workout needs.
+Within <req10>, several nested requirements refine different aspects of speed control:
+Setting Speed associates the requirement with the Control Panel, stating (via documentation) that the system must provide surface-level controls for setting treadmill speed
+Stopping the Belt focuses on safety and usability, requiring that the belt can be stopped with a single gesture and identifying Athlete as an actor and Trainer as a stakeholder
+Speed Range constrains the belt's commanded speed, ensuring speeds stay within 0–15 mph:
+subject belt : Belt;
+require constraint {
+    belt.commandedSpeed >= 0.0 ['mi/h']
+    and belt.commandedSpeed <= 15.0 ['mi/h']
+}
+Speed Accuracy constrains the difference between commanded and measured speed to within 0.25 mph, using abs(...) from RealFunctions.
+Speed Fidelity constrains the Control Panel'sspeedIncrement to exactly 0.1 mph, formalizing the resolution of the speed-setting interface
+Together, these requirements form a coherent requirement hierarchy around treadmill speed functionality: they tie the structural model (Treadmill, Belt, 'Control Panel') to performance constraints (stability, range, accuracy, fidelity) and stakeholder concerns (long workouts, trainer and athlete roles), providing a rich, traceable specification of the speed-control capability.
+Now let's consider the most important properties of a SysML v2 requirement.
+Name
+The requirement can be named just as any other element in SysML v2. If the name lacks whitespace or special characters, such as MyRequirement, then you can type it in simply:
+requirement myRequirement {
+    attribute weight: MassValue;
+}
+You can refer to owned properties with dot notation, such as myRequirement.weight to refer to the requirement's attribute.
+If the name has whitespace or special characters, then you enclose the name in single quotes:
+requirement 'My Awesome Requirement' {
+attribute 'person weight': MassValue;
+}
+In this case, you can still refer to the attribute with dot notation, as in 'My Awesome Requirement'.'person weight'.
+In addition, requirements, just as any other named element in SysML v2, can have a short name. Short names are aliases for the element and are specified by enclosing them in angled brackets:
+requirement <req10> myRequirement {
+    attribute weight: MassValue;
+    }
+requirement <'req #11'> 'My Awesome Requirement' {
+    attribute <'p wt'> 'person weight': MassValue;
+    }
+These requirements may be referred to using their name or their short name. That is, 'My Awesome Requirement'.'person weight' is equivalent to 'req #11'.'p wt':
+x : MassValue = 'req #11'.'p wt';
+Documentation
+The most traditional aspect of a requirement is its documentation, which provides the human-readable text of the requirement. This is arguably the least precise aspect of the requirement, but it is necessary for communication and understanding, especially by non-technical stakeholders. The documentation is shown in text as follows:
+doc /* The system shall provide the ability to set the commanded belt speed in units of 0.1 mph. */
+It is not semantically rigorous but has the advantage of human readability. I recommend that you use the textual rules previously discussed to define clear, unambiguous, and testable requirements.
+In SysML v2, the requirement's constraints are the formal specification of the concern of the requirement, and the documentation is a nontechnical, human-readable form of those constraints.
+Subject
+The subject is the topic about which the requirement specifies a property or constraint, such as a system or system part. The requirement may have one or more constraint usages to more formally specify the requirement that is being applied to the subject. A requirement can have only a single subject. The subject can refer to a part definition alone or a part defined by a part definition. For example, a requirement can declare its subject as follows:
+subject systemOfConcern;
+Actors
+An actor is an external entity that interacts with the system of concern during its operation. Actors are distinguished parameters (a parameter with a predefined semantic role) for a requirement. They are essential part usages that play special roles with respect to the requirement in that they are affected by the system satisfying the requirement. Actors need not be humans; they can be external systems or elements. Actor parameters may be typed. In the example, the actor theTrainer is typed by the part definition Person. A requirement may have multiple actors:
+actor Athlete;
+actor theTrainer: Person;
+Stakeholders
+Similar to actors, stakeholders are external entities, but they differ in that they need not directly interact with the system of concern. Nevertheless, they care about the system and the requirements to which they are stakeholders. A purchasing agent may care about the cost or performance of a system that they will never use themselves. Stakeholders are normally humans or organizations with humans. Just like actors, stakeholders can be typed by part definitions if desired. A requirement can have multiple stakeholders.
+Concerns
+A concern models stakeholder interests by defining required constraints that must be satisfied. In other words, a concern is a specialized type of requirement that represents a stakeholder's interest or issue regarding the system. Stakeholders associated with a concern are explicitly modeled.
+It is defined using the concern keyword instead of requirement, but it follows the same structure as a requirement.
+It includes assumed constraints (assumptions that must hold for the concern to be valid) and required constraints (conditions that must be met).
+The example provides Long Workout Concern as a concern for the Trainer and Athlete stakeholders to make sure that they can prepare for those ultra-long Ironman races:
+   concern def 'Long Workout Concern' {
+        subject treadmill : Treadmill;
+        stakeholder Trainer : Person;
+        stakeholder Athlete : Person;
+        attribute maxWorkoutDuration: DurationValue;
+        assume constraint {
+            doc /* Trainer is in charge of Athlete's workouts */
+        }
+        require constraint {
+            doc /* long workouts need to be supported */
+            maxWorkoutDuration >= 6[h]
+        }
+    }
+    requirement WorkoutDuration {
+        subject treadmill : Treadmill;
+        concern longWorkoutConcern : 'Long Workout Concern' {
+            subject;
+        }
+        attribute maxWorkoutDuration : DurationValue;
+        require constraint maxDuration {
+            maxWorkoutDuration > 12[h]
+        }
+        dependency WorkoutDuration to 'Long Workout Concern';
+    }
+Also note that the requirements have a usage of that concern definition and a dependency on the concern definition. To express the relation between the concern and the requirements, either embedding a concern usage or adding a dependency is adequate; it is not necessary to use both.
+Requirement parameters
+In SysML v2, a requirement constrains its subject; the requirement's parameters are named features (often in attributes/items) that denote the specific quantitative or categorical aspects of the subject (or its context) to which the constraint refers. When you instantiate the requirement, those parameters are typically bound or redefined to concrete features or values of the subject (or to measured or assumed context values) so the Boolean constraint can be evaluated.
+Actors and stakeholders are distinguished parameters for a requirement; that is, they are parameters that have a predefined semantic role. Requirements can have user-defined parameters as well. Consider the text below:
+    requirement maxTreadmillWeight {
+        subject treadmill : Treadmill;
+        in attribute maxWeight : MassValue;
+        require constraint {
+            treadmill.totalMass <= maxWeight
+        }
+        doc
+        /* The treadmill total weight shall not
+         * exceed the value provided in the maxWeight parameter. */
+    }
+In this example, maxWeight is an input parameter to the requirement, and the constraint uses that parameter in the require constraint. The in keyword specifies the directionality of the parameter; it may be in, out, or inout.
+There can be multiple parameters, as in the following example:
+    calc isInteger {
+        in attribute x : Real;
+        return result : Boolean;
+        /* Use the standard floor() function from library QuantityCalculations.
+         * If x equals its own floor, it has no fractional part. */
+       x == floor(x)
+    }
+    requirement BeltSpeedRange {
+        subject treadmill : Treadmill;
+        in minSpeed : SpeedValue = 0 ['mi/h'];
+        in maxSpeed : SpeedValue = 15 ['mi/h'];
+        in resolution : SpeedValue = 0.1 ['mi/h'];
+        require constraint {
+                treadmill.belt.commandedSpeed >= minSpeed
+             and treadmill.belt.commandedSpeed <= maxSpeed
+             and isInteger((treadmill.belt.commandedSpeed - minSpeed)) / resolution
+        }
+        assume constraint {
+            minSpeed >= 0 and maxSpeed >= 0 and maxSpeed > minSpeed
+        }
+        doc
+        /* The treadmill shall allow the user to set any belt speed between
+         * minSpeed and maxSpeed in increments of specified resolution. */
+    }
+This segment shows how a SysML v2 requirement can be stated in prose while also being made formally checkable using explicit parameters and constraints. The helper calculation isInteger(x) takes a Real parameter and returns a Boolean indicating whether the value has no fractional part (by comparing it to its floor), which lets the model test whether a quantity falls on an exact step. The BeltSpeedRange requirement constrains its subject (treadmill : Treadmill) using three input parameters—minSpeed, maxSpeed, and resolution—with default values that match the intent stated in the doc block. The require constraint then enforces three conditions: the commanded belt speed (treadmill.belt.commandedSpeed) must be greater than or equal to minSpeed, less than or equal to maxSpeed, and must lie on the discrete grid defined by the resolution, by requiring that (treadmill.belt.commandedSpeed ‑ minSpeed) / resolution be an integer (using isInteger). The assume constraint captures well-formed conditions on the parameters themselves (non-negative limits and maxSpeed greater than minSpeed), making the requirement's applicability explicit and preventing nonsensical parameterizations.
+Requirement attributes
+Requirements can also have internal attributes that are useful as elements in constraints. Look at the Treadmill Weight requirement in the example. It has a treadmillWeight attribute that is referenced in the constraint:
+    requirement 'Treadmill Weight' {
+        doc /* Treadmill shall weigh less than 200 lbs */
+        attribute treadmillWeight: MassValue;
+        require constraint {
+            treadmillWeight < 200 [lb]
+        }
+Requirement constraints
+As discussed in Chapter 3, a constraint is a logical predicate that restricts or defines the acceptable values of system parameters. It is a limitation on one or more values or expresses an inherent relation among values. In the context of requirements, constraints ensure compliance with system properties, design limits, or stakeholder requirements.
+In SysML v2, assume constraints and require constraints are used within requirements to specify conditions related to system behavior. They help define what must be assumed versus what must be enforced. In addition, assert constraints may be used more generally to express invariant conditions across the model.
+The three types of constraints are discussed here:
+Assume constraint specifies a condition that is presumed to be true for the requirement to be valid. It does not enforce the condition but assumes it as a given. It is used when a requirement depends on an external or system-level assumption that is not directly controlled by the system. Assume constraints are only valid in a requirements definition or requirements usage. For example, assuming that the treadmill is used on a level surface.
+Require constraint specifies a condition that the system must satisfy for the requirement to be satisfied. Require constraints are only valid in a requirements definition or requirements usage. For example, ensuring that the treadmill does not exceed a maximum speed.
+Assert constraints specify a condition that must always be true. They declare an invariant condition. These are valid across all elements that can own constraints. For example, stating that the treadmill must be operating in a gravity field (no space application).
+Look at the Treadmill Speed Stability requirement to see an example of the use of assumed and required constraints:
+requirement 'Treadmill Speed Stability' {
+        doc /* The treadmill shall vary speed of the belt by less than 1% with each foot strike by an running athlete.*/
+        subject belt : Belt;
+        attribute speedPreStrike : SpeedValue;
+        attribute speedPostStrike : SpeedValue;
+        attribute athleteMass : SpeedValue;
+        assume constraint {
+            speedPreStrike > 0 ['mi/h'] and speedPostStrike > 0 ['mi/h'] and athleteMass > 50 [lb] 
+            and athleteMass < 400 [lb]
+        }
+        require constraint {
+            abs(speedPostStrike - speedPreStrike) < 0.01 * speedPreStrike
+        }
+    }
+The differences between require, assume, and assert constraints are as follows:
+require expresses the obligation a design must meet. Its Boolean expression is evaluated against the candidate design; the requirement is passed only if every require constraint returns true. This constraint is the heart of the requirement.
+assume constraints state conditions under which the required constraints apply. Require constraints state the obligations that must hold when those assumptions hold. Formally, a requirement check has the form all assumptions true implies all required constraints true. SysML v2 does not itself prescribe a temporal evaluation order.
+assert makes a statement that is expected to be true not only for the requirement to be applied but also during and after any behavior implied by the requirement is performed. In other words, the asserted constraint is a statement of an invariant. Unlike require constraint and assume constraint, assert constraints may be contained in model elements other than requirements.
+There are different ways to think about how constraints work together in the context of a requirement:
+Guard–then–test flow:
+Evaluate every assume constraint.
+If they all return true, evaluate each require constraint.
+Report Pass only when every require constraint is true; otherwise, report Fail.
+This mirrors the assume/guarantee pattern used in formal verification.
+Responsibility split: Assumptions document what the design relies on (environmental limits, prior processing, operator actions), while requirements document what the design must guarantee once those assumptions hold.
+Tool support: Analysis and simulation tools are expected to treat violated assume constraints as a precondition error, whereas violated require constraints become test failures to flag during reviews, verification and validation, or certification.
+The differences between require, assume, and assert constraints are summarized in Table 4.5.
+Topic
+require
+assume
+assert
+Semantic role
+Postcondition/guarantee
+Precondition/context
+Property or invariant to be checked
+Failure meaning
+The design violates the requirement
+The requirement is inapplicable (environment or context violated)
+The model, implementation, or test violates an expected property under the stated assumptions
+Responsibility
+Falls on the design solution
+Falls on the environment or stakeholder
+Falls on the verification activity (triggers investigation of the design, assumptions, or test)
+Traceability targets
+Typically satisfied/verified by model elements (parts, behaviors, interfaces)
+Typically traced to mission profiles, operational scenarios, or stakeholder statements
+Typically traced to analysis cases, verification cases, test cases, monitors, or safety arguments
+Typical usage
+"The system shall ensure X holds once this behavior finishes or this condition is met."
+"We assume the environment/user/context provides Y; otherwise, the requirement is not applicable."
+"Check that X always holds (given our assumes and requires) and flag any violation as a defect or hazard indicator."
+Table 4.5 – Comparison of require, assume, and assert constraints
+Here is a minimal textual example:
+requirement def MaxVehicleMass {
+   subject ev : ElectricVehicle;
+   attribute limit : MassValue = 2000 [kg];
+   assume constraint {  // context the designer relies on
+      ev.cargoMass <= 200 [kg] // payload limitation
+   }
+   require constraint {   // obligation on the design
+      ev.totalMass <= limit
+   }
+   doc /* The vehicle shall not exceed the mass limit
+          under the assumed maximum cargo load. */
+}
+The following scenarios illustrate how the assume and require constraints in this example are evaluated:
+If cargoMass ≤ 200 kg (assumption holds) and totalMass ≤ 2000 kg, the requirement passes
+If the assumption is violated, tools report that the requirement was not evaluated rather than that it failed
+If the assumption holds but the require expression is false, the requirement fails and must be addressed
+The following practical modeling tips can help apply constraints effectively:
+Separate environment from design: Place operating environment- bounds (temperature, voltage, user behavior) in assume constraints; place design goals and limits in require constraints.
+Keep them atomic: Write one logical concept per constraint. Tools can then pinpoint exactly which assumption or obligation failed.
+Parameterize for reuse: Requirements libraries often expose parameters that project-specific usages bind to concrete values.
+Use occurrence data for validation: Bind a require constraint to run-time occurrence values in test snapshots to get automatic pass/fail reporting during simulation.
+By distinguishing what must hold beforehand (assume) from what the system must guarantee (require), SysML v2 enables clearer safety cases, more precise test benches, and automated requirement evaluation across design iterations.
+SysML v2 requirements are far more than textual statements: requirement definitions provide reusable patterns, while requirement usages represent the actual requirements applied in a model. Requirements can identify a subject, actors, stakeholders, concerns, parameters, attributes, and formal constraints, allowing them to express both human-readable intent and machine-checkable semantics. Assume constraints define the context in which a requirement applies, require constraints state what the design must satisfy, and assert constraints capture conditions expected to remain true, making requirements more precise, reusable, traceable, and amenable to automated evaluation.
+So far, you have focused primarily on the internal structure of individual requirements (what they contain and how their semantics are expressed). Requirements become far more useful, however, when they are connected to other requirements, design elements, concerns, and verification evidence. The next section examines the relationships that create those connections.
+Requirement relations
+Requirements can relate to other model elements in several ways, including containing other requirements, using elements as parameters, and participating in specific relationship types.
+Table 4.6 shows the relations that involve requirements.
+Relationship
+Purpose
+Interpretation
+Feature membership
+Breaks down complex requirements into simpler parts.
+Establishes a hierarchical structure among requirements or other model elements.
+Parameterization
+Relates the requirements with other elements as parameters
+Subject and actor are distinguished parameters. Other parameters, such as data or item flows, may be added as parameters as well.
+Dependency
+Indicates dependency between requirements.
+Satisfaction of one requirement depends on another.
+Derivation
+Indicates that one requirement is derived from another.
+Captures the flow from high-level to detailed requirements.
+Refinement
+Connects a requirement to a model element that elaborates it.
+Transforms an abstract requirement into a more specific one.
+Satisfy
+Links a system element that fulfills a requirement.
+Indicates that the system element meets the requirement.
+Verify
+Connects a test case or analysis to a requirement.
+Ensures that the requirement can be verified.
+Table 4.6 – Requirements relations
+These requirement relations are what make requirements traceable rather than merely listed: they connect intent to decomposition, design, and evidence in a way that tools can query and reviewers can audit.
+Feature membership provides the structural backbone by decomposing a complex requirement into a hierarchy of simpler requirements, so reviewers can review and verify each leaf requirement independently while still rolling up to higher-level intent.
+Parameterization ties a requirement to the specific model elements it constrains – especially the subject (what the requirement applies to) and any actors or additional parameters – so the requirement is anchored to concrete model features rather than floating as free text.
+Dependency and derivation capture rationale and flow-down: dependencies expose when satisfying one requirement presupposes another, while derivations record the progression from stakeholder intent to more detailed, implementable statements.
+Refinement links a requirement to the model elements that elaborate it (structure, behavior, and constraints), providing a navigable chain from what is needed to how it is realized.
+Finally, satisfy and verify complete the traceability chain by linking requirements to the design elements that fulfill them and to the analysis or test artifacts that produce evidence, enabling end-to-end trace queries such as "what satisfies this requirement," "how is it verified," and "what requirements remain uncovered."
+Figure 4.7 brings several of these relationship mechanisms together in one model, including dependency, trace, derivation, refinement, satisfaction, feature membership, and reference subsetting. You will use this example as a road map while examining these relationships in more detail.
+Figure 4.7 - Requirement relations
+The textual notation corresponding to Figure 4.7 is shown in the next two text fragments.
+The first part of the text shows the imports, the requirements, and the use case:
+package ReqRelationsPkg {
+    comment /* imports */
+    private import VerificationCases::*;
+    private import RequirementDerivation::*;
+    comment /* derivation metadata */
+    private import ModelingMetadata::refinement;
+    comment /* refinement metadata */
+    private import ScalarValues::*;
+    private import USCU::*;
+    private import SI::*;
+    private import RealFunctions::*;
+    comment /* views */
+    view 'Requirements Relations Diagram' : DS_Views::SymbolicViews::gv;
+    comment /* metadata for special relations */
+    metadata def  <trace> Trace {
+        doc /* trace is a user-redefined dependency */
+        :>> annotatedElement : KerML::Root::Dependency;
+    }
+    comment /* requirements */
+    concern concern1;
+    requirement requirement1 {
+        requirement requirement2;
+    }
+    requirement requirement3;
+    requirement requirement4 {
+        dependency from requirement4 to concern1;
+    }
+    requirement requirement5;
+    requirement requirement6 {
+        attribute maxWeight : MassValue;
+        attribute height : Lengthlue;
+    }
+    requirement requirement7;
+    requirement requirement8;
+    requirement requirement9;
+    comment about req1_derivation /* n-way connection. */
+    use case useCase1;
+This part of the package establishes the modeling infrastructure used to represent relationships among requirements, concerns, and other system elements.
+It begins with several imports that bring in specialized libraries supporting verification, derivation, and refinement semantics:
+private import VerificationCases::*;
+private import RequirementDerivation::*;
+private import ModelingMetadata::refinement;
+The import from RequirementDerivation provides the constructs used to model derivation relationships between requirements, including n-way derivation connectors that allow a single relation to link multiple source requirements to one or more derived requirements. These are richer than simple binary dependencies and are useful when decomposition or refinement involves several interacting requirements.
+The reference to ModelingMetadata::refinement brings in metadata definitions used to annotate elements with refinement semantics. These metadata annotations do not alter structural typing but instead provide a disciplined way to label certain dependencies or requirements as refinements of others.
+Because these imports are marked private, they are visible only within the package itself and are not re-exported to users of the package. This reflects their intended role as internal machinery used to encode the relations within this package.
+A more sophisticated feature appears next: the definition of user-customized metadata for traceability:
+metadata def <trace> Trace {
+    doc /* trace is a user-redefined dependency */
+    :>> annotatedElement : KerML::Root::Dependency;
+}
+Here, the model defines a new metadata type named Trace, giving it a shorthand alias <trace>. The intent is to model trace as a user-refined dependency. The critical line inside the metadata body, :>> annotatedElement : KerML::Root::Dependency;, redefines the type of the annotatedElement feature, restricting it specifically to KerML dependencies. This ensures that the Trace metadata can only be applied to dependency relationships. In SysML v1, users often relied on stereotyped dependencies such as «trace»; SysML v2 achieves the same effect in a cleaner, type-safe way using metadata definitions. By declaring this Trace metadata type here, the package enables uniform, tool-recognizable traceability links throughout the project.
+Finally, you will see an example of a comment bound to a specific model element:
+comment about req1_derivation /* n-way connection. */
+The comment about the construct attaches explanatory commentary to an existing element, in this case, a derivation relation identified as req1_derivation. The comment clarifies that this is an n-way connection, echoing the intent behind the requirement-derivation imports and signaling to the reader (and the future diagram) that this relation involves multiple endpoints rather than a simple binary dependency. The point of this construct in this case is to show that you can add comments that specifically relate to model elements.
+The second part of the text shows the structural elements that relate to the requirements and verification elements, as well as the relation definitions and usages:
+    comment /* part 2 */
+    comment /* relations */
+    #trace dependency  trace1 from requirement3 to requirement4;
+    #refinement dependency  ref1 from requirement9 to requirement7;
+    #trace dependency  trace2 from requirement1 to requirement8;
+    #trace dependency  trace3 from requirement1 to requirement4;
+    #trace dependency  trace4 from useCase1 to requirement1;
+    comment /* derivation is  from RequirementsDerivation library */
+    /* binary derivation */
+    #derivation connection  {
+        end #original requirement  ::> requirement3;
+        end #derive requirement  ::> requirement1.requirement2;
+    }
+    /* n-way derivation */
+    #derivation connection req1_derivation {
+        end #original requirement  ::> requirement1;
+        end #derive requirement  ::> requirement5;
+        end #derive requirement  ::> requirement6;
+        end #derive requirement  ::> requirement7;
+    }
+    part System {
+        satisfy requirement6 {
+            :>> maxWeight = 100 [kg];
+            :>> height = 2 [m];
+        }
+    }
+}
+This latter section of the package illustrates the network of relationships that connect requirements, concerns, and system elements. The model uses metadata-qualified dependencies, refinement annotations, and derivation constructs, both binary and n-way, to express these relationships with precise semantics that tools can analyze.
+The first group of relations consists of metadata-tagged dependencies:
+#trace dependency trace1 from requirement3 to requirement4;
+#refinement dependency ref1 from requirement9 to requirement7;
+#trace dependency trace2 from requirement1 to requirement8;
+#trace dependency trace3 from requirement1 to requirement4;
+#trace dependency trace4 from useCase1 to requirement1;
+Each dependency is tagged with either #trace or #refinement (metadata imported earlier) to indicate how to interpret the relation. A #trace dependency is the generic "there is a relationship worth tracking" form, useful for navigation, impact analysis, and change management. A #refinement dependency means the target element is a more specific elaboration of the source requirement; for example, it adds constraints, parameters, or subordinate requirements that make the original intent more precise and checkable. These links provide a web of traceability across requirements and from use cases to requirements, enabling downstream verification and impact assessment.
+Next, the model introduces derivation relationships from the RequirementDerivation library. The first is a binary derivation:
+#derivation connection {
+    end #original requirement ::> requirement3;
+    end #derive requirement ::> requirement1.requirement2;
+}
+This states that requirement1.requirement2 is a derived requirement whose origin is requirement3. The metadata prefix #derivation identifies the connection as a derivation relation, and each end is explicitly typed as either #original or #derive, following the semantics provided by the library.
+The second derivation relation demonstrates an n-way derivation:
+#derivation connection req1_derivation {
+    end #original requirement ::> requirement1;
+    end #derive requirement ::> requirement5;
+    end #derive requirement ::> requirement6;
+    end #derive requirement ::> requirement7;
+}
+Here, requirement1 gives rise to three separate derived requirements: 5, 6, and 7. This illustrates how SysML v2 supports multi-end derivation connectors for decomposing or elaborating requirements. The earlier comment about req1_derivation clarifies that this is intentionally modeled as an n-way derivation relation.
+To complete the picture, the model introduces a system design element that satisfies one of the derived requirements:
+part System {
+    satisfy requirement6 {
+        :>> maxWeight = 100 [kg];
+        :>> height = 2 [m];
+    }
+}
+The System part satisfies requirement6 by providing values for the requirement's attributes maxWeight and height. What is especially noteworthy is the implicit relationship here: the maxWeight and height written inside the satisfy block do not define new attributes; they subset the attributes declared within the requirement itself. This is redefinition, a specialized form of subsetting, in which the following relationships apply:
+The requirement declares properties (maxWeight, height) whose values define what it means to satisfy that requirement
+The System part, in satisfying the requirement, provides specific values through redefinition (:>>), effectively supplying the design-time evidence for meeting the requirement
+These written values redefine the requirement's declared features, meaning they refer to and constrain the same properties, not copies
+This is a subtle but important aspect of SysML v2's semantics: the relationship between a satisfying element and the requirement's internal attributes is not a mere annotation; it is a structured refinement of the requirement's feature space through reference subsetting. In practice, this allows tools to trace requirement satisfaction directly to the system design elements that provide the required values or behaviors.
+Taken together, this code segment demonstrates how SysML v2 provides a rich vocabulary for requirements engineering: user-defined Trace and library-defined refinement relations for visibility and evolution; binary and n-way derivation for requirement lineage and decomposition; and satisfaction relations with reference subsetting that bind requirement attributes to design evidence.
+Let's talk a bit more about these relations.
+Feature membership
+Feature membership means that the specification of one element includes the specification of another. This relation occurs when one element is specified inside another.
+In Figure 4.6, the Set Treadmill Speed requirement contains several other requirements. Graphically, this is shown with a solid line between the elements with a diamond at the "owner" end. The diamond is solid black when the feature is defined within the element and solid white when it is referenced.
+This notation can be used for other features as well. These features can be shown in compartments of the owning element or as relations in the diagram, as shown in Figure 4.8. For example, belt: Belt, which defines the subject, an input property of the requirement, is shown both in a compartment and with a line.
+Figure 4.8 – Feature membership
+In the figure, the documentation property is a contained annotation, the constraints are owned features, and the attributes are referenced features (attributes are always referenced features in SysML v2). These are all examples of feature membership, as you can see how they are visually distinguished in Figure 4.8.
+In SysML v2, the relationships between model elements are structured through ownership, feature membership, and referencing. At the most fundamental level, containment is defined by the ownership tree structure, where every element (with the exception of a root namespace) must have exactly one owner. This structure is critical for model integrity: if an owning element is deleted, its owned relationships and the elements they contain are also removed in a recursive cascade. It is important to note, however, that containment does not always mean an element represents a characteristic of its owner. For example, annotating elements such as comments or documentation are contained within the model to provide information about an element, but they are not considered features of the system itself.
+An owned feature is a more specialized relationship where the element is a subtype of the Feature metaclass, such as a part, attribute, or action usage. These elements are related to their parent through a FeatureMembership, which establishes type featuring (the formal assertion that the feature specifies a component or characteristic of the owning type). Most owned features are composite usages, indicating that the values they classify are integral to the identity and existence of the owner. Consequently, if the containing instance is destroyed, these composite values are destroyed along with it.
+In contrast, a referenced element allows a modeler to identify or interact with an entity without assuming responsibility for its lifecycle. This is achieved through referential usages, which point to values that exist independently of the current context, or through aliases. An alias is a non-owning membership that enables an element declared in an external namespace to be known by a local name. This mechanism ensures that the same element can be recognized and utilized across multiple contexts without being structurally duplicated within the hierarchy. It is useful to note that attribute usages, which are data values, are always referenced features.
+Dependency
+In SysML 2.0, a dependency is a type of relationship that links a client (source) element to a supplier (target) element. The key principle of a dependency is that any change in the supplier may impact the client. Dependencies are often used to represent abstract relationships between elements, such as an upper-layer architectural component relying on a lower-layer component. Most commonly, it is a one-to-one relation, but SysML v2 also supports an n-ary version. You can see in Figure 4.9 that dependency is shown as a dashed line.
+When to use dependency:
+Use a dependency relation when one requirement logically depends on another but is not a refined or derived version of it, that is, when one requirement relies on another but does not originate from it
+Use a dependency relation to relate use cases or capabilities to requirements. In this case, the relation should go from the use case to the capability.
+Consider these two requirements (requirement10 and requirement11) and their dependency relation:
+package UseCaseSafetyStopPkg {
+    use case SafetyStop {
+        subject treadmill : Treadmill;
+        dependency  ucdep1 from SafetyStop to requirement10;
+        dependency  usdep2 from SafetyStop to requirement11;
+    }
+    requirement requirement10 {
+        doc /* The treadmill shall provide an emergency stop function.*/
+    }
+    requirement requirement11 {
+        doc /* The treadmill shall include a safety key that must be inserted to operate*/
+        dependency  dep1 from requirement11 to requirement10;
+    }
+    comment about requirement11::dep1 /* requirement 11 depends on requirement10, because the safety key is a mechanism that enables emergency stops*/
+}
+This is shown graphically in Figure 4.9.
+Figure 4.9 – Dependency
+In this example, the use case SafetyStop depends on requirement10 and requirement11, and requirement11 itself depends on requirement10.
+Derivation
+A derived requirement is one that is derived from one or more other requirements, often with additional contextual information. Derivation is used when a more derived requirement logically follows from another requirement but introduces a new aspect.
+Consider this example:
+ private import RequirementDerivation::*;
+ requirement 'Source Req1' {
+        doc /* The treadmill shall support users ranging from beginner walkers to
+                advanced runners.*/
+    }
+ requirement 'Derived Requirement' {
+        doc /* The treadmill shall have a speed range of 0.5 mph to 15 mph to accommodate different fitness levels.*/
+    }
+    #derivation connection {
+        end #original requirement ::> 'Source Req1';
+        end #derive requirement ::> 'Derived Requirement';
+    }
+}
+This code snippet looks graphically like Figure 4.10.
+Figure 4.10 – Derivation
+This example shows a derived requirement and an explicit derivation link back to its source. 'Derived Requirement' states a more specific speed-range constraint in its doc text. The #derivation connection then relates two requirement ends: #original references 'Source Req1' as the originating requirement, and #derive references 'Derived Requirement' as the requirement produced from it. Modeling derivation explicitly preserves traceability from stakeholder intent to the more detailed, implementable requirement.
+Derivation is specifically about provenance: it records that one requirement was created from another as part of flow-down. In the example, the #derivation connection asserts that 'Derived Requirement' exists because of 'Source Req1', preserving a clear "where did this come from?" chain that supports rationale and auditability.
+A dependency is weaker and more general. It indicates that one element is related to another in a way that matters for impact analysis or change management, but it does not claim that one requirement was generated from the other, nor that one is more specific than the other.
+Refinement (discussed next) is about elaboration of meaning rather than origin. A refinement link says that the target is a more detailed, constrained, or operational expression of the source requirement (for example, it adds parameters, constraints, or subordinate requirements (or links the requirement to design/behavior elements) to make the original intent more precise and checkable).
+Refinement
+Requirements may be refined by adding a new requirement that takes an original requirement and makes it more detailed, specific, or constrained without changing its fundamental intent. In SysML v2, refinement is metadata applied to a dependency, and is in the dependency in the model library ModelingMetadata.
+When to use refinement:
+When one requirement is logically derived from another, often due to analysis, constraints, or design decisions
+When a high-level requirement results in a new requirement that defines how it will be met
+Consider this code snippet:
+private import ModelingMetadata::*;
+requirement 'Source Req2' {
+        doc /* The treadmill shall provide variable speed control.*/
+    }
+    requirement 'Refined Req1' {
+        doc /* The treadmill shall allow speed adjustment in increments of 0.1 mph.*/
+    }
+    requirement 'Refined Req2' {
+        doc  /* The treadmill shall support a minimum speed of 0.5 mph and a maximum 
+                speed of 12 mph.*/
+    }
+    #refinement dependency from 'Refined Req1' to 'Source Req2';
+    #refinement dependency from 'Refined Req2' to 'Source Req2';
+This code snippet graphically looks like Figure 4.11.
+Figure 4.11 – Refinement
+This example shows refinement as an explicit relationship between a broad requirement and more specific ones. 'Source Req2' states the general capability of variable speed control, while 'Refined Req1' and 'Refined Req2' add concrete detail: respectively, the adjustment resolution (0.1 mph increments) and the supported operating range (0.5 to 12 mph). The two #refinement dependencies record that each refined requirement is a more detailed elaboration of 'Source Req2', making the flow from high-level intent to precise, checkable constraints traceable in the model.
+Satisfies
+The satisfies relation identifies model elements that fulfill the stated requirement. These model elements are almost always design elements such as parts or part definitions representing structural system components or behaviors such as actions, states, transitions, or flows. The relation provides traceability from the design to the requirements. This is important to ensure both that the requirements are fulfilled by the design and that the design elements are there to satisfy the requirements.
+When to use satisfies:
+A physical component, function, or system behavior meets a requirement
+You need traceability between system requirements and design elements
+You want to verify that each requirement is covered by at least one system element
+See this example:
+    part def Treadmill;
+    part 'Speed Demon' : Treadmill {
+        satisfy requirement10 by 'Speed Demon';
+        part 'Emergency Stop Button'{
+            satisfy requirement11 by 'Emergency Stop Button';
+        }
+    }
+This example shows satisfy links from the design model back to requirements. The part definition Treadmill provides the type context, and the specific treadmill part 'Speed Demon' declares that it satisfiesrequirement10, with the by 'Speed Demon' clause indicating that this particular part is the satisfying element. Inside it, the nested part 'Emergency Stop Button' similarly declares that it satisfiesrequirement11, explicitly tracing the fulfillment of that requirement to the specific design feature responsible for it.
+This code snippet is represented graphically in Figure 4.12.
+Figure 4.12 – Satisfies
+The figure demonstrates two styles for showing the satisfies relation diagrammatically. The form on the left shows the satisfies relation using tree-style notation, where satisfied requirements act as referenced subsets of the requirements. The form on the right just shows the satisfied requirements in a compartment within the parts.
+Satisfaction identifies the design elements intended to fulfill a requirement, but that alone does not demonstrate that the requirement has actually been met. For that, you need verification evidence, which SysML v2 connects to requirements through the verifies relation.
+Verifies
+The verifies relation relates verification cases to requirements. This is important to ensure that all the requirements are verified using some verification means and that all verification means address one or more requirements.
+When to use verifies:
+You need to confirm that a requirement is satisfied through testing, inspection, analysis, or demonstration
+You are linking a verification case, simulation, or verification method to a requirement
+You want to document traceability between system requirements and verification activities
+Here is an example that has a verification case definition named TestCase with two verification case usages and related elements, including the subject systemOfConcern and requirements to be verified:
+package VerifiesExamplePkg {
+    requirement requirement1;
+    requirement requirement3;
+    requirement requirement4;
+    comment /* verification stuff */
+    private import VerificationCases::*;
+    verification def TestCase {
+        comment /* verification definition for the system definition */
+        subject system;
+    }
+    verification testCase1 : TestCase {
+        doc /* verification test case  */
+        subject systemStates;
+        objective testcaseObjective {
+            verify requirement3;
+        }
+        return verdict : VerdictKind;
+    }
+    verification testCase2 : TestCase {
+        doc /* verification test case  */
+        subject systemAction;
+        objective testcaseObjective {
+            verify requirement1;
+            verify requirement4;
+        }
+        return verdict : VerdictKind;
+    }
+    verification testCase3 : TestCase;
+    comment /* structural things */
+    state def StateDef1;
+    action def ActionDef1;
+    state systemStates : StateDef1;
+    action systemAction : ActionDef1;
+    part def 'System Specification'{
+        exhibit state systemStates;
+        perform action systemAction;
+    }
+    part  <system> 'System Of Concern' : 'System Specification';
+    comment about requirement1 /* An annotation of a requirement that is outside of 
+                                  the requirement itself*/
+}
+This example shows how verification cases provide explicit, model-based evidence planning by using verify statements inside a verification objective. The package defines a reusable verification template TestCase with a generic subject parameter, then instantiates concrete verification cases testCase1 and testCase2.
+In testCase1, the objective testcaseObjective contains verify requirement3;, which declares that this verification case is responsible for producing verification evidence for that requirement. Similarly, testCase2 declares verify requirement1; and verify requirement4;, showing that a single verification case may verify multiple requirements. Each verification case returns a verdict of type VerdictKind, representing the outcome of the verification.
+The subject bindings indicate what portion of the model the test is applied to: testCase1 binds its subject to systemStates (a state usage), while testCase2 binds its subject to systemAction (an action usage). The lower portion of the snippet sketches the structural context (state and action definitions/usages and a 'System Specification' part that exhibits the state and performs the action), so the verification cases have concrete model elements to reference.
+The key idea is that verify is not just a trace link on a diagram: it is an explicit declaration inside a verification case that establishes responsibility, traceability, and an expected outcome (verdict) for verifying specific requirements. The topic of verification is discussed in more detail in Chapter 14.
+This example is represented graphically in Figure 4.13.
+Figure 4.13 - Verifies
+The figure shows the verification definition TestCase with compartments that make its interface explicit: the subject compartment introduces the subject parameter system, and the parameters compartment lists that same parameter as the feature that verification usages must supply.
+The elements testCase1 : TestCase and testCase2 : TestCase are verification usages typed by TestCase (shown by the typing relation to the definition). Each usage has its own subject compartment that supplies a concrete subject feature—systemStates for testCase1 and systemAction for testCase2—and an objective compartment listing the verify statements that identify which requirements the verification usage covers.
+The connectors labeled systemStates and systemAction show the subject–parameter correspondence between each usage and the definition: the usage's subject feature is a referenced usage corresponding to TestCase::system.
+The lower portion of the figure provides the referenced subjects and their typing context: System Specification owns the behavioral features systemAction and systemStates (shown in its compartments), and System Of Concern : System Specification is typed by that part definition. The subject feature systemAction is typed by ActionDef1, while systemStates is typed by StateDef1.
+Requirements do not live in isolation. Their real engineering value comes from how they connect to the rest of the model. Membership organizes them, dependencies expose reliance, derivation records where requirements came from, refinement adds precision, satisfy links them to the design, and verify links them to the evidence that demonstrates compliance. Together, these relationships create the traceability needed to understand not only what the system must do but also why a requirement exists, what fulfills it, and how we know it has been met. Such traceability also supports impact analysis, the ability to identify model elements that depend on the current requirement and may be invalidated when the requirement changes.
+Once requirements and their relationships are captured in the model, the next problem is making that information understandable to people. A complete requirements model can contain hundreds or thousands of elements and relationships, and no single presentation is useful for every purpose or every stakeholder. SysML v2 views let you select and organize the requirements and relationships you want to see, presenting the same underlying model from perspectives suited to review, analysis, communication, and traceability.
+Requirements views
+So far, the discussion has focused on how to author and use requirements in a semantic sense. SysML v2 also provides the means to create visualizations of them using the views language mechanism.
+Requirements, like all other model elements, can be viewed in the textual representation of the model. Graphically, you have a few options for viewing requirements: diagrammatically, as a table, or as a matrix. (At the time of writing, matrices are not supported in Cameo Systems Modeler, but I have no doubt they will be in the future.)
+Diagrammatically, you can visualize requirements in a general view (gv) diagram, as shown in Figure 4.6. This is a good view when you want to see relations among requirements or between requirements and other model elements. Features of the requirements can be exposed in compartments or as other graphical annotations, such as parameters. However, this view is less suitable for reading through requirement documentation or constraints.
+A table view shows one requirement per row, with selected properties displayed in columns. Tabular views must be written with the expose statement to select the elements to put in the table. The filter statement may be used to further refine the elements displayed in the view.
+When there are nested requirements, to expose the nested requirements, you must use the deep inclusion operator ** rather than the shallow inclusion operator *. The downside of deep inclusion is that the table may take longer to render than when using the shallow inclusion operator, potentially several minutes. The filter statement limits what is put into the table from the set of elements exposed; in this case, you only want to see requirements usages:
+    view 'Req Table' : 'SysML Standard Diagrams'::rt {
+        expose 'Req Pkg'::**; // deep inclusion
+        filter hastype SysML::RequirementUsage;
+    }
+In the Treadmill example shown earlier, this results in the table shown in Figure 4.14.
+Figure 4.14 – Requirements table
+In the table, req10 owns additional requirements.
+Tables are the best view for reviewing many requirements and their properties, including documentation, parameters, attributes, and constraints. You can also expose relations to other elements, although diagrams and matrices are generally better suited to visualizing relationships between elements.
+Summary
+Strong requirements anchor the engineering work that follows: design decisions, trade studies, certification arguments, and verification evidence. The chapter emphasizes writing requirements as clear, bounded, and testable statements (often aided by standardized patterns such as EARS), so that each requirement expresses a single proposition that can be shown true or false with objective evidence.
+SysML v2 makes that intent computable by treating a requirement as a first-class model element with an explicit subject, optional parameters, and formal constraints. In particular, assume constraints capture applicability conditions, while require constraints capture obligations the design must satisfy when those assumptions hold, separating environment from design and enabling consistent evaluation. The chapter also shows how requirements participate in a traceability network through relations such as feature membership, parameterization, dependency, derivation, refinement, satisfy, and verify, and how requirement information is reviewed effectively through requirement-focused views (diagrams, tables, and matrices) built using expose and filter to present exactly the subset of the model that matters.
+Chapter 5 moves up a level of abstraction with use cases, which typically capture system capabilities in a way that is easier for stakeholders to discuss and validate. Those capabilities then trace to sets of detailed requirements—often dozens per use case—that specify what each capability must do and how well it must perform under stated conditions.
+References
+Agile Model-Based Systems Engineering Cookbook by Bruce Powel Douglass, Ph.D.
+EARS – Easy Approach to Requirements Syntax by Alistair Mavin https://alistairmavin.com/ears/
+INCOSE Guide for Writing Requirements – 2017 Update https://reqexperts.com/2017/07/15/incose-guide-for-writing-requirements-2017-update/

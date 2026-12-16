@@ -1,0 +1,1702 @@
+6
+Model Organization, Structure, and
+Information Overview
+In the previous chapters, you focused on requirements and capabilities and what
+the system must do and the conditions under which it must do it. Those statements, however, are only meaningful if they are realized in the design. A speed
+limit, a safety margin, or a regulatory obligation does not exist in the abstract; it is
+embodied in components, interfaces, and architectural decisions. That step, from
+declared intent to architectural embodiment, is where structural modeling begins. Some requirements will be directly satisfied by data, information, and flows,
+while other requirements will be satisfied by behavior. In either case, the structural elements contain and manage the information, and they are the players that
+perform the necessary behaviors. For this reason, you now turn to structural
+modeling.
+
+This chapter discusses structure from two complementary directions. We begin
+with the organization of the model itself, because a poorly organized model
+quickly becomes unusable regardless of how sound the engineering may be.
+Namespaces, packages, imports, and visibility rules are treated as engineering
+tools, not clerical details. From there we turn to the structure of the system of
+concern, showing how structural elements represent the architecture that gives
+substance to requirements and perform behaviors. By treating model structure
+and system structure explicitly, and differently, you build models that scale without losing technical integrity.
+
+In this chapter, you will explore the following topics:
+
+        Know why you are modeling
+        Model structure and organization
+        Structural modeling concepts: an introduction.
+
+Let's start with the very first topic: understanding what you hope to accomplish
+with your model.
+
+Knowing why you are modeling
+When beginning any modeling effort, the most critical and often overlooked step is
+clearly defining why the model is being created. Before building parts, behaviors,
+or requirements, modelers must be explicit about the model's purpose. Is the
+model intended for early concept validation? Design refinement? Communication
+among stakeholders? Requirements traceability? Software code generation? That
+purpose shapes what the model includes, how detailed it must be, how it will be
+structured, and how it will be used.
+
+Alongside purpose, the model should have clearly stated objectives: questions the
+model must answer, problems it must help solve, or decisions it must support. For
+example, a model might be built to evaluate alternative architectures for performance or to verify that control logic prevents unsafe behavior under fault conditions. These objectives define what success looks like and provide focus for all
+work on the model. Some people call the set of objectives the definition of done.
+Larger models will generally have a larger set of specific objectives, while smaller
+models will be more focused.
+
+Equally important is defining the scope of the model. This includes what is in the
+model (the system elements, behaviors, and interfaces that will be represented) as
+well as what is deliberately omitted. For example, a control software model might
+exclude low-level sensor noise characteristics or physical dynamics, depending on
+the purpose. The model's required fidelity or precision should also be declared: is
+an abstract, high-level representation sufficient, or is a detailed behavioral or
+parametric model needed for simulation or synthesis?
+
+Another key factor is stakeholder identification: who depends on or benefits from
+the model? This can include systems engineers, product owners, testers, safety analysts, or regulatory reviewers. Different stakeholders often have different priorities and expectations, and identifying them early ensures the model addresses
+their concerns. Related to this is defining the fitness-for-purpose criteria: what
+must the model contain or prove to be considered complete and usable? For instance, this might include traceability to all high-level requirements, or that all interface interactions are validated by simulation. This information augments and
+elaborates the definition of done.
+
+Finally, the means for model verification and validation (V&V) must be articulated up front. This does not specifically refer to how the system being modeled
+will be verified or validated, but rather to how the quality of the model itself will
+be assessed. Model V&V is how stakeholders are assured that the criteria for the
+definition of done were fully and appropriately achieved.
+
+   NOTE
+                To be clear, verification and validation are distinct concepts. Verification
+                ensures the model is well-formed and consistent. This is often achieved
+                through inspections, constraint checking, simulation, execution, formal
+                mathematical analysis, or tool correctness checking. Validation ensures
+                the model addresses the right problem and that the model reflects the re-
+                ality of the situation being modeled and satisfies the modeling intent.
+                Validation can be done with formal analysis, simulation against expected
+                scenarios, stakeholder reviews, or comparison with physical test data.
+
+To formalize this foundational understanding and serve as a model introduction
+for model developers and model reviewers, I strongly recommend that modelers
+create a Model Overview Diagram at the outset, before any actual modeling
+takes place. In practical terms, the Model Overview Diagram should serve as a
+checklist of the modeling decisions just discussed. At minimum, it should capture:
+
+        Model purpose
+        Modeling objectives
+        Scope (inclusions and exclusions)
+        Required precision/fidelity
+        Identification of stakeholders
+        Fit-for-purpose criteria
+        Means for V&V
+
+This view serves as a north star for all effort invested in the model and provides
+traceable context for every modeling decision. It should also include hyperlinks to
+relevant views (such as requirement diagrams, architecture views, and behavior
+models), making it a navigational hub for stakeholders and reviewers alike.
+Starting with such clarity dramatically improves communication, efficiency, and
+model effectiveness throughout the system lifecycle. With Cameo Systems
+Modeler, this can be easily done by dragging views from the browser onto a diagram such as the Model Overview Diagram. Double-clicking on the view symbol
+of the diagram will open that view.
+
+Figure 6.1 shows the overall organization of a typical Model Overview Diagram.
+At this scale, the figure is intended to show the model structure and navigation
+context rather than make all of its text readable.
+
+Figure 6.1 – Model Overview Diagram
+
+The comment element in the figure captures the essential model information that
+is crucial for its proper development and review. It also shows the package structure of the model and so provides a table of contents for the model. Views of particular interest are shown in the packages. Double-clicking those view elements
+on this diagram will open the view for inspection or modification.
+
+Figure 6.1a enlarges the Model Purpose comment so that its detailed content can
+be read clearly.
+
+Figure 6.1a – Model purpose comment
+
+Model structure and organization
+As discussed in previous chapters, in SysML v2, namespaces and packages are
+fundamental mechanisms for organizing model content. As system models grow
+in scale and complexity, effective organization becomes essential. This helps
+maintain clarity and manageability, as well as promote modularity, reuse, and
+controlled sharing of model elements.
+
+A namespace is a container that holds named elements such as parts, items, actions, state machines, and other definitions. Each definition in SysML v2 resides
+in exactly one namespace. A package is a kind of namespace specifically designed
+to encapsulate and manage collections of model elements for reuse and distribution. Packages can contain any kind of SysML element and can be nested, imported, or referenced by other packages.
+
+Apart from organizing models and defining structures through namespaces and
+packages, SysML v2 also provides mechanisms to control how elements are
+shared and accessed across those structures. Imports, scoped references, and visibility modifiers play a key role in this.
+
+Imports and scoped references
+
+To reuse content across packages or namespaces, SysML v2 supports qualified references using the scope dereference operator :: . This operator specifies the path
+to a model element through its containing namespaces, as shown here:
+
+    public import ThermalSubsystem::ThermalControl;
+    private import FuelSubsystem::*; // import all elements from this namespace
+
+This brings the ThermalControl package from ThermalSubsystem into scope,
+along with all elements from the FuelSubsystem namespace. This allows precise
+control over which elements are reused and from where.
+
+Import statements must explicitly specify visibility. The two visibility modifiers
+most commonly used for imports are:
+
+        public import: Imported elements are made visible to clients of the import-
+        ing namespace.
+        private import: Imported elements are visible only within the importing
+        namespace and are not exposed to its clients.
+
+The protected visibility modifier may also be used; its semantics are discussed in
+the following section.
+
+Unqualified import statements are not permitted in SysML v2; all imports must
+specify visibility explicitly.
+
+In SysML v2, the syntax ::** denotes recursive inclusion of all accessible members within a namespace and its sub-namespaces. It is commonly used in import
+statements to bring in not just top-level elements from a package but also those
+nested within it, effectively enabling broad visibility into an entire package hierarchy. Consider the following example:
+
+    public import myModel::CommonTypes::**;
+
+This would make all publicly visible definitions in the CommonTypes package and
+all its nested packages or definitions available to the importing namespace. This
+recursive inclusion simplifies access when working with deeply nested structures
+or standard libraries, but it should be used judiciously to avoid unintentional
+name clashes or exposing more of a model than necessary. It may also severely
+slow down the modeling tool for deeply nested package hierarchies. As always,
+visibility constraints ( public , private , protected ) still apply and govern which
+elements are actually accessible, even with recursive import.
+
+Visibility
+
+SysML v2 provides three visibility modifiers for namespace members:
+
+         public : Accessible outside the declaring namespace. This is the default for
+        most top-level elements and is necessary for reuse.
+         private : Accessible only within the namespace where it is declared. This
+        prevents unintended use of internal elements.
+         protected : Like private, except for definitions and usages, where protected
+        members are also visible to specializations. For other namespaces, such as
+        packages, protected has the same semantics as private.
+
+The SysML v2 specification states:
+
+For namespaces other than definitions and usages, protected visibility is equivalent
+to private. For definitions and usages, protected visibility has a special meaning relating to member inheritance.
+
+Protected visibility allows specialized definitions (such as subtypes of a part) to
+access certain members while still restricting them from general external access.
+
+Here is a simple example of packages as namespaces, import statements, and
+visibility:
+
+    // Package 1: Definition of parts and attributes with varied visibility
+    package SystemElements {
+        private import ScalarValues::*;
+        // Publicly visible part definition
+        public part def Engine {
+            // Public attribute - accessible outside
+            public attribute maxRPM : Integer;
+            // Private attribute - NOT accessible outside
+             private attribute internalCode : String;
+        }
+        // Private part definition - NOT visible outside
+        private part def FuelPump {
+            attribute flowRate : Real;
+        }
+    }
+    // Package 2: External usage context
+    package ExternalUsage {
+        // Import public elements from SystemElements
+        public import SystemElements::*;
+        part def Vehicle {
+            // Reference to public part def 'Engine' — OK
+            part engine : Engine;
+            // Attempt to reference private part def 'FuelPump' — ERROR
+            //part pump : FuelPump; // Not allowed: FuelPump is private
+            // Accessing public attribute of Engine — OK
+            constraint checkRPM {
+                engine.maxRPM > 5000
+            }
+            // Attempt to access private attribute 'internalCode' — ERROR
+            constraint checkCode {
+            // Not allowed: internalCode is private
+            //     engine.internalCode == "X"
+            }
+        }
+    }
+
+Import statements are widely used to access contents of the standard libraries defined for SysML v2. Note that it is also possible to directly use a library without an
+import statement, as shown:
+
+    attribute age: ScalarValues::Integer;
+
+However, most people prefer to import the library so that its elements can be
+used without referencing the source library with every usage.
+
+The most common library to use is ScalarValues , which provides commonly
+used types ( Integer , Real , String , Boolean ). Other libraries include ISQ ,
+which provides standard quantity kinds (such as Time , Length , Mass ), and SI ,
+which provides standard units ( s , m , kg ), enabling modelers to define attributes
+with physical semantics:
+
+    private import ScalarValues::*;
+    private import ISQ::*;
+    private import SI::*;
+    attribute duration : DurationValue = 10[s]; // binding
+    attribute temperature : CelciusTemperatureValue default := 42 ['°C']; // default assign
+    attribute mass : MassValue default 100[kg]; // default bind
+
+Note that units are specified inside square brackets. We will talk more about
+quantity kinds and units in Chapter 7.
+
+Packages may also include nested packages and serve as containers for entire
+model domains or viewpoints. Proper structuring of models using packages and
+correctly using qualified imports allow teams to manage complexity, prevent
+name collisions, and clearly communicate modeling intent across domains and
+tools.
+
+Ways to organize your model
+
+System models are rarely authored by a single person, and they are almost never
+maintained by one. Parallel development is normal, which means overlap, conflicts, and drift are always waiting in the wings. Thoughtful partitioning, done up
+front and maintained over time, reduces collisions, clarifies ownership, and supports configuration management by making baselines and controlled changes
+practical rather than painful.
+
+A well-organized model also makes its purpose and content easier to understand.
+Models are supposed to reduce complexity, not move it somewhere else. A requirements model should make it easy to find the relevant requirements and
+supporting evidence; an architecture model should make structural decomposition and key interfaces easy to locate. The structure should also support different
+consumers: engineers may need technical depth, while reviewers, managers, and
+verification teams need different views of the same underlying information.
+
+Models also live inside a larger engineering ecosystem. They feed documents, support analysis, and provide traceable evidence for reviews and audits. When
+model structure anticipates those uses, information can be retrieved and reused
+with minimal friction. Poor organization instead leads to searching, duplication,
+manual extraction, one-off exports, and eventually loss of confidence in the
+model.
+
+Key organizational principle
+Group elements together in the same package when they are tightly coupled in
+use or structure. Group elements in separate packages when they are loosely coupled in use or structure.
+
+The following table provides a quick way to identify the approximate scale of a
+model and the organizational approach that generally fits that scale. The subsections that follow explain the rationale and tradeoffs in more detail.
+
+  Model                                          Typical         Recommended
+                Typical scale
+  size                                           team size       organization
+
+                1–10 views; 1–10 part def-
+                                                                 A single package or a
+                initions or usages; 1–3          1–2
+  Toy                                                            small set of peer
+                state machines; 1–5 ac-          engineers
+                                                                 packages
+                tion-flow views
+
+                10–30 views; fewer than                          A simple package
+                30 part definitions; about                       structure, preferably
+                                                 1–5
+  Small         3–5 use cases; 3–8 subsys-                       organized by use case
+                                                 engineers
+                tems; fewer than 5 state                         or architectural
+                machines                                         decomposition
+
+                                                                 A canonical, modular
+                30–100 diagrams; 3–20
+                                                                 systems-engineering
+                use cases; 8–20 subsys-          5–20
+  Large                                                          model organization
+                tems; 10+ state machines;        engineers
+                                                                 with clear interfaces
+                10+ action definitions
+                                                                 and layered structure
+
+                                                                 A federated model ar-
+                More than 100 diagrams;
+                                                                 chitecture with seman-
+                more than 200 part defi-         More than
+                                                                 tically cohesive sub-
+  Huge          nitions; 30+ non-trivial         20
+                                                                 models, clear owner-
+                state machines; 60+ ac-          engineers
+                                                                 ship, and controlled
+                tion definitions
+                                                                 integration
+
+Table 6.1 – Recommended model organization by model size
+
+   NOTE
+                Key organizational principle
+
+                Group elements together in the same package when they are tightly cou-
+                pled in use or structure. Group elements in separate packages when they
+                are loosely coupled in usage or structure.
+
+The following subsections present different ways to organize a model, depending
+on its size and purpose.
+
+Toy model organization
+In early design phases or for instructional and conceptual purposes, engineers often create toy models, which are lightweight models that focus on small, contained aspects of a system rather than a complete system architecture. While
+these models may lack the breadth and complexity of production models, they
+still benefit from thoughtful organization.
+
+A toy model is typically developed and maintained by one or two engineers and
+usually consists of a modest set of elements:
+
+        1–10 views (diagrams) in total
+        1–10 part definitions or part usages
+        1–3 state machines, each defining fewer than five states
+        1–5 action flow views, each with fewer than 10 actions
+
+Because of this scale, the overhead of elaborate organizational structures, such as
+deep package hierarchies, is unnecessary and even counterproductive. The recommendation for toy models is to use a single package or a small set of peer packages to contain the entire model. This keeps navigation simple and reduces the effort of maintaining the model's structure.
+
+Peer packages in this context refer to a flat package organization in which all major elements (such as requirements, structure, behavior) exist at the same level,
+rather than being nested in multilevel hierarchies. While this approach may not
+scale for complex models, it is ideal for compact models where clarity and ease of
+access are paramount.
+
+Toy model organization should still follow good modeling practices: clear naming,
+coherent grouping of elements, and explicit modeling of purpose and scope when
+possible. These practices instill habits that transfer to larger, more sophisticated
+models later in the development lifecycle.
+
+Small model organization
+Small models represent the next step up in complexity from toy models. They
+typically include 10 to 30 views, fewer than 30 part definitions, and may involve a
+limited but meaningful scope of system analysis or design. These models are often
+constructed by small teams (1–5 engineers) and are used to explore a focused aspect of a system. The limited scope might include the following:
+
+        Analysis of a few use cases (for example, 3–5)
+        A simple architecture with three to eight subsystems
+        Fewer than five state machines
+        A small set of actions
+
+Because of their manageable size, small models can be organized using straightforward techniques. A recommended approach is to create a simple package
+structure, such as:
+
+        A dedicated package for each use case, especially if each use case is refined
+        into its own structure and behaviors
+        A package structure that mirrors architectural decomposition, where each
+        subsystem or major component is given its own package
+
+An alternate, but less recommended, approach organizes the model according to
+SysML's modeling pillars:
+
+        Functionality: Grouping use cases and requirements together.
+        Structure: Part definitions and usages, architectural decomposition, and in-
+        ternal interfaces.
+        Behavior: Including action and state definitions (provided they do not rely
+        heavily on classifier context)
+        Parametrics: For constraint blocks and simulation models.
+
+While pillar-based organization can help emphasize modeling intent, it is generally not recommended because it tends to scatter information related to a specific
+system feature or capability across multiple packages, making traceability and
+maintenance more difficult. More fundamentally, it violates the organizational
+principle that tightly coupled elements should be grouped together. Behavior, for
+example, should usually remain close to the structural elements that provide its
+context. An exception is behavior that can be completely parameterized and is
+therefore truly independent of a particular structural context. Although pillarbased organization can be manageable for small models, it tends to scale poorly
+as cross-cutting dependencies, weak encapsulation, and organizational fragility
+increase.
+
+Large model organization
+Large models are characterized by their breadth, depth, and the number of contributors required to build and maintain them. They typically contain 30 to 100 diagrams, span multiple subject areas, including requirements, use cases, architecture, design, and analysis, and support functional and behavioral modeling across
+3 to 20 use cases and 8 to 20 architectural subsystems. These models often include
+10 or more state machines and 10 or more action definitions, and are developed collaboratively by 5 to 20 engineers.
+
+The complexity of large models introduces significant organizational challenges.
+Without careful planning, such models quickly become unmanageable due to tangled dependencies, inconsistent naming, redundant elements, and difficulty locating and understanding content. For this reason, a canonical systems engineering model organization is strongly recommended. The following discussion outlines this organizational approach, beginning with a modular structure in which:
+
+        The model is decomposed by subject area, such as by domain, subsystem, or
+        capability
+        Each module or package has well-defined interfaces and responsibilities,
+        minimizing cross-dependencies and maximizing cohesion
+        The model hierarchy is layered, separating system context from logical de-
+        sign, and logical design from physical realization
+
+A canonical structure also improves configuration management, which allows
+teams to work in parallel on well-isolated modules, while supporting reuse and
+traceability across projects or iterations. Careful attention to naming conventions,
+package ownership, and import policies (such as avoiding circular dependencies
+and enforcing read-only access across layers) ensures that the model remains
+consistent and navigable.
+
+Ultimately, large models demand discipline and planning. Investing in a wellstructured organization upfront pays dividends by enabling efficient collaboration, simplifying V&V activities, and ensuring that the model remains a durable
+asset throughout the system lifecycle.
+
+Huge model organization
+Huge models, often representing highly complex systems of systems, demand a
+fundamentally different approach to structure, scalability, and collaboration.
+These models typically exceed 100 diagrams, contain over 200 part definitions,
+and include 30 or more non-trivial state machines and 60+ action definitions.
+They are maintained by more than 20 engineers, frequently across multiple
+teams, organizations, or even time zones.
+
+The sheer scale and collaborative demands of such models preclude the use of
+monolithic or centrally managed architectures. Instead, a federated model architecture is essential. In this approach, the overall model is decomposed into
+multiple semantically cohesive submodels, each focused on a specific domain,
+subsystem, product, or integration layer. These submodels are organized into
+loosely coupled yet interoperable units, each of which may reside in separate
+modeling repositories or version-controlled modules. In Cameo, these submodels
+are held in different projects and are connected via the File > Use Project menu
+option. In general, used projects can be referenced by the project that uses them
+but cannot be modified, except by opening and editing the used project directly.
+
+To maintain coherence across the federation, it is critical to:
+
+        Define clear ownership boundaries and assign responsibility to individual
+        teams or domains
+        Establish inter-model interfaces and conventions, such as common libraries,
+        data dictionaries, shared types, and imported reference models
+        Coordinate integration via model contracts or API-like interfaces, often val-
+        idated through simulation, surrogate testing, or formal consistency checks
+
+Access control is another important factor: huge models must be partitioned
+based on who has the rights to view or modify each submodel. This reduces the
+potential for conflicts and protects sensitive or proprietary content. Governance
+frameworks are necessary to align practices, manage dependencies, and enforce
+version compatibility across teams.
+
+In short, organizing huge models is not just about clarity and reuse; it is about
+scaling up the modeling process without compromising manageability, correctness, or agility. A federated approach supports this scalability and aligns with enterprise-level concerns such as modular deployment, integration across product
+lines, and cross-organizational collaboration.
+
+Canonical systems engineering model
+organization
+The canonical systems engineering model organization is a widely adopted structural approach for organizing SysML models in a way that balances clarity, scalability, and maintainability [1,2]. This organization is particularly effective for
+medium- to large-scale systems engineering efforts where multiple subject areas
+and stakeholders are involved. It emphasizes logical separation of concerns and
+clear semantic boundaries, making it easier to manage complexity, navigate the
+model, and coordinate work across teams.
+
+Figure 6.2 shows a browser view of a model organized in this fashion:
+
+Figure 6.2 – Canonical systems engineering model organization (Browser view)
+
+At the root of the model is the Model Overview Package, which acts as the landing zone for anyone entering the model. This package typically contains key
+model metadata, including the project glossary, review plans, open issues, assumptions, and especially a Model Overview View that captures the model's purpose, scope, objectives, stakeholders, level of fidelity, and V&V approach. This ensures that the intent and context of the model are made explicit and easily
+accessible.
+
+The Capabilities Package captures what the system is supposed to do, organized
+around three core sub-packages:
+
+        The Requirements Package holds the formalized system requirements and
+        may also contain constraints, compliance criteria, and requirement refine-
+        ments or decompositions. For large requirements sets, this package may it-
+        self contain subpackages as a means to further organize the requirements.
+        The Use Cases Package defines functional interactions between the system
+        and its environment via SysML use cases. These typically include the actors,
+        subject(s), and detailed scenarios. However, it is also common for the
+        subject(s) to be referenced from the Architectural Design Package.
+        The Functional Analysis Package (also known as the Use Case Analysis
+        Package) contains deeper refinements of use cases through behaviors such
+        as activities, interactions, and state machines. It typically uses one nested
+        package per use case to preserve traceability and cohesion, and it contains
+        the functional and non-functional analysis of each use case and its related
+        requirements.
+
+The Architecture Package houses the structural design of the system:
+
+        The Architectural Analysis Package supports architecture-level trade stud-
+        ies, performance analysis, allocation strategies, and architectural decisions.
+        This package normally contains multiple analyses, each in its own nested
+        package. These analyses are implemented by SysML v2 analysis cases and
+        supporting model infrastructure.
+        The Architecture Design Package contains structural model elements such
+        as part definitions, part usages, and allocation relationships, representing
+        the full system decomposition. As the architecture is fleshed out, subpack-
+        ages are added; for example, it is very common to have a subpackage for
+        each subsystem within the architecture. It may also contain other packages,
+        such as one for logical or physical data schemas.
+
+Finally, the Verification and Validation (V&V) Package contains all model elements that define how the system will be verified to meet its requirements and
+validated to fulfill its intended purpose. This package ensures that the system design and implementation are both correct (verification) and suitable (validation),
+and it provides the means to trace requirements to the concrete methods by
+which their fulfillment is demonstrated. SysML v2 verification cases are key in
+this context, and they relate to both the requirements they verify and the structural and behavioral elements that will be verified.
+
+This canonical structure is highly scalable because:
+
+        Each package has a clear, singular responsibility aligned to a specific sys-
+        tems engineering task
+        Subpackages can be extended or refined independently, enabling concurrent
+        development by multiple engineers or teams
+        Dependencies and traceability relationships between concerns (such as re-
+        quirements → use cases → architecture) are clearer and more manageable
+
+The canonical organization provides a solid foundation for structuring system
+models, enabling teams to manage requirements, capabilities, architecture, and
+interfaces in a coherent and scalable way. However, as systems grow in complexity, or when specific domains or processes impose additional requirements, it is
+often beneficial to extend this organizational structure with targeted auxiliary
+packages. These extensions are intended to support important concerns that fall
+outside the standard modeling scope while maintaining the clarity and traceability essential to a well-formed model.
+
+An optional Interfaces Package manages the logical interface model for the system. This includes interface definitions, data types, protocols, and other schema
+relevant to interactions across architectural boundaries. Understand that interfaces in SysML v2 (which are a special kind of connector) are fundamentally different from interfaces or interface blocks in SysML v1 (a contract that defines
+what can be sent between two participants). The closest analog to an interface
+block in SysML v2 is the port definition, which will be discussed in more detail in
+an upcoming chapter. In this package, then, the primary elements will be port
+definitions and supporting model elements.
+
+One useful extension is the addition of a Programmatics Package, which supports program and release management activities. This package may include constructs such as project phases, build definitions, milestone events, release plans,
+and schedules. When linked with model elements such as capabilities, interfaces,
+or components, this enables traceability from engineering decisions to program
+execution. It is particularly useful for aligning model maturity with program
+baselines or release cycles and for coordinating cross-disciplinary contributions.
+
+Another practical extension is an External Documents Package, which acts as a
+structured reference repository. This package can include links to or metadata for
+external artifacts (such as interface control documents (ICDs), standards, certification requirements, user manuals, contracts, or design authorities) that inform
+or constrain the model. Making these references explicit within the model improves auditability and ensures that external dependencies are readily discoverable and considered throughout the development lifecycle.
+
+A Glossary Package is also a highly valuable addition, especially in domains that
+involve specialized or ambiguous terminology. This package defines key terms,
+acronyms, abbreviations, and domain-specific vocabulary. In a collaborative modeling environment involving multiple disciplines or organizations, a shared glossary fosters consistency and understanding, reducing the likelihood of misinterpretation and rework. Most commonly, this package is nested within the Model
+Overview Package.
+
+Beyond these, teams may find it beneficial to include a Stakeholder & Context
+Package to formally capture stakeholder roles, concerns, operational context, and
+environmental assumptions. Alternatively, in domains with rigorous security or
+certification requirements, a Compliance & Risk Package can be introduced to
+house applicable regulations, conformance assessments, risk models, and mitigation plans.
+
+These extensions should be thoughtfully introduced only when their value justifies the added complexity. When used judiciously, they enhance the model's completeness, transparency, and governance, and they help ensure that the model
+serves as a true system-of-record, not just for design, but for decision-making,
+communication, and lifecycle stewardship.
+
+With model organization out of the way, let's turn our focus to modeling structural elements.
+
+Structural modeling concepts: an
+introduction
+   NOTE
+                The SysML v2 standard uses the term structure in multiple, sometimes
+                slightly inconsistent ways. First, it distinguishes between structural ele-
+                ments, typically nouns such as parts, items, and attributes, and behavioral
+                elements, which are verbs such as actions and states. Later, the standard
+                further differentiates between structural elements that define the system
+                structure (primarily parts) and those that define information managed or
+                processed by that structure (primarily attributes and items). In this chap-
+                ter, we refine the traditional four-aspect model of systems (functional (re-
+                quirements), structural, behavioral, and computational) by explicitly sep-
+                arating system structure (parts) from information (attributes and items) as
+                two distinct aspects. While natural language may blur these distinctions,
+                maintaining this conceptual separation can improve clarity and precision
+                in your models.
+
+SysML v2 introduces a rich and semantically rigorous modeling framework that
+brings more precision and clarity to the concepts underlying system structure
+and behavior. Among the key concepts in the SysML v2 metamodel are attributes,
+items, flows, parameters, parts, and occurrences. While these concepts are interconnected, each plays a distinct role in modeling a system comprehensively. This
+section explores each of these elements, compares and contrasts their usage, and
+clarifies their role in executable, analyzable system models.
+
+These concepts are related, but they do not all occupy the same place in the SysML
+v2 type hierarchy. In particular, items are kinds of occurrences, and parts are specialized kinds of items. Attributes, flows, and parameters play different roles in
+describing the properties, interactions, and context of those elements. We will introduce the concrete concepts first and return to occurrences at the end of this
+section to show how several of them fit into the broader semantic framework.
+
+Attributes
+
+An attribute in SysML v2 defines a property that characterizes or qualifies another element, typically a part, action, or item. Attributes can hold values of primitive types (such as Integer , Real , String , Boolean ) or more complex types
+such as enumerations or user-defined attribute definitions. Attributes serve to describe quantitative or descriptive aspects of elements, such as mass, color, status,
+or errorCode . Attributes are an informational aspect of a structural element
+(part), but themselves have no persistence other than that of their owners (unlike
+items).
+
+Attributes are introduced in the context of a part or action using the attribute
+keyword:
+
+    enum def FuelEnum {
+        enum Gasoline;
+        enum Diesel;
+        enum Kerosene;
+    }
+    part def Engine {
+            attribute maxRPM : Integer;
+            attribute fuelType: FuelEnum;
+    }
+
+Attributes are not structural elements themselves but instead serve to annotate
+structural or behavioral elements with additional data. That is, they are properties
+of structural elements.
+
+Attribute usages and definitions
+Although attributes can hold primitive types such as those defined in the
+ScalarValues library, it is worthwhile to note that many data types are defined
+in KerML and they are made visible in SysML. But you may not define your own
+data types in SysML. You may, however, define attribute definitions that function
+the same way in your SysML models. An attribute usage may be defined by either
+a KerML data type or an attribute definition.
+
+Enumerations, as shown in the previous example and the next one, are a special
+kind of attribute definition that has a user-specified finite extent:
+
+    enum def LocationSource { GPSSource;                 INSSource;     MapSource;}
+    attribute def Location {
+        attribute latitude : Real;
+        attribute longitude : Real;
+            attribute altitude : Real;
+            attribute source : LocationSource;
+    }
+    part def Drone {
+        attribute currentLocation : Location;
+        action initLocation {
+           assign currentLocation.latitude := 0;
+                assign currentLocation.longitude := 0;
+                assign currentLocation.altitude := 0;
+                assign currentLocation.source := LocationSource::GPSSource;
+            }
+    }
+
+As shown in this example, attribute definitions can define an internal structure of
+information. It is important to note that all nested elements within the attribute
+must be referential in nature, since the attribute itself has no lifetime other than
+that of the owner of its usage. Composition ownership implies lifetime ownership semantics, which do not apply to attributes. Thus, an attribute cannot own
+any kind of occurrence, such as a part or item. That means that the following is
+illegal:
+
+    attribute def MyAttr {
+        part p;
+    }
+
+But a reference usage is okay (if rare):
+
+    attribute def SensorRecord {
+        ref part sensor : Sensor;
+        attribute reading : Real;
+    }
+
+Attributes can have constraints, which act as reference usages. Consider this
+example:
+
+    attribute def Age :> Integer {
+        // This attribute holds a single integer value
+        // Assertion: The value of this attribute must be >= 0 AND <= 120
+        assert constraint { that >= 0 and that <= 120 }
+    }
+
+In this case, Age is a specialized kind of Integer and has a constraint that its
+value must be between 0 and 120. That is a predefined contextual reference that
+refers to the featuring value in this context.
+
+Attributes are not parts
+A subtle but important distinction: attributes are not parts. They do not participate in the part hierarchy or decomposition of the system. They do not have an independent lifetime. They do not imply containment. Instead, they hold information owned by the structural elements. That is, a pressureRating attribute of a
+Pump part is a discrete informational aspect of the part.
+
+This distinction is key when deciding whether something in your model should be
+a part (with physical or logical presence and connections) versus an attribute (an
+informational aspect of the part).
+
+Attributes in behaviors and actions
+Attributes can also be defined within actions, cases, calculations, or behaviors,
+where they act as local variables or data elements relevant to the behavior's
+execution:
+
+    action def ComputeThrust {
+        attribute thrustValue : Real;
+        // used in constraint or action logic
+    }
+
+This supports modeling of computational algorithms or data processing activities
+using SysML action flows or constraints.
+
+Attribute units and dimensions
+SysML v2 distinguishes among a quantity kind, its quantity dimension , and the
+quantity-value type used to represent its values. A quantity kind identifies what is
+being measured, such as height, mass, pressure, or temperature; the quantity dimension expresses that quantity in terms of the base dimensions used in dimensional analysis, such as L, M, and T; and the quantity-value type, such as
+LengthValue or PressureValue, defines the type of values used for that quantity.
+SysML v2 provides a rich library of predefined quantity kinds and corresponding
+quantity-value types in the ISQ libraries.
+
+In contrast, units provide a standard measure of values, such as inches, feet, meters, and light years. SysML v2 provides a large library of units from the ISO 80000
+international units library ( SI ) and another for US Customary Units ( USCU ).
+Together, quantity kinds and units elaborate and clarify the use of attributes and
+values.
+
+Quantity kinds from the ISQ library are used to declare the dimension of attributes while units declare the measure of values bound or assigned:
+
+    part hotbox {
+        attribute h :> ISQ::height default := 5 [SI::m];
+        attribute w :> ISQ::width default := 10 [SI::m];
+        attribute t :> ISQ::celsiusTemperature = 50 [SI::'°C'];
+    }
+
+SysML v2 supports quantity-kind–based typing to help validate that models are dimensionally consistent (for example, adding speed to temperature is nonsensical).
+The next chapter will discuss creating your own units and quantity kinds.
+
+Attribute value constraints
+You can attach constraints to attributes, either within their definition context or
+through reusable constraint definitions. These can enforce legal ranges, relationships, or even derived values:
+
+    attribute def constrainedPressure :> ISQ::PressureValue {
+        assert constraint { that >= 0[SI::Pa] and that <= 500000 [SI::Pa]}
+    }
+
+In this case, the attribute definition constrainedPressure subclasses the quantity kind definition PressureValue from the ISQ library. The constraint limits its
+value in Pascals from the SI library. Note that importing the ISQ and SI libraries
+simplifies the declaration a bit:
+
+    private import ISQ::*;
+    private import SI::*;
+    attribute def constrainedPressure :> PressureValue {
+        assert constraint { that >= 0[Pa] and that <= 500000 [Pa]}
+    }
+
+Assigning values to attributes
+Attributes can be given values in three ways: binding, default values, and assignment actions.
+
+Binding: an attribute can be bound to a value during declaration. This essentially
+makes the attribute a named constant. This is done with a statement like this:
+
+    attribute x : Real = 3.0; // now immutable
+
+To bind with a default value, an attribute can be given a default binding if it does
+not already have a value. In either case, the attribute remains immutable after
+the binding. This is normally used with input parameters:
+
+      attribute x: Real default 6.0 // default binding
+
+Giving a default value: an attribute can be given a default value when it is declared. The attribute remains mutable, so its value can be changed later. This is
+done with a statement like this:
+
+    attribute y : Real default := 4.0; // y remains mutable
+
+Assignment: this is a specific kind of action that requires the use of the assign
+keyword, as in the following example:
+
+    attribute z: Real;
+    action assign z := 5.0;
+
+The following statement may look like an assignment, but it has a different
+meaning:
+
+    z := 3;
+
+In fact, the preceding statement is a shorthand for this:
+
+    ref z := 3;
+
+It is the declaration of a new feature named z within the current context, which
+is initialized to the value 3 , and the presence of this new feature blocks access to
+the original attribute z . No, that is not obvious.
+
+The distinction is important:
+
+         action assign z := 5.0 ; changes the value of the existing feature z
+         z := 3 ; declares a new feature named z, initialized to 3; it does not assign 3
+        to the existing z. The new feature shadows the original z within the current
+        context.
+
+The rules can be a bit tricky. Here is an example that shows some legal and illegal
+things:
+
+    attribute def A;
+    item def I;
+    part def PBase {
+        attribute x2: Real = 6; //legal
+    }
+      part def P :> PBase {
+        x : Real; // valid implicit attribute usage
+        attribute x1: Real default 6; // valid default binding
+        attribute y : Integer = 4; // valid binding of y to 4
+                     // (not a default value!)
+        attribute q: I; // invalid: attributes cannot be defined by items
+        attribute p: A; // valid
+        /* items */
+        item z : String; // illegal; items cannot be typed by datatypes
+        item z1: A; // illegal; items cannot be typed by attribute defs
+        item z2 {
+            attribute s: String; // legal
+        }
+        action myAction {
+            assign x := 5.0; // Valid
+            assign y := 6; // invalid because y is bound and immutable
+            assign z := "Bruce"; // invalid as z cannot be
+               // assigned a string
+                assign z2.s := "Bruce"; // valid
+            }
+        }
+
+This example contrasts the three distinct ways an attribute can get a value in
+SysML v2, and then uses a few deliberately wrong declarations to clarify the typing rules.
+
+In PBase , x2 is given a value using an initializer (= 6 ). In SysML v2, that is a
+binding, not a default: it fixes the attribute to that value unless you redefine it. In
+P , x shows the short form of an attribute usage: because it is typed by Real , the
+keyword attribute can be omitted. x1 uses default 6 , which supplies a binding value only if nothing else provides one; it still remains assignable later. By
+contrast, y : Integer = 4 is again a binding, so y is effectively immutable. That
+is why the later assign statement assign y := 6; is invalid, while assign x
+:= 5.0; is valid.
+
+The snippet also reinforces the separation between attributes and items. q : I is
+invalid because an attribute cannot be typed by an item definition ( I ); items represent things that flow or are exchanged, while attributes represent data properties.
+The reverse mistakes are shown as well: item z : String; is illegal because an
+item cannot be typed by a data type, and item z1 : A; is illegal because an item
+cannot be typed by an attribute def. The correct pattern is z2 , an item that owns
+an attribute ( s : String ) to represent its data payload; that is why assign z2.s
+:= "Bruce"; is valid. Finally, assign z := "Bruce"; is invalid both because z
+is ill-typed in the first place and because you cannot assign a string literal to an
+item usage.
+
+Assigning nested attribute structures
+When you use nested structures (for example, attribute definitions that have attributes that are themselves typed by other attribute definitions), life is a bit more
+complex. You can either assign the attributes and all the nested attributes at once
+or assign them individually.
+
+To assign them at once, use parentheses to group together the structure. Here is
+an example:
+
+    attribute def Gearing{
+        front: Positive;
+        rear: Positive;
+    }
+    part def Bicycle {
+        attribute g: Gearing;
+        attribute gearRatio: Real;
+        action assignGears {
+            in f: Positive;
+            in r: Positive;
+            assign g := new Gearing(f,r);
+            assign gearRatio := f / r;
+            }
+        assert constraint {
+            g.front > 0 and g.rear > 0
+            }
+        }
+
+Note that the attribute definition name is used with the new operator during
+the block assignment.
+
+To assign the properties individually, you can use the dot notation. This second example adds actions to individually set the nested attribute values:
+
+            action assignFront {
+                in attribute f: Positive;
+                assign g.front := f;
+            }
+            action assignRear {
+                in attribute r: Positive;
+                assign g.rear := r;
+            }
+
+Of course, this can get more complex with deeper levels of nesting. Consider the
+next example that nests attribute definitions three levels deep, one for attributes
+A0 through A2 and another for items It0 through It2 :
+
+               private import ScalarValues::*;
+               /* structured attributes */
+               attribute def A2 {
+                   attribute z : Real default 0.0;
+               }
+               attribute def A1 {
+                   attribute y : A2;
+                   attribute y1 : Real;
+               }
+               attribute def A0 {
+                   attribute x : A1;
+                   attribute x1 : Real;
+               }
+               /* Structured Item */
+               item def It2 {
+                   attribute k : Real default 10.0;
+               }
+               item def It1 {
+                   item j : It2;
+               }
+               item def It0 {
+                   item i : It1;
+               }
+               /* using the structured items and attributes */
+               part def MyPart {
+                   attribute a : A0;
+                   item b : It0;
+                   action {
+                       assign a.x.y.z := 1.0;
+                       assign a := new A0((2.0, 3.0), 4.0);
+                       assign b.i.j.k := 11.0;
+                       assign b := new It0(12.0);
+                   }
+                   constraint {
+                       a.x.y.z < 100
+                   }
+                   constraint {
+                       b.i.j.k > -10
+                   }
+               }
+
+Whereas attributes describe properties of their owning elements, items represent
+things that can exist and participate in interactions in their own right.
+
+Items
+
+As noted earlier, an item definition is a kind of occurrence definition. It defines a
+class of identifiable objects that may persist over time and be acted upon, but that
+are not required to initiate actions themselves. Items are typically used to represent tangible or intangible entities that flow through or are stored within a system, such as fuel, water, electrical signals, or data.
+
+An item usage refers to a particular use of one or more item definitions, commonly as inputs or outputs to actions and behaviors. These usages allow modelers
+to represent how entities are consumed, stored, or transmitted throughout a
+system.
+
+Items can possess attributes, states, and nested item usages, allowing them to
+carry rich semantic information. However, item usages are normally defined by
+item definitions. The following, for example, is prohibited:
+
+     item it: String; // illegal
+
+Because the SysML v2 metamodel defines parts as specializations of items, the
+choice between modeling something as an item or a part depends on the role it
+plays in the model. This distinction is developed in detail in The central modeling
+distinction: item versus part in the following section.
+
+Examples of items
+Some examples of things you might define as item def in a model:
+
+     package ItemExample {
+         private import ScalarValues::*;
+               private import ISQ::*;
+               private import SI::*;
+               private import Time::*;
+               item def TemperatureReading {
+                   attribute value : TemperatureValue;
+                     attribute whenMeasured : DateTime;
+               }
+               item def Fuel {
+                   attribute flowRate : Real;
+               }
+               part furnace {
+                   in item fuel : Fuel;
+                     out t : TemperatureReading;
+                     attribute currentTemp : TemperatureValue;
+                     action      {   assign t.value := currentTemp; }
+               }
+     }
+
+In this example, TemperatureReading and Fuel represent item definitions.
+These define information-bearing or material items that might be transferred or
+stored within the system, but do not themselves represent structural parts of the
+system.
+
+The central modeling distinction: item versus part
+Both items and parts are kinds of occurrences, meaning that they have a lifetime -
+an extent in time - and may also have a spatial extent. One early modeling decision is whether to model something as a part or an item. This distinction defines
+how the element participates in the structure and execution of the system.
+
+Table 6.2 summarizes the key modeling differences among attributes, items, and
+parts in SysML v2.
+
+  Aspect                        Attribute           Item                      Part
+
+                                                    Represents an oc-
+                                Describes a         currence, informa-        Represents a
+                                value or prop-      tion, or resource         structural con-
+  Primary role
+                                erty of another     that may be ex-           stituent of a
+                                element             changed or                system
+                                                    manipulated
+
+                                attribute
+  Defined by                    def or a data        item def                 part def
+                                type
+
+                                                    Item usage, flow
+                                Attribute usage                               Part usage, com-
+                                                    payload, or occur-
+  Used as                       or data-valued                                position, or
+                                                    rence-valued
+                                parameter                                     reference
+                                                    parameter
+
+                                Does not have
+                                an independent
+                                                    Yes; an item is a         Yes; a part is a
+                                occurrence
+  Occurrence                                        kind of occurrence        kind of occur-
+                                identity or life-
+  identity/lifetime                                 and has its own           rence and has
+                                time; its value
+                                                    lifetime                  its own lifetime
+                                belongs to its
+                                owner
+
+                                                    Typically repre-
+                                                    sents something
+                                                    exchanged, mea-
+                                Does not itself                               Commonly
+                                                    sured, or acted
+  Behavior                      perform                                       owns or per-
+                                                    upon rather than a
+                                behavior                                      forms behavior
+                                                    behavior-perform-
+                                                    ing structural
+                                                    element
+
+                                May have
+                                structured
+                                                                              Commonly used
+                                value proper-
+                                                    May itself have           to define nested
+  Decomposition                 ties, but does
+                                                    structure                 system
+                                not represent
+                                                                              structure
+                                occurrence
+                                composition
+
+                                                                              Usually repre-
+                                                                              sents a struc-
+                                Represents in-      Commonly used             tural con-
+                                formation           for things that           stituent, but
+  Flow role
+                                about an            flow or are               may also flow
+                                element             transferred               or be trans-
+                                                                              ferred in some
+                                                                              contexts
+
+Table 6.2 – Key differences between attributes, items, and parts
+
+Although parts usually represent structural constituents, they are not prohibited
+from flowing. Because parts specialize items in the SysML v2 metamodel, a part
+may also participate in a flow when the modeling context treats that part as something being transferred, for example, a replaceable battery pack moving from
+storage into a vehicle.
+
+In short:
+
+         Model things that are contained, have internal parts, or represent structural
+         composition as part def
+         Model things that are exchanged, measured, or passed around as item def
+
+Let's consider this example:
+
+     package ItemVsPartPkg {
+        private import ScalarValues::*;
+           private import SI::*;
+           private import ISQ::*;
+           item def WaterSample {
+              attribute volume : VolumeValue;
+                   attribute turbidity : Real;
+           }
+           item def FiltrationCommand {
+                   attribute commandText : String;
+           }
+           part def TurbiditySensor {
+              attribute lastReading : Real;
+                   action measure;
+                   out item sampleOut : WaterSample;
+           }
+           part def FilterUnit {
+              attribute filterHealth : Real;
+                   part sensor : TurbiditySensor;
+                   in item commandIn : FiltrationCommand;
+           }
+           part def ControlModule {
+              attribute status : String;
+                   in item sampleIn : WaterSample;
+                   out item commandOut : FiltrationCommand;
+           }
+           part def WaterFiltrationSystem {
+                   part controller : ControlModule;
+                   part waterFilter : FilterUnit;
+                   flow of WaterSample from waterFilter.sensor.sampleOut to controller.sampleIn;
+                   flow of FiltrationCommand from controller.commandOut to waterFilter.commandIn;
+           }
+     }
+
+This example highlights the fundamental SysML v2 distinction between parts,
+which make up the system's structure, and items, which represent the information or material exchanged between those structural elements.
+
+The items WaterSample and FiltrationCommand define things that flow through
+the system rather than belonging to its structure. They appear as in and out
+features on ControlModule , meaning the module receives commands and produces water samples, but these items are not components of the system. Items
+have attributes (such as volume and turbidity) but do not generally own behavior
+or other parts.
+
+In contrast, the parts— ControlModule , FilterUnit , TurbiditySensor , and
+WaterFiltrationSystem —form the enduring architecture of the system. Parts
+own other parts ( FilterUnit owns a TurbiditySensor ), can perform behaviors
+(such as measure ), and exist as integral pieces of the system's composition. If the
+WaterFiltrationSystem instance ceases to exist, its parts cease to exist with it.
+
+Finally, this connection shows how items move between parts:
+
+     connect controller.sample to waterFilter.sensor;
+
+The structural components stay fixed, while the items are exchanged during operation. This demonstrates the core modeling rule: use parts for structural constituents and items for things that are transmitted, measured, or manipulated by the
+system.
+
+Where items are used
+Items show up in many critical places in SysML v2 models:
+
+         Flows: Items are the most common kind of element that can be passed
+         through flow paths, input, output, and flow elements:
+
+               item def CommandSignal;
+               part def Controller {
+                      out cmdOut : CommandSignal;
+               }
+
+         Item usages: Parts, actions, or items may use item definitions as item types:
+
+               item lastCommand : CommandSignal;
+
+         Constraints: Items are often referenced in constraints, for example, when
+         comparing a measured temperature to a threshold.
+         Behavior parameters: Items are used as inputs and outputs to actions, op-
+         erations, and behaviors.
+         Event payloads: Items can be part of event payloads in messages or triggers.
+
+Items versus attributes
+An attribute is a named slot for a value within an occurrence such as a part, item,
+or behavior. It can be typed by a data type from KerML or by an attribute definition such as Real or Boolean . It expresses a property of its owning element and
+does not exist independently of its owner.
+
+So, while a part may have an attribute usage that is typed by an attribute definition, the attribute is part of the defining structure of that part. Items, in contrast,
+are defined separately and can participate in flows and message exchanges.
+
+Flows
+
+In SysML v2, a flow models the movement of items, such as data, energy, or material, between parts or other structural elements. Flows are used to define what
+moves, where it comes from, and where it goes within the physical or logical architecture of a system. They are essential for modeling system interactions, interfaces, and integration. A flow directly models a transfer from a source to a target,
+either with or without a port (ports are discussed in detail in Chapter 8).
+
+Purpose of flows
+Flows are used to model the exchange of information or resources across part
+boundaries. They define what kinds of entities are transferred and whether the
+part is a source, target, or both (that is, input, output, or bidirectional).
+
+Flows are applicable to systems that exhibit:
+
+         Signal propagation or messaging (such as control signals, telemetry)
+         Fluid or material transport (such as coolant, fuel)
+         Power delivery (such as electrical current)
+         Logical data movement (such as sensor readings, commands)
+
+Core semantics and syntax
+Directed features are declared using in , out , or inout . A flow usage is declared
+with flow; it identifies a transfer between source and target features, may identify
+a payload using of, and may be typed by a flow def.
+
+This example is broken up into two parts. The first part defines the items that will
+flow among the parts:
+
+     package ItemFlowPkg {
+         private import ScalarValues::*;
+               private import SI::*;
+               private import ISQ::*;
+                /* -------------------------------*
+                 * Items (things that flow)        *
+                 * -------------------------------*/
+               item def ControlSignal {
+                    attribute value    : Real;
+                    attribute sourceId : String;
+               }
+               item def PowerFeed {
+                    attribute current : ElectricCurrentValue;
+                    attribute voltage : ElectricPotentialValue;
+               }
+               item def ActuatorOutput {
+                    attribute displacement : LengthValue;
+                    attribute force         : ForceValue;
+               }
+               item def ActuatorStatus {
+                    attribute isOperational : Boolean;
+                    attribute temperature    : ThermodynamicTemperatureValue;
+               }
+
+The model defines four item def s, each representing information or material
+that flows between structural parts of the system. Unlike parts, these items do not
+contribute to system structure; instead, they capture the data or physical quantities exchanged during operation. Their roles are as follows:
+
+         ControlSignal models a command sent from the controller to the actuator.
+         It carries a numeric value and a sourceId , allowing different controllers or
+         control modes to be distinguished.
+         PowerFeed represents the electrical input supplied to the actuator. It in-
+         cludes both an electric current ( ElectricCurrentValue ) and a voltage
+         ( ElectricPotentialValue ), enabling analysis of power consumption or
+         electrical constraints.
+         ActuatorOutput captures the mechanical effect produced by the actuator,
+         such as a linear displacement and applied force. This item models the
+         actuator's interaction with its physical environment or downstream
+         components.
+         ActuatorStatus provides operational feedback from the actuator back to
+         the controller. It reports whether the actuator is functioning ( isOpera‐
+         tional ) and its internal temperature, which may be monitored for safety or
+         fault detection.
+
+Together, these item definitions illustrate how SysML v2 defines what flows
+(items) from what the system is made of (parts), enabling clear modeling of functional interactions without conflating them with physical structure.
+
+The second part of the example has the system structure including the flows:
+
+                /* -------------------------------*
+                 * Parts (structural elements)     *
+                 * -------------------------------*/
+               part def Controller {
+                    out item signalOut : ControlSignal;
+                    in item statusIn : ActuatorStatus;
+               }
+               part def PowerSupply {
+                    out item powerOut : PowerFeed;
+               }
+               part def Actuator {
+                    in item signalIn : ControlSignal;
+                    in item powerIn     : PowerFeed;
+                    out item mechOut    : ActuatorOutput;
+                    out item statusOut : ActuatorStatus;
+               }
+               part def MechanicalLoad {
+                    in item input : ActuatorOutput;
+               }
+                /* -------------------------------*
+                 * System composed of parts         *
+                 * -------------------------------*/
+               part def ActuatedSystem {
+                    part controller : Controller;
+                    part supply      : PowerSupply;
+                    part actuator    : Actuator;
+                    part load        : MechanicalLoad;
+                    /* Explicit item flows on the connectors */
+                    flow controlFlow of ControlSignal
+                        from controller.signalOut to actuator.signalIn;
+                    flow powerFlow of PowerFeed
+                        from supply.powerOut to actuator.powerIn;
+                    flow statusFlow of ActuatorStatus
+                        from actuator.statusOut to controller.statusIn;
+                    flow mechanicalFlow of ActuatorOutput
+                        from actuator.mechOut to load.input;
+               }
+     }
+
+The part definitions describe the structural elements of the system, components
+that exist as part of the system's architecture and usually do not move or flow.
+The Controller , PowerSupply , Actuator , and MechanicalLoad each define the
+directed features through which they exchange items during operation. For example, the Controller outputs a ControlSignal and receives an ActuatorStatus ,
+while the Actuator consumes both a control signal and electrical power and produces mechanical output and status feedback.
+
+In the ActuatedSystem , these part usages assemble the structure; the flows specify transfers between their directed features. A flow in SysML v2 is a kind of connector that specifies what item flows between which part features, making the direction and type of interaction explicit. For instance, the controlFlow moves a
+ControlSignal from the controller to the actuator, while statusFlow returns
+operational feedback in the opposite direction. Similarly, powerFlow models the
+electrical feed from the power supply, and mechanicalFlow represents the
+actuator's mechanical output delivered to the downstream load.
+
+By separating structural composition (parts) from interaction paths (flows), the
+model makes clear both how the system is physically organized and how information, energy, or material is exchanged during operation. This preserves the central
+SysML v2 distinction between what the system is and what the system moves.
+
+Figure 6.3 shows the complete example in a General View.
+
+Figure 6.3 – Item flow example
+
+Figure 6.3 makes the relationships defined earlier visually apparent. The green elements represent the structural definitions and usages, while the red elements
+represent item definitions and usages, clearly separating what the system is from
+what moves through it. The figure also makes the closed-loop control structure
+immediately visible: controlFlow carries the command from the controller to the
+actuator, while statusFlow returns status to the controller. The power and mechanical flows show the corresponding energy and physical-effect paths through
+the system.
+
+Flow characteristics
+Flows have several characteristics that determine what can flow, the direction in
+which it moves, and how the flow participates in the surrounding structure. Table
+6.3 summarizes these core characteristics.
+
+  Characteristic               Description
+
+                               A flow usage may be defined by a flow def (or a KerML
+Flow definition                Interaction). A flow definition defines a reusable kind of
+                               transfer between interacting occurrences.
+
+                               The payload is what is transferred. It may be an attribute
+Payload                        value, item, part, or other value. The of syntax can be used
+                               to constrain the payload type.
+
+                               A flow transfers its payload from a source to a target. These
+Source and
+                               ends ultimately identify the interacting occurrences in-
+target
+                               volved in the transfer.
+
+                               in, out, and inout specify the direction of features that may
+Directed features participate as flow endpoints; they do not define the flow
+                               itself.
+
+                               Flows may be used in structural or behavioral contexts;
+Context
+                               they are not limited to part defs.
+
+                               A flow usage represents the performance of a transfer. It is
+Semantics                      a kind of action usage with connector semantics; it is not
+                               an ItemOccurrence.
+
+                               A separate connection usage is not required. The flow us-
+Connection
+                               age itself relates the source and target involved in the
+requirement
+                               transfer.
+
+Table 6.3 – Core characteristics of flows
+
+Defining flow paths and connections
+A flow definition is a reusable definition of a transfer interaction.
+FlowDefinition specializes Interaction and ActionDefinition . Flow definitions
+can define a reusable definition of a flow between a pair of elements that can be
+used in multiple contexts.
+
+Consider this example:
+
+     package FlowDefExamplePkg {
+     item def ControlSignal;
+     part def Sensor {
+               out item cs : ControlSignal;
+     }
+     part def Actuator {
+               in item myCS : ControlSignal;
+     }
+     flow def SA {
+         ref item :>> payload : ControlSignal;
+               end sensor : Sensor;
+               end actuator : Actuator;
+     }
+     part def Thermostat {
+         part heater : Actuator;
+               part thermometer : Sensor;
+               flow : SA from thermometer.cs to heater.myCS;
+     }
+     part def RobotArm {
+         part posSensor : Sensor;
+               part motor : Actuator;
+               flow : SA from posSensor.cs to motor.myCS;
+     }
+     }
+     view FlowView : DS_Views::SymbolicViews::gv;
+
+Figure 6.4 shows the graphical representation of the example.
+
+Figure 6.4 – Flow definitions
+
+This example illustrates how a flow def can be defined once and then reused
+across different structural contexts. The SA flow definition constrains its payload
+to ControlSignal and defines two ends, sensor: Sensor and actuator:
+Actuator . The flow-definition ends constrain the kinds of occurrences that may
+participate in the flow, while each flow usage identifies the specific output and input features that provide and receive the payload.
+
+In the Thermostat, flow: SA from thermometer.cs to heater.myCS ; applies the
+definition between the sensor's cs output and the actuator's myCS input. The
+RobotArm reuses the same definition with flow: SA from posSensor.cs to
+motor.myCS; .
+
+By defining SA once and reusing it in multiple assemblies, the model enforces
+consistency in how sensors and actuators exchange control signals. This approach
+avoids duplicating connection logic and ensures that every use of the sensor–actuator interaction conforms to the same item type, direction, and semantic structure. The flow definition becomes a building block of the model's architecture,
+which promotes reuse, clarity, and correctness across different systems.
+
+Flows versus parameters
+A flow is not the same as a parameter. The interpretation of
+
+     in item x;
+
+is different depending on the container of x . If the container is a behavior (use
+case, action, state, or calculation), then x is called a parameter; if the container is
+a structure (such as a part), then x is called an input feature.
+
+In either case, the parameter/input feature is distinct from a flow, which is a kind
+of connector between features.
+
+Parameters
+
+In SysML v2, a parameter represents an input, output, or bidirectional reference
+to an element used in the context of a behavior, use case, calculation, constraint,
+or even structure. As mentioned earlier, if the parameter is owned by a behavior,
+then it is referred to as a parameter, but if the owner is a structural element, then
+it is referred to as a directed feature. In this discussion, we will simply use the
+term parameter, as it functions similarly in either case.
+
+Parameters provide a way to pass information into or out of a usage or definition
+without making that information an internal part of the definition's structure.
+This makes them essential for modularity, reusability, and encapsulation in model
+elements.
+
+Purpose of parameters
+Parameters serve as formal interfaces between definitions and their environment. They are used to:
+
+         Accept external inputs (such as values, parts, items)
+         Return results or output data
+         Allow external elements (such as actors, instruments, or collaborating parts)
+         to participate in a behavior or calculation
+         Enable reuse of behaviors or functions across different parts of the model by
+         decoupling internal implementation from external context
+
+Syntax and semantics
+Parameters are defined using the following keywords:
+
+         in : for input-only parameters.
+         out : for output-only parameters.
+         inout : for parameters used both ways.
+         return : for return values of calculations.
+
+They may be typed by:
+
+         Data types: informational things that do not have their own lifetime:
+                   KerML-defined data types (such as Integer , Real , Boolean , String )
+                   Enumerations or domain-specific types
+                   Attribute definitions (such as attribute def FTP )
+         Occurrences: things that exist in space and time, including:
+                   Item definitions (such as TemperatureReading )
+                   Part definitions (such as Sensor , Controller )
+
+Some occurrences have distinguished parameters; these are special parameters
+that are defined for specific metaclasses. Here is a table of distinguished parameters defined in SysML v2:
+
+  Keyword               Owning metaclasses                      Unique role/position
+
+                         Requirement , Concern ,
+                                                                Identifies the entity being
+                         Case , Analysis Case ,
+  subject                                                       constrained or evaluated. It is
+                         Verification Case , Use
+                                                                always the first parameter.
+                        Case
+
+                         Requirement , Concern ,
+                                                                Identifies an external entity
+                         Case , Analysis Case ,
+  actor                                                         collaborating or interacting
+                         Verification Case , Use
+                                                                with the subject.
+                        Case
+
+                                                                Identifies an interested
+  stake‐                 Requirement , Concern ,
+                                                                party/role having concerns
+  holder                 Viewpoint
+                                                                related to the element.
+
+                                                                Designates the single, manda-
+  return                 Calculation
+                                                                tory output result parameter.
+
+Table 6.4 – Distinguished parameters in SysML v2
+
+Let's look at a few examples that have both normal and distinguished parameters.
+
+First, here is a requirement that has the distinguished parameters of subject
+and actor :
+
+     requirement 'Maintain Tidal Volume' {
+               subject vent : Ventilator;
+               actor Clinician;
+               attribute targetTidalVolume               : VolumeValue;
+               attribute measuredTidalVolume : VolumeValue;
+               doc /* The ventilator shall maintain tidal volume within
+                      ±5% of the commanded target for the connected patient. */
+               require constraint {
+                   abs(measuredTidalVolume - targetTidalVolume)
+                       <= 0.05 * targetTidalVolume
+               }
+     }
+
+This requirement declares two distinguished parameters up front: the sub‐
+jectvent : Ventilator , which identifies what element is being constrained, and
+the actorClinician , which identifies the external participant associated with
+the requirement's intent and use. The remaining parameters— targetTidalVol‐
+ume and measuredTidalVolume —provide the quantitative values the requirement constrains, and the require constraint formalizes the allowed deviation
+between the measured and commanded tidal volume.
+
+Next, we have a concern (a kind of requirement) that also has a stakeholder
+parameter:
+
+     concern def 'Ventilation Safety Concern' {
+               subject Ventilator;
+               stakeholder Hospital;
+               actor Clinician;
+               attribute maxSafePressure             : PressureValue;
+               attribute currentPressure             : PressureValue;
+               doc /* Ventilation safety requires that airway pressure
+                      remain below a configured maximum to avoid barotrauma. */
+               assume constraint {
+                   currentPressure >= 0 [Pa]
+               }
+               require constraint {
+                   currentPressure <= maxSafePressure
+               }
+     }
+
+This concern illustrates three distinct parameters: the subject identifies the
+Ventilator whose safety is being addressed, the stakeholder identifies the
+Hospital as an interested party, and the actor identifies the Clinician as an external participant. The attributes maxSafePressure and currentPressure provide the quantitative values used by the concern's constraints.
+
+Note that the relationship between assume and require constraints is logical
+rather than temporal. An assume constraint states the conditions under which
+the requirement applies; when those assumptions hold, the require constraints
+state what must be true. The SysML v2 specification does not assign before- and
+after-execution semantics to these constraints; that is, it does not specify that assume constraints are evaluated before a behavior executes or that require constraints are evaluated after it completes. Any such temporal interpretation must
+be established separately by the model.
+
+Here is a use case that has a subject and actors, plus two input parameters:
+
+     use case AdjustVentilationUC {
+               subject vent : Ventilator;
+               actor Clinician;
+               actor Patient;
+               in attribute targetTidalVolume : VolumeValue;
+               in attribute targetRespRate : FrequencyValue;
+               doc
+                /* The clinician adjusts ventilator settings to achieve
+                * the desired tidal volume and respiration rate for
+                * the connected patient. */
+     }
+
+This use case similarly comb in es distinguished and ordinary parameters. The
+subject identifies the Ventilator that performs the use case, while the
+Clinician and Patient are actors participating in it. The two in attributes provide values supplied to the use case from its context: the desired tidal volume and
+the target respiration rate.
+
+Parameters therefore provide the interface through which structural and behavioral elements receive, provide, or reference information without making that information part of their internal structure. With that interface role established,
+you can now turn to the structural elements that commonly own and use those
+parameters: parts.
+
+Parts
+
+In SysML v2, a part represents a structural constituent of a system (something
+that exists physically or logically within a whole). Parts are the primary building
+blocks of system composition and represent the system's architecture in terms of
+subsystems, components, and elements.
+
+Core semantics
+A part is defined using the part def keyword and used in composition or reference relationships via part usages . As noted earlier, a part is a kind of item and
+therefore also a kind of occurrence. Parts are meant to represent systems and system structures that exist in both space and time and perform behaviors. Parts
+form system structures, unlike items, which represent things that exist in space
+and time but are not directly structural aspects of systems.
+
+This is an example:
+
+     part def Engine {
+         attribute maxThrust : Real;
+               attribute fuelType : FuelType;
+     }
+     part def Aircraft {
+         part leftEngine : Engine;
+               part rightEngine : Engine;
+     }
+
+Here, the Aircraft is composed of two Engine parts, each of which may have its
+own configuration and attribute values.
+
+As with items, attributes represent information owned by parts. But attributes are
+not themselves parts because they do not have a lifetime independent of their
+owning structures.
+
+Parts versus items versus attributes. Table 6.2 provides a consolidated comparison
+of parts, items, and attributes. As summarized there, parts primarily represent
+structural constituents, items represent occurrences commonly exchanged or manipulated by the system, and attributes represent values or properties of their
+owning elements.
+
+Composing and reusing parts
+Part definitions can themselves contain other parts, enabling recursive decomposition. This supports hierarchical modeling of systems:
+
+     part def PowerSystem {
+               part battery : Battery;
+               part inverter : Inverter;
+     }
+
+Multiple usages of the same part definition enable reusability across configurations. You may also specialize part definitions to reflect variants or subclasses.
+
+Directed features of parts
+In SysML v2, parts may declare directed features, enabling parameterization of
+structure or configuration. For example, a reusable component (like a sensor or
+controller) can expose parameters that are bound when the part is used:
+
+     part def Sensor {
+               in threshold : Real;
+     }
+     part tempSensor : Sensor{
+         :>> threshold = 75.0; // bind the parameter to a value
+     }
+
+This mechanism improves modularity and supports design variability without duplicating part definitions.
+
+Special roles of parts
+Parts may serve specific roles in various SysML v2 constructs:
+
+         Actors: Actor parameters are part usages representing external roles and
+         must be explicitly or implicitly defined by part definitions.
+         Subjects: A use case's subject is typically a part usage that exhibits the use
+         case behavior.
+         Stakeholder: Requirements can have stakeholders, typically people or orga-
+         nizations interested in a topic.
+         Participants: In interactions, parts represent roles in the communication.
+
+Best practices
+The following practices help keep part models clear and reusable:
+
+         Use parts for structural composition, including anything that represents a
+         subsystem, device, or component
+         Avoid modeling data or transient signals as parts; those are better suited as
+         item def
+         Use attributes to record internal state or configuration of a part
+         Parameterize parts to support variation in configuration or deployment
+         Use parts to own the behaviors, such as actions or states, that observe and
+         manipulate their environment
+
+Occurrences
+
+Now that you have examined attributes, items, flows, parameters, and parts individually, you can step back and consider the more general concept of an occurrence and how it relates to the structural concepts introduced earlier. An occurrence represents anything that exists or unfolds in time and space, whether a
+physical object, a signal moving through a system, the execution of a behavior, or
+a structural component carrying out its role in a larger system context. Unlike a
+mere value or data element, an occurrence has a lifetime: a beginning, a duration
+over which its features may change, and ultimately an end. This concept of existence over time provides the semantic basis for representing real-world systems
+whose parts operate, interact, and evolve as the system performs its mission.
+
+Occurrences form the broadest category of entities that participate in a system
+model. They provide the underlying semantics for temporal and spatial extent, including concepts such as snapshots, time slices, and identity over time. Because
+occurrences exist in time, their features may vary; a temperature reading, a position estimate, or an actuator's current draw may differ across snapshots during
+the occurrence's life. Much of the language's behavioral semantics (such as ordering, containment in time, and coexistence) derives from these foundational
+notions.
+
+Within this broad category, SysML distinguishes more specific kinds of occurrences based on the roles they play in a system. Items are occurrences that function as objects or materials that can be acted upon or exchanged. Items include
+things such as fuel, electrical current, sensor data packets, physical materials, or
+conceptual entities that the system manipulates. They may move from part to
+part, be consumed, processed, or stored, and often carry attributes that change
+during system operation.
+
+Parts are a further specialization. A part represents the modular structural units
+that make up a system, including its components, subsystems, interfaces, and external actors. Parts inherit the properties of items but extend them to include
+structure and behavior: a part may perform actions, send and receive items, exhibit state, and contain ports and nested parts. Because parts represent the architectural backbone of the system, a system itself is simply a composite part, and its
+components are parts nested within it. In this way, SysML provides a uniform,
+compositional view of system structure whose elements remain occurrences operating over time.
+
+The specialization path, occurrence to item to part, reflects a progression from the
+most general concept of something that exists to increasingly structured concepts
+representing the building blocks of engineered systems. All parts are items, and
+all items are occurrences, but not every item is a part. Signals, fluids, and data are
+modeled as items; engines, processors, controllers, and user-operated devices are
+modeled as parts. This distinction ensures that the model accurately separates
+what the system is made of (parts) from what the system moves or manipulates
+(items), while grounding everything that exists or happens in a coherent temporal
+semantics provided by occurrences.
+
+Seen together, occurrences, items, and parts provide a consistent semantic framework for representing things that exist and evolve. The occurrence concept supplies the general temporal semantics, while items and parts specialize those semantics for the informational and structural roles encountered throughout this
+chapter. The next three chapters build on these concepts in greater detail, particularly in the treatment of parts, information, connections, and system behavior.
+
+Summary
+Modeling begins with knowing why the model exists, what questions it must answer, and what evidence will demonstrate that it is fit for purpose. This chapter
+showed how model purpose and scope can be captured explicitly and how packages, namespaces, imports, visibility, and other organizational mechanisms help
+keep models understandable and maintainable as they grow.
+
+You then turned from organizing the model to representing the system itself. The
+chapter introduced attributes, items, flows, parameters, parts, and occurrences,
+emphasizing the distinct roles these concepts play and the importance of choosing
+among them deliberately. It also showed how definitions and usages support reuse while allowing the same concepts to be applied in different modeling
+contexts.
+
+Together, these concepts provide the foundation for building structural models
+that are precise, scalable, and analyzable. Clear separation of system structure, information, interfaces, and context makes it easier to reason about architecture,
+trace interactions, and evolve the model without losing semantic clarity.
+
+Chapter 7 moves into information modeling and data schemas, so that the structures you build have a clean, reusable vocabulary and a well-defined data backbone. Chapters 8 and 9 cover parts and items in detail. Chapter 10 then returns to
+occurrences and how they can be applied successfully in models.
+
+References
+1.       Agile Systems Engineering by Bruce Powel Douglass, Ph.D. Morgan
+         Kaufmann Press, 2015
+2.       Agile Model-Based Systems Engineering Cookbook 2nd Edition by Bruce
+         Powel Douglass, Ph.D., Packt Publishing, 2022

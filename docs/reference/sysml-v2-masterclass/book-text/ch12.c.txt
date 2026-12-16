@@ -1,0 +1,2098 @@
+12
+State Machines
+Author's Note:
+
+I will admit it: I am a shameless stateophile. In almost 50 years of working with
+real-time and embedded systems, I've found state machines to offer a kind of
+conceptual clarity and expressive power that few other behavioral formalisms
+can match. Harel Statecharts (and their SysML v1 interpretation) have long been
+my favorite and most relied-upon part of the language.
+
+SysML v2 takes a different direction with state machines. Some of the expressive
+richness of v1 has been simplified, and a few capabilities have been trimmed
+back. While I am disappointed by that dumbing down of state machines in v2, it is
+also true that v2 retains much of the essential power and most of the modeling
+leverage that made state machines so valuable in the first place. My hope in this
+chapter is to show you how to use the v2 mechanisms effectively (and how to preserve the clarity and rigor that state machines can bring to your system models).
+
+In the previous chapter, you explored actions, the fundamental building blocks of
+behavioral expression in SysML v2. Actions model flow-of-control behavior: sequences of steps, structured control constructs, flows of items, and algorithmic
+transformations of values. But many engineered systems do not operate solely as
+algorithms. They react to events, shift between modes, or change their configuration in response to changing conditions. These systems behave statefully.
+
+This chapter introduces the primary SysML mechanism for expressing this class
+of behavior: state machines. A state machine models how a part or system transitions between conditions over time, and how it responds to events that occur during its lifetime. In SysML v2, a state is formally a kind of action, but conceptually it
+represents a condition of existence, not a flow-of-control step. A state expresses
+that while the system is in this condition, certain truths hold, and specific transitions are enabled.
+
+A state machine, therefore, captures:
+
+          The set of states the system may occupy
+          The event-driven transitions that change those states
+          Entry, exit, do, and transition actions that define what happens in response
+          to state changes
+          Hierarchical and concurrent organization of states
+
+State machines in SysML v2 preserve much of the expressive power of SysML v1,
+while refining and clarifying the semantics. However, SysML v2 removes a number of specific features, including several pseudostates, as discussed in the following section.
+
+Formally, states are actions but represent
+conditions
+In SysML v2, a StateDefinition is a specialization of ActionDefinition . This
+reflects a structural truth of the metamodel: states can contain nested behaviors,
+they have a lifetime, they can have entry/exit/do actions, and they exist as occurrences. However, the intent of a state is different from that of a typical action.
+Table 12.1 summarizes the distinction:
+
+  Concept                Action                                State
+
+                         A behavior performed by a
+  Meaning                                                      A condition of the part
+                         part
+
+                         Driven by sequencing                  Driven by event-triggered
+  Progression
+                         ( first … then )                      transitions
+
+                         Occurs when the action                Occurs when a transition ex-
+  Completion
+                         finishes                              its the state
+
+                         Algorithmic or computational          Modal, reactive, or configu-
+  Usage
+                         logic                                 ration logic
+
+Table 12.1 – Actions and states in SysML v2
+
+Thus, although states are actions in the formal KerML/SysML sense, modelers
+should think of them as conditions in which behavior is performed, not steps in a
+flow. This shapes how state machines should be used and how transitions are
+interpreted.
+
+State machines as the main behavior of a
+part
+In SysML v1, a classifier behavior was the primary behavior that a block performed for its entire lifetime. That is, when a block was instantiated, its classifier
+behavior was automatically started. SysML v2 does not directly carry forward the
+classifier-behavior concept. However, a state machine can be used to model the
+state-based behavior exhibited by a part, as shown in the following pattern:
+
+If you declare a top-level action or state usage in a part with multiplicity [1] , that
+behavior becomes the main behavior for that part and will start when the part is
+instantiated.
+
+For example:
+
+      state def PumpModes;
+      part def PumpController {
+          state operatingModes[1] : PumpModes;
+      }
+
+With this structure:
+
+          The operatingModes state machine starts when the part starts
+          It continues for the entire lifetime of the part
+          It governs how the part responds to events
+
+In this pattern, the state machine provides the element's primary behavior.
+Examples include:
+
+          A pump that switches between Idle, Priming, Running, and Fault
+          A UAV that switches between On Ground, Taxi, Takeoff, Cruise, and Landing
+          A battery management system that shifts among Charging, Discharging,
+          Balancing, and Fault
+
+In the context of the current state, the part performs actions suitable for that condition. Actions describe how work is done; state machines describe when different
+modes of work should be done.
+
+State machines: SysML v2 vs SysML v1
+SysML v1 state machines are based on Harel Statecharts, a powerful, expressive
+(if somewhat complex) language for state behavioral specification. SysML v2 state
+machines are less expressive and powerful compared with v1 state machines because of the loss of most of the pseudostates available in v1. The core functionality
+is retained, however, including nested and concurrent states.
+
+The most fundamental shift is that states are now actions in sheep's clothing. In
+SysML v1, states were a separate metaclass with special rules for how they related to behaviors. In SysML v2, a state is a specialized kind of action, with a clear
+temporal extent and the full behavioral semantics of an action. This unifies
+state behavior with the rest of the action world and allows state machines to plug
+directly into the action semantics from Chapter 11 instead of living in a parallel
+universe.
+
+Because of the shift to declarative semantics for SysML v2, control nodes such
+as merge, fork, join, and decision do not appear inside state machines, although
+these control nodes were available as pseudostates in v1. Because of the inherent
+imperative nature of those control nodes, it was felt to be too difficult to incorporate them into SysML v2. Where v1 might have used pseudostates (choice, junction) to shape control, v2 typically uses multiple transitions with guards from a
+single state or parallel regions for concurrency.
+
+SysML v2 state machines enjoy much tighter integration with action modeling
+overall. Because states are actions, their entry, do, and exit behaviors can use all
+of the structured control patterns from Chapter 11: nested actions, successions,
+loops, flows, and so on. A state can have rich internal behavior, and that behavior
+composes naturally with other actions in the model. The lack of pseudostates is
+partially compensated by this richer, more uniform behavioral substrate.
+
+In summary, v2 state machines are simpler but somewhat less powerful than v1
+state machines and are largely compatible if v1 pseudostates are omitted from the
+discussion.
+
+Why use a state machine?
+An action model describes flow-of-control behavior: when one action completes,
+the next begins. This is also known as algorithmic behavior. A state machine, in
+contrast, describes reactive behavior: transitions between states occur when the
+system detects something interesting.
+
+Use a state machine when:
+
+          The system has modes of operation:
+                 For example, when the system is in startUp mode, it performs an ini-
+                 tial built-in test but does not perform operational functions, whereas in
+                 operational mode, it acts to control the actuator
+          Behavior depends on conditions that persist over time
+                 For example, when the system can be in startup, operational, or failsafe
+                 conditions for a significant period of time
+          Transitions are driven by external events, not completion of prior actions
+                 For example, when the system does nothing until an event of interest is
+                 received (known as a passive state) or when the system performs an
+                 ongoing behavior until an event of interest is received (known as an
+                 active state)
+          Behavior is reactive, interrupt-driven, or event-based
+                 For example, when a part can be interrupted by an asynchronous ex-
+                 ternal event whose timing is unknown by the system, or the elapse of a
+                 specific duration of time
+
+Use actions rather than states when:
+
+          Behavior is algorithmic
+          Flow is sequential
+          Control is based on action completion, not event reception
+          You need structured control (if/for/while, merge, fork, join)
+
+Actions and states are complementary behavioral specifications, not competing
+modeling approaches.
+
+State machines and events
+A transition fires when the owning behavioral context receives an event, such as:
+
+          A message, flow, or item is received
+          The expiration of a specified duration
+          Reaching a specific point in time
+          A property of interest changes value
+          A start/end of an action or state
+
+Table 12.2 summarizes the key difference between transitions and successors:
+
+  Successor (Actions)                               Transition (States)
+
+  Driven by completion of previous
+                                                    Driven by event reception
+  action
+
+                                                    Expresses when event e occurs, move
+  Expresses do a then b
+                                                    from X to Y
+
+  Algorithmic                                       Reactive
+
+Table 12.2 – Successors and transitions
+
+Event reception drives state behavior forward, making state machines well suited
+to behavior that reacts to incoming events whose timing is not known in advance.
+With that distinction established, you can now look at the basic syntax used to define states, transitions, triggers, guards, and actions.
+
+Basic syntax for state machines
+The three basic elements that show up in state machines (remember that states
+are actions and therefore occurrences) are states, transitions, and actions. This
+minimalist example shows the key elements of state machines:
+
+      package BasicSyntax {
+             private import ScalarValues::*;
+             item def evGo;
+             action startup;
+             action initialAction;
+             action exitingBehavior;
+             action onGoing;
+             action transBehavior;
+             state def ExampleStates {
+                 attribute guardExpr : Boolean;
+                 entry action startup; // this is the entry action for ExampleStates
+                    then PredecessorState;
+                    state PredecessorState {
+                        entry initialAction;
+                        do onGoing;
+                         exit exitingBehavior;
+                    }
+                    state SubsequentState;
+                    transition t1 first PredecessorState accept evGo if guardExpr do transBehavior then SubsequentState;
+             }
+      }
+
+Graphically, this example is shown in Figure 12.1.
+
+Figure 12.1 – State machine basic syntax
+
+Let's dissect this simple example to look at these essential aspects of state
+machines.
+
+Top-level state definition
+
+The state machine begins with:
+
+      state def ExampleStates {
+
+This defines a state machine named ExampleStates . A state machine is a behavior composed primarily of states and transitions, in which the system remains in
+one state until a transition triggers movement to another.
+
+      entry action startup;
+
+This statement defines entry behavior for the entire state machine. Any state, as
+you will see, can optionally have an entry action.
+
+          The action startup executes once, immediately when the state machine be-
+          gins its execution
+          Entry actions express initialization logic: allocating resources, resetting
+          counters, or configuring the part before entering its first actual state
+          In state machines, entry actions belong to the state (or state machine) itself;
+          they are not transitions
+
+      then PredecessorState;
+
+SysML v2 does not use a special initial pseudostate like v1. Instead, reaching the
+first state is modeled using a successor relation:
+
+          The entry action completes
+          Control flows directly to the state PredecessorState
+          This is the explicit way of specifying which state the machine begins in
+
+This then relationship is the only place where successor semantics appear inside
+a state machine: it connects either an entry behavior or the initial snapshot
+start to the initial state.
+
+In the case where there is no entry action for the owning state machine, you can
+use the start snapshot with a successor relation to the initial state, as in:
+
+      first start then PredecessorState;
+
+The PredecessorState has three special action usages:
+
+      state PredecessorState {
+          entry initialAction;
+          do onGoing;
+             exit exitingBehavior;
+      }
+
+This declaration defines a single state with all three canonical behaviors, all of
+which are optional.
+
+Entry behavior
+
+      entry initialAction;
+
+Runs once, immediately when the state is entered. Once the entry action completes, the owning context is said to be in the new state. The entry action will be
+performed again only if the state is left and reentered.
+
+Do behavior
+
+The do behavior is expressed as:
+
+      do onGoing;
+
+Runs continuously or repeatedly while the system remains in the state. It can be
+interrupted by a received event that triggers an exiting transition. A state that
+performs a do behavior is said to be an active state.
+
+Common uses:
+
+          Monitoring
+          Continuous control loops
+          Periodic checks
+          Streaming data acquisition
+
+Exit behavior
+
+The exit behavior is expressed as:
+
+      exit exitingBehavior;
+
+Runs once when the state is left, immediately before the transition action begins.
+
+Together, these three define everything the state does:
+
+          Entry: What happens when you arrive
+          Do: What happens while you stay
+          Exit: What happens when you leave
+
+Transition t1
+
+The transition has a number of properties. The source and target states are required, but the trigger ( accept ), guard ( if ), and action ( do ) are all optional.
+
+      transition t1
+          first PredecessorState
+          accept evGo
+          if guardExpr
+             do transBehavior
+             then SubsequentState;
+
+This is a complete transition specification. Each piece has a distinct role.
+
+      first PredecessorState
+
+The transition originates only when the system is in PredecessorState .
+
+      accept evGo
+
+A transition trigger tells the state machine what event it is waiting for. Here, the
+transition fires when an occurrence of the event item def evGo is received by
+the owning part. If unspecified, the transition is taken as soon as the earlier state
+is achieved (that is, after the state's entry actions, if any, complete). This is called a
+null-triggered transition. If the state has a do action, then any null-triggered transition fires only if the do behavior terminates with either a terminate action or
+sequencing to the action's done snapshot.
+
+      if guardExpr
+
+A guard is a Boolean condition that must be true for the transition to fire. If:
+
+          The trigger occurs and guardExpr == true → the transition fires
+          The trigger occurs but guardExpr == false → the transition does not fire
+
+The guard can reference an attribute—as is done here—but could be any expression that returns a Boolean value.
+
+If the part owning the state machine receives the event but it does not trigger a
+transition, then the event is said to be quietly discarded. That means it is consumed
+without causing any change in the behavior of the receiving part. In that case, no
+actions are performed, including any entry, exit, or transition actions associated
+with the transition.
+
+      do transBehavior
+
+A transition action executes after the exit behavior of the source state and before
+entry of the target state. It is not part of either state; it is part of the transition itself and so is commonly called a transition action or, more formally, a transition
+effect.
+
+      then SubsequentState;
+
+Once the transition action finishes, the state machine executes the entry action of
+the target state and, in this case, enters SubsequentState and begins its do
+behavior.
+
+This example illustrates every core syntactic element of a SysML v2 state
+machine:
+
+          Entry behavior at the state machine level initializes the machine
+          Successor sequencing defines the initial state without pseudostates
+          States contain entry, do, and exit actions that define modal behavior
+          Transitions define mode changes, driven by:
+                 Triggers ( accept )
+                 Guards ( if )
+                 Transition actions ( do )
+                 A target state ( then )
+
+States and transitions are required for any well-formed state machine, but actions, triggers, and guards are optional.
+
+Key takeaway: a state machine combines persistent states with event-driven
+transitions; entry, do, exit, and transition actions define what happens around
+each change of state. With the syntax established, the next step is to understand
+how those reactions execute atomically through run-to-completion semantics.
+
+Run-to-completion (RTC) steps
+State machines execute in what are known as run-to-completion steps. Each step
+represents the processing of a single event, including the performance of any actions executed as part of that step. The execution of a step cannot be interrupted
+by another incoming event; the current step will run until all actions within that
+step are complete before any new incoming events are processed. A state's do action is not part of a run-to-completion step and may be interrupted by incoming
+events between actions nested within the do action. More about run-to-completion (RTC) steps appears later in this chapter.
+
+States
+Although SysML v2 defines states as a kind of action, conceptually they represent
+conditions or modes of operation, not algorithmic behavior. A part remains in a
+state for a period of time while some condition holds, such as Cooling, Active,
+Faulted, Armed, TrackingTarget , and so on, until an event causes the part to
+transition to a new state. The focus is not on what the part is doing step by step, but
+on what condition holds and what transitions it will take when relevant events
+occur.
+
+States may include behavior (entry, do, and exit actions), but these behaviors support the state's modal meaning rather than define its internal algorithm. The following subsections summarize how each behavior contributes to a state's
+lifecycle:
+
+Entry action
+
+Runs once, immediately when the state is entered. Typical uses:
+
+          Initialize counters, timers, or filters
+          Reset state-specific variables
+          Send notifications (I am now Active)
+          Allocate resources
+
+Do action
+
+Runs while the part remains in the state. This is the ongoing activity of the state,
+such as monitoring, tracking, regulating, or computing values in a loop. It is not
+sequenced against transitions; transitions interrupt do-behavior as needed. It may
+run as long as the part is in the state, or it may terminate if it completes its work
+before an exiting transition is triggered. Do actions are inherently interruptible,
+while entry and exit actions are part of a run-to-completion step, which is not
+interruptible.
+
+Exit action
+
+Runs once, immediately before the state is exited. Typical uses:
+
+          Release resources
+          Send leaving-state notifications
+          Finalize values computed during the state
+
+Together, entry, do, and exit behaviors define the dynamic boundary around the
+state's condition: what happens upon entering, while active, and when leaving.
+
+Identifying the initial state
+
+Every state machine must identify its initial state, but SysML v2 eliminates the v1
+initial pseudostate. Instead, initialization is modeled using mainstream action
+semantics:
+
+A state machine can have an entry action, followed by an explicit successor
+relation:
+
+      entry action initialize;
+      then IdleState;
+
+Alternatively, it can use a simple successor from the start snapshot:
+
+      first start then IdleState;
+
+The modeler chooses the structure that best matches the initialization semantics:
+whether the system does something before entering its first modal state or transitions immediately into it.
+
+Nested (composite) states
+A state may itself contain state usages nested within it. Such a state is called a
+composite state (some people refer to this as a superstate, but the term composite
+state is preferred to distinguish it from specialization semantics). Conceptually,
+nesting expresses refinement: peering within a state to see another, more detailed
+layer of state behavior. A state such as Operating may be decomposed into substates Heating , Cooling , Idling , and Monitoring , all of which are submodes
+of Operating .
+
+When a transition is taken to a composite state, a transition is implicitly taken to
+the initial state nested within. Conversely, a transition from a composite state is
+taken regardless of which nested state is currently active. When appropriate, a
+transition can also directly target a nested state from a state outside the current
+nested state, or be sourced from a nested state to a state outside it. On the other
+hand, inappropriate nesting can add to the complexity of the overall behavior, so
+it is best used when it truly represents layering of behavioral abstraction.
+
+Composite states are not required: a state machine can be flattened so that all
+states appear at a single level. Doing so, however, may remove structural organization that helps communicate the model.
+
+Example: HVAC AirHandler with nested states
+
+Here is a simple example that shows different transitions among composite and
+nested states:
+
+      package HVAC_AirHandlerExample {
+          private import ScalarValues::*;
+          private import SI::*;
+          private import ISQ::*;
+          item def evTempUpdate;
+             item def evFaultDetected;
+             item def evFaultCleared;
+             item def evFireDetected;
+             item def evEmergencyCoolingRequest;
+             item def evRestart;
+             comment /* Top-level behavioral mode machine */
+             state def AirHandlerStates {
+                    comment /* attribute used by guard conditions */
+                    attribute desiredTemp : TemperatureValue;
+                    attribute currentTemp : TemperatureValue;
+                    comment /* Initialization */
+                    entry action init;
+                    then Idle;
+                    comment /* --- Top-level states --- */
+                    state Idle;
+                    comment /* Composite state: Operating */
+                    state Operating {
+                        entry action enableFans;
+                        comment /* Two nested states refine the operating mode */
+                        state Heating {
+                            entry action engageHeater;
+                                 do action regulateHeat;
+                                 exit action disengageHeater;
+                         }
+                         state Cooling {
+                             entry action engageCooler;
+                             do action regulateCooling;
+                             exit action disengageCooler;
+                         }
+                         comment /* Initial nested state */
+                         first start then Heating;
+                         comment /* Transitions between nested states */
+                         transition toCooling first Heating accept evTempUpdate
+                           if currentTemp > desiredTemp then Cooling;
+                         transition toHeating first Cooling accept evTempUpdate
+                           if currentTemp < desiredTemp then Heating;
+                    }
+                    comment /* Fault handling (simple, top-level state) */
+                    state Fault {
+                        entry action recordFault;
+                        exit action clearFaultLog;
+                    }
+                    state SuppressingFire {
+                        entry action releaseFoam;
+                    }
+                    comment /* Transitions at the top level */
+                    transition fromIdle first Idle accept evTempUpdate
+                      if currentTemp != desiredTemp then Operating;
+                    transition toFault first Operating accept evFaultDetected then Fault;
+                    transition fromFault first Fault accept evFaultCleared then Idle;
+                    transition first Operating.Heating accept evFireDetected then SuppressingFire;
+                    transition first SuppressingFire accept after 10 [min] then Idle;
+                    transition first SuppressingFire accept evEmergencyCoolingRequest then
+                      Operating.Cooling;
+                    transition first Operating accept evRestart then Idle;
+             }
+             part def AirHandler {
+                 state airHandler[1] : AirHandlerStates;
+             }
+             view AirHandlerStateMachineView : DS_Views::SymbolicViews::gv;
+      }
+
+Figure 12.2 shows the AirHandler state machine, including the nested Heating
+and Cooling states within Operating .
+
+Figure 12.2 – Nested states
+
+With the hierarchy visible in the figure, the following walkthrough explains how
+the textual declarations establish the same structure.
+
+Explanation of AirHandler example
+
+This example models the high-level behavior of an air handler that can be idle,
+actively conditioning air, responding to faults, or suppressing a fire. The state machine is defined as AirHandlerStates and is used as the main behavior of the
+AirHandler part via:
+
+      state airHandler[1] : AirHandlerStates;
+
+Setting the multiplicity to [1] means every instance of AirHandler must always
+be in exactly one state of this machine; it is the primary classifier behavior of the
+part.
+
+The state machine defines several top-level states:
+
+          Idle
+          Composite state Operating
+          Fault
+          SuppressingFire
+
+These states are commonly known as or-states, as the object, while it exists, must
+be in one state or another, but not multiple states (and not none).
+
+When the AirHandlerStates behavior starts, it performs the init entry action
+and then moves to the Idle state:
+
+      entry action init;
+      then Idle;
+
+This makes Idle the initial mode of the air handler once initialization completes.
+The Operating state represents the general mode in which the air handler is actively conditioning air. Rather than flattening all possible operating modes into
+separate top-level states, the model refines Operating with two nested states:
+Heating and Cooling .
+
+So, while the AirHandler is in the Operating state, it is either Heating or
+Cooling .
+
+The composite state defines its default nested state with:
+
+      first start then Heating;
+
+Whenever the air handler enters Operating without specifying a particular
+nested state, it automatically starts in Operating.Heating . This is a common pattern: the composite state defines that we are operating, while the default nested
+state defines that we are operating in this specific way. Note that you should always define the initial state at every level of nesting.
+
+When the transition from Idle to Operating.Heating is taken, the actions are
+performed in the following order during that run-to-completion step:
+
+ 1.       First, the item evTempUpdate is received by the AirHandler part
+ 2.       Then, the transition guard ( currentTemp != desiredTemp ) is evaluated to
+          determine if the transition can be taken
+ 3.       If true, then steps 4–8 are performed; otherwise, the event is discarded and
+          no action is taken
+ 4.       The exit actions of the Idle state are performed at the start of the run-to-
+          completion step (in this case, there are no exit actions)
+ 5.       The transition action is executed (again, in this case, there is no transition
+          action)
+ 6.       The entry action for the Operating state is performed ( enableFans )
+ 7.       The entry action for the Heating state is performed ( engageHeater )
+ 8.       The AirHandler enters the Operating.Heating state, ending the run-to-
+          completion step
+
+Within state Operating, the transitions named toCooling and toHeating are
+both triggered by evTempUpdate ; their guards determine whether the next state
+is Cooling or Heating
+
+          From Heating to Cooling when a temperature update arrives and cur‐
+          rentTemp > desiredTemp
+          From Cooling to Heating when a temperature update arrives and cur‐
+          rentTemp < desiredTemp
+
+These transitions are triggered by the event evTempUpdate and guarded by expressions that refer to state machine attributes currentTemp and desiredTemp .
+Importantly, the transitions are internal to the composite Operating state: the
+part remains in the broader Operating mode while changing how it is operating
+(heating versus cooling). Only the nested state changes; the composite state remains active. This means that the entry action of the Operating state is not re-executed in these cases.
+
+Because evFaultDetected - and evRestart -triggered transitions are attached to
+the composite Operating state, they apply irrespective of whether the system is
+currently in the Operating.Heating or Operating.Cooling state. This is one of
+the main benefits of nesting: these transitions apply regardless of which nested
+state is currently active.
+
+So far, you have only seen the use of default initial states in the nested state. Two
+transitions show how non-default states can be targeted directly. First, the ev‐
+FireDetected -triggered transition is taken only if the AirHandler is currently in
+Operating.Heating . Second, if the system is in SuppressingFire and receives
+evEmergencyCoolingRequest , it transitions directly to Cooling , bypassing the
+default Operating.Heating state. In this case, the Operating entry action is still
+performed, but the Heating entry action is not; instead, the Cooling entry action is executed.
+
+Why state nesting makes sense here
+
+This example illustrates why nested states are often the right modeling choice:
+
+          Conceptual clarity: Operating expresses a single high-level mode.
+          Heating and Cooling are not unrelated states; they are two concrete real-
+          izations of that mode. Nesting makes that relationship explicit.
+          Reuse of common transitions: Fault handling and restart behavior are
+          defined once at the composite level. Without nesting, you would need sepa-
+          rate transitions from Heating to Fault , from Cooling to Fault , from
+          Heating to Idle (restart), and from Cooling to Idle , duplicating logic
+          and guard conditions.
+          Targeted specialization: Fire detection is only valid in heating mode, so the
+          evFireDetected transition is attached specifically to Operating.Heating .
+          This avoids extra guards or complex conditions on a single Operating state.
+          Controlled entry behavior: The default nested state ( Heating ) handles
+          normal entry into Operating , while the explicit transition to
+          Operating.Cooling handles special cases (emergency cooling) cleanly.
+
+If you flattened this state machine (removing the composite Operating state and
+treating Heating and Cooling as high-level states), you could retain the same
+basic behavior, but at the cost of additional transitions and the loss of the
+Operating / Heating / Cooling hierarchy. The nested form avoids duplicating
+transitions while preserving this meaningful domain structure.
+
+Concurrent states (AND-states)
+A state may contain multiple regions that execute concurrently. In SysML, these
+are called parallel states and are indicated with the keyword parallel , as in:
+
+      state cycling parallel {
+          state pedaling;
+          state steering;
+          state balancing;
+      }
+
+That is to say, when the cyclist is in the cycling state, they are simultaneously
+pedaling, steering, and balancing. Such states are often called and-states or orthogonal states.
+
+When a part enters the parallel state, all states directly contained within the parallel become active simultaneously, and the part remains in the composite state as
+long as any region remains active. It is typical for states directly contained within
+the parallel state to themselves be composite states, with nested states detailing
+their modal behavior. Thus, transitions will happen between states nested within
+the composite states but not between the parallel states; because these states are
+parallel, such a transition is meaningless and illegal. In the preceding example,
+you would not transition from steering to balancing , for example, because the
+cyclist must do both at the same time.
+
+Because the states nested within a parallel state are normally independent, they
+generally do not share event triggers. Sometimes they do, which complicates the
+behavior slightly.
+
+Run-to-completion step with parallel states
+
+When a part is in an and-state and receives an event:
+
+          Each active region receives its own copy of the event.
+          Each region may choose to use or ignore the event based on its local
+          transitions.
+          The state machine execution step completes only when all regions have fin-
+          ished processing the event.
+          There is no implicit ordering among the regions.
+          The order of execution among the regions is inherently unknowable.
+          You cannot know whether Region A's transition runs before Region B's, or
+          vice versa, except ex post facto.
+          The ordering of execution within the region is inherently specified.
+          Within a region, the order is the same exit-transition-entry action sequence
+          previously described.
+          If you need a specific ordered sequence of actions in different parallel states,
+          an and-state was likely the wrong modeling choice.
+          Race conditions may occur if two regions examine or modify the same
+          shared resources (such as value attributes). These must be addressed explic-
+          itly by the modeler.
+
+State machine execution still proceeds through run-to-completion steps when
+parallel states are active. Each active region processes the event as part of the
+overall run-to-completion step, but no relative execution order among the regions
+is specified. This is the essential distinction between concurrency and sequencing:
+concurrency means that the relative ordering of behaviors is unspecified,
+whereas sequencing explicitly defines their order. If the relative ordering matters, the behaviors should be modeled sequentially rather than concurrently.
+
+Also remember that each concurrent region is structurally a state machine and
+must identify its own initial state, using the same mechanisms as top-level or
+nested states.
+
+There can be any number of states nested within the parallel state, but it is usually no more than a handful.
+
+Example
+
+Here is an example of a light that, when on, simultaneously has a color (red, yellow, or green) and a flashing rate (steady, flashing slowly, or flashing quickly).
+
+      package ConcurrentLightStates {
+          private import ScalarValues::*;
+          private import SI::*;
+          enum def ColorType { RED; YELLOW; GREEN; }
+          item def evRed;
+          item def evGreen;
+          item def evYellow;
+          item def evSteady;
+          item def evSlow;
+          item def evFast;
+          item def evOn;
+          item def evOff;
+          part def LEDLight {
+              action setColor { in color : ColorType; }
+              action toggleOnOff;
+              action turnOn;
+              action turnOff;
+              attribute slowTick : Real = 10 [s];
+              attribute fastTick : Real = 2 [s];
+              state LightStates {
+                  first start then Off;
+                  state Off {
+                      entry turnOff;
+                  }
+                  accept evOn then On;
+                  transition first On accept evOff then Off;
+                  state On parallel {
+                      state ColorStates {
+                           state Red {
+                               entry setColor { in color : ColorType = ColorType::RED; }
+                          }
+                           state Yellow {
+                               entry setColor { in color : ColorType = ColorType::YELLOW; }
+                          }
+                           state Green {
+                               entry setColor { in color : ColorType = ColorType::GREEN; }
+                          }
+                          transition first start then Red;
+                          transition first Red accept evYellow then Yellow;
+                          transition first Yellow accept evRed then Red;
+                          transition first Red accept evGreen then Green;
+                          transition first Green accept evRed then Red;
+                          transition first Yellow accept evGreen then Green;
+                          transition first Green accept evYellow then Yellow;
+                      }
+                      state FlashingStates {
+                           state Steady {
+                               entry turnOn;
+                          }
+                           state FlashingQuickly {
+                               entry toggleOnOff;
+                          }
+                           state FlashingSlowly {
+                               entry toggleOnOff;
+                          }
+                          transition first start then Steady;
+                          transition first FlashingSlowly accept after
+                             slowTick [s] then FlashingSlowly;
+                          transition first FlashingQuickly accept after
+                             fastTick [s] then FlashingQuickly;
+                          transition first Steady accept evFast then FlashingQuickly;
+                          transition first FlashingQuickly accept
+                             ConcurrentLightStates::evSteady then Steady;
+                          transition first FlashingQuickly accept evSlow then FlashingSlowly;
+                          transition first FlashingSlowly accept evFast then FlashingQuickly;
+                          transition first Steady accept evSlow then FlashingSlowly;
+                          transition first FlashingSlowly accept evSteady then Steady;
+                      }
+                  }
+              }
+          }
+      }
+
+Figure 12.3 shows the two concurrent regions of the On state: ColorStates and
+FlashingStates .
+
+Figure 12.3 – Parallel states
+
+This model shows a nice, compact example of how parallel (AND) states work, and
+how two independent aspects of behavior can evolve at the same time inside a
+single top-level mode.
+
+At the top level, LEDLight has a state machine LightStates that describes how
+the light behaves over time. The machine starts in the Off state. When the part
+receives evOn , it transitions into On . When it receives evOff while On , it transitions back to Off . The Off state has an entry turnOff; action, so every time
+the light enters Off , the turnOff action is performed (for example, de-energize
+the LED).
+
+The interesting part happens in the On state. This state is declared as state On
+parallel { ... } , which means that On is a composite state with parallel (AND-
+state) regions. Inside On there are two directly nested states: ColorStates and
+FlashingStates . Those are the two concurrent regions simultaneously active
+whenever the light is in On .
+
+The ColorStates region controls the current LED color. It has three nested
+states: Red , Yellow , and Green . Each has an entry action that calls setColor
+with the appropriate ColorType enumeration literal:
+
+          Entering Red calls setColor with ColorType::RED
+          Entering Yellow calls setColor with ColorType::YELLOW
+          Entering Green calls setColor with ColorType::GREEN
+
+The following line identifies the initial nested state:
+
+      transition first start then Red;
+
+This line marks Red as the initial nested state of ColorStates : when the parent
+region ColorStates becomes active (that is, when On is entered), the region
+starts in the Red state.
+
+The remaining transitions define how events change the color:
+
+          evYellow moves from Red to Yellow or from Green to Yellow
+          evGreen can move from Red or Yellow to Green
+          evRed can move from Yellow or Green back to Red
+
+Conceptually, ColorStates is a simple finite state machine that always sits in
+exactly one of { Red , Yellow , Green } and responds to color-change events by
+switching to the corresponding state, updating the LED color via the entry actions.
+
+The FlashingStates region controls how the light is presented over time: steady
+on, flashing quickly, or flashing slowly. It has three nested states:
+
+          Steady with entry turnOn; , meaning the LED is continuously on
+          FlashingQuickly with entry toggleOnOff;
+          FlashingSlowly with entry toggleOnOff;
+
+Here, toggleOnOff represents the action that flips the LED state each time the
+state is re-entered. The initial state for this region is declared with:
+
+      transition first start then Steady;
+
+So, whenever the FlashingStates region becomes active, it starts in Steady .
+This region is driven both by events ( evFast , evSlow , evSteady ) and time-based
+transitions using after :
+
+          Self-transitions with accept after slowTick and accept after fastTick
+          keep re-entering FlashingSlowly or FlashingQuickly , causing periodic
+          toggling (for example, blink patterns every 10 s versus 2 s)
+          Event-based transitions accepting evFast , evSlow , and evSteady switch
+          between Steady , FlashingQuickly , and FlashingSlowly depending on
+          how the system is commanded
+
+So, FlashingStates is a second, independent state machine that controls the
+temporal pattern of the light rather than its color.
+
+How the parallel behavior works together
+
+When the light is Off , neither ColorStates nor FlashingStates is active. A
+transition on evOn moves the machine into On . At that moment:
+
+          The On state becomes active at the high level
+          Both parallel regions become active concurrently:
+                 ColorStates starts in Red
+                 FlashingStates starts in Steady
+
+From then on, the LED's visual behavior is the combination of:
+
+          Whatever color is selected by the active substate of ColorStates
+          Whatever on/off pattern is controlled by the active substate of
+          FlashingStates
+
+Events received by the owning part while in On are made available to both regions. For example:
+
+          A color-change event such as evGreen affects only ColorStates ;
+          FlashingStates ignores it and continues whatever pattern it is in
+          A pattern-change event such as evFast affects only FlashingStates ;
+          ColorStates continues in its current color
+          Time-based transitions ( afterslowTick , afterfastTick ) drive the periodic
+          re-entry of the flashing states, toggling the LED according to the configured
+          timing
+
+Because these are AND-states, both regions are conceptually active at the same
+time. For each input event, the state machine executes a run-to-completion step:
+both regions see the event and may fire a transition, and once all currently active
+regions have finished responding, the machine is ready for the next event. The order in which the regions react is unspecified; they are logically concurrent.
+
+This example shows why parallel states can be so powerful: you can factor the behavior into orthogonal concerns (color versus flashing pattern) rather than exploding them into a single flat state machine with every color/pattern combination. That keeps the model smaller, clearer, and closer to how we actually think
+about the problem.
+
+Flattening versus concurrency
+
+As with nested states, parallel states are never required. Any and-state may be flattened by translating the parallel regions into an expanded set of combined states.
+However, doing so has the following drawbacks:
+
+          The number of states and transitions quickly becomes combinatorially large
+          Conceptual parallelism is obscured
+          The resulting models are often brittle and unreadable
+
+This is the problem David Harel calls state explosion. In the preceding example,
+three color states combined with three flashing states require nine combined
+states in a flat representation. You would need states such as Red‑Steady ,
+Red‑FlashingSlowly , Red‑FlashingQuickly , Yellow‑Steady , and so on, obscuring the hierarchical and concurrent nature of the behavior.
+
+Here is the very same example as a flat state machine; notice how much harder it
+is to understand.
+
+Example of flattened concurrency
+
+This is behaviorally the same as before but done without the use of parallel states.
+It gets ugly fast. I will not show the 160+ lines of text corresponding to the model;
+instead, Figure 12.4 shows the graphical view.
+
+Figure 12.4 – Flattened concurrent state machine
+
+That is not very readable, so Figure 12.5 shows a zoomed-in portion to illustrate
+how flattening makes the state machine more difficult to read and understand.
+The model moves from 8 states and 18 transitions with parallel states to 9 states
+and 52 transitions when flattened. Imagine extending the light to five colors and
+adding another parallel state for brightness (dim, medium, and bright), an exercise for the motivated reader.
+
+Figure 12.5 – Flattened state machine (zoomed)
+
+And-states exist to express concurrency cleanly (when concurrency is the correct
+behavioral abstraction).
+
+   NOTE
+                  Race conditions in and-states
+
+                  A race condition is a situation in which the resultant state or condition is
+                  dependent upon the order of execution of behaviors, but that order is in-
+                  herently unknown or unknowable. This almost always is a consequence
+                  of mutual access to a shared resource (such as an attribute or physical re-
+                  source, such as turning on a burner) by concurrent behaviors. If at least
+                  one of those regions modifies the resource or changes its state, then you
+                  have a classic race condition.
+
+Here is a simple example. It is a bank account that supports multiple sessions
+with an ATM:
+
+    package BankATMRaceExample {
+        private import ScalarValues::*;
+           part def Bank {
+               part accounts : BankAccount[*];
+           }
+           part def BankAccount {
+                  // Shared resource: raced attribute
+                  attribute balance : Real = 100.0;       // $100 in the account
+                  attribute withdrawAmount : Real = 80.0;
+                  // Actions
+                  action withdrawAndDispense {
+                        in amount : Real;
+                        assign balance := balance - amount;
+                        // Dispense 'amount' to the ATM (omitted)
+                  }
+                  // Events from two different ATMs
+                  item def atm1Identify;
+                  item def atm1ReqBalance;
+                  item def atm1Withdraw;
+                  item def atm2Identify;
+                  item def atm2ReqBalance;
+                  item def atm2Withdraw;
+                  // Two concurrent ATM sessions on the same account
+                  state ATMWithdrawSessions parallel {
+                      state ATM1Session {
+                              state IdentifyUser1;
+                              state RequestBalance1;
+                              state Withdraw1 {
+                                    entry withdrawAndDispense { in amount : withdrawAmount; }
+                              }
+                              transition first States::StateAction::start
+                                  then IdentifyUser1;
+                              transition id1_to_req1
+                                  first IdentifyUser1
+                                    accept atm1Identify
+                                  then RequestBalance1;
+                              transition req1_to_withdraw1
+                                    first RequestBalance1
+                                    accept atm1Withdraw
+                                    then Withdraw1;
+                        }
+                        state ATM2Session {
+                              state IdentifyUser2;
+                              state RequestBalance2;
+                              state Withdraw2 {
+                                  entry withdrawAndDispense { in amount : withdrawAmount; }
+                              }
+                              transition first States::StateAction::start
+                                    then IdentifyUser2;
+                              transition id2_to_req2
+                                  first IdentifyUser2
+                                    accept atm2Identify
+                                    then RequestBalance2;
+                              transition req2_to_withdraw2
+                                  first RequestBalance2
+                                    accept atm2Withdraw
+                                    then Withdraw2;
+                        }
+                  }
+           }
+    }
+
+Figure 12.6 shows the two concurrent ATM withdrawal sessions that share the
+same balance attribute.
+
+Figure 12.6 – Race condition
+
+A useful illustration of how race conditions can arise involves a simplified Bank
+with multiple BankAccount parts. Each BankAccount owns a single monetary
+value, the attribute balance , which represents the available funds in that account. To model concurrency, the account includes two orthogonal (parallel) state
+machine regions, each representing an independent withdrawal session initiated
+at a different remote ATM. Both sessions access the same balance resource.
+
+Each ATM session follows the same sequence of steps. In IdentifyUser , the ATM
+authenticates the customer. In RequestBalance , it queries the account to ensure
+that sufficient funds are available for the requested withdrawal. If the balance is
+adequate, the session transitions into Withdraw , where an action debits the account and dispenses the cash. This is a classic check-then-act workflow.
+
+The race condition arises because the two ATM sessions operate concurrently and
+both read and write the same balance attribute. Suppose the account initially
+has a balance of $100 and both ATMs request to withdraw $80. If ATM1 reaches
+RequestBalance first and confirms that $100 ≥ $80, it is allowed to proceed to
+Withdraw . Meanwhile, before ATM1 actually debits the funds, ATM2 independently reaches its own RequestBalance state and observes the same balance of
+$100. Both sessions therefore believe the funds are sufficient.
+
+If the events that trigger both sessions to enter Withdraw occur within the same
+logical step or within a short temporal window, both entry actions execute the
+debit operation:
+
+        ATM1: balance := balance − 80
+        ATM2: balance := balance − 80
+
+Because balance is a shared mutable attribute owned by the BankAccount , and
+because both parallel regions write to it without coordination, the final result may
+be an overdraft (such as the balance becoming −$60), even though each session
+individually followed the correct decision logic. The root cause is that the check
+(Is there enough money?) and act (Withdraw funds) occurred in different states,
+and another concurrent behavior was able to intervene between them.
+
+Other race conditions may not be so obvious, such as one concurrent region controlling the bomb bay doors on an aircraft while another controls bomb release;
+you might want to be careful that the bomb is released only when the bay doors
+are open (just a suggestion)! In this case, it is a physical resource (doors) in the
+physical world, not simply a data resource.
+
+Law of Douglass #60 says, "Any language sufficiently rich to say something useful
+is also rich enough to say utter nonsense that sounds, at first glance, reasonable."
+Race conditions are just a special case of that.
+
+So, with respect to race conditions, my advice is: don't do that. If you must share a
+resource across concurrent regions, either ensure that none of them modify the
+resource or employ a race-condition management pattern [6, 7].
+
+The examples so far have shown how nesting and concurrency organize states.
+You can now return to the mechanism that moves the machine among those
+states: transitions and the events that trigger them.
+
+Transitions and triggers
+Now that you understand the basic syntax of state machines, let's delve into transitions a bit more deeply.
+
+A transition captures how a state machine moves from one source state to a target
+state in response to an occurrence of interest. The source and target may be different states, or they may be the same state in the case of a transition-to-self.
+When a transition fires, the state machine performs the exit actions of the source
+state (if any), the transition's own actions (if any), and then the entry actions of
+the target state (if any).
+
+Transitions are evaluated whenever the state machine receives an event while residing in a particular state. The state listens for events of interest and determines
+whether any transition is eligible to fire. If an incoming event does not match any
+enabled transition from the current state configuration (or a matching transition's
+guard fails), then the event is quietly discarded with no notification or side effect.
+Thus, when reasoning about a state machine, receiving an event does not imply
+that the state machine will respond to it. An event that does not enable a transition is simply consumed without affecting the state machine's behavior.
+
+SysML v2 allows transitions whose trigger, guard, and actions are all optional.
+When a transition has no trigger, no guard, and no action, it is still meaningful: it
+declares that the state machine may move from one state to another as part of a
+run-to-completion evaluation (that is, a null-triggered transition). When a trigger
+is omitted but a guard is present, the guard is evaluated first during the run-tocompletion (RTC) step as part of triggerless transition selection.
+
+Types of transition triggers
+SysML v2 supports four major kinds of transition triggers: transfers, relative time,
+absolute time, and value change. These mechanisms define why a transition is
+considered for firing.
+
+Transfer-based triggers
+
+Triggered by the receipt of a message or flow (a transfer occurrence). These are
+the most common triggers in reactive systems, since such systems characteristically respond to messages and flows received from their environment.
+
+Example:
+
+    accept msg via commandPort;
+
+Transfer-based triggers imply asynchronous interactions, and thus require queueing. Incoming events are processed first-in, first-out; SysML v2 defines no inherent priorities among event types. The msg event might be an item, message, or
+any kind of occurrence. Such triggers are said to be transfers. Such transfers may
+optionally pass information (often as attributes of the occurrences) known as the
+transfer payload.
+
+Relative time-based triggers
+
+Triggered when a specified duration has elapsed relative to the moment the current state was entered.
+
+Example:
+
+    accept after dwellTime [s];
+
+Relative time triggers are commonly used for timeouts, delays, or periodic behavior. The time expression is re-evaluated on each entry into the source state. Note
+that if the current state is exited before the duration elapses and the state is later
+reentered, the timeout for the relative time trigger starts over. It is common to
+specify the time units ('s' or seconds in this case, from the SI library) so that the
+value is properly interpreted. Note that the time is determined by the temporal
+basis (clock) in which the state machine operates; if otherwise unspecified, it is
+the universal clock of the entire model, but remember that parts can define their
+own local clocks (see Chapter 10).
+
+Absolute time-based triggers
+
+Triggered at a specific instant in absolute time (such as a clock time or absolute
+deadline).
+
+Example:
+
+    accept at wakeTime;
+
+This allows transitions that occur precisely at a defined temporal point, useful for
+scheduled tasks or calendar-driven behaviors. The time is based on the current
+temporal basis (clock). This form is not often used.
+
+Value-change-based triggers
+
+Triggered when a feature's value changes such that the specified condition becomes true.
+
+This is sometimes called a change event.
+
+Example:
+
+    accept when currentTemperature > setTemperature;
+
+Value-change triggers do not poll the feature continuously; they react only when
+the condition becomes true.
+
+Null-triggered transitions
+
+A transition that has no accept clause is a null-triggered transition. It fires automatically immediately after the previous run-to-completion finishes. As before,
+the transition is only taken if its guard (if present) evaluates to true. If the guard
+evaluates to false, it will not be reevaluated unless that state is exited and reentered, even if the condition evaluates to true later. That is, it is only evaluated
+once each time the state is entered.
+
+Guards
+A guard is a Boolean expression that must evaluate to true for a transition to fire.
+Guards refine the trigger by adding state-specific constraints.
+
+    transition withdraw
+        first RequestBalance
+           accept evWithdraw if withdrawAmount <= balance
+           then Withdraw;
+
+Guard failure
+
+If the trigger is received but the guard evaluates to false , then:
+
+        No exit actions execute
+        No transition actions execute
+        No entry actions execute
+        The event is silently discarded
+        The state machine remains in the source state
+
+This quiet discard behavior ensures that guards do not produce partial side
+effects.
+
+   NOTE
+                  If guards on multiple possible transitions evaluate to true, then only a sin-
+                  gle transition will fire, but there is no way to specify, or even know, which
+                  one it is. This should be considered a defect in your model should the pos-
+                  sibility arise.
+
+Example showing all four trigger types (plus a null trigger)
+
+    package TransitionTriggerExample {
+        private import ScalarValues::*;
+           private import SI::*;
+           item msgStart;
+           part def ExampleController {
+               attribute delay : DurationValue = 3.0 [s];
+                  attribute wakeTime : TimeInstantValue = 10.0 [s];
+                  attribute temp : TemperatureValue = 20.0 ['°C'];
+                  attribute threshold : TemperatureValue = 50.0 ['°C'];
+                  state Controller {
+                      first start then Idle;
+                        state Idle;
+                        transition startOp first Idle accept msgStart then Active;
+                        state Active;
+                        transition relativeTimeout first Active accept after delay [s] then Wait;
+                        state Wait;
+                        transition absoluteWake first Wait accept at wakeTime then Monitor;
+                        state Monitor;
+                        transition tooHot first Monitor accept when temp > threshold then CoolDown;
+                        state CoolDown;
+                        transition coolDone first CoolDown then Idle;
+                  }
+           }
+    }
+
+Figure 12.7 shows the state machine that combines transfer-, time-, change-, and
+null-triggered transitions.
+
+Figure 12.7 – Transition triggers
+
+This state machine uses:
+
+        Transfer-based: accept msgStart
+        Relative-time: accept after delay [s]
+        Absolute-time: accept at wakeTime
+        Value-change: accept when condition
+        Null-triggered: The untriggered Cooldown-to- Idle transition
+
+Run-to-completion (RTC) steps
+State machines in SysML v2 execute using run-to-completion semantics. An RTC
+step represents an atomic reaction to an event (or time/change occurrence).
+Within a run-to-completion step:
+
+        Incoming events are processed in first-in-first-out (FIFO) order. This means
+        asynchronous event arrivals must be queued for later processing. This also
+        means that there is no concept of event priority.
+        The state machine identifies which transitions are enabled (trigger matches +
+        guard evaluates to true).
+        At most one enabled transition in each parallel state fires; transitions in dif-
+        ferent parallel regions may fire during the same RTC step.
+        The exit, transition, and entry actions run as an uninterruptible step.
+        Only after actions complete does the state machine consider additional
+        events.
+
+There are some important consequences of RTC semantics:
+
+        No interleaving:
+               No new event can interrupt a partially executed transition. All actions
+               complete before the next event is processed.
+        Serialized execution:
+               Incoming events are processed one at a time in separate RTC steps, so a
+               subsequent event cannot interrupt or observe a partially completed re-
+               action. This does not make the state machine necessarily determinis-
+               tic: if multiple competing transitions are enabled, the selected transi-
+               tion may be unspecified, and the relative execution order of parallel re-
+               gions responding to the same event may also be unspecified.
+        No implicit choice or else branches:
+               Unlike SysML v1, there is no choice pseudostate. If multiple transitions
+               leave a state, each guard must explicitly cover all its intended cases. It
+               is not possible to have an else catch-all transition.
+        Event discard is normal:
+               If no transition is eligible during the RTC step, the triggering event is
+               silently ignored. This is a normal case, such as when an event is re-
+               ceived while the system is in a state that does not handle that specific
+               event. You receive no notification that the event was discarded.
+
+Run-to-completion semantics provide a well-defined framework for processing
+events in SysML v2 state machines, even in the presence of asynchronous transfers, time-based triggers, and concurrently executing regions.
+
+Exhibit states
+SysML v2 provides a construct called an exhibit state, which allows a part to execute a state machine usage that is defined elsewhere. This mechanism is analogous to the way a part may invoke a reusable behavior using perform action, except that in this case the invoked behavior is an entire state machine rather than
+an action.
+
+A part may exhibit a state machine usage defined elsewhere, meaning that when
+the part enters a state annotated with an exhibit clause, it begins executing that
+referenced state machine, runs it for as long as the state remains active, and terminates it upon exiting the state.
+
+This makes exhibit states especially useful for encapsulating and reusing complex
+behavioral logic. Rather than embedding that detailed logic within a larger state
+machine or duplicating it in several places, you define the behavior once as a reusable state machine and have the part exhibit it in any states where that behavior is required.
+
+Exhibit states therefore support a modular and hierarchical modeling style: highlevel states remain simple and expressive, while the detailed behavior associated
+with particular modes or conditions is packaged into separately defined state machines that can be invoked as needed.
+
+Why exhibit states are useful
+Exhibit states support several desirable modeling goals:
+
+        Behavioral reuse:
+               A state machine defined once can be exhibited in multiple contexts or
+               by multiple parts
+        Encapsulation of complex behavior:
+               The high-level state machine remains simple, while detailed logic lives
+               inside the exhibited state machine
+        Hierarchical behavior without structural nesting:
+               The exhibited state machine behaves like a submachine but is defined
+               independently
+        Clear modes of operation:
+               A mode in the outer machine can be represented by entering an exhibit
+               state that runs specialized behavior
+
+In short, exhibit states are the state-machine analog of calling a reusable function
+or behavior.
+
+Example: A drone flight controller exhibiting a stabilization state machine
+
+To illustrate exhibit states, consider a simplified drone flight controller. The controller has a reusable StabilizationSM state machine that continuously adjusts
+the drone's attitude based on deviation from the desired flight orientation. This
+stabilization logic is defined independently and reused in multiple flight modes,
+such as Takeoff and Climb.
+
+    package DroneExhibitExample {
+           private import ScalarValues::*;
+           private import SI::*;
+           private import Time::*;
+           /* External events */
+           item def evStart;
+           item def evClimb;
+           item def evLand;
+           /*---------------------------------------------
+            * Flight Controller (referenced by Drone)
+            *---------------------------------------------*/
+           part def FlightController {
+                  action beginAscent;
+                  action processWaypointUpdate;
+                  action prepareForDescent;
+           }
+            /*---------------------------------------------
+            * Reusable Flight Modes State Machine Definition
+            * (DEFINED ELSEWHERE — not owned by Drone)
+            *---------------------------------------------*/
+           state def FlightModes {
+               in controller : FlightController;
+                  first start then Idle;
+                  state Idle;
+                  transition startTakeoff
+                      first Idle
+                        accept evStart
+                      then TakeoffMode;
+                  state TakeoffMode {
+                        entry controller.beginAscent;
+                  }
+                  transition climb
+                      first TakeoffMode
+                        accept evClimb
+                      then ClimbMode;
+                  state ClimbMode {
+                        entry controller.processWaypointUpdate;
+                  }
+                  /* Relative-time trigger INSIDE the exhibited (referential) behavior */
+                  transition navTicked
+                        first ClimbMode
+                        accept after 5 [s]
+                        then ClimbMode;
+                  transition land
+                      first ClimbMode
+                        accept evLand
+                        then LandingMode;
+                  state LandingMode {
+                        entry controller.prepareForDescent;
+                  }
+           }
+           /* State *usage* to be exhibited */
+           state flightModes : FlightModes;
+            /*---------------------------------------------
+            * Drone PART (owns localClock, references controller,
+            * and exhibits flightModes)
+            *---------------------------------------------*/
+           part def Drone {
+               /* Drone's local clock */
+                  ref redefines localClock = new Time::Clock();
+                  /* Owned timing parameter that uses Drone.localClock */
+                  attribute healthCheckPeriod : DurationValue = 10.0 [s];
+                  /* REF part: controller does NOT inherit Drone.localClock */
+                  ref part flightController : FlightController;
+                  /* Composite behavior: uses Drone.localClock */
+                  state HealthMonitoring {
+                        first start then Monitoring;
+                        state Monitoring;
+                        transition periodicCheck
+                              first Monitoring
+                              accept after healthCheckPeriod [s]
+                              then Monitoring;      /* driven by Drone.localClock */
+                  }
+                  /* Exhibited behavior: referential, does NOT use Drone.localClock */
+                  exhibit flightModes: FlightModes {
+                        in controller = flightController;
+                  }
+           }
+    }
+
+Figure 12.8 shows the Drone exhibiting the reusable FlightModes state machine
+while retaining its owned health-monitoring behavior.
+
+Figure 12.8 – Exhibit states
+
+The purpose of an exhibit state is to allow a part to run a state machine that is defined elsewhere, without embedding or duplicating that behavior inside the part's
+own state machine. It is the state-machine analog of calling a reusable function:
+the exhibiting part temporarily steps into the external behavior and executes it as
+long as the exhibit state is active. Note that the use of the empty diamond clearly
+indicates that the exhibited state is a reference, not an ownership relation.
+
+In the example, the Drone part performs its own health-monitoring behavior but
+also exhibits the flightModes state usage (a reusable flight-mode state machine
+defined independently):
+
+    exhibit flightModes: FlightModes {
+        in controller = flightController;
+    }
+
+This expresses that while the Drone is in this region of its behavior, it runs the
+FlightModes state machine. The in-parameter binding passes the drone's
+flightController reference into the exhibited state machine so it can invoke its
+actions (such as beginAscent , processWaypointUpdate , and so on).
+
+Exhibit states allow you to separate high-level states from the detailed behavior
+that executes within them, while still reusing that detailed behavior wherever it is
+needed. This keeps the Drone 's own state machine small, readable, and focused,
+while the detailed sequencing of takeoff, climb, and landing steps is encapsulated
+in a separate model element.
+
+A note on timing
+
+The Drone defines a localClock and an owned state machine
+( HealthMonitoring ) that uses it:
+
+    transition periodicCheck
+        accept after healthCheckPeriod [s]
+
+Because this behavior is owned by the Drone , its relative-time triggers use
+Drone.localClock . In contrast, the flightController passed into the exhibited
+FlightModes state machine is a ref part, so it does not inherit
+Drone.localClock . Because exhibited behavior is referential, not composite, consider the following relative-time trigger inside FlightModes :
+
+    accept after 5 [s]
+
+This trigger uses the localClock of the exhibited state-machine occurrence. In
+this example, because no other clock is bound for that occurrence, its local‐
+Clock defaults to the universal clock.
+
+This does not change how the exhibit works; it illustrates an important
+distinction:
+
+An exhibited behavior does not automatically inherit the local clock of the part
+that exhibits it; its time references use its own temporal context.
+
+This is usually invisible unless you model clocks explicitly, but the example makes
+it concrete.
+
+Exhibit states let a part run a state machine defined elsewhere. The exhibited state
+machine starts when the exhibit is entered and stops when it is exited, making exhibit the state-machine equivalent of invoking a reusable behavior. Any timing
+differences arise from where the exhibited behavior is defined and are not central to the meaning of exhibit.
+
+Timing and the local clock: semantics for
+exhibit states
+SysML v2 defines a local clock for each part. Any behavior owned directly by the
+part uses that part's localClock to interpret timing features such as:
+
+    accept after <duration>;
+    accept at <time>;
+
+This has a critical consequence for both a perform action and an exhibit state.
+
+If a state machine or action is owned by the part (meaning it is declared directly
+inside the part), then its timing semantics (such as after navTick ) are governed
+by the part's localClock if one is defined.
+
+This is different for referenced parts. When a part uses a perform action or exhibit state, the performed/exhibited behavior is always a referenced, not owned,
+feature. It is a reference to a behavior defined elsewhere. Therefore, the part's lo‐
+calClock does not apply inside the referenced behavior.
+
+Collaborating state machines
+Parts that have state behavior collaborate with other parts that also have state behavior. They do this primarily through a combination of send and accept
+actions.
+
+Here is a simple example of a secondary surveillance radar (SSR) that sends a
+query to an aircraft transponder. The transponder receives the query, called an
+interrogation, and responds with a reply containing a beacon code and the current altitude.
+
+    package SSR_Example {
+           private import ScalarValues::*;
+           private import SI::*;
+           item evInterrogation;
+           item evReply {
+                  attribute beaconCode : Integer;
+                  attribute altitudeHundredsFeet : Integer;
+           }
+           part def Interrogator {
+                  ref part transponder : Transponder;
+                  attribute interrogationPeriod : DurationValue default := 4.0 [s];
+                  action sendInterrogation {
+                      action sendPulse send evInterrogation to transponder;
+                        first sendPulse;
+                  }
+                  state InterrogatorSM {
+                        first start then WaitingToInterrogate;
+                        state WaitingToInterrogate;
+                        transition timeToInterrogate first WaitingToInterrogate accept
+                              after interrogationPeriod [s] then SendInterrogation;
+                        state SendInterrogation {
+                              entry sendInterrogation;
+                        }
+                        transition replyReceived first SendInterrogation accept
+                              evReply do action processReply then WaitingToInterrogate;
+                  }
+           }
+           part def Transponder {
+                  ref part interrogator : Interrogator;
+                  attribute assignedBeaconCode : Integer default := 1200;
+                  attribute altitudeHundredsFeet : Integer default := 300;
+                  action respondToInterrogation {
+                        action sendReply send evReply to interrogator;
+                        first sendReply;
+                  }
+                  state TransponderSM {
+                      first start then WaitingForInterrogation;
+                        state WaitingForInterrogation;
+                        transition interrogationArrived first WaitingForInterrogation
+                            accept evInterrogation then Replying;
+                        state Replying {
+                              entry respondToInterrogation;
+                        }
+                        transition '.' first Replying then WaitingForInterrogation;
+                  }
+           }
+           part def SSRContext {
+                  part interrogator : Interrogator;
+                  part transponder : Transponder;
+                  binding bind interrogator.transponder = transponder;
+                  binding bind transponder.interrogator = interrogator;
+           }
+    }
+
+Figure 12.9 shows the Interrogator and Transponder state machines collaborating
+through sent and accepted events.
+
+Figure 12.9 – Collaborating state machines
+
+This example demonstrates how two independent state machines coordinate their
+behavior entirely through the exchange of events. Neither the interrogator nor
+the transponder ever calls the other directly. Instead, each part performs its own
+behavior and reacts only when it accepts the events sent to it. This pattern (periodic activity on one side and reactive behavior on the other) is typical in many
+real systems, and SSR interrogation is a particularly clean illustration.
+
+The InterrogatorSM state machine begins in the WaitingToInterrogate state,
+where it simply waits for time to pass. The transition out of this state is triggered
+not by an external input but by a time-based trigger:
+
+    accept after interrogationPeriod [s]
+
+After this timeout elapses, the state machine transitions to SendInterrogation .
+Entering this state causes the interrogator to execute its sendInterrogation action, which sends an evInterrogation event to the transponder:
+
+    action sendPulse send evInterrogation to transponder;
+
+The interrogator then remains in this state until it accepts an evReply . When the
+reply arrives, the state machine transitions back to WaitingToInterrogate , completing one cycle.
+
+The TransponderSM state machine operates in the complementary manner. It begins in WaitingForInterrogation , where it patiently waits for an interrogation
+to arrive. The transition from this state is triggered by:
+
+    accept evInterrogation
+
+When the event is received, the state machine moves into the Replying state.
+Entering this state invokes the respondToInterrogation action, which sends an
+evReply back to the interrogator.
+
+    action sendReply send evReply to interrogator;
+
+Once the reply has been sent, the state machine returns unconditionally to
+WaitingForInterrogation via a null-triggered transition to await the next
+interrogation.
+
+The important point is that all coordination occurs through the send and accept
+actions. Time-based triggers ( accept after …) and message-based triggers ( ac‐
+cept evInterrogation and accept evReply ) determine when each state machine moves to its next state, while the send actions performed upon entering
+certain states determine what information flows between the two parts. This pattern (waiting, sending, accepting, and transitioning) is foundational for modeling
+distributed or message-driven behaviors in SysML v2, and the SSR interrogation
+cycle provides a concise but realistic illustration.
+
+Reasoning with state machines
+State machines are among the most powerful modeling constructs in SysML v2,
+yet they are also among the most underused and misunderstood. New modelers
+often struggle with how to identify states, how to structure transitions, and how to
+mix state behavior with actions. This section provides practical guidance for reasoning about state machines so that they become a natural part of your modeling
+toolkit rather than a source of confusion.
+
+State machines describe the conditions that a part undergoes over time: what
+they are and how they change. They can apply at any level of containment abstraction, from the entire system to small individual contained elements, and
+their purpose is to express how that occurrence changes its internal condition, reacts to events, and controls the sequencing of actions. To use them effectively, it
+helps to begin with the right mindset.
+
+Start with the structure
+State machines do not exist in isolation. They are always defined in the context of
+a structural model. Before drawing the first state or transition, identify:
+
+        Which part the state machine applies to
+        Where that part sits in the system architecture
+        What other parts it collaborates with
+        What events it may send or accept
+
+This context matters because states describe conditions of that specific part, not of
+a group or subsystem. Without a structural anchor, it becomes difficult to reason
+about which events are relevant, what transitions mean, or how actions should be
+interpreted.
+
+Put another way, before you start asking how behavior unfolds, determine what it
+is that is behaving.
+
+Identifying states
+
+In my experience, the hardest part of developing state machines is the identification of the states; it is not the actions that are performed, and it is not the transitions. The heart of a good state machine is its set of states that apply to the structural element of concern. Everything else (events, actions, and transitions) exists
+to move the part from one condition to another. A state is simply a condition that
+persists for some significant period of time. Good states typically reflect one of
+three ideas:
+
+        The part is doing something (an active state)
+        The part is waiting for something (a passive state)
+        The part is in an identifiable mode of operation (it performs some behaviors
+        in this mode and can reach some other modes directly)
+
+If the part can perform a set of operations in any order and without temporal or
+causal constraints, then a state machine adds little value. But if the order of actions matters, especially when the exact timing of the events that kick off an action sequence cannot be predicted, then a state machine provides clarity that action models alone cannot.
+
+Consider an elevator controller that must respond to a button push by a passenger. The controller cannot predict when the passenger will push the button, but
+when they do, it kicks off a series of actions resulting in an elevator arriving at
+the floor. State machines are perfect for this kind of event-driven system
+response.
+
+A useful guideline for identifying states is to look for noun–verb and noun–adjective combinations in the requirements:
+
+        Active states (noun–verb): DoorOpening , CarMoving , PumpPriming ,
+        SatelliteTransmitting
+               These imply that the part is performing an activity.
+        Passive states (noun–adjective): DoorClosed , PowerOff , Idle , Armed ,
+        WaitingForCommand
+               These capture conditions that matter for system logic even when no ac-
+               tion is executing.
+
+Often, the owning part provides the noun ("Door," "Car," "Missile"), so the individual states can be named simply Open , Closed , Moving , Idle , Armed , and so on.
+The context fills in the rest.
+
+A particularly rich source of states is found in requirements such as "If speed >= X,
+then the vehicle is speeding," which naturally introduces states such as Speeding
+and Not Speeding . These derived conditions are useful because they explicitly
+capture constraints that matter to other parts of the model.
+
+Sequential versus concurrent states
+SysML v2 provides two forms of composite state:
+
+        OR-states (sequential): Only one region is active at a time
+        AND-states (concurrent): Multiple regions are active simultaneously
+
+Sequential regions model situations where behavior is mutually exclusive: a
+door is either Opening or Closing , but never both at the same time. Concurrent
+regions model situations where behavior proceeds in parallel: a flight controller
+may be MaintainingAltitude while also ManagingEnergyState .
+
+Choosing between OR-states and AND-states is an important early decision because it sets the structure of the behavior. OR-states emphasize exclusivity and sequencing; AND-states emphasize orthogonality and concurrency.
+
+The role of events
+Events are the triggers that cause a part to move from one condition to another.
+State machines do not poll or test conditions continuously; logically, they listen for
+events:
+
+        Message events, received through accept
+        Time events, such as accept after 2[s]
+        Change events, such as accept when temperature > limit
+        Null triggers, for immediate transitions once a state is entered
+
+Recognizing which events matter to a part is essential. A counter increments on
+every tick event. A valve changes state when it receives a CloseValve command.
+A flight controller switches to failover mode when a HealthFault event arrives.
+
+Well-defined events are the backbone of responsive, deterministic behavior.
+
+Sequencing actions with states
+Actions represent what the part does, but states represent when and under what
+conditions it does those things. State machines give modelers precise control over
+sequencing through three principal action slots:
+
+        Entry actions
+        Do actions
+        Exit actions
+
+In addition, transitions may have effect actions, and all actions associated with a
+transition fire within a run-to-completion step.
+
+A few guidelines help keep this straight:
+
+        Entry actions run once when the state is entered
+        Do actions run while the state is active and may be interrupted by incoming
+        events
+        Exit actions run when the state is left
+        Transition actions (effects) run as part of the RTC step that takes the part
+        from one state to another
+
+If the behavior is instantaneous relative to the modeled time scale, it usually belongs in entry, exit, or transition actions. If the behavior represents continuous or
+extended activity, it belongs in a do action.
+
+Strategies for identifying states, events, and
+actions
+A practical approach is to work iteratively:
+
+        Read the requirements for enduring conditions. These may be referred to as
+        modes. These become candidate states.
+        Identify the events that cause the part to leave one condition and enter an-
+        other. These become candidate triggers.
+        Organize states into OR-regions (mutual exclusivity) and AND-regions
+        (parallelism).
+        Add additional states and actions as needed. Initial requirements rarely
+        specify enough detail to completely define the state machine. A good state
+        machine refines the requirements by making the behavior precise and
+        executable.
+
+This process mirrors how engineers think: What condition am I in? What am I
+waiting for? What do I do when something happens?
+
+When state machines add value
+State machines are most effective when:
+
+        The order of actions matters, but exactly when an action sequence is kicked
+        off is unknown
+        The part must wait for specific events, but it cannot be predicted when they
+        will occur
+        Behavior depends on external or internal conditions
+        The part must coordinate with other parts through events
+        Concurrency or mutually exclusive modes must be represented
+
+If none of these apply (for example, a part performs a set of operations in arbitrary order), then an action-only model may suffice. But when sequencing, waiting, reacting, or coordinating matter, a state machine is often the clearest and
+most powerful tool available.
+
+Integrating state machines with other
+behavior
+State machines do not replace actions; they orchestrate them. Most mature models mix:
+
+        State machines for modal behavior
+        Actions for functional (algorithmic) behavior
+        Interaction patterns ( send / accept ) for collaboration
+        Constraints or guards for conditional logic
+
+Putting it all together: the Cardionada
+pacemaker
+Relatively early in my career, I designed cardiac pacemakers (that was between
+designing helicopters and designing anesthesia equipment). The example model
+in this section is a simplified model of a cardiac pacemaker that illustrates how
+state machines can work together to provide useful emergent system behavior.
+
+For this purpose, you will model the behavior of a simplified AVI pacemaker, a
+device that electrically stimulates the atrium (A-pace) while monitoring the ventricle for spontaneous activity (V-sense). If the ventricle does not beat within a
+prescribed interval, the pacemaker initiates another atrial pacing cycle to maintain an appropriate heart rate. Real pacemakers are significantly more complex
+and support many pacing modes other than AVI, but this example is suitable for
+our needs.
+
+This is the Cardionada AVI pacemaker, a fictionalized model that demonstrates
+how several distinct state machines collaborate through flows and events to maintain coordinated timing between atrial pacing and ventricular sensing.
+
+System overview
+
+An AVI pacemaker follows the A–V sequence of the healthy cardiac conduction
+system:
+
+        The pacemaker stimulates the atrium, initiating an A-pace
+        The heart conducts the signal naturally to the ventricle
+        If the ventricle contracts on its own (a V-sense), the cycle begins again
+        If the ventricle fails to contract within the allowed interval, the pacemaker
+        initiates another atrial pacing sequence to maintain a minimum rate
+
+The model is built around three physiological concepts:
+
+        Atrial pacing:
+               Generates pacing pulses to stimulate the atrium. It has a refractory pe-
+               riod (during which it cannot immediately re-pace) and an escape inter-
+               val (the maximum allowed time before providing another A-pace).
+        Ventricular sensing:
+               Detects natural ventricular depolarizations. If no spontaneous signal is
+               detected within a specified interval, it notifies the atrial pacer that sup-
+               port pacing may be required.
+        Collaboration:
+               The atrial and ventricular engines are independent devices with their
+               own timing behavior. They collaborate entirely through events and
+               flows: ventricular sensing produces a PacerSenseNotification , and
+               atrial pacing sends PacingPulse signals back to the PaceElectronics .
+
+The structural elements in PacemakerExamplePkg bind these components together: a pacemaker part with dedicated subparts for atrial pacing, ventricular
+pacing, sensing electronics, and pulse-generation electronics, wired through explicit flows and connections.
+
+Physiology background: how the heart
+functions and why pacemakers matter
+The human heart is a remarkably coordinated electromechanical pump composed of four chambers (see Figure 12.10): the right atrium and right ventricle on
+one side, and the left atrium and left ventricle on the other. Blood returning from
+the body enters the right atrium, is passed into the right ventricle, and from there
+is pumped through the lungs, where it becomes oxygenated. The oxygen-rich
+blood then flows into the left atrium, down into the left ventricle, and is finally
+pumped out through the aorta to supply the entire body. This cycle repeats continuously, typically 60–100 times per minute, driven not by muscular effort alone but
+by a finely tuned sequence of electrical events.
+
+Normally, each heartbeat begins with an electrical impulse generated in the
+sinoatrial node (SA node) located in the right atrium. This impulse spreads
+across both atria, causing them to contract and push blood into the ventricles.
+After a brief, carefully controlled delay at the atrioventricular node (AV node),
+the impulse propagates through the His-Purkinje network into the right and left
+ventricles, causing them to contract in a synchronized manner. The timing is critical: atria contract first, topping off the ventricles, and ventricles contract second to
+deliver blood to the lungs and the rest of the body.
+
+Pacemakers exist to restore or maintain this electrical coordination when the intrinsic system fails. Modern implantable pacemakers connect to the heart using
+thin insulated wires called leads, which are screwed or anchored into the heart
+muscle wall (such as the right atrial appendage and right ventricular apex).
+Through these leads, the device performs two vital functions:
+
+        Sensing: Monitoring the heart's intrinsic electrical activity, detecting atrial
+        or ventricular depolarizations ("P-waves" and "R-waves")
+        Pacing: Delivering brief, carefully shaped electrical pulses that stimulate the
+        myocardium to contract when intrinsic activity is too slow or absent
+
+A key concept in pacemaker operation is the refractory period. Cardiac tissue has
+a physiological refractory period following depolarization, during which its response to another electrical stimulus is reduced or absent. Pacemakers also implement refractory timing intervals to prevent sensed cardiac activity or electrical
+artifacts from causing inappropriate pacing responses. Together, these timing
+constraints help ensure that pacing stimuli are delivered only when appropriate
+and avoid stimulation at potentially dangerous times in the cardiac cycle.
+
+The AVI pacemaker modeled in the Cardionada example is a simplified representation of this coordinated sensing and pacing behavior. It paces the atrium when
+necessary, monitors the ventricle for intrinsic beats, and, if the ventricle fails to
+respond within an acceptable timing window, initiates an atrial pacing pulse to
+re-establish proper timing and ensure reliable cardiac output. Even in simplified
+form, it illustrates how SysML state machines in different parts can collaborate to
+implement critical real-time physiological control.
+
+Figure 12.10 shows the structural context for the Cardionada pacemaker example
+before the pacing behaviors are examined in detail.
+
+Figure 12.10 – Cardionada pacemaker context
+
+Atrial pacing behavior
+
+The AtrialPacer_AVI part encapsulates the logic required to initiate atrial
+pulses and enforce required timing constraints. Its state machine has three primary behavioral roles:
+
+         Refractory:
+         Immediately after an atrial pulse, the atrium is physiologically and electroni-
+         cally refractory
+                 No pacing is allowed
+                 A fixed duration ( refractoryTime ) must elapse before the pacer may
+                 consider pacing again
+         WaitingForVSense :
+         After the refractory period, the atrial pacer waits for ventricular
+         confirmation
+                 It listens for a PacerSenseNotification sent by the ventricular engine
+                 If the timeout vTimeout expires before such a notification arrives, the
+                 atrial pacer assumes the heart is not maintaining sufficient supported
+                 rhythm
+         aPacing :
+         When a new atrial pace is needed, the pacer enters aPacing :
+                 The pacer builds a PacingPulse with the configured amplitude and
+                 duration (known as the pulse width) and sends it to the
+                 PaceElectronics
+                 A corresponding event occurrence pacing is raised and sent to its
+                 monitoring circuitry
+                 After pulseWidth , the state machine returns to Refractory , complet-
+                 ing the cycle
+
+The result is a complete timing loop:
+
+Refractory → Wait for V‑sense → (If timeout) A‑pace → Refractory .
+
+This loop is driven entirely by relative time triggers ( accept after …) and message-based triggers ( accept PacerSenseNotification ).
+
+Ventricular sensing behavior
+
+The VentricularPacer_AVI part models the sensing side of the cycle. It monitors
+natural ventricular depolarizations via incoming HeartSenseSignal flows.
+
+Its behavior is simple but crucial:
+
+         Refractory:
+         After detecting or reporting a ventricular event, the ventricular pacer enters
+         a short refractory interval ( refractoryTime ) to avoid double-sensing
+         WaitingForSense :
+         The pacer now listens for a natural ventricular beat
+                 If a HeartSenseSignal is received, it reenters the same state. This is a
+                 self-loop that expresses continuous listening. This is known as an inhibit
+                 model and is represented by the I in AVI.
+                 If no natural beat is detected within senseTimeout , the pacer con-
+                 cludes that intrinsic ventricular activity is insufficient.
+         Timeout → Notification:
+         If the timeout expires, the ventricular pacer sends a new
+         PacerSenseNotification to the atrial pacer and reenters Refractory
+
+This feedback loop is what drives the atrial pacer's decision to initiate a new pacing sequence.
+
+Collaboration through events and flows
+
+Although both the atrial and ventricular engines have their own state machines,
+they collaborate entirely through:
+
+         Flows
+                 HeartSenseSignal flows from the ventricular sensing electronics into
+                 the ventricular pacer
+                 PacingPulse flows from the atrial pacing engine to the
+                 PaceElectronics
+         Events
+                 Ventricular timeout → PacerSenseNotification → atrial pacer
+                 Atrial pacing → pacing event → monitor
+
+These event exchanges provide clean, asynchronous coordination between components without shared internal variables, mirroring the highly distributed and
+event-driven nature of actual implantable pacemaker hardware.
+
+What this example demonstrates
+
+The Cardionada AVI pacemaker example illustrates many of the major themes
+from this chapter:
+
+         Event-driven reactive behavior in both pacing engines
+         Time-based triggers for refractory, escape, and sensing intervals
+         Collaboration among state machines through event passing
+         Flow-based physiological signals ( HeartSenseSignal , PacingPulse )
+         Deterministic mode sequencing under run-to-completion semantics
+         Separation of concerns: Atrial pacing logic and ventricular sensing logic op-
+         erate independently but interact in precise, clinically meaningful timing
+         patterns
+
+Real pacemakers are much more complex. They include multichannel sensing,
+slew-rate detection, morphology analysis, interval counters, dropped-beat recovery, noise suppression, programmable parameters, telemetry, and more. But the
+essence of pacemaker logic is inherently state-based and event-driven.
+
+This simplified AVI controller brings together the chapter's main mechanisms:
+timed transitions, event exchange between parts, and coordinated reactive
+behavior.
+
+Here is the model:
+
+     package PacemakerExamplePkg {
+            private import ScalarValues::*;
+            private import ISQ::*;
+            private import SI::*;
+            comment /* occurrences */
+            item def HeartSenseSignal;
+            item def PacerSenseNotification;
+            item def PacingPulse;
+            comment /* structural members */
+            part def AVI_Pacemaker {
+                   attribute pacingRate : Integer default 60;
+                   part aPaceEngine : AtrialPacer_AVI;
+                   part vPaceEngine : VentricularPacer_AVI {
+                        in part atrialPacer = aPaceEngine;
+                   }
+                   part vSensor : SenseElectronics;
+                   part aPacer : PaceElectronics;
+                   connection connect aPacer to vPaceEngine;
+                   flow HeartSenseSignal from vSensor to vPaceEngine;
+                   flow PacingPulse from aPaceEngine to aPacer;
+            }
+            part def SenseElectronics;
+            part def PaceElectronics;
+            part def AtrialPacer_AVI {
+                   attribute refractoryTime : TimeValue default 0.15 [s];
+                   attribute vTimeout : TimeValue default 1 [s];
+                   attribute pulseAmplitude : SourceVoltageValue default 3.5 [V];
+                   attribute pulseWidth : TimeValue default 0.005 [s];
+                   in part pe : PaceElectronics;
+                   ref part monitor;
+                   binding bind aPaceEngine.pe = aPacer;
+                   state AtrialPacingStates : APacingStateMachine;
+                   state def APacingStateMachine {
+                       state Refractory {
+                              entry action stopAtrialPulse;
+                        }
+                        accept after refractoryTime then WaitingForVSense;
+                        state WaitingForVSense;
+                        accept PacerSenseNotification then WaitingForVSense;
+                        accept after vTimeout then aPacing;
+                        state aPacing {
+                              entry action startAtrialPulse {
+                                  in attribute pAmp = pulseAmplitude;
+                                  flow PacingPulse from self to pe;
+                              }
+                              event occurrence pacing ::> startAtrialPulse;
+                              action {
+                                  action send pacing to monitor;
+                              }
+                        }
+                        accept after pulseWidth [s] then Refractory;
+                        ref view APacingStates : DS_Views::SymbolicViews::stv;
+                        transition first start then Refractory;
+                   }
+            }
+            part def VentricularPacer_AVI {
+                in part atrialPacer : AtrialPacer_AVI;
+                   attribute refractoryTime : TimeValue default 0.05 [s];
+                   attribute senseTimeout : TimeValue default 0.85 [s];
+                   state VentricularPacingStates : VPacingStateMachine;
+                   state def VPacingStateMachine {
+                       transition first start then Refractory;
+                        state Refractory;
+                        accept after refractoryTime then WaitingForSense;
+                        state WaitingForSense;
+                        accept HeartSenseSignal then WaitingForSense;
+                        transition first WaitingForSense accept after senseTimeout do action
+                            send new PacerSenseNotification() to atrialPacer then Refractory;
+                   }
+            }
+     }
+
+Graphically, the model is shown in Figure 12.11.
+
+Figure 12.11 – Cardionada model
+
+The Cardionada example closes the chapter by combining timed transitions, event
+exchange, flows, and independently owned state machines in one coordinated behavior. With that integrated example in place, the chapter's main modeling principles can now be summarized.
+
+Summary
+State machines in SysML v2 are all about capturing how a single part's condition
+evolves over time in response to events. Formally, a state is a specialized kind of
+action, but conceptually it represents a mode I am in rather than a step I am executing. That distinction is crucial to the effective use of state machines. Actions describe how work is done, step by step; state machines describe when different behaviors apply and what happens when the system detects something interesting.
+When a state machine is used as the main behavior of a part (a state or action usage with multiplicity [1]), it effectively becomes the part's behavioral core: it starts
+when the part is instantiated and governs its modal behavior for the lifetime of
+that part. In SysML v1, this was known as the classifier behavior of the part.
+
+State machines are one place where SysML v2 differs significantly from SysML v1:
+SysML v1 state machines inherited the full Harel Statecharts arsenal, including
+pseudostates such as choice , junction , and initial . SysML v2 trims back that
+machinery. SysML v2 loses some expressiveness with the loss of these pseudostates but gains a cleaner, more uniform semantic substrate: states plug directly into the declarative action semantics from Chapter 11. SysML v2 still supports guarded transitions, nested states, and parallel regions to express hierarchy
+and concurrency. Transitions say what the state is waiting for and what happens
+when the event occurs, while entry, do, and exit actions use the action-modeling
+mechanisms described in Chapter 11.
+
+At the core of state machines are states, transitions, events, and actions. States
+represent conditions that persist over time, while events may trigger transitions
+from one state to another. Actions define what happens when states are entered,
+while they remain active, when they are exited, and during transitions. Run-tocompletion semantics ensure that the actions associated with a transition complete before another event is processed, while a state's do action may continue
+while the state is active and may be interrupted by an exiting transition.
+
+States also support more advanced structuring mechanisms. Nested (composite)
+states let you express layered behavior, such as an air handler that is globally in
+an Operating state that can be further refined with states of Heating or
+Cooling . The composite state captures the high-level mode while nested states
+capture the specific realization of that mode.
+
+Parallel (AND) states introduce concurrency: multiple regions are active concurrently, each with its own initial state and transitions. The LED light example
+showed how color and flashing pattern can be modeled as two orthogonal concerns in parallel regions, rather than exploding into a flat state machine of all
+color × pattern combinations. When concurrent regions access shared resources,
+however, their unspecified relative ordering can introduce race conditions that
+must be explicitly addressed in the model.
+
+Exhibit states add another dimension of modularity. They allow a part to run a
+state machine defined elsewhere, in much the same way that a perform action invokes a reusable behavior. In the drone example, the Drone part exhibited a separately defined FlightModes state machine while also running its own healthmonitoring behavior. This yields a clean separation between high-level modes (we
+are in flight mode X) and the detailed sequencing inside that mode, which can be
+reused across parts or contexts. If you define local clocks, it is important to remember that exhibited (and other referenced) behaviors use their own timing
+context, not that of the referencing part.
+
+State machines of different parts collaborate through the use of send to send
+events and accept to receive them. This decouples the collaborators as compared
+to algorithmic invocation of actions. Using a secondary surveillance radar and aircraft transponder, the example illustrated two independent state machines coordinating purely through send and accept actions: the interrogator periodically
+sends interrogations based on a time trigger, while the transponder waits for interrogations and replies with beacon code and altitude. No direct calls occur between them; they simply exchange events. This pattern (waiting, sending, accepting, and transitioning) is foundational for modeling distributed and messagedriven behavior with state machines.
+
+Reasoning with state machines is not natural for many people. It starts from
+structure (which part, in what context, collaborating with whom), then identifies
+meaningful states (active versus passive versus modes), the events that cause
+changes, and the actions associated with entering, staying in, and leaving each
+condition. OR-states capture mutually exclusive modes; AND-states capture orthogonal concerns running concurrently. State machines add the most value
+when the order of actions matters, when behavior depends on conditions that
+persist over time, when parts must wait for and react to events, or when concurrency and mutual exclusion must be made explicit. Properly used, and in combination with actions and interactions, state machines provide a precise and expressive way to capture the modal, reactive, and collaborative behavior of systems in SysML v2.
+
+The Cardionada AVI pacemaker brings these concepts together in a more realistic
+system example. Its independently owned state machines coordinate through
+timed behavior and the exchange of events and flows, allowing the behavior of
+the individual parts to produce coordinated behavior at the system level.
+
+References
+1.       Introduction to the SysML v2 Language Textual Notation Release 2025-10,
+         Model-Driven Solutions, Inc.
+2.       Introduction to the SysML v2 Language Graphical Notation (2023-03-07),
+         Sandy Friedenthal.
+3.       Kernel Modeling Language (KerML) Version 1.0, OMG Document Number
+         formal/2025-09-01.
+4.       OMG Systems Modeling Language (SysML) Version 2.0, OMG Document
+         Number formal/2025-09-03.
+5.       "Statecharts: A Visual Formalism for Complex Systems." David Harel, Science
+         of Computer Programming, Vol. 8, No. 3, 1987, pp. 231–274.
+6.       Real-Time Design Patterns by Bruce Powel Douglass, Ph.D., Addison-Wesley
+         Press, 2002.
+7.       Doing Hard Time by Bruce Powel Douglass, Ph.D., Addison-Wesley Press,
+         1999.

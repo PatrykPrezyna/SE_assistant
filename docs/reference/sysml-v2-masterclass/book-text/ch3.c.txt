@@ -1,0 +1,1644 @@
+3
+Major Features of SysML v2
+This chapter introduces the SysML v2 concepts and structures that you will use throughout the rest of the book. It establishes how the language is organized, how its core modeling elements relate, and where views, libraries, and services fit before later chapters examine these topics in detail.
+SysML v2 is a text-first language in which graphical views (diagrams) are visualizations of model content rather than the model itself. A central organizing idea is the systematic separation of definitions (reusable specifications) from usages (context-specific applications of those definitions), a regular pattern that appears across structural and behavioral modeling and influences details such as where multiplicity is expressed.
+SysML v2 rests on a layered language foundation in which KerML provides the underlying core, helping distinguish the real system from the model of that system and from the language definition used to express it. The language can be understood through the interplay among semantics (meaning), abstract syntax (structural form), and concrete syntax (how the language is written), with the textual notation serving as the primary concrete syntax in this book. The expression language provides the uniform mechanism used throughout the notation to write computations and constraints, initialize values, and form reusable expressions over model elements.
+Libraries are treated as first-class assets: standard libraries supply reusable types, quantities and units, and other foundational modeling capabilities that keep models consistent and reduce reinvention. SysML v2 also provides views for selecting and presenting model information for specific stakeholder concerns and an API for exchanging model information with external tools. These capabilities are introduced here and developed further in later chapters. Because the figures in this book are created in Cameo, the Views and viewpoints section also distinguishes standard SysML v2 view definitions from Cameo's specialized implementations.
+We will cover the following topics in this chapter:
+Quick reminder regarding importing library elements
+SysML v2 approach to modeling
+Language structure
+Textual notation
+Key concepts
+Expressions
+Views and viewpoints
+API and services
+Quick reminder about importing library elements
+In the text examples in this book, you will need to access the library elements, including scalar types (for example, Integer) and units, so you will need something like this depending on what library elements you need:
+private import ScalarValues::*; // primitive types such as Real
+private import SI::*;
+    // SI provide quantities and units from International System of
+    // (Measurement) Units – Système International d'Unités (SI),
+    // as defined in ISO/IEC 80000
+private import ISQ::*;
+    // ISQ Provides the elements from International system of
+    // quantities (ISQ), as defined in ISO/IEC 80000;
+    //adds all the ISQ nested libraries
+private import ISQSpaceTime::*;
+   // space and time units
+For example:
+package TestNS { // define the package that owns these elements
+    // declare imports
+    public import SI::*;
+    private import ScalarValues::*;
+    // show general view (diagram) named 'TestNS View'
+    view 'TestNS View' : 'SysML Standard Diagrams'::gv;
+    // define a part that uses imported element Real and kg
+    part def MyPart {
+        attribute x: Real;
+        // uses both the ScalarValues element Real
+        // and the standard unit kg
+    }
+}
+If you enter SysML v2 text into Cameo without importing the referenced library elements, the references will be marked as errors. Later in this chapter, you will read more about the provided model libraries in the OMG, the Libraries section. To shorten the textual examples, references to import statements, packages, and views may be elided.
+SysML v2 approach to modeling
+SysML v1 is a graphical modeling language in that diagrams are the primary means for visualization of the model and its contents. In contrast, SysML v2 is primarily a textual modeling language but supports graphical visualization as well. This difference will have a major impact on modeling for the majority of people migrating from SysML v1 to v2.
+SysML v2 is a (relatively) regular language in the sense that there is a consistent theme (regularity) throughout the language definition. This makes the language easier to learn and use; instead of remembering many special cases, a smaller set of rules lets you navigate and apply the language.
+One of the regular aspects is the consistent distinction between a definition and a usage (type and part in SysML v1 vocabulary). Whether it is a part, an action, or a requirement, in SysML v2, the definition of an element uses the keyword def. The absence of that keyword means the element being described is a usage.
+Consider an aircraft rudder that has a control angle. This could be defined as follows:
+    part LeftRudder : Rudder;
+    part def Rudder {
+        attribute controlAngle : Real;
+    }
+In this case, LeftRudder is a part usage that is defined by the part definition Rudder.
+There are numerous cases where this regularity is missing, such as in the declaration and use of quantity kinds and units; such cases will be discussed in relevant sections of this book. Quantity kinds and units are covered in detail in Chapter 7.
+Language structure
+To understand how SysML v2 is constructed and how modelers interact with it, let's examine the layered language architecture shown earlier in Figure 1.8. This figure depicts the four conceptual layers that relate the real system, the user's SysML models, the SysML language definition, and finally the KerML foundation that underpins the entire specification:
+M0: The instance layer (operational systems layer): The M0 layer represents the real system: the physical or software system that exists or will exist in the world. These are the actual satellites, brake controllers, medical devices, or logistics networks that we engineer. M0 may also include simulated runtime instances, such as events, data values, or component occurrences during execution. SysML models describe these systems, but they do not live in M0.
+M1: The user model layer (design-time models): The M1 layer is where practicing engineers work. This is the layer of SysML system models, the models written using SysML v2's concrete syntax (textual or graphical) to describe structure, behavior, interfaces, constraints, requirements, analyses, and verification activities.
+Everything you create as a modeler – Vehicle (as a part definition), currentSpeed (as an attribute), changeGears (as an action), Deliver Packages (as a use case), and so on – exists at M1.
+In addition, the KerML and SysML predefined libraries, including the ISQ library of quantities and the SI library of international units, are defined.
+M2: The language definition layer (KerML and SysML defined as an extension to KerML): The M2 layer is where KerML and SysML themselves are defined. KerML defines the conceptual building blocks from which SysML is constructed. KerML provides universal modeling primitives such as the following:
+Element, Type, Classifier, Feature
+Behavior, Step, Interaction
+Association, multiplicity, predicate, and more
+KerML is not a systems engineering language. Instead, it is the semantic and structural foundation from which the SysML language is formed at M2.
+M2 is not where you model systems; rather, this is where the SysML specification defines what a PartDefinition is, what an ActionUsage means, how Case relates to behaviors, and how constraints, flows, ports, and connections are structured.
+Crucially, the SysML metamodel is defined in terms of KerML constructs. SysML does not invent its own semantic foundations; it extends those that KerML provides.
+At M2, the specification defines the following:
+The abstract syntax for SysML (that is, the classes, features, and relationships that constitute the language)
+the concrete syntax for SysML (how to express well-formed language statements)
+the constraints that make models well-formed
+the semantics of each modeling construct
+M3: The meta-metamodel layer (Meta Object Facility): The M3 layer contains the Meta Object Facility (MOF), the OMG language used to define metamodels. MOF does not define systems engineering concepts such as parts, actions, requirements, ports, or flows. Instead, it defines the fundamental constructs needed to specify modeling languages themselves, including metaclasses, properties, associations, generalizations, packages, multiplicities, and constraints.
+The KerML specification states that the KerML abstract syntax is specified as a UML model conforming to the CMOF conformance point of MOF. Thus, MOF provides the language used to define the KerML metamodel at M2. The SysML v2 metamodel, which extends the KerML metamodel, is also defined at M2.
+At M3, MOF defines the following:
+how metaclasses are declared and organized into packages
+how metaclasses own properties and participate in associations
+how one metaclass specializes another
+how containment, multiplicity, ordering, and uniqueness are represented
+how constraints define the well-formedness of an M2 metamodel
+M3 is not where systems or system models are created. Rather, it supplies the common meta-language that makes the KerML and SysML v2 metamodels precise, machine-readable, and implementable by modeling tools. The KerML specification reinforces this relationship by referring to its normative abstract-syntax definition as a MOF model and describing how that model is mapped into a reflective KerML model.
+Semantics, abstract syntax, and concrete syntax in SysML v2
+A modeling language must define three related but distinct things:
+The meaning of its models
+The structural form of valid models
+the notation used to create and display those models
+In SysML v2, these concerns are addressed by the language semantics, abstract syntax, and concrete syntax, respectively. They work together, but they are not interchangeable. The concrete syntax is mapped to the abstract syntax, and the abstract-syntax representation is then interpreted according to the language semantics.
+Semantics: the meaning of the language
+The semantics of SysML v2 defines what a model says about the real, planned, imagined, or simulated system being modeled. For example, the semantics determines what it means for one part to contain another, for an action to occur before another action, for a requirement to be satisfied, or for a value to conform to a specified type.
+SysML v2 builds on the semantic foundation provided by KerML. KerML semantics are formally specified through a combination of:
+mathematical semantics for the KerML Core layer;
+semantic constraints and implied relationships; and
+normative semantic libraries written in KerML
+The KerML Semantic Library provides model elements representing concepts such as objects, occurrences, performances, transfers, spatial relationships, and temporal relationships. KerML model elements are related to these library elements to establish their formal meaning. The SysML v2 language extends this semantic foundation through additional SysML-specific constructs and model libraries.
+Thus, the semantics of SysML v2 is not supplied merely by the names and inheritance relationships of its metaclasses. The abstract-syntax metamodel specifies the structural form of the language, while the semantic libraries and associated semantic rules specify what those structures mean when used in a model. KerML itself describes its semantics as a combination of mathematical interpretation and relationships to the Kernel Semantic Library.
+Abstract syntax: the structural definition of the language
+The abstract syntax defines the kinds of model elements that may appear in a SysML v2 model and the relationships among them. It specifies constructs such as PartDefinition, PartUsage, ActionDefinition, ActionUsage, RequirementDefinition, and RequirementUsage, together with their properties, associations, specializations, multiplicities, and well-formedness constraints.
+The SysML v2 abstract syntax is defined as an extension of the KerML abstract syntax. KerML supplies the foundational metaclasses, including Element, Type, Classifier, Feature, Behavior, and Step. SysML v2 specializes these concepts to provide constructs appropriate for systems engineering.
+The abstract syntax is represented by a metamodel at M2. The KerML specification defines its abstract syntax as a UML model conforming to the CMOF conformance point of the Meta Object Facility specification. This makes the structure of the language precise and machine-processable.
+The abstract syntax determines:
+Which kinds of model elements may exist
+Which properties those elements have
+How model elements may be related
+Which elements may specialize or redefine others
+How elements are contained and organized
+Which constraints a model must satisfy to be structurally and semantically well-formed
+The abstract syntax does not, by itself, provide the complete meaning of a modeling construct. For example, the metamodel can establish that a Behavior owns steps and parameters, but its execution meaning is established through the KerML semantic foundation, semantic constraints, and corresponding semantic-library elements.
+Concrete syntax: the notation engineers use
+The concrete syntax defines how model elements are expressed to users. SysML v2 provides both textual and graphical concrete syntaxes.
+The textual concrete syntax includes keywords, punctuation, declaration forms, expressions, and rules for name resolution. For example:
+part def Engine;
+part def Vehicle {
+    part engine : Engine;
+}
+The textual notation is parsed into an abstract-syntax representation. The declarations do not remain merely lines of text; they create abstract-syntax model elements such as a PartDefinition, a PartUsage, memberships, and typing relationships.
+The graphical concrete syntax presents selected information from the same underlying model through diagrams and graphical views. A box labeled Vehicle, a compartment containing engine: Engine, and a graphical containment relationship are visual representations of model elements and relationships in the abstract syntax.
+The concrete syntax therefore does not define a separate model or separate semantics. Textual and graphical representations are alternative ways to construct, display, or edit the same underlying abstract-syntax model. Their meaning comes from the semantic interpretation of that model, not from the appearance of the notation itself.
+The relationship among the three concerns can be summarized as follows:
+The concrete syntax provides the notation used to express a model. The abstract syntax provides the structural representation of that model. The semantics defines what the model means about the system being modeled.
+This separation allows different textual editors, graphical tools, APIs, and interchange formats to operate on the same underlying SysML v2 model while preserving a common formal interpretation.
+How SysML constructs are defined using KerML
+To make the relationship between SysML and KerML concrete, you examine how an actual instance relates to its model representation and how that model representation is defined in terms of other concepts (Figure 3.1).
+Figure 3.1 – SysML v2 language structure
+In the physical world (the M0 instance layer), we have an actual vehicle: a tangible system with structure, behavior, and operational characteristics. This real‐world vehicle does not exist inside the model; instead, the model treats it as an individual. To represent such a system in SysML v2, a modeler constructs an element at the M1 user model layer using the SysML concrete syntax, for example:
+part def Vehicle
+At M1, the modeler is simply defining the concept of a Vehicle within the system model. But that user-facing construct is grounded in definitions at the M2 layer, where KerML defines SysML v2 itself. The SysML metamodel defines a PartDefinition as the formal element that represents a category of structural things. Thus, the M1 part def Vehicle is an instance of the SysML concept PartDefinition defined in KerML.
+The SysML metamodel also makes clear that PartDefinition is not an isolated construct. It is built upon other elements in the language such as ItemDefinition and OccurrenceDefinition, which characterize what it means for something to exist as a discrete structural entity and how individual occurrences of such things may be represented over time. Together, these SysML metamodel elements form the structural basis on which user-level modeling constructs rely.
+Also within the M2 layer, these SysML concepts are themselves specializations of more fundamental modeling constructs defined in KerML, the language foundation. KerML provides the abstract modeling primitives from which SysML is built. These include the following:
+Structure: A Class that classifies objects, which are occurrences that typically limit how their instances change over time.
+Class: A Classifier that classifies things that exist in time and space.
+Classifier: An Element that classifies things in the modeled system.
+Element: The root concept of all model elements.
+Because of this layered foundation, the M1 construct part def Vehicle has a well-defined interpretation supplied by SysML and grounded in KerML at M2. SysML adds the systems-engineering semantics, such as composition, features, and relationships, that define how a Vehicle participates in a system model. KerML provides the semantic foundation that ensures all such constructs behave consistently and are suitable for precise interpretation, analysis, and execution.
+In this example, the physical car is at M0, while its Vehicle representation is part of the user model at M1. The SysML and KerML language constructs used to define user-model elements reside at M2. This separation allows systems engineers to work primarily at the user-model level while the language definitions provide the underlying modeling semantics.
+Figure 3.2 is from the Kernel Modeling Language specification [1] and shows the taxonomy of structural concepts in KerML. These are the metamodel underpinnings of SysML v2 structural types. The relation shown is generalization, with the arrow pointing to the more general concept. You can see that the most fundamental thing is named Element, and other concepts are specializations of that.
+Figure 3.2 – KerML concept taxonomy
+Why modelers do not need to master KerML to succeed
+Understanding how SysML is defined in terms of KerML is useful for advanced users, tool builders, and language contributors. For day-to-day modeling, however, the practical focus is on what SysML language elements mean, how they relate, and how to use them to meet modeling objectives; a detailed understanding of the KerML metamodel is not required.
+KerML provides the semantic foundation on which SysML v2 is defined; most systems engineers can work with the SysML constructs without modeling directly in KerML.
+Textual notation
+SysML v2 is not solely a graphical language, as was SysML v1; indeed, I argue that SysML v2 is primarily a text-based language that has some optional graphical representation. Textual notations have a number of advantages over graphics in some cases, such as ease of search and analysis, interchange between tools, and, in some cases, readability. The Cameo implementation of SysML v2 allows you to switch between textual and graphical views. However, it is important to understand that the textual notation is the ground truth. The graphical notation, while true, is a subset of what is represented in the text; thus, the graphical views are not the entire truth of the model.
+Model elements are declared using a simple syntax:
+<keyword> ['<' optional short name '>'] name ';'
+Or
+<keyword> ['<' optional short name '>' name { }
+Consider this example:
+item <myI> myItem; // an item usage
+Here is another example:
+part def 'Robot Arm'{ // a part definition
+    attribute xAngle: Real;
+    attribute yAngle: Real;
+}
+A semicolon (;) must be used to indicate an empty body for definitions, usages, or namespaces (when no members are listed), but it must not be used to terminate complete expressions, such as constraint expressions or calculation return expressions. A semicolon will never appear after a closing curly brace.
+For example, to declare a part with no members, you might have this:
+part def Sensor; // semicolon required here
+But to declare the same part with members, you would use curly braces (and note that semicolons after the closing curly brace are not allowed):
+part def Sensor {
+    attribute measuredValue: Real;
+    action measure;
+} // semicolon not allowed here
+This will become clear as you gain experience expressing models textually.
+Names that contain special characters, such as whitespace, should be enclosed in single quotes, as shown previously. A qualified name includes its owning package with the scope resolution operator (::), as shown:
+alias oven for 'Design Package'::MicrowaveOven;
+Comments and notes allow you to annotate your model with information to explain why things are done a certain way or to aid in understanding the model. /* and */ denote comments and may span multiple lines, while notes are denoted with // and may only be a single line. Multi-line notes begin with //* and end with */. Comments are textual model elements used for descriptions and explanations, while notes are not model elements, although they can appear in the textual specification. Documentation is a special kind of comment directly owned by the element it documents:
+package 'Design Package' {
+    doc /* This is comment, part of the model,
+    * annotating its owning element. */
+    comment PackageDescription /* This is a named comment. */
+    comment about MicrowaveOven
+    /* This is an unnamed comment, annotating an
+    * explicitly specified element.
+    */
+    part def MicrowaveOven;
+    alias Cooker for MicrowaveOven {
+        /* This is a comment annotating its owning
+        * element.
+        */
+    }
+    // This is a note. It is in the text, but not part
+    // of the model.
+    alias BaseTypes for ISQ::ISQBase;
+}
+alias oven for 'Design Package'::MicrowaveOven {
+    doc AliasDoc /* named doc - common name for the oven */
+}
+Two model element types stick out in terms of model organization: namespaces and packages. A namespace is a model organizational element in which names are unique. Thus, it is possible to have an element, say a part definition, in two different namespaces with the same name. Namespaces typically own packages, which organize model elements within a namespace, and, in fact, a package provides its own namespace. A library package is a special kind of package that serves as a container for model libraries, which contain reusable model elements.
+A package is a model element whose purpose is to organize other model elements. References to elements of other packages can be made visible via the import statements:
+package 'Requirements Pkg' {
+    part def System;
+    requirement def Req1 {
+        subject System;
+    }
+}
+package 'Capabilities Pkg' {
+    // import all elements from the named package
+    public import 'Requirements Pkg'::*;
+    package 'Operational Capabilities' {
+        use case MannedFlight {
+            subject System;
+        }
+        /* define alternative names */
+        alias pilotFlight for MannedFlight;
+        alias SpaceAndTimeQuantities for ISQSpaceTime;
+    }
+    package 'Maintenance Capabilities';
+}
+Visibility of member elements can be declared as public (visible outside the namespace), protected (visible within subclasses of the model element), or private (visible only within the same scope). The default visibility for elements is public:
+package VisibilityExample {
+    public part def Car;
+    private part myCar : Car;
+    protected attribute def a;
+    part def Wheel; // same as default visibility
+}
+In SysML v1, there was the notion of a block and the usage of a block in a context, known as a part. In SysML v2, a block is replaced with part def, and a part is a usage of such a definition in a context. This is one of the ways SysML v2 is more regular in structure than SysML v1.
+This is an example of a textual notation in SysML v2:
+package KitchenAppliancesPkg {
+    private import ScalarValues::*;
+    private import ISQElectromagnetism::*;
+    part def MicrowaveOven {
+        doc /* the system of concern */
+        attribute maxPower : Real;
+        attribute currentSettings : CookingConfiguration;
+        comment /* homeOven part is typed by MicrowaveOven – see the alias below */
+        comment /* reference to a usage */
+        ref part food : Food;
+        ref part cook : Cook;
+    }
+    part def kitchen {
+        part homeOven : Oven;
+    }
+    alias Oven for MicrowaveOven;
+    part def Cook;
+    part def Food;
+    attribute def CookingConfiguration {
+        attribute cooktime :> ISQBase::duration;
+        attribute powerLevel :> ISQElectromagnetism::activePower;
+    }
+}
+Graphically, the preceding example looks like this:
+Figure 3.3 – Model elements in graphical view
+In general, graphical views are never required in SysML v2, but they can add value by improving visualization of model information. Throughout this book, you will see textual model representations, but you will have graphical views only when they enhance visualization and understanding. Now, let's discuss SysML's key concepts.
+Reserved keywords in SysML v2
+The following are the reserved keywords in SysML v2. Avoid naming any of your user elements with these terms:
+analysis, and, as, assign, assert, assoc, assume, at, attribute, bind, binding, block, by, calc, calculation, case, comment, concern, connect, connection, constraint, crosses, decide, def, default, defined, dependency, derived, do, doc, else, end, entry, enum, event, exhibit, exit, expose, filter, first, flow, for, fork, frame, from, hasType, if, implies, import, in, include, individual, inout, interface, isType, item, join, language, loop, merge, message, metadata, nonunique, not, objective, occurrence, of, or, ordered, out, package, parallel, part, perform, port, private, protected, public, read‑only, redefines, ref, references, render, rendering, rep, require, requirement, return, satisfy, send, snapshot, specializes, stakeholder, state, subject, subsets, succession, terminate, then, timeslice, to, transition, until, use, variant, variation, verification, verify, via, view, viewpoint, when, while, xor.
+Key concepts
+SysML v2 is based on a few fundamental concepts. This section discusses these concepts briefly to provide a conceptual overview. A number of key concepts were discussed in Chapter 1, albeit at a higher level of abstraction. In this chapter, you will examine these concepts in a bit more detail to flesh out your overarching understanding of SysML v2. The concepts will be developed in far more detail later in relevant sections of this book.
+Namespaces and packages
+In SysML v2, both namespaces and packages play important roles in organizing and structuring models, but they serve different purposes and have distinct characteristics.
+Namespace
+A namespace in SysML v2 is a broader concept used to group elements, such as parts, actions, states, or other modeling constructs, under a single context to avoid naming conflicts. The key purpose of a namespace is to provide a scope within which names (identifiers) are unique, but they can be reused in different namespaces without conflict. Namespaces own one or more packages. For example, a part definition named Controller could exist in two different namespaces without conflict: one under Electrical Systems and another under Mechanical Systems.
+Package
+A package in SysML v2 is a specific type of namespace, but it is used primarily for grouping and organizing model elements hierarchically. It often represents a container for model elements (such as blocks, relationships, or diagrams) that can be versioned, imported, or reused. Packages help to manage the overall structure of the model and provide a way to modularize and organize the model content into logical units. Packages are also the most common configuration item, that is, an element of configuration management. For example, a package called Vehicle Systems might contain subpackages such as Powertrain, Chassis, and Electrical Systems, each of which further organizes specific model elements.
+Elements can be explicitly imported from other namespaces with the import keyword. Individual elements can be imported, or every public element can be imported with *.
+Annotations
+Annotations provide additional information about model elements, generally expressed in natural language. Specific kinds of annotations include comments, documentation, and notes. A comment is a model element that has a textual body that exists to provide information to the reader. Documentation is a kind of comment used to specifically describe its owner. A note is a textual description but is not a model element. Comments are delimited with symbols /* and */, while notes are delimited with //. Here is an example:
+package ExamplePkg {
+    comment myComment /* this is a named comment */
+    /* an unnamed multiline comment
+     * 2nd line
+     * third line
+     */
+    doc /* a special comment describing the owner */
+    // this is a note, which is a single-line text
+    // that is not a model element
+    part def EngineBlock {
+        doc /* this element provides motive force for the vehicle */
+    }
+}
+Definitions and usages
+A fundamental and recurring theme in SysML v2 is the separation of elements into definitions and usages. A definition defines a type of element, while a usage is an instance of that type in a context.
+SysML v1 included blocks and parts, while in SysML v2 the corresponding metaclasses are part definition and part. This distinction applies to almost all model elements, whether they are parts, ports, requirements, states, actions, views, or viewpoints. It does not apply to some model elements such as namespaces, packages, or annotations. These concepts are explored more completely in the upcoming chapters.
+For the most part, a definition is shown with the word def appearing, while the absence of that word indicates a usage.
+Feature
+In KerML, a feature is one of the most foundational and pervasive metaclasses in the metamodel. Understanding what a feature is, and how it relates to other elements such as parts, attributes, operations, and even individuals, is critical to mastering the language.
+Features include the following:
+Structure (for example, part, port, connection),
+Properties (for example, attribute, parameter),
+Parameters (for example, inputs, outputs, and bidirectional parameters),
+Behaviors (for example, operation, action),
+Quantitative characteristics (for example, constraint, requirement) and references and access paths (for example, reference, reception, flow)
+In essence, a feature is a slot or interface point of an element definition or usage, a means by which that element interacts with or is described in the model.
+Most features are defined within a definition (for example, part def, behavior def, requirement def) and then instantiated or used in contexts such as usage, occurrence, or individual.
+See the example here:
+part def SensorModule {
+  attribute temperature : Real;
+  action calibrate;
+}
+Here, temperature is an attribute feature, and calibrate is a behavioral feature. Both are owned by the SensorModule part definition.
+Multiplicity and feature usages
+In SysML v2, multiplicity defines how many instances of a feature are permitted or required within a given context. It specifies the cardinality of a feature usage, that is, whether something occurs exactly once, is optional, or may appear multiple times.
+Importantly, multiplicity applies only to feature usages, not to feature definitions. A feature definition (such as a part, attribute, or port definition) declares what the feature is, including its type, semantics, and other intrinsic properties, but says nothing about how many times or where it is used. That usage information is provided when the feature is used in a model element such as a part definition, scenario, or feature group.
+For example, a Wheel part might be defined once and reused in different vehicle models with different multiplicities, as shown:
+part def Wheel;
+part def Car {
+  part wheel[4] : Wheel; // Exactly 4 wheels
+}
+part def Bicycle {
+  part wheel[2] : Wheel; // Exactly 2 wheels
+}
+part def Trailer {
+  part wheel[2..8] : Wheel; // Between 2 and 8 wheels allowed
+}
+Here, the part usage wheel specifies a multiplicity directly in square brackets. The Wheel definition remains unchanged and reusable, while each context dictates how many instances are appropriate. The same principle applies to attributes, ports, parameters, references, and even constraints.
+The multiplicity syntax follows the form [lower..upper], where:
+A single number (e.g., [1]) means exactly one.
+[*] or [0..*] means zero or more.
+[1..*] means one or more.
+If a usage has no explicitly declared multiplicity, it inherits any multiplicity constraints from usages that it subsets or redefines. If no tighter constraint is inherited, the effective default is * (0..*). However, an attribute, item, part other than a connection, or port usage implicitly has multiplicity 1 when it is owned by a definition or usage and does not explicitly subset or redefine another usage. Some constructs, such as connection end features, have additional default-multiplicity rules.
+In most practical cases, if unspecified, multiplicity is assumed to be exactly one for structural elements and * (zero or more) for behavioral elements.
+This construct provides modeling flexibility, allowing you to define precise expectations and constraints on system structure. For example, if a system can optionally support a backup controller, that part usage might be modeled as follows:
+part backupController[0..1] : Controller;
+By keeping multiplicity attached to the feature usage rather than the definition, SysML v2 supports clear separation between type definition and configuration, enhancing model reuse and structural clarity. SysML v2 allows the multiplicity to be placed either after the part usage or after its type, but I prefer to place the multiplicity after the part usage.
+Occurrences
+An occurrence is one of the foundational concepts inherited from KerML, representing anything that exists or happens in time and space. In KerML, Occurrence is the most general class in the Occurrences Semantic Library, meaning it classifies anything that has temporal and spatial extent, any phenomenon or object that exists over some duration or at a specific instant.
+Because it is part of the semantic library rather than the abstract syntax, occurrences do not appear in Figure 3.2, which depicts only the abstract syntax hierarchy of KerML (including Element, Classifier, Class, Structure, and related constructs). Classes belong to the KerML abstract syntax; occurrences belong to the KerML semantic layer. This distinction is important: Classes classify occurrences, meaning occurrences are the things that classes describe, not part of the syntax itself.
+Each occurrence has temporal and spatial extent. Its lifetime spans from creation to destruction, its period of being a continuing identity. SysML allows modelers to refer to portions of that lifetime using time slices (nonzero-duration segments) and snapshots (zero-duration instants). Snapshots such as startShot and endShot represent the occurrence at specific instants, while time slices represent phases or intervals. These are all considered portions of a larger occurrence, sharing the same identity (its life). Because occurrences persist over time, their feature values may differ across snapshots.
+In SysML v2, the terms occurrence, snapshot, and time slice each relate to the temporal representation of entities but differ in their granularity and purpose:
+Occurrence: This is the most general term, referring to any entity with a temporal extent, defined by a start and end point in time. The lifetime of an occurrence represents a continuous existence of an entity over its lifetime, during which its attributes or states may change. For instance, a car may have a lifetime from the time it is manufactured until it is decommissioned, and it maintains its identity across this time.
+Time slice: A time slice represents a period or phase within an occurrence's lifetime. It can be used to capture significant intervals, such as different ownership periods of a car, which may further be broken down into additional time slices. Each time slice retains a part of the original occurrence's identity but narrows it to a specific duration, making it useful for modeling stages or phases within a lifecycle.
+Snapshot: A snapshot is essentially a time slice with a zero duration, capturing an occurrence at a specific instant. It can represent the state of an entity at a single point in time, such as the car's condition right at the moment of sale. Snapshots are ideal for documenting discrete states or conditions within an occurrence, such as a vehicle's speed and position at a precise moment during a test drive.
+In short, an occurrence is the semantic thing that exists or unfolds in time and space and that is classified by the classes defined in KerML's abstract syntax. In SysML v2, we represent model elements directly as occurrences or as special kinds of occurrences such as items, parts, actions, or calculations. Occurrences are discussed in detail in Chapter 10.
+Individuals
+An individual is a named, model-level representation of an instance of an occurrence (such as an item or part) that exists in the real world or during a model simulation. It corresponds roughly to a SysML v1 instance specification.
+For example, consider a reusable definition of a component, in this case, a TemperatureSensor:
+part def TemperatureSensor {
+  attribute temperature : Real;
+}
+This defines the type of a temperature sensor with one attribute, temperature.
+Next, you define a specific, named instance of that sensor used in the physical system, say, one mounted in the engine compartment:
+    individual part def TheEngineSensor :> TemperatureSensor;
+    individual theEngineSensor: TheEngineSensor;
+    individual theOtherEngineSensor: TheEngineSensor;
+Here, :> means specializes and : means types. This example contains both an individual definition (TheEngineSensor) and two usages of it (theEngineSensor, theOtherEngineSensor).
+This individual represents a persistent, named sensor unit installed in a real system or test configuration. It may be referenced in constraints, configurations, or test cases.
+Items
+An item definition is a kind of occurrence definition. Item usages apply those item definitions in a specific context, for example, as action inputs and outputs or as the content of information, event, and physical flows (including fluids, energy, and environmental flows such as air, water, or wind). Items may have attributes, states, and nested item usages.
+Here is a simple example:
+enum def MedicalGasType {
+    enum <o2> Oxygen;
+    enum <he> Helium;
+    enum <ne> Nitrogen;
+    enum Air;
+}
+item def Material;
+item def MedicalGas {
+    attribute gasType: MedicalGasType;
+    attribute pressure: ScalarValues::Real;
+    ref item impurities[*]: Material;
+}
+The example defines MedicalGasType as an enumeration of possible gas categories, then uses it in the item def MedicalGas to model a gas as an item with typed attributes (gasType, pressure) and a referenced, multi-valued set of impurity items (impurities) typed by Material. It illustrates that an item definition can capture both descriptive properties and related item usages that refine what may flow or be handled in the system.
+The text in angle brackets denotes a short name, or alternative name for the element or property. This provides an alternative, usually shorter and less descriptive, name for an element.
+Parts
+A part is a kind of item, and so is ultimately a kind of occurrence. Parts are the key structural elements in SysML v2. A part definition corresponds to a block in SysML v1, while a part is a usage of a part definition in a context (also a part in SysML v1). Parts can have many different features, including other parts, attributes, items, behaviors, and constraints. A part definition differs from an item definition primarily in that parts can own and perform behaviors. Parts are the primary way to represent systems and their structure, while items represent things manipulated by parts. Parts are the primary topic of both Chapters 8 and 9.
+Attribute
+An attribute represents a value rather than an occurrence, which represents things that can own values. Attributes commonly describe scalar data such as numbers, Booleans, enumerations, and strings, and they can also be composed to represent structured data. They are normally features of structural owners such as parts. The key distinction here is that attributes describe properties of occurrences, whereas items are a kind of occurrence.
+As discussed earlier in the Multiplicity and feature usages section, an attribute usage may specify multiplicity using square brackets. In addition, units such as kg (which come from a standard library such as SI) can be specified using square brackets:
+private import SI::*; // import units
+private import ScalarValues::*; // import scalar types
+part def Cylinder;
+part def Carburetor;
+part def Engine;
+part def Car {
+   attribute mass[1] : MassValue = 8000[kg];
+   part cylinder[8] : Cylinder;
+   part carburetor[0..1]: Carburetor;
+   part engine[1..*]: Engine;
+}
+The statement attribute mass : Real = 8000[kg]; says the following:
+The Car has an attribute feature named mass of type Real.
+The multiplicity of mass is exactly one.
+mass is bound to the value 8000 and is now an invariant in the context of Car.
+8000 is expressed in the unit kg from the SI unit library.
+The statement part engine: Engine[1..*]; says the following.
+The Car has a part named engine of type Engine (yes, names are case-sensitive).
+The Car has at least one engine but may have any positive number of engines, such as hybrid systems which might have a gasoline and an electric engine.
+The problem with the word "structural"
+The term structural in SysML v2 is used in two distinct and potentially confusing ways.
+First, it is often used to distinguish structural elements from behavioral elements. In this sense, structural refers broadly to elements that define the composition or configuration of system elements, such as datatypes, attributes, items, parts, and flows, in contrast to behavioral elements such as actions, interactions, transitions, and states, which define how the system behaves over time.
+Second, the term is used more narrowly to refer to the elements that define system structure, specifically, part usages and their compositions. These are the elements that define the primary decomposition of the system into subsystems and components, forming the basis of the system's architecture. In this more restricted sense, other structural features such as attributes, items, and flows do not contribute to the system structure, even though they are part of the broader structural classification. These latter terms form features used by the system structural elements.
+Understanding which meaning is intended requires attention to context, whether the discussion concerns the general modeling paradigm (structural versus behavioral) or the physical/logical structure of the system itself.
+Item versus part versus attribute
+Practically speaking, items, parts, and attributes are quite similar. They are all structural elements that can either be usages or definitions (with the addition of the def keyword). The primary distinction is one of agency: a part can perform behaviors and form the structure of the system, while items are things that are acted upon. Both parts and items can own actions, but items cannot act on their own; this means parts act, but items are acted upon. Thus, parameters are normally item usages because, as parameters, they are being acted upon. Attributes are data values typically owned by items, parts, or larger attributes.
+This can be understood through three questions:
+What stuff is being acted upon?
+That is an item. An ItemDefinition (and the ItemUsages based on it) represents a unit of matter, energy, information, or other stuff that can be stored, moved, or consumed. Items do not execute behavior by themselves; they are acted on, or they flow through actions.
+Where does it sit (and act) inside a larger system?
+That is a part. A PartUsage is a role an item (or any other definitional element) plays inside a composition. Because a part sits in the system's structure, it can expose ports, allocate or perform actions, and participate in connections. Parts then own behavior that acts upon the data.
+What scalar facts describe it?
+Those are attributes. An AttributeUsage always resolves to a data value, such as a number, Boolean, enumeration, or string, and never to a structural element with an independent lifecycle. Attributes belong inside another element (such as an item, part, action, or occurrence), giving quantitative or qualitative properties without being structural themselves.
+In practice, attributes describe values owned by things, parts represent structural roles in a system, and items represent things that are acted upon or flow through behavior. The surrounding modeling context determines which construct best represents the thing being represented.
+Consider this example: A BatteryPack item can declare reusable behavior:
+charge: An ActionDefinition that alters the pack's state by adding energy.
+reportChargeLevel: a calculation that returns the current state of charge (SoC) (see the Calculations and Constraints section for details on calculations)
+The part usage mainBattery inside an EV can perform the charge action, while the vehicle can expose its own checkBattery action that calls the calculation and decides what to do:
+package StructureExamplePkg{
+    public import ScalarValues::*;
+    calc def ReportChargeLevel {
+        in pack : BatteryPack;
+        return soc : Real;
+        soc := pack.energy / pack.energyMax;
+    }
+    action def chargeBattery {
+        inout pack : BatteryPack;
+        in kilowattH : Real;
+        attribute newEnergy : Real := RealFunctions::min(pack.energy + kilowattH, 
+                                                         pack.energyMax);
+    }
+    // 2  ▸  ItemDefinition: a generic rechargeable battery
+    item def BatteryPack {
+        attribute mass : Real;
+        attribute energyMax : Real;
+        attribute energy : Real;
+        /* expose reusable behavior */
+        calc reportChargeLevel : ReportChargeLevel;
+        action charge : chargeBattery;
+    }
+    // 3  ▸  PartDefinition of an electric vehicle
+    part def EV {
+        part mainBattery : BatteryPack {
+            perform charge;
+        }
+        attribute curbMass : Real;
+        /* EV level action that queries the battery and reacts */
+        action def checkBattery {
+            in ev : EV;
+            out warningIssued : Boolean;
+            attribute soc : Real := ev.mainBattery.reportChargeLevel(ev.mainBattery);
+            if soc < 0.2 {
+                warningIssued := true;
+            } else {
+                warningIssued := false;
+            }
+        }
+    }
+}
+This is how it plays out:
+Any battery pack (not just this EV's) can reuse reportChargeLevel and chargeBattery.
+mainBattery performs charge when the vehicle is plugged in.
+The vehicle's checkBattery action calls the calculation (pure query) and, if SoC < 20 %, sets off whatever warning logic you define.
+This example shows a reasonable use of item, part, and attributes along with some simple actions and calculations.
+Enumerations
+Enumerations are data types that explicitly list all possible values of their extent. As such, they are enormously valuable for declaring types with finite sets of namable values. For example, an aircraft track can be classified using a combat ID, which can take these values: FRIEND, ENEMY, NEUTRAL, or UNKNOWN. In SysML v2, an enum def is used to define the enumerated type, and enum is used to define the literal values within the extent of the type.
+See this simple example:
+enum def CombatID {
+    enum UNKNOWN;
+    enum NEUTRAL;
+    enum FRIEND;
+    enum ENEMY;
+}
+attribute def Position {
+    latitude: ScalarValues::Real;
+    longitude: ScalarValues::Real;
+    altitude: ScalarValues::Real;
+}
+part def AirTrack {
+    pos: Position;
+    combatID: CombatID default := CombatID::UNKNOWN; /* default value */
+}
+The enumeration CombatID is defined and then used in the context of an AirTrack part definition. Combat ID is commonly used in Identification Friend or Foe (IFF) classification for air tracks.
+Connection
+When modeling, it is not enough to identify the players; you must also identify the collaborations. In SysML v2, the role filled by the «connector» element in SysML v1 is handled by the connection / connection def pattern. A connection definition captures the semantics of an interconnection (flow, binding, succession, interface, cause-and-effect, etc.); a connection usage instantiates that definition between two or more features of the system model. Like every structural construct in v2, connections follow the definition–usage split and can themselves be decomposed, specialized, or reused across designs.
+Each connection has at least two connection ends that reference the features being linked (typically parts, ports, or actions). The language provides both a short form, connect A to B;, for simple binary cases, and a long form in which the ends are declared explicitly inside a connection body. Specialized keywords such as bind (binding connectors) or first … then … (succession) are just syntactic sugar over this same abstract concept.
+Because connections are first-class elements, they can carry attributes, constraints, variation points, and allocation information, capabilities that v1 connectors lacked unless you wrapped them in auxiliary blocks.
+At runtime, a connection does not become an occurrence itself; instead, each ConnectionUsage traces to one or more ConnectionOccurrences that bind the specific part/port occurrences present in a simulation or snapshot. This clean separation lets analysis tools reason about topology (definitions/usages) independently from execution state (occurrences).
+In the following example, SignalLink is the reusable connection definition, while sig is a connection usage that represents a specific occurrence of that interconnection in System, linking sensor.outSignal to controller.inSignal in this particular configuration.
+part def Sensor {
+    port outSignal;
+}
+part def Controller {
+    port inSignal;
+}
+connection def SignalLink {
+    doc /* Semantics: carries a signal from a source port to a destination port. */
+}
+part def System {
+    part sensor : Sensor;
+    part controller : Controller;
+    connection sig : SignalLink connect sensor.outSignal to controller.inSignal;
+}
+Treating the connection as an occurrence means it is a first-class model element in its own right: sig can be named, specialized, decomposed, and (when needed) annotated with properties, constraints, or allocations independently of the parts it connects.
+Ports
+A port is a named connection point owned by a part. A port definition is a kind of occurrence definition that enables interactions to take place with other parts. As with so many other SysML v2 elements, ports are defined by port definitions.
+Ports can have features that are directed(in, out, or inout). For ports to be compatible, that is, capable of being connected, they must conform to the same port definition. To connect peer elements with a connector between a port pair, the pairs must have the same port definition, but one port must be the conjugate of the other. Conjugation changes the directionality of the port features; so, if one port has a feature F that has direction in, its conjugate has the same feature with the direction out. Conjugation of a port usage is denoted with a tilde character (~) preceding its type definition.
+Connections are a means to support collaboration among part definitions, part usages, or part occurrences. Ports are optional, but may provide clarity for the definition of allowable interactions among those elements.
+Here is a simple example:
+item def Command;
+item def Telemetry;
+port def TelemetryPort {
+    doc /* Two item flows: a command into the receiver, and telemetry out of the 
+           producer. */
+    in  item cmd : Command;
+    out item tlm : Telemetry;
+}
+part def Sensor {
+    port link : TelemetryPort;
+}
+part def Controller {
+    port link : ~TelemetryPort;  /* Conjugate: in/out directions are reversed. */
+}
+TelemetryPort is a port definition that includes two directed item features: cmd is an input (a Command received through the port) and tlm is an output (a Telemetry produced through the port). Sensor::link is typed by TelemetryPort, while Controller::link is typed by the conjugate ~TelemetryPort, which flips the directions so the controller's port has cmd as output and tlm as input, making the two peer ports compatible for connection.
+Interfaces
+SysML v1 interfaces ≠ SysML v2 interfaces
+In SysML v1, an interface is a classifier that declares services that a block must implement, and an interface block is a special kind of block that declares not only services but also flow properties. In SysML v2, an interface is a kind of connection whose ends connect to ports. In either case, an interface or interface block is not allowed to have an implementation of services.
+Here is an example that illustrates the related concepts of connection, port, and interface:
+public import ScalarValues::*;
+comment
+    /* ------------------------------------------------------------
+    * 1. A direct connection between parts, without ports
+    * ------------------------------------------------------------ */
+part tv;
+part tvRemote;
+connection tv_tvRemote connect tv to tvRemote;
+comment
+    /* ------------------------------------------------------------
+    * 2. Define a reusable +12 V power port
+    * ------------------------------------------------------------ */
+port def PD_12VPower {
+    out attribute voltage : Real = 12.0;
+    out attribute maxCurrent : Real = 5.0;
+    attribute isIsolated : Boolean;
+}
+comment /* Parts that own compatible ports */
+part def PowerSupply {
+    comment /* Provider port – delivers 12 V */
+    port out12V : PD_12VPower;
+}
+part def Gadget {
+    comment /* Consumer port – receives 12 V */
+    port inPower : ~PD_12VPower;
+}
+comment
+    /* ------------------------------------------------------------
+    * 3. Define a reusable interface between the power ports
+    * ------------------------------------------------------------ */
+interface def IF_12VPower {
+    end source : PD_12VPower;
+    end sink : ~PD_12VPower;
+}
+comment /* Parts participating in the specific connection */
+part ps : PowerSupply;
+part ga : Gadget;
+comment /* Concrete interface usage connecting their ports */
+interface powerLink : IF_12VPower connect source ::> ps.out12V to sink ::> ga.inPower;
+The first three lines show the simplest case: a connection usage directly links two parts (tv and tvRemote) with no ports, so the model states that they collaborate without specifying what flows across the link. The later segment introduces typed ports with directed interaction semantics: PowerSupply owns a provider port (out12V), and Gadget owns a consumer port (inPower), both typed by PD_12VPower, which defines the properties of the exchanged power (voltage, current limit, and isolation). A reusable IF_12VPower interface definition then connects the two port ends, and a concrete connection usage ties ps.out12V to ga.inPower, optionally adding connection-specific properties.
+Graphically, this example is shown in Figure 3.4.
+Figure 3.4 – Connections, ports, and interfaces
+Let us consider another example, this time using an interface to connect a Tub to a Faucet using ports in the context of a part definition PrivateBath:
+comment
+    /* ------------------------------------------------------------
+    * 4. Faucet/tub example
+    * ------------------------------------------------------------ */
+port def pdFaucetTub {
+    out attribute fluidFlow : Real;
+}
+part def Tub {
+    port pFaucet : ~pdFaucetTub;
+}
+part def Faucet {
+    port pTub : pdFaucetTub;
+}
+comment
+    /* The interface itself is the reusable connection between
+    * compatible ports. */
+interface def iWaterSource2Target {
+    end source : pdFaucetTub;
+    end target : ~pdFaucetTub;
+    flow from source.fluidFlow to target.fluidFlow;
+}
+part def PrivateBath {
+    part tub : Tub;
+    part faucet : Faucet;
+    interface ift : iWaterSource2Target connect source ::> faucet.pTub to target ::> tub.pFaucet;
+}
+dependency from PrivateBath to iWaterSource2Target;
+}
+Diagrammatically, this can be shown by Figure 3.5.
+Figure 3.5 – Port and connections
+Allocations
+Allocation assigns responsibility and allows engineers to map elements across models, such as from a logical view package to a physical view package. An allocation definition is a kind of connection definition (unlike SysML v1, where it was a kind of dependency).
+The following example contrasts a logical description of functionality with a physical realization and then links them using allocations:
+package 'Logical Model' {
+    part communicationDevice {
+        perform sendAlert;
+    }
+    action sendAlert;
+}
+package 'Physical Model' {
+    import 'Logical Model'::*;
+    part cellPhone {
+        part transmitter {
+            perform sendAlert;
+        }
+    }
+    allocation allocate communicationDevice to cellPhone {
+        allocation allocate communicationDevice.sendAlert to
+        cellPhone.transmitter.sendAlert;
+    }
+}
+view 'Allocation View';
+In 'Logical Model', the part communicationDevice performs the action sendAlert, expressing what behavior is needed without committing to an implementation. In 'Physical Model', the part cellPhone (with a nested transmitter) represents where that behavior is realized.
+The allocation allocate communicationDevice to cellPhone establishes a traceable mapping from the logical element to the physical element. The nested allocation further refines that mapping by allocating the specific behavior usage communicationDevice.sendAlert to cellPhone.transmitter.sendAlert, showing that allocations can relate both structural elements and the behaviors they perform.
+The final 'Allocation View' indicates a view intended to present the resulting allocation relationships.
+This view can be expressed graphically as shown in Figure 3.6.
+Figure 3.6 – Allocation
+Dependency
+A dependency is a semantic-free relation between model elements. It indicates that the client (source) depends in some unspecified way upon the supplier (target). Dependencies do not affect instances. Dependency relations provide traceability between elements that do not have a formal semantic relation. The following code snippet shows two system requirements that each depend on a single stakeholder requirement:
+part def MicrowaveOven;
+package StakeholderPkg {
+    requirement skR1 {
+        subject MicrowaveOven;
+        doc /* The oven shall be able to cook dinner quickly */
+    }
+}
+package SystemRequirementsPkg {
+    requirement sysR1 {
+        subject MicrowaveOven;
+        doc /* The oven shall provide an output of 0 to 800 watts of power settable in 
+               increments of 200 Watts*/
+        attribute powerLevel :> ISQMechanics::power;
+        require constraint {
+            powerLevel == 0 or powerLevel == 200 or powerLevel == 400 
+            or powerLevel == 600 or powerLevel == 800
+        }
+    }
+    requirement sysR2 {
+        subject MicrowaveOven;
+        doc /* The system shall be able to cook food for 0 to 60 minutes settable in 
+               increments +/- 1 second. */
+        attribute timeIncrementinSeconds :> ISQBase::duration;
+        attribute cookingTime :> ISQBase::duration;
+        require constraint timeIncrementConstraint {
+            timeIncrementinSeconds == 1
+        }
+        require constraint maxCookingTimeConstraint {
+            cookingTime >= 0 and cookingTime <= 60
+        }
+    }
+    dependency sys2stk from sysR1 to StakeholderPkg::skR1;
+    dependency sys2stk from sysR2 to StakeholderPkg::skR1;
+    }
+This example uses dependency relationships to make the rationale linkage explicit between detailed system requirements and a higher-level stakeholder requirement. The stakeholder requirement StakeholderPkg::skR1 states the stakeholder need (cook dinner quickly), while sysR1 and sysR2 refine that need into concrete, measurable constraints on oven power settings and cooking time. The two dependency declarations (sys2stk from sysR1 to StakeholderPkg::skR1 and sys2stk from sysR2 to StakeholderPkg::skR1) assert that each system requirement is dependent on (and motivated by) the stakeholder requirement, providing traceability from implementation-oriented requirements back to the stakeholder intent.
+Visually, this might look like Figure 3.7.
+Figure 3.7 – Dependency
+The view presents the dependency structure as a client–supplier relationship across packages. On the left, StakeholderPkg owns the stakeholder requirement skR1 and is labeled Supplier; on the right, SystemRequirementsPkg owns the system requirements sysR1 and sysR2 and is labeled Client. The dashed arrows stereotyped/labeled sys2stk run from each system requirement to the single stakeholder requirement, visually showing that sysR1 and sysR2 depend on skR1 as their motivating source.
+Note that dependency relations are semantically weak. Many modelers prefer the slightly stronger relations, such as satisfy or refine, which provide more about the semantic intentions of the relation than the more basic dependency relation.
+Actions
+So far, you have considered structural relations. Structural things can also perform behaviors. A behavior is fundamentally a change in state or value over time. The foundational basis for behavior in SysML v2 is an action.
+An action is a usage of a behavior, while an action definition (activity in SysML v1) is a definition of a behavior. Formally, an action is an occurrence usage, and an action definition is an occurrence definition. Actions are occurrences that take place over time and can generate effects. Unlike SysML v1, SysML v2 does not have operations and methods; all such behavior is defined by action definitions and actions.
+Actions may have parameters, features that have direction (in, out, or inout). A perform action usage is the performance of an action by the owner of the action usage. Actions can be sequenced with successions, and the order of successions can be further modified with control nodes, such as merge, decision, fork, and join. The semantics of actions are discussed in Chapter 11.
+In the following example, the MakeCall action in Operator is an action usage that composes several subordinate action usages: the imported addressBook.lookup action (used via the addressBook part), the nested usage call : EstablishCall, and the local actions talk and closeCall:
+package ActionExamplePkg {
+    public import ScalarValues::*;
+    part def PersonOfInterest {
+        attribute name : String;
+        attribute number : Integer;
+    }
+    comment /* Reusable definition of the lookup behavior */
+    action def LookUp {
+        in attribute name : String;
+        out attribute n : Integer;
+    }
+    comment /* Reusable definition of the call-establishment behavior */
+    action def EstablishCall { in attribute n : Integer; }
+    part def AddressBook {
+        part person : PersonOfInterest [*];
+        comment /* Action usage owned by AddressBook and typed by LookUp */
+        action lookUp : LookUp;
+    }
+    part def Operator {
+        part addressBook : AddressBook;
+        action MakeCall {
+            in attribute callee : String;
+            perform action doLookUp ::> addressBook.lookUp {
+                in name;
+                out n;
+            }
+            action call : EstablishCall;
+            action talk;
+            action closeCall;
+            binding bind callee = doLookUp.name;
+            succession flow from doLookUp.n to call.n;
+            first start then doLookUp;
+            first call then talk;
+            first talk then closeCall;
+            first closeCall then done;
+        }
+    }
+}
+The succession flow statements make both the data movement and execution order explicit: the callee value is passed to the address-book lookup, and the resulting number is then passed to the call action.
+Control sequencing is expressed with imperative successions (first … then …), which make the intended order explicit: call executes before talk, talk before closeCall, and closeCall before done. In short, the action usages define the pieces of behavior, and the succession statements define both the value flows between their parameters and the control order in which the actions occur.
+This code snippet is shown diagrammatically in Figure 3.8.
+Figure 3.8 – Actions
+Figure 3.8 makes the relationship between the structural context and the MakeCall behavior visible, including the address-book lookup and the inputs passed into the action.
+The action boxes show the sequence from call to talk to closeCall, while the connectors distinguish control order from the value passed from the lookup result into the call.
+The lower portion provides the supporting AddressBook and PersonOfInterest type context; the upper portion focuses on how MakeCall coordinates the behavior. Actions are the topic of Chapter 11.
+States
+State machines have always been a core feature of SysML, and SysML v2 is no different. The key concepts of state machines include states, which are conditions of existence of the owning elements, and transitions, which are state-dependent responses to received events, and actions, which are discussed in the previous section.
+A simple example of a state machine can be seen in this code snippet:
+item def evOff;
+item def evOn;
+state def LightStateMachine {
+    attribute goodStatus : Boolean;
+    first start then LightOff;
+    transition LightOff accept evOn then LightOn;
+    transition LightOn accept evOff if goodStatus then LightOff;
+    transition LightOn accept evOff if not goodStatus then done;
+    state LightOff;
+    state LightOn {
+        first start then ToggleOff;
+        state ToggleOff {
+            entry action turnLightOff;
+        }
+        state ToggleOn {
+            entry action turnLightOn;
+        }
+        transition ToggleOff accept after 2 [s] then ToggleOn;
+        transition ToggleOn accept after 1 [s] then ToggleOff;
+    }
+}
+part def Light {
+    exhibit state LightStateMachine;
+}
+This is graphically rendered in Figure 3.9.
+Figure 3.9 – Simple state machine
+The LightStateMachine example shows two top-level states, LightOff and LightOn, with event-triggered transitions between them. The initial transition enters LightOff, while evOn and evOff control the main state changes; goodStatus determines whether evOff returns the light to LightOff or terminates the behavior.
+Inside LightOn, the example introduces a nested state machine with its own states and transitions. The nested states ToggleOff and ToggleOn alternate based on timed transitions: after 2 seconds the machine switches from ToggleOff to ToggleOn, and after 1 second it switches back. Both nested states include entry actions to change the light condition, illustrating the use of entry actions. The nested region also defines its own starting point (first start then ToggleOff) and reconnects to the outer state machine by accepting the evOff trigger.
+State machines are discussed in detail in Chapter 12.
+Calculations and constraints
+While an action changes value or state, a calculation does not; it does some math but does not, in and of itself, change state or value. A calculation returns a value that can be used in an action to change state or value, however.
+A calculation definition is a reusable parameterized expression that produces a single return result. A calculation usage uses that behavior, such as within another calculation definition, calculation usage, or action. A constraint definition is a reusable parameterized expression that returns a Boolean value.
+Calculations are invocable behaviors, similar to actions, except that they are not allowed to change values or effect a real-world consequence, such as unlocking a door (that is, they have no side effects). SysML v2 does not have operations (unlike SysML v1), but it has both actions, which may have side effects, and calculations, which must not. Most tools will flag assignments or state changes within a calculation as illegal.
+Thus, actions can perform calculations, but calculations may not perform actions. If you want to represent a behavior that both does math and has side effects, in the manner of a SysML v1 operation, you should use an action that invokes a calculation.
+Here is an example that demonstrates the use of calculations and constraints:
+package 'Work Done pkg' {
+    public import ScalarValues::*;
+    calc def WorkDone {
+        in m : MassValue;
+        in h0 :> height;
+        in h1 :> height;
+        attribute g: AccelerationValue = 9.81;
+        return result: EnergyValue;
+        m * g * (h1 - h0)
+    }
+    constraint def totalMassConstraint {
+        in structureMass : MassValue;
+        in passengerMass : MassValue;
+        in nPassengers : Integer;
+        in massLimit : MassValue;
+        structureMass + passengerMass * nPassengers <= massLimit
+    }
+    part def elevator {
+        attribute elevatorMass : MassValue = 900 [kg];
+        attribute floorHeight :> height = 5 [m];
+        attribute numberOfFloors : Integer = 8;
+        attribute upperMassLimit : MassValue = 2500 [kg];
+        totalWork : Real = totalWorkDone;
+        calc totalWorkDone {
+            return EnergyValue;
+            WorkDone(elevatorMass, t0[m], floorHeight * numberOfFloors)
+        }
+        constraint tmConstraint : totalMassConstraint {
+            structureMass = elevatorMass;
+            passengerMass = 100 [kg];
+            nPassengers = 10;
+            massLimit = upperMassLimit;
+        }
+    }
+}
+This example contrasts two reusable calculations: WorkDone calculates and returns a value, while totalMassConstraint evaluates a Boolean condition. In WorkDone, the final expression, m * g * (h1 ‑ h0), provides the returned value, illustrating that the last expression is the return value rule. Both are then applied in the elevator model.
+The nested usages show how concrete model values are supplied to those reusable definitions. The calculation result is bound to totalWork, while the constraint checks the elevator's mass values against upperMassLimit. Together, the two usages demonstrate the difference between producing a value and checking a condition.
+The preceding code is rendered graphically in Figure 3.10.
+Figure 3.10 – Calculations
+Chapter 13 discusses calculations and constraints in detail.
+Constraints
+A constraint definition is a kind of calculation definition, but instead of returning an arbitrary value, it evaluates to true or false, based on the values of its variables (it is also known as a logical predicate). A constraint can have input parameters with a direction of in and always has an implicit Boolean output result with the direction of out.
+Here is a simple example:
+package ConstraintPkg {
+    enum def MedicalGasType;
+    part def GasTank {
+        attribute gasType : MedicalGasType;
+        attribute fillLevel : ScalarValues::Real;
+        attribute capacity : ScalarValues::Real;
+    }
+    constraint def IsFull {
+    in aTank : GasTank;
+    aTank.fillLevel == aTank.capacity // Result expression
+    }
+    part def Ventilator {
+    part gasTank : GasTank;
+    constraint isFull : IsFull {
+        in aTank = gasTank;
+        }
+    }
+}
+The example defines a reusable constraint definition, IsFull, that checks a single condition on a tank passed as an input. IsFull takes aTank : GasTank, and its final (result) expression evaluates the Boolean condition aTank.fillLevel == aTank.capacity. Therefore, the constraint evaluates to true only when the tank's fill level equals its capacity.
+The Ventilator part then instantiates that constraint as constraint isFull : IsFull { in aTank = gasTank; }, binding the constraint's input parameter aTank to the ventilator's owned gasTank part. Conceptually, that applies the is full check to this specific tank.
+In SysML v2, all constraints declare conditions that must be satisfied, but those prefixed with keywords such as assume, require, or assert carry additional semantic meaning and scoping rules. A normal constraint usage (with no prefix) expresses a general condition that applies within its modeling context, such as a part definition, behavior, or constraint definition, and is interpreted as a rule that must hold whenever the context is instantiated or executed.
+In contrast, assume and require constraints may only appear within requirement definitions or requirement usages. An assume constraint expresses a condition that is assumed to be true for the requirement to be applicable, but it may be violated after the associated behavior begins. A require constraint, by contrast, defines a condition that must hold whenever the requirement is satisfied; it constrains the system's observable behavior as part of fulfilling that requirement.
+The assert keyword, which may appear in any context where a constraint is allowed, strengthens the semantics by declaring the constraint as an invariant that must always be true throughout the lifetime or scope of the enclosing element.
+These prefixes make the model's intent clearer and are especially important for verification and formal analysis.
+Requirement
+A requirement is a statement of a need or necessary property of a system; that is, it is a kind of constraint. Requirement definitions can be used to identify different kinds of requirements, such as functional or safety requirements. Actual requirements are usages of requirement definitions. A design must satisfy all the requirements levied against it. The process of demonstrating a system's compliance with its requirements is known as verification.
+Common aspects of a requirement are subject, documentation, required constraints, and assumptions. A requirement always has a subject that identifies the element against which the requirement is applied.
+Here is an example requirement with supporting scaffolding:
+part def MedicalGasSupply {
+    satisfy O2CapacityRequirement;
+    attribute capacity: Real;
+    attribute fullness: Real;
+    attribute gasType: MedicalGasType;
+}
+part O2Supply : MedicalGasSupply;
+enum def MedicalGasType {
+      enum <o2> Oxygen;
+      enum <he> Helium;
+      enum <ne> Nitrogen;
+      enum Air;
+}
+requirement O2CapacityRequirement{
+    doc /* Assuming that the gas is oxygen,
+             the medical gas supply shall
+              have enough gas when full to provide 10L/min gas
+              flow for 120 minutes  */
+    subject msg: MedicalGasSupply;
+    in gasType: MedicalGasType = msg.gasType;
+    in fullness: Real;
+    assume constraint nonEmpty {
+        gasType == MedicalGasType::o2
+    }
+    require constraint name {
+        fullness >= 1200
+    }
+}
+The example defines O2CapacityRequirement as a conditional requirement on MedicalGasSupply that only applies when the supply is carrying oxygen. The requirement binds its subject to MedicalGasSupply, introduces input parameters gasType and fullness, and uses an assumption constraint (nonEmpty) to restrict applicability to the oxygen case (gasType == MedicalGasType::o2).
+Under that assumption, the required constraint states the acceptance criterion: fullness must be at least 1200, reflecting the stated need to support 10 L/min for 120 minutes.
+The MedicalGasSupply part definition then declares it satisfies O2CapacityRequirement "by capacity," indicating that the design feature capacity is the intended basis for meeting the requirement. The part O2Supply : MedicalGasSupply is a concrete usage of that part type to which the requirement can be evaluated when the inputs (gas type and fullness measure) are provided.
+Chapter 4 discusses requirements.
+Cases
+A case definition is a kind of calculation definition that is intended to achieve a specific objective. A case is defined relative to a specified subject. A case usage is a kind of calculation usage. Cases can be used as is, but most commonly, specialized kinds of cases are used. These include analysis cases, verification cases, and use cases.
+Like a requirement, a case identifies a subject (represented as a distinguished parameter) that specifies what the case applies to. A case can also own an objective, modeled as a requirement usage, which states the outcome the case seeks to achieve. In addition, a case may define actor parameters, modeled as part usages, to represent the external participants involved.
+An analysis case is a special kind of case where the purpose is an analysis, such as performance, safety, or trade-off analysis. The purpose of a verification case is to demonstrate that the subject satisfies a set of requirements. The outcome of a verification case is known as a verdict, which may have a value that is one of the following: Pass, Fail, Inconclusive, or Error. A verification case typically has a set of actions that collect information to support the verification objective, analyze this data, evaluate the results, and finally return the verdict. A use case returns a result visible to one or more of its actors. Typically, a use case is modeled as some combination of interactions of its subject with the actors, along with the actions performed by the subject during those interactions, and relates to a set of requirements levied on the subject.
+The following example is presented in two different text blocks. The first snippet defines some parts and requirements:
+    part def User;
+    part def WallPower;
+    part def 'Microwave Oven' {
+        action cook;
+        action setCountDownTimer { in time : DurationValue; }
+        action setPowerLevel { in pw : PowerValue; }
+        satisfy SetPowerReq by SetPowerReq::'Microwave Oven';
+        satisfy DoorClosedReq by DoorClosedReq::'Microwave Oven';
+    }
+    requirement SetPowerReq {
+        subject 'Microwave Oven';
+        doc /* The system shall radiate microwaves at a commanded power level between 
+               0 and 2000W. */
+        attribute powerLevel : PowerValue;
+        constraint powerConstraint {
+            powerLevel >= 0 [W] and powerLevel <= 2000 [W]
+        }
+    }
+    requirement DoorClosedReq {
+        subject 'Microwave Oven';
+        doc /* The oven shall only emit microwaves when the door is latched closed. */
+    }
+This snippet defines a minimal structural context (User, WallPower, and 'Microwave Oven' part definitions) and introduces three action usages owned by the microwave: cook, setCountDownTimer (with an input time : DurationValue), and setPowerLevel (with an input pw : PowerValue). It also defines two requirements that apply to the microwave via their subject: SetPowerReq constrains the allowable commanded power level to 0–2000 W, and DoorClosedReq states the safety condition that microwaves are emitted only when the door is latched. The microwave declares satisfy relationships to both requirements.
+The second snippet provides simplified examples of a use case, an analysis case, and a verification case:
+use case CookFood {
+        subject 'Microwave Oven';
+        objective {
+            doc /* The microwave should cook food  */
+        }
+        actor microwaveCook : User;
+        actor powerSupply : WallPower;
+        dependency R1 from CookFood to SetPowerReq;
+    }
+    analysis RadiationSafety {
+        subject 'Microwave Oven';
+        objective {
+            doc /* Ensure the user isn't subjected to high levels of radiation */
+        }
+        attribute emittedRadiation : PowerValue;
+        constraint {
+            emittedRadiation < 0.005 [W]
+        }
+    }
+    verification 'Door Closed Test' {
+        subject 'Microwave Oven';
+        objective {
+            doc /* microwave should not emit when the door is open */
+            verify DoorClosedReq {
+                subject 'Microwave Oven';
+            }
+        }
+    }
+This snippet introduces three different case kinds for the same 'Microwave Oven' subject. The use case CookFood captures an operational usage objective (cook food), identifies two actor parameters (microwaveCook : User and powerSupply : WallPower), and links the use case to a requirement via a dependency from CookFood to SetPowerReq. The analysis case RadiationSafety specifies an evaluative objective and encodes a quantitative safety check by introducing emittedRadiation and constraining it to remain below a threshold. The verification case 'Door Closed Test' defines a test-oriented objective and includes a verify clause referencing DoorClosedReq, indicating that this case provides the verification intent and evidence structure for that requirement.
+The code is represented graphically in Figure 3.11.
+Figure 3.11 – Cases
+Figure 3.11 is a General View that shows three kinds of model elements: requirements, part definitions, and cases. Each element is drawn as a rounded rectangle with a header and labeled compartments.
+At the top, two requirement rectangles (SetPowerReq and DoorClosedReq) use a standard requirement presentation: a header identifying the element kind and name, followed by compartments that expose documentation, subject, and (for SetPowerReq) an attributes compartment listing powerLevel[W] : PowerValue.
+Between them are three part definition rectangles (Microwave Oven, WallPower, and User). The Microwave Oven rectangle includes an actions compartment listing cook, setCountDownTimer, and setPowerLevel, while WallPower and User are shown as simple type blocks without additional compartments.
+Along the bottom, three case rectangles are shown: a use case (CookFood) with compartments for subject, actors (listing microwaveCook : User and powerSupply : WallPower), and objective; an analysis case (RadiationSafety) with subject and objective; and a verification case (Door Closed Test) with subject and objective, plus a displayed reference to the requirement it verifies (DoorClosedReq).
+The only explicit relation drawn is a dashed dependency link labeled R1 from the CookFood use case up to the SetPowerReq requirement, indicating that the use case depends on (or traces to) that requirement.
+Use cases are discussed in depth in Chapter 5, while other kinds of cases are dealt with in Chapter 14.
+Metadata
+Metadata literally means data about data. Metadata is a way of annotating model elements with additional information in a way more structured and precise than notes and comments. In SysML v2, a metadata definition is similar to an attribute definition in that it defines a type of information that can be attached to model elements. A metadata usage is the actual attachment of specific metadata to a model element.
+Section 7.27 of the SysML v2 language specification bundles everything the language provides for attaching information about the model, including provenance data, governance labels, tool hints, and domain-specific tags, without polluting the core structural or behavioral semantics. Four complementary mechanisms are standardized: notes, comments, metadata definitions, and metadata usages.
+The following table focuses on the mechanisms that introduce structured, semantic information: annotations and metadata definitions and usages.
+Mechanism
+What it is and when to use it
+Concrete syntax (textual notation)
+Annotations
+Lightweight key > value tags that may appear on any declaration. Intended for ad hoc- comments, small flags, or tool directives.
+/* */ or
+//
+MetadataDefinition / 
+MetadataUsage
+A first-class,- typed metadata block that can own its own attributes, constraints, and documentation. It is applied to model elements via a metadata feature or by classifying the element. Useful for structured, reusable metadata schemes (e.g., configurationmanagement, PLM, tool integration).
+metadata def DocControlData { attribute docId : String; attribute rev: Integer; } metadata doc: DocControlData { docId = "SYS-42-A"; rev = 3; }
+Table 3.1 – Annotations and metadata in SysML v2
+The appropriate annotation mechanism depends on whether the model needs a simple annotation or reusable, structured metadata.
+Metadata can support several practical modeling needs:
+Governance and provenance: Record information such as author, review status, revision, approval date, or security classification.
+Tool automation: Provide information, such as tolerances or solver parameters, that supporting tools can read from metadata usage.
+Domain-specific information: Add identifiers, classifications, or ratings without changing the core model structure.
+Search and traceability: Support classification queries, such as find part def classified as hazardous, across libraries and projects.
+Because metadata constructs are explicitly side-car elements, they never interfere with constraint solving, behavior execution, or structural allocations.
+Here is an example of adding metadata to requirements:
+   enum def RequirementStatus {
+        NONE;
+        CREATED;
+        ACCEPTED;
+        REJECTED;
+        REVIEWED;
+        DESIGNED;
+        IMPLEMENTED;
+        VERIFIED;
+        DEPLOYED;
+    }
+    metadata def RequirementInfo {
+        attribute status : RequirementStatus default = RequirementStatus::NONE;
+        attribute author : String;
+    }
+    requirement r1 {
+        doc /* this is a requirement */
+        @reqInfo : RequirementInfo {
+            status = RequirementStatus::ACCEPTED;
+            author = "Bruce Douglass";
+        }
+    }
+    requirement r2 {
+        doc /* this is another requirement */
+        @RequirementInfo {
+            status = RequirementStatus::REJECTED;
+            author = "Sam Owens";
+        }
+    }
+The example shows both a named metadata application and the shorter unnamed form, illustrating how the same metadata definition can be applied with different levels of explicit naming.
+In r1, the annotation explicitly names the metadata application (@reqInfo : RequirementInfo) and sets its attribute values; in r2, the same metadata is applied in the shorter form (@RequirementInfo { … }) without naming the application. In both cases, the requirements' normative text stays in doc, while the metadata carries structured, queryable lifecycle information about the requirement.
+This code snippet is graphically represented in Figure 3.12.
+Figure 3.12 – Metadata graphical view
+Graphically, these elements are shown in the standard form, but note a couple of things of interest in Figure 3.12. First, note that items to which metadata are applied show a «#RequirementInfo» stereotype at the top of the graphical symbol. Second, note that you can see metadata in compartments or inside an attached annotation.
+Here is another example of adding safety-critical information to design elements:
+package MetaDataExample2Pkg {
+    public import ScalarValues::*;
+    enum def RiskLikelihood {
+        improbable;
+        remote;
+        occasional;
+        probable;
+        frequent;
+    }
+    enum def RiskSeverity {
+        negligible;
+        marginal;
+        critical;
+        catastrophic;
+    }
+    comment /* ----- Structured metadata definition ----- */
+    metadata def SafetyHazard {
+        attribute hazardText : String;
+        attribute likelihood : RiskLikelihood;
+        attribute severity : RiskSeverity;
+        attribute riskIndex : Integer;
+        attribute mitigation : String;
+        attribute vendorInfo : String;
+    }
+    metadata def VendorInfo {
+        attribute vendorName : String;
+    }
+    comment /* ----- A motor driver part that owns a hazard record ----- */
+    part def TractionInverter {
+        @ thermalRisk : SafetyHazard {
+          :>> hazardText = "Power MOSFET junction may exceed 175°C";
+          :>> likelihood = likelihood::probable;
+          :>> severity = severity::critical;
+          :>> riskIndex = 16;
+          :>> mitigation = "Derate output > 90°C; log thermal event";
+        }
+    }
+    part orionInverter : TractionInverter {
+        @ vendor : VendorInfo {   :>> vendorName = "Acme"; }
+        @ safetyRisk : SafetyHazard {   :>> likelihood = likelihood::occasional; }
+    }
+}
+In this example, the RiskLikelihood is an enumeration of the categories of possibilities of hazard manifestation, and RiskSeverity is an enumeration of how bad it would be. The metadata SafetyHazard characterizes the element to which it is applied in terms of these safety concepts. Then, the part definition TractionInverter adds in that metadata and assigns values. The part orionInverter defines its own metadata and then adds vendor information.
+Graphically, this is shown in Figure 3.13.
+Figure 3.13 – Safety metadata applied to part definitions and usages
+Practical guidance for metadata
+So, with those concepts in mind, here are a few practical guidelines for working with metadata:
+Use the lightest mechanism that satisfies the need: comment annotations for simple flags, metadata usages for multi-field records, and metadata definitions for large-scale- governance.
+Centralize type definitions (such as enum def MaturityLevel and structure def SupplierInfo) in shared libraries so multiple teams apply identical semantics.
+Keep design data and metadata separate. If a value participates in equations or simulations, model it as a normal attribute, not as metadata.
+Automate compliance. Create constraints or tool validation to flag elements missing required metadata tags, and views to expose the results before release.
+Expressions
+Because SysML has a well-defined textual format, you will end up writing expressions that use operators, standard mathematical functions, and relations.
+Operators
+SysML v2 and KerML define many. While these will be discussed more throughout the book, here is a summary:
+Operator
+Meaning
+all
+Type extent
+isType
+All argument values are directly or indirectly instances of a type
+hasType
+All argument values are directly instances of a type
+@
+Any argument value is directly or indirectly an instance of a type
+@@
+Any argument value is directly or indirectly an instance of a metaclass
+#
+Used as a prefix; it is a shorthand notation to specify a metadata declaration
+#
+Index into a collection or sequence of values
+as
+Select instances of type (cast)
+meta
+Select instances of a metaclass (metacast)
+==
+Equality
+!=
+Inequality
+===
+Same (equality for data values, same lives for occurrences)
+!==
+Not same
+=
+Binding
+:=
+Assignment
+xor
+Logical exclusive OR
+not
+Logical NOT
+~
+Undefined
+|
+Logical inclusive OR
+&
+Logical inclusive AND
+<
+Less than
+>
+Greater than
+<=
+Less than or equal to
+>=
+Greater than or equal to
++
+Addition
+‑
+Subtraction
+*
+Multiplication (also defines an inclusive set in an import statement)
+/
+Division
+%
+Remainder
+^
+Exponentiation
+**
+Exponentiation (also defined a deeply inclusive set in an import statement)
+..
+Range construction
+?
+Conditional expression (as in 'if x>0? x else -x' returns the first value if the expression is true else returns the second)
+??
+Null coalescing: a ?? b evaluates to a when a is non-null, and otherwise evaluates to b, providing a default value only when the first operand is null
+if
+Conditional test
+else
+Alternative case
+or
+Conditional OR
+and
+Conditional AND
+implies
+Conditional implication
+Table 3.2 – Expression operators
+There are many operators, and not all are covered here. A more thorough description is provided in Chapter 13, but you will explore a short example here of some of these operators, notably #, &, if, and, and or.
+Here is the complete example:
+package StandAloneExample {
+    private import ScalarValues::*;
+    // Metadata for the '#' operator: Prefix tag
+    metadata def DataValidationTag;
+    // Metadata for the '@' operator: Inline annotation
+    metadata def ReviewStatus {
+        attribute requiresReview : Boolean default false;
+        attribute notes : String;
+    }
+    attribute def Reading { // Corrected from 'datatype Reading'
+        attribute value : Real;
+        attribute isReliable : Boolean;
+    }
+    // Use # as a Prefix Metadata Annotation
+    #DataValidationTag calc def EvaluateDataSeries {
+        // ordered keyword makes the sequence 'readings' accessible
+        // via the # indexing operator
+        in readings : Reading[*] ordered;
+        in threshold : Real;
+        // Apply @ as an Inline Metadata Annotation
+        @  ReviewStatus {
+              requiresReview = true;
+              notes = "Checked for critical anomalies using index and condition logic.";
+        }
+        // Intermediate boolean expression using AND and OR.
+        attribute critical_anomaly : Boolean =
+            // Check if Reading at index 1 is reliable AND its value is high.
+            // Corrected to use readings#(1)
+            (readings#(1).isReliable and readings#(1).value > threshold)
+            or
+            // OR check if Reading at index 2 is NOT reliable AND its value is very low
+            // Corrected to use readings#(2)
+            (not readings#(2).isReliable and readings#(2).value < 10.0);
+        // Return calculation (result expression) using IF, ?, ELSE (Conditional Test).
+        return score : Real =
+            if critical_anomaly
+            ?
+            0.0 // If TRUE (critical), return low score
+            else
+            100.0; // If FALSE (safe), return high score
+    }
+}
+This snippet defines two metadata types and then demonstrates two different metadata-annotation operators applied to a calculation definition. The calculation EvaluateDataSeries takes an ordered sequence of Reading values (each with a value and an isReliable attribute) and a threshold. Marking the sequence as ordered enables positional access using the #(index) indexing operator (for example, readings#(1) and readings#(2)).
+The calculation is tagged with a prefix metadata annotation #DataValidationTag, and it also includes an inline metadata annotation @ReviewStatus{...}, which records review status directly on the calculation.
+Functionally, the calculation computes an intermediate Boolean critical_anomaly using a compound and/or test over two specific readings: one case flags a reliable-but-too-high value above the threshold, and the other flags an unreliable-and-very-low value.
+Finally, the calculation returns a numeric score using the conditional-test expression if … ? … else …, yielding 0.0 when a critical anomaly is detected and 100.0 otherwise.
+Let's explore this example in a bit more detail.
+Use of # as a prefix for metadata
+SysML v2 allows metadata to be applied as a prefix using the # operator. When placed before a definition, the prefix metadata tag marks the entire element with that metadata. See the example:
+#DataValidationTag calc def EvaluateDataSeries {
+DataValidationTag is a metadata definition, and prefixing the calculation with #DataValidationTag applies that metadata to the whole EvaluateDataSeries calculation definition. This form is compact and useful for tagging elements with cross-cutting concerns, such as validation, review status, version tags, or domain-specific annotations.
+Use of ordered as a property flag
+The keyword ordered is a property flag that specifies that the values of a multiplicity feature maintain a meaningful sequence. That sequence can then later be referenced using the indexing operator. See the example:
+in readings : Reading[*] ordered;
+By marking readings as ordered, each element of the list is given a stable positional index, enabling later expressions to refer to specific entries, as shown here:
+readings#(1).isReliable
+Sequences that are not marked ordered cannot be indexed in this way.
+Use of # for indexing
+SysML v2 uses the # operator for positional indexing when a feature is declared ordered. For example:
+readings#(1).isReliable
+readings#(2).value
+Here, readings#(1) selects the first element of the ordered collection readings. Indexing is one-based, consistent with SysML v2 conventions. This operator is particularly useful for calculations, data-processing steps, and flow-processing logic where element order matters.
+Use of @ as inline metadata annotation
+Inline metadata annotations are applied using the @ operator. This form attaches metadata directly to a specific element inside a definition. See the example:
+@ ReviewStatus {
+    requiresReview = true;
+    notes = "Checked for critical anomalies using index and condition logic.";
+}
+The ReviewStatus metadata block is applied to the next declared element (in this case, to the EvaluateDataSeries calculation body), allowing contextual annotations such as review instructions, quality checks, traceability notes, or tool-specific processing directives.
+Use of logical operators: and, or, not
+SysML v2 supports standard logical operators for Boolean expressions. Our example uses all three in the critical_anomaly definition:
+(readings#(1).isReliable and readings#(1).value > threshold)
+or
+(not readings#(2).isReliable and readings#(2).value < 10.0);
+The operator and requires both conditions to be true, or evaluates to true if either side is true, and not negates the Boolean expression that follows.
+These operators enable expressive and readable conditional logic within calculations, states, constraints, and decision structures.
+Use of the ? operator (conditional test)
+SysML v2 uses if … ? … else … as a concise conditional expression form. See this return expression:
+return score : Real =
+    if critical_anomaly
+    ?
+    0.0
+    else
+    100.0;
+The ? separates the true result from the false alternative:
+If critical_anomaly is true, the expression returns 0.0.
+Otherwise, it returns 100.0.
+This operator acts like a ternary conditional in many programming languages, offering a compact way to express branching logic within attribute initializers and calculations.
+There is a lot to the operators in the expression language. Again, more details are provided in Chapter 13.
+Relations
+Relations in SysML textual notation are expressed using operators. Common relations are shown in Table 3.3.
+Relation
+Operator
+Example
+Description
+Type
+:
+a : A
+Declares that a is of type A.
+Multiplicity
+[ ]
+Part wheel: Wheel[4]
+Specifies the number of instances that will fulfill the role at runtime. The value may be an integer, an integer range (as in 0..1) or * (meaning zero or more).
+Scope dereference
+::
+ISQ::Torque
+Refers to an element Torque that can be found in the namespace ISQ.
+Generalization/
+specialization
+:>
+or specializes
+Sub :> Super
+Declares that Sub is a specialization of Super.
+Redefinition
+:>>
+or redefines
+maxSpeed :>> Vehicle::maxSpeed = 200
+Redefines an inherited property, for example, to change it to a more specialized subtype or to change its multiplicity or default value.
+Subsetting
+:>
+or subsets
+part carEngine :> engine
+Indicates that one feature is a subset of another.
+Conjugates
+~
+port pFuel: ~FuelPort
+Reverses the defined direction of features in the port definition.
+References
+::>
+or references
+connect source ::>
+part1.pa to target ::>
+part2.pb
+Specifies that a feature refers to a value of an element defined elsewhere.
+Dependency
+dependency from … to
+dependency v2d from Vehicle to Driver;
+Declares a dependency relationship from a client (source) to a supplier (target) without special semantics.
+Allocation
+allocate … to …
+Allocate fuelCapacity to StorageTank
+Allocates responsibility for realizing a feature to a target element.
+Alias
+alias … for …
+alias Car for Vehicle
+Defines an alternative name for a model element.
+Table 3.3 – Common SysML v2 relations
+In the following code, several of these relations are shown:
+package RelationsExamplePkg {
+    public import ScalarValues::*;
+    requirement powerTheCar {
+        subject Vehicle;
+        doc /* The car shall be able to move itself. */
+    }
+    allocation powerAlloc allocate powerTheCar to vehicle::engine;
+    part def Wheel {
+        attribute diameter : Real = 18;
+    }
+    part def Cylinder;
+    part def Engine {
+        attribute mass : Real default = 2000;
+        part cylinder : Cylinder [*];
+    }
+    part def SmallEngine :> Engine {
+        smallMass :>> mass = 1500;
+        part  :>> cylinder [6];
+    }
+    part def Vehicle {
+        part wheel [4] : Wheel;
+        part engine : Engine;
+        ref part driver : Driver;
+        attribute cost : Real;
+        attribute maxSpeed : Real;
+        attribute owner : String;
+        attribute speed : Real;
+        satisfy requirement powerTheCar;
+    }
+    part def smallVehicle :> Vehicle {
+        part smallEngine :>> engine;
+    }
+    part vehicle: Vehicle;
+    part def Driver;
+}
+This snippet is a compact relations sampler across requirements, structure, and specialization. It defines a requirement (powerTheCar) and relates it to the design in two ways: an allocation maps the requirement to Vehicle::engine (powerAlloc allocate … to …), and the Vehicle part declares that it satisfies the requirement (satisfy requirement powerTheCar;).
+Structurally, Vehicle composes parts (wheel[4] : Wheel, engine : Engine) and also shows a reference association via ref part driver : Driver;, indicating a non-composite relationship.
+The example also illustrates specialization and redefinition: SmallEngine :> Engine specializes Engine and redefines inherited features using :>> (redefining mass to a smaller value and changing cylinder multiplicity from 8 to 6). Likewise, smallVehicle :> Vehicle specializes Vehicle and redefines the inherited engine usage by replacing it with smallEngine :>> engine, showing how a subtype can substitute a more specific part while preserving the supertype's structure.
+This code is shown graphically in Figure 3.14. The diagram shows the relations visually; in your diagrams, you may expose whichever relations help fulfill the mission of the diagram best.
+Figure 3.14 – Vehicle diagram showing relations
+The diagram uses line-end adornments to distinguish the main relation types:
+Composition (filled diamonds): Wherever you see a solid (filled) diamond at the owning end, the feature is a composite part owned by that part definition. For example, Vehicle owns engine : Engine and wheel[4] : Wheel as composite parts. Likewise, Engine owns cylinder[8] : Cylinder as a composite part. This indicates strong ownership/lifetime containment.
+Reference / non-composite association (unfilled diamonds): A hollow (unfilled) diamond denotes a non-composite relationship—that is, the owning element references something it does not own compositionally. In Vehicle, the driver : Driver feature is shown with a hollow diamond at Vehicle, reflecting that the driver is associated (referenced) rather than compositionally contained.
+Typing (small arrowheads from usage to definition): Part usages such as engine : Engine, wheel[4] : Wheel, and driver : Driver are linked to their part definitions (Engine, Wheel, and Driver) via connectors with arrowheads pointing to the definitions. This visually conveys that this usage is typed by that definition without implying ownership. The same pattern appears for the cylinder usage pointing to Cylinder.
+Specialization (hollow triangle arrowheads): Generalization/specialization is shown with an open triangle arrowhead pointing to the supertype: SmallEngine :> Engine points to Engine, and smallVehicle :> Vehicle points to Vehicle. That makes it clear these are specializations rather than usages.
+Redefinition (labels such as :>> / >>): Redefinitions are indicated using the :>> notation on the specialized elements: [6] :>> cylinder indicates the inherited cylinder feature is redefined to multiplicity 6 in SmallEngine, and smallEngine :>> engine indicates the inherited engine usage is redefined in smallVehicle. The smallMass >> mass callout shows a redefinition/aliasing of the inherited mass feature (again, no diamonds involved, so this is not an ownership relation).
+Allocation (labeled relation, no diamonds): The powerAlloc relationship is drawn as a labeled relation between the requirement powerTheCar and the corresponding structural element. It has no diamonds (no ownership) and no generalization triangle (not specialization), making it visually distinct from structural and specialization relationships.
+So, the filled versus hollow diamonds separate ownership from reference, the open triangle denotes specialization, and the small arrowheads denote typing from usage to definition, while allocations and other trace relations appear as labeled links without ownership adornments.
+=, ==, or :=?
+It is easy to be confused about these operators. Although they appear similar, they all have distinct meanings. The equality operator in SysML v2 expressions is the double–equals ==. The single equals (=) indicates static value binding—that is, assigning a fixed value to a feature. Colon-equals (:=) indicates an assignment; it sets or updates a value in imperative contexts and is also used to define default values in declarations.
+The following table summarizes these operators and where each is used.
+Symbol
+Where you use it
+Meaning
+==
+Any expression or constraint
+Equality comparison. Returns a Boolean. Evaluates to true or false. Does not change model state. Example: sensor.value == commandedConc.
+=
+Attribute or parameter declarations
+Binding. Statically binds a value and makes the attribute immutable; that is, it basically declares a named constant.
+Example: attribute name: String = "Bruce"
+/* name is now a named constant with the value "Bruce"It cannot be changed later. */
+:=
+Imperative action bodies; declarations with default
+Assignment/overriding. In a declaration, declares an initial value:
+attribute circumference: Real default := 0.0;
+In an action, used to perform an assignment action (keyword assign is required):
+action {            assign circumference := pi* d;        }
+default
+Declarations
+Default value specification. Assigns a default value in a declaration.
+Example:
+attribute x: Real default 0; // default bindingattribute y: Real  :=  default x*2 + 6.0; // default assignment
+Table 3.4 – Comparison of =, ==, and :=
+Quick rules of thumb
+Use == whenever you need a Boolean test (inside guards, constraints, or if conditions).
+Use = to give a value binding or to set a local Boolean flag inside a constraint.
+Use := when you really intend to mutate state (imperative action logic) or when you want to define a default value in a declaration.
+Mixing them up will either produce a type error or silently change the meaning of the model, so it is worth double-checking which symbol you need in a given context.
+The following example shows these operators within a calculation definition:
+package EqualsOperatorsPkg{
+    public import ScalarValues::*;
+    public import RealFunctions::abs;
+    calc def ComputeFlowError {
+        /* 1. "=" as a default/initial value */
+        attribute tolerance : Real = 0.5;   // default ±0.5 %
+        /* parameters */
+        in commanded : Real;     // desired conc. (%)
+        in measured  : Real;    // sensed conc. (%)
+        out error     : Real;    // signed error (%)
+        /* 2. ":=" writes a new value (imperative assignment) */
+        error := measured - commanded;  // mutate `error`
+        /* 3. constraint uses both "==" (equality test) and "=" (local
+              Boolean) */
+        constraint def inTolerance {
+            in error : Real;
+            in tolerance : Real;
+            abs(error) <= tolerance
+        }
+        constraint def asCommanded {
+            in commanded : Real;
+            in measured : Real;
+            commanded == measured
+        }
+    }
+}
+This example illustrates the differences among three similar-looking operators. The tolerance attribute uses = to bind a fixed value of 0.5, while := is used to assign a computed value to error as the calculation executes. The two constraints, inTolerance and asCommanded, evaluate Boolean expressions: inTolerance uses <= to determine whether the absolute error is within the specified tolerance, while asCommanded uses == to compare commanded and measured for equality. Each constraint returns the Boolean result of its expression without requiring an explicit assignment. Thus, although =, :=, and == look similar, they serve three distinct purposes: binding, assignment, and comparison, respectively.
+Views and viewpoints
+A viewpoint in SysML v2 represents an area of concern for a model. As with other SysML v2 elements, it may be defined as a viewpoint def and used as a viewpoint. A view presents model information that addresses a specific viewpoint.
+Gone are the nine diagrams { XE "views"types" }of SysML v1; they are replaced by different kinds of views. These views are more general than the original diagram forms of SysML v1 and are augmented by new forms of information rendering.
+The standard libraries define several view types, including the following:
+General View (gv): Shows general model element definitions and usages.
+Interconnection View (iv): Shows how usages connect in a context.
+Action Flow View (afv): Shows actions and flows.
+State Transition View (stv): Shows states and transitions.
+Sequence View (sv): Shows scenarios and interactions.
+Case View (cs): Shows use cases.
+Geometry View (gev): Shows geometric renderings.
+Grid View (grv): Shows tables and matrices.
+Browser View (bv): Shows model element contents as tree.
+Figure 3.15 – Predefined views in SysML v2 related to SysML v1 diagrams
+Figure 3.15 shows how the predefined views in SysML v2 relate to the diagram types used in SysML v1. These predefined views provide a starting point for understanding how model information can be organized and presented.
+Standard views and tool-specific implementations
+Unlike SysML v1, SysML v2 does not treat diagrams as a closed set of fixed types. Instead, a view is itself a model element. A view identifies the model content to present and may also specify how that content is filtered and rendered. The standard libraries separate these concerns: StandardViewDefinitions provides standard view definitions, while Views provides standard rendering definitions.
+A modeling tool must translate those standard concepts into an actual diagramming experience. Cameo does this through the 3DS SysML Customization library. Its DS_Views namespace contains Cameo-specific view definitions, renderers, palettes, filters, and related display behavior. These elements are tool-specific rather than part of the SysML v2 standard. Cameo's symbolic view definitions specialize the corresponding standard view definitions and add the tool-specific information Cameo needs to render and edit the view.
+That distinction matters throughout this book. The system model uses standard SysML v2 wherever practical, while Cameo is used to create the graphical figures. Accordingly, examples intended for rendering in Cameo generally use the appropriate DS_Views specialization. A name beginning with DS_Views:: therefore signals a Cameo-specific implementation choice, not a portable SysML v2 library name.
+The standard symbolic view definitions used most often in the examples, and their Cameo specializations, are shown in the following table:
+Standard view definition
+Cameo specialization
+Typical use
+StandardViewDefinitions::gv
+DS_Views::SymbolicViews::gv
+General-purpose graphical presentation of model elements and relationships
+StandardViewDefinitions::iv
+DS_Views::SymbolicViews::iv
+Structural interconnections, nested structural usages, ports, and connections
+StandardViewDefinitions::afv
+DS_Views::SymbolicViews::afv
+Actions, parameters, flows, bindings, control nodes, and sequencing
+StandardViewDefinitions::stv
+DS_Views::SymbolicViews::stv
+States, transitions, triggers, guards, and related state-machine content
+Table 3.5 – Standard SysML v2 view definitions and Cameo specializations
+Cameo's General View specialization, for example, specializes StandardViewDefinitions::gv and inherits an interconnection-diagram renderer and a Cameo view palette. As a result, a Cameo view typed by DS_Views::SymbolicViews::gv normally does not need an explicit render statement.
+What determines what appears in a view
+Three mechanisms determine what appears in a view. An expose relationship establishes the candidate model elements for the view. A filter narrows that exposed set. A render relationship identifies how the selected information is to be presented. A view definition can supply filters and a renderer so that individual view usages do not have to repeat them. Table 3.6 summarizes these mechanisms and their roles.
+Mechanism
+Role
+expose
+Identifies the model elements that are candidates for inclusion in the view.
+filter
+Restricts the exposed set to elements that satisfy the filter condition.
+render
+Specifies the rendering to use, such as an interconnection diagram or tree diagram.
+Table 3.6 – View content-selection mechanisms
+An expose relationship can select one element, the contents of a namespace, or recursively contained content. Cameo's plug-in guide distinguishes the following forms:
+Form
+Meaning
+Practical comment
+expose X;
+Expose X itself.
+Useful when a view needs a specific definition, usage, or relationship.
+expose X::*;
+Expose the contents of X.
+Nonrecursive. For a Type, however, visible membership also includes inherited public members.
+expose X::**;
+Expose X and its contents recursively.
+Useful for a model subtree, but can expose far more than intended if the scope is broad.
+expose X::*::**;
+Expose the contents of X recursively, but not X itself.
+Useful when X is a container package whose contents should populate the view.
+Table 3.7 – Expose relationship forms
+A view can also contain multiple expose relationships. For small instructional examples, explicitly exposing the few elements that matter is often clearer than using a broad wildcard. The following examples use qualified names so that their behavior does not depend on the scope of import declarations.
+A standard SysML v2 view
+The following example uses a standard view definition and an explicit standard renderer. The model contains two part definitions, a Vehicle definition with two part usages, and a connection. The view exposes only the elements needed for the figure, avoiding any tool-specific view definition.
+package StandardViewExample {
+    part def Engine;
+    part def Controller;
+    part def Vehicle {
+        part engine : Engine;
+        part controller : Controller;
+        connection controlLink connect controller to engine;
+    }
+    view vehicleStructure : StandardViewDefinitions::gv {
+        expose Vehicle;
+        expose Vehicle::engine;
+        expose Vehicle::controller;
+        expose Vehicle::controlLink;
+        render Views::asInterconnectionDiagram;
+    }
+}
+Here, StandardViewDefinitions::gv supplies the standard semantic type of the view, while Views::asInterconnectionDiagram supplies the renderer. Nothing in the view declaration depends on DS_Views. This is the form to use when the purpose of an example is to show the standard language constructs themselves.
+The corresponding Cameo general view
+For figures rendered in Cameo, this book normally uses a Cameo specialization instead. The same model can be displayed with the following view usage:
+package CameoGeneralViewExample {
+    part def Engine;
+    part def Controller;
+    part def Vehicle {
+        part engine : Engine;
+        part controller : Controller;
+        connection controlLink connect controller to engine;
+    }
+    view vehicleStructure : DS_Views::SymbolicViews::gv {
+        expose Vehicle;
+        expose Vehicle::engine;
+        expose Vehicle::controller;
+        expose Vehicle::controlLink;
+    }
+}
+The model content is unchanged; only the view type differs. DS_Views::SymbolicViews::gv specializes the standard General View and carries Cameo's rendering and palette behavior, so the explicit render relationship is no longer necessary. This is the convention used for most graphical views in this book.
+A Cameo action flow view
+The same pattern applies to behavior. The following action definition contains three action usages and explicit successions, giving the view enough content to produce a recognizable action-flow diagram:
+package CameoActionViewExample {
+    action def PerformMission {
+        action initialize;
+        action executeMission;
+        action reportStatus;
+        first start then initialize;
+        first initialize then executeMission;
+        first executeMission then reportStatus;
+        first reportStatus then done;
+    }
+    view actionBehavior :
+        DS_Views::SymbolicViews::afv,
+        DS_Views::SymbolicViewsByExpression::NonStandardLibraryElementFilter {
+        expose PerformMission::**;
+    }
+}
+DS_Views::SymbolicViews::afv supplies Cameo's Action Flow View behavior. NonStandardLibraryElementFilter is a Cameo-provided filter view definition that suppresses standard-library content that would otherwise be eligible for display. The view therefore concentrates on the action usages and successions declared for PerformMission rather than on the large set of inherited standard features.
+Broad exposition: Practical considerations
+Wildcard exposition is useful but can expose more model content than expected. Namespace exposition may include imported memberships, and exposing the contents of a type may also include inherited visible members. Recursive exposition can also include unintended content if the exposed namespace contains the view itself. For predictable results, scope wildcard exposition carefully, keep the view outside the model package being recursively exposed, and use appropriate filters to suppress unwanted library elements.
+Cameo note: Cameo may require exposed elements to be explicitly displayed or refreshed in the diagram using Display > Display Exposed Elements. Some Cameo releases also have tool-specific filtering and validation behavior; consult the documentation for the Cameo release you are using for release-specific details.
+Convention used in this book
+The examples in this book distinguish between the SysML v2 language and the Cameo implementation. StandardViewDefinitions and Views are used when the text is explaining the standard view mechanism itself. When a view is intended to reproduce one of the book's Cameo figures, the view is generally typed by the appropriate DS_Views specialization. For small instructional views, the examples use explicit expose relationships because they make the intended content obvious. For larger automatically populated views, a separate model package, a carefully scoped wildcard exposition, and a library-element filter provide much more predictable results.
+Source note: The Cameo-specific behavior and examples in this section were checked against the Dassault Systèmes SysML v2 Plugin 2026x Refresh1 User Guide[2], particularly its guidance on creating symbolic views, exposing and filtering elements, and rendering views.
+Defining a custom view
+You can define a reusable view type with a view def and then specify its filter, expose, and render relationships. The following example intentionally uses the standard SysML v2 view mechanism rather than a Cameo-specific DS_Views specialization so that the resulting view definition remains portable across conforming tools. The example declares RequirementsDiagramView as a specialization of GeneralView that selects requirement-related elements:
+package MyCustomViews {
+public import StandardViewDefinitions::*;
+public import Views::*;
+    // Define a new view specializing the GeneralView.
+    view def RequirementsDiagramView specializes GeneralView {  
+        // Use a filter condition to limit the exposed elements
+        //to those related to Requirements, Concerns, and Satisfaction
+        filter
+            @SysML::RequirementDefinition or
+            @SysML::RequirementUsage or
+            @SysML::ConcernDefinition or
+            @SysML::ConcernUsage or
+            @SysML::SatisfyRequirementUsage;
+        render asTreeDiagram;
+    }
+}
+The snippet defines a custom view definition, RequirementsDiagramView, by specializing the standard GeneralView (imported from the standard view definitions). As a view definition, it is a reusable view template that can be applied to different model scopes.
+The definition inherits the behavior of GeneralView, then constrains what the view will show by adding a filter that admits only elements that are requirement definitions or usages, concern definitions or usages, or satisfy relationships.
+Finally, render asTreeDiagram; sets the default presentation for every usage of the view definition. The filtered results are rendered as a tree, emphasizing ownership, taxonomy, and trace relationships among the exposed requirements and concerns.
+The view definition can then be applied to a model:
+package VehicleRequirementsExample {
+    public import MyCustomViews::*;
+    package VehicleReqsModel {
+        private import ISQ::*;
+        private import SI::*;
+        part def Vehicle {
+            attribute dryMass :> mass;
+            attribute cargoCapacity :> mass;
+            attribute currentSpeed :> speed;
+            attribute currentMass :> mass;
+        }
+        requirement def MassLimitationRequirement {
+            doc /* The actual mass shall be less than or equal to the required mass. */
+            attribute massActual :> ISQ::mass;
+            attribute massRequired :> ISQ::mass;
+            require constraint  {
+                massActual <= massRequired
+            }
+        }
+        requirement def MaxSpeedRequirement {
+            doc /* The maximum speed shall not exceed the specified limit. */
+            attribute speedActual :> ISQ::speed;
+            attribute speedLimit :> ISQ::speed;
+            require constraint  {
+                speedActual <= speedLimit
+            }
+        }
+        requirement VehicleSpecification {
+            subject vehicle : Vehicle;
+            requirement  <'1.1'> MaximumGrossMass : MassLimitationRequirement {
+                doc /* The total vehicle mass shall not exceed 2500 kg. */
+                attribute  :>> massActual = vehicle.currentMass;
+                attribute  :>> massRequired = 2500 [kg];
+                assume constraint  {
+                    vehicle.currentMass == vehicle.dryMass + vehicle.cargoCapacity
+                }
+            }
+            requirement  <'1.2'> OperatingSpeedLimit : MaxSpeedRequirement {
+                attribute  :>> speedActual = vehicle.currentSpeed;
+                attribute  :>> speedLimit = 180 [km / h];
+                assume constraint  {
+                    doc /* Tested on flat, dry road surface. */
+                }
+            }
+        }
+    }
+    view vehicleRequirementsView : RequirementsDiagramView {
+        expose VehicleReqsModel::**;
+    }
+}
+The final block defines a view usage named vehicleRequirementsView, typed by the custom RequirementsDiagramView (imported from MyCustomViews). Because it is a usage (not a view definition), it is a concrete view usage that you can render in the tool.
+The key line is the expose statement:
+expose VehicleReqsModel::**;
+The expose statement defines the candidate scope for the view. VehicleReqsModel::** recursively exposes the namespace and everything it contains.
+The inherited filter then selects the requirement-, concern-, and satisfy-related elements from the VehicleReqsModel package hierarchy, and the renderer presents the result.
+Figure 3.16 shows the resulting diagram.
+Figure 3.16 – Example user-defined view
+Figure 3.16 applies the vehicleRequirementsView usage, typed by RequirementsDiagramView, to the scope selected by expose VehicleReqsModel::**;. The inherited filter retains requirement- and concern-related elements and satisfy relationships. The view therefore includes the MassLimitationRequirement and MaxSpeedRequirement definitions, the <1.1> and <1.2> usages that specialize them, and the enclosing VehicleSpecification requirement with its shared subject binding (vehicle : Vehicle).
+The compartments make the requirement mechanics visible without opening each element. Definition blocks show formal attributes and require constraints, while usage blocks show parameter redefinitions and any assume constraints that scope the check.
+Because ::** exposes the namespace recursively, the view may also include standard-library requirement-checking elements that pass the same filter. The abstract requirement-check and viewpoint-check forms in the lower part of the figure appear for this reason, not because the model's requirements reference them.
+OMG, the libraries
+SysML v2 includes many model libraries that provide standard elements from which to start modeling. The complete list of standard libraries is provided in the SysML v2 standard. In this section, I highlight the libraries that provide elements you are likely to use frequently in your models. Library elements include parts, calculations, types, common functions, and more. Note that the SI library uses English spelling (such as litre) rather than American spelling (such as liter). The libraries commonly referenced in user models are shown in Table 3.8.
+Library name
+Example use
+Purpose
+Common elements imported
+Clocks
+Import Clocks::*
+Provides standard clocks for representing the march of time for an occurrence.
+Clock, TimeOf, DurationOf
+Collections
+import Collections::*
+Provides collections and collection operations.
+Collection, Array, Bag, Set, Map
+ISQ
+Import ISQ::*
+Provides the elements from International System of Quantities (ISQ), as defined in ISO/IEC 80000; adds all the ISQ nested libraries.
+length, height, distance, weight, mass
+QuantityCalculations
+import QuantityCalculations::*;
+Provides some common calculations.
+isZero, abs, max, min, sqrt, ToInteger, ToString, ToReal
+ScalarValues
+import ScalarValues::*;
+Provides pre-defined scalar types.
+Integer, Real, Complex, String, Boolean, Rational, Natural, Positive
+SI
+import SI::*;
+Provides quantities and units from International System of (Measurement) Units —Système International d'Unités (SI), as defined in ISO/IEC 80000; including all the ISQ specific libraries.
+metre, kilometre, ampere, watt, kilowatt, radian, volt, litre, joule, newton
+StringFunctions
+import StringFunctions::*
+Provides some useful string functions.
++ (concatenation), length, substring, >, <, ==
+Time
+import Time::*;
+Provides time concepts.
+DateTime, clock, TimeOf, DurationOf, TimeOfDay
+USCustomaryUnits
+import USCU::*
+Provides imperial units.
+BTU, inch, foot, mile, yard, gallon, ounce, pound
+Table 3.8 – Common standard libraries
+Some libraries must be referenced in pretty much every model, such as ScalarValues, while others will be common but not essential, such as ISQ and SI. Still others are special-purpose, and so their use will be relatively rare, such as Clocks.
+To use an element from a library, it must either be fully referenced as in ScalarValues::Real, or the library must be imported, as shown:
+private import ScalarValues::*;
+public import ISQElectromagnetism::*;
+The ::* syntax uses the scope dereference operator :: to refer to elements within the library and * matches any element. Imports can be more restrictive, but as a practical matter, it is common to import all elements of an imported library.
+Import visibility must be explicitly declared, and the default visibility of elements within a namespace is public. You can explicitly make imported elements private, protected, or public, as shown in Table 3.9.
+Modifier
+Visibility Scope
+private
+The member is visible only within the namespace that owns it, thus visible only inside the owning namespace
+protected
+The member is visible within the owning namespace and within namespaces that specialize that namespace, but not from unrelated external namespaces, thus visible inside the owning namespace and its specializations
+public
+The member is visible both within the owning namespace and from namespaces outside it, thus visible everywhere the owning namespace is visible
+Table 3.9 – Import visibility
+Libraries provide reusable model content from within SysML itself. The API extends that idea outside the model, providing a standardized way for tools and applications to access, query, and manipulate SysML v2 models.
+API and services
+SysML v2 defines API and Services specifications for accessing and manipulating model repositories through standardized interfaces. These specifications are primarily relevant to tool vendors and integrators building repositories, modeling tools, simulators, PLM platforms, and related engineering services.
+For engineering teams, standardized interfaces can reduce the need for tool-specific exchange mechanisms. External scripts and services can query model content, run analyses, update model information, and connect modeling workflows with other engineering systems.
+At a high level, the specification defines a technology-neutral service model and maps it to transport mechanisms such as REST/HTTP and OSLC. This separates the external service interface from a repository's internal storage implementation.
+The service portfolio covers the full lifecycle of a model: project services for creating and archiving projects; navigation services for reading elements and relationships; version services for commits, branches, merges, and diffs; query services for graph--style data retrieval; external--relationship services for linking requirements, code, or documents; and usage services for managing inter--project dependencies (reusable libraries, supplier models, and so on). Each service is intentionally narrow and composable so vendors can combine only the pieces they need.
+Versioning semantics feel familiar to anyone who uses Git: branches, immutable tags, and a commit graph let teams work concurrently and merge with full traceability. A comparison operation can highlight which parts, ports, or requirements changed between two commits, enabling automated reviews and regression tests. The query layer, meanwhile, lets analytics pipelines pull all safety--critical parts with mass > 10 kg without knowing the repository's physical schema. Providers that calculate derived values on the fly guarantee that consumers always receive up--to--date computed properties, not stale cache data.
+Conformance is graded: a provider can start as read-only, add create/update/delete later, and finally advertise full derived-property support once it can evaluate every SysML constraint on demand. A normative test suite accompanies the spec so vendors and integrators can verify exactly which levels a given endpoint satisfies before deploying it in production.
+Because the primary transport binding is plain REST/HTTP, anyone with a standard HTTP client, such as Python, JavaScript, or curl, can automate model tasks immediately. OSLC bindings cater to enterprises that already use linked--data interfaces across ALM, PLM, and requirements tools. The annexed cookbook shows end--to-end examples (create project, commit change, run query), which teams can lift straight into Jupyter notebooks or CI scripts.
+The SysML v2 API and Services provide a common interface through which tools can exchange, query, version, and automate model information.
+Summary
+SysML v2 is a regular, declarative textual language built around a small set of uniform rules, especially the consistent split between a definition (… def) and a usage. This pattern recurs across both structure and behavior and is key to reading and authoring models without accumulating special-case concepts.
+The language is grounded in a layered stack (KerML kernel, SysML layer, libraries, and user models) and is expressed primarily in textual notation, with graphical views serving as visualizations of the same underlying model. It also distinguishes standard SysML v2 views from Cameo's specialized implementations so that readers can interpret the graphical examples that follow. The chapter establishes the essential vocabulary (such as parts, items, attributes, actions, states, calculations, constraints, ports, connections, and interfaces) then shows how metadata and libraries add discipline and reuse without changing the underlying semantics. It closes by positioning the SysML v2 API and Services as the mechanism for enabling automation and interoperability across the digital engineering toolchain.
+While this chapter introduced major features of SysML v2, the real mastery lies in the details. The chapters that follow will zoom in on each capability you have just encountered:
+Functionality modeling: Modeling requirements, use cases, and capabilities (Chapters 4 and 5).
+Structural modeling: Parts, ports, connections, interface contracts, occurrences, and data modeling (Chapters 6–10).
+Behavioral modeling: Actions, sequences, state machines, and the execution semantics that bind them to structure (Chapters 11 and 12).
+Calculations and analyses: Writing reusable calculations, solving parametrics, and validating requirements inside the model (Chapters 13 and 14).
+By unpacking each of these topics in turn, the subsequent chapters will help you move from knowing the vocabulary to fluently modeling real--world systems in SysML v2.
+References
+Kernel Modeling Language (KerML) Object Management Group https://www.omg.org/spec/KerML/1.0/.
+SysML v2 Plugin 2026x Refresh1 User Guide Dassault Systemes Americas Corp., 2026. See especially pp. 352–418 for symbolic views, exposition, filtering, rendering, and display behavior.

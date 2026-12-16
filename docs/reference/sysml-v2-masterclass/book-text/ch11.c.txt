@@ -1,0 +1,2638 @@
+11
+Actions and Behavioral Modeling
+The preceding chapters focused on system structure (parts, connections, and
+properties). This chapter turns to behavior: what those structures do over time.
+Actions are the foundation of all behavioral modeling in SysML v2. Everything
+that happens (every computation, decision, state change, transfer, or case of system use) is built from actions.
+
+At its core, behavior can be defined as the change of a value or condition over time.
+Behavior gives life to structure, expressing how things change, interact, and respond as time advances. Actions are the atomic expressions of that change: they
+exist in time, have beginnings and ends, may produce or consume data (items,
+messages, and flows), and are performed by structural participants (parts).
+
+An action is a kind of occurrence with temporal extent: it happens over some duration of time, and structural elements such as parts perform it. When we say a
+part performs an action, we mean that its existence provides the context, resources, and capability through which that behavior unfolds. Structural modeling
+defines potential; behavioral modeling, through actions, defines realization in
+time. Functional model aspects such as requirements and use cases define declarative truths: things that must be true or asserted to be true without a notion as to
+how they are realized in the system. Behavioral model aspects, including actions
+and states, define an imperative truth: statements that include not only what is
+true but also how it becomes true through execution or simulation.
+
+      NOTE
+                     Declarative versus imperative statements
+
+                     Declarative statements express what must be true without saying how it
+                     becomes true. They specify conditions, invariants, goals, or relationships
+                     that must hold for all valid system executions.
+
+                     Examples:
+
+                          The system shall maintain cabin pressure within safe limits.
+                          Total mass < maximum lift capacity.
+                          outputPressure = inputPressure.
+
+                     Imperative statements, by contrast, specify how truth is achieved over
+                     time. They describe steps, ordering, decisions, and actions that cause
+                     change. Examples:
+
+                          Increase valve opening until cabin pressure equals the target value.
+                          Perform calibration before acquiring data.
+                          After receiving a command, send a confirmation message.
+
+                     Declarative statements specify what must hold; imperative statements spec-
+                     ify ordered behavior that produces change. Unlike traditional program-
+                     ming languages, SysML v2 is built on a declarative foundation. You ex-
+                     press properties, relationships, invariants, and structural truths naturally:
+
+                         binding bind outputPressure = inputPressure;
+                         assert constraint { mass < liftCapacity }
+                         in attribute target : TemperatureValue;
+
+                     The semantics describe what must be true, not the steps that produce it.
+                     Because the language is declarative at its core, expressing imperative be-
+                     havior (sequences, control flow, and time-dependent logic) requires ex-
+                     plicit declarations, and can feel more verbose than in an imperative pro-
+                     gramming language.
+
+                     In a programming language such as Java, the ordering of statements im-
+                     plies the sequence:
+
+                         calibrate();
+                         readSensor();
+                         processData();
+                         sendResult();
+
+                     The language assumes that the statements run in the order written. This is
+                     implicit sequencing. SysML v2, by contrast, never infers execution order by
+                     textual position. If you want ordering, you must explicitly declare it:
+
+                         first calibrate then readSensor;
+                         first readSensor then processData;
+                         first processData then sendResult;
+
+                     This requirement arises directly from SysML's declarative semantics:
+
+                          An action declaration merely states that the action exists.
+                          A behavior contains a set of actions without implied order.
+                          Succession relations specify explicit temporal flow.
+
+                     Because SysML v2 is declarative rather than imperative, declaration order
+                     does not imply execution order. Sequencing, concurrency, and event-
+                     driven behavior must therefore be stated explicitly in the model. This re-
+                     moves ambiguity and supports precise analysis, but it requires more ex-
+                     plicit notation than programmers accustomed to imperative languages
+                     may expect.
+
+The behavioral hierarchy
+All system behavior in SysML v2 descends from the same conceptual ancestor: the
+action. Four high-level specializations of action capture the main forms of system
+activity. These are shown in Table 11.1:
+
+  Behavioral                                                                       Will Be Covered
+                          Description
+  Kind                                                                             In…
+
+                          The general, executable unit of behav-
+  Action                  ior; all other behavioral kinds special-                 This Chapter
+                          ize it.
+
+                          A condition or situation that holds over
+                          an interval of time typically until some                 Chapter 12 – State
+  State
+                          event of interest is received by the be-                 Machines
+                          havior or its context.
+
+                          A pure, side-effect-free evaluation that
+                                                                                   Chapter 13 –
+  Calculation             produces results without changing
+                                                                                   Calculations
+                          state.
+
+                          A specialized kind of calculation per-
+                          formed for a defined objective—such as
+  Case                    analysis, verification, or validation—to                 Chapter 14 – Cases
+                          evaluate system properties or demon-
+                          strate compliance with criteria.
+
+Table 11.1 – Kinds of behavior
+
+These four forms share a common structure: each is an occurrence performed
+over time, usually owned by a structural context, with defined inputs, outputs,
+and (optionally) constraints on sequencing or concurrency.
+
+Actions as occurrences
+Every action has a lifetime (the interval from when it begins to when it completes). Its start and end are event occurrences that mark those moments in time.
+Actions may also contain nested actions that execute sequentially or concurrently,
+forming complex structures of behavior.
+
+SysML distinguishes between action definitions and action usages. An action definition specifies what can be done: it declares the structure, inputs, outputs, and
+constraints of a behavior. An action usage represents that behavior being performed within some context, typically by a part. A single action definition can
+therefore have many usages, each performed by different parts or at different
+times and under different circumstances.
+
+Actions can be sequenced using the succession relationship (often written as first
+… then …), which specifies the temporal order in which actions occur. Sequencing
+allows behaviors to express control flow explicitly while remaining analyzable
+and tool-friendly.
+
+Actions can also be decomposed hierarchically; that is, actions can specify themselves in terms of other actions. Complex actions are composed of smaller actions
+that execute in a defined order or in parallel (regions between which the ordering
+is unspecified). This decomposition allows modelers to represent both high-level
+workflows and detailed operational steps within a single consistent behavioral
+framework.
+
+Put together, these mechanisms (definitions and usages, sequencing, and decomposition) give SysML v2 scalable behavioral semantics: from simple atomic actions such as assign or send to large, structured orchestrations of control, decision, and iteration.
+
+Basic actions
+The starting point for behavioral modeling in SysML v2 is the distinction between
+an action definition and an action usage: the definition describes a reusable kind
+of behavior, while the usage places that behavior in a specific context where it
+can be sequenced, performed, and connected to other actions.
+
+Action definitions and usages
+
+Unlike SysML v1, SysML v2 does not require a separate action definition for every
+usage.
+
+Because SysML v2 supports usage-based modeling (see Chapter 10), modelers can
+declare actions directly within the parts or behaviors that perform them, without
+introducing separate definitions that exist only to wrap a single use.
+
+The choice between defining and using depends on intent and reuse. When an action will be invoked in multiple places or needs to be referenced by different elements, it makes sense to define it at the package level, where it can be referenced
+by different parts in the same package or imported by other packages. Conversely,
+when an action is specific to a single part or behavior, defining or declaring it locally keeps the model simple and contextually meaningful.
+
+Where an action (or usage) is declared determines its context scope, that is, what
+resources it can see. An action defined inside a part has access to that part's attributes, ports, and contained parts; an action defined at the package level can
+only reference what is defined within the same scope or what is explicitly passed
+to it. Parameters serve as directed features (in, out, or inout) that bridge this gap,
+allowing an action to exchange values or items with its external context while
+maintaining clear encapsulation. In this way, scope in behavioral modeling works
+much like scope in programming: the closer an action is defined to the structures
+that perform it, the more of their internal state it can directly access.
+
+An action definition declares its interface (inputs, outputs, and local parameters)
+and, optionally, its internal behavior in terms of nested actions, successions, and
+constraints. These nested actions define how the parent behavior unfolds. For
+example:
+
+      package BasicAction {
+          private import ScalarValues::*;
+          private import ISQ::*;
+          private import SI::*;
+               item def DataPacket;
+               action def AcquireData {
+                   in attribute filterFrequency : FrequencyValue;
+                     out item resultData : DataPacket;
+                     comment /* Decomposed subactions */
+                     action initialize;
+                     action collectSample {
+                          in attribute filterF : FrequencyValue = filterFrequency;
+                          out sampleData : DataPacket;
+                     }
+                     action processData {
+                         in unprocessedData : DataPacket;
+                         out processedData : DataPacket;
+                     }
+                     comment /* Sequence of steps */
+                     binding bind filterFrequency = collectSample.filterF;
+                     first start then initialize;
+                     first initialize then collectSample;
+                     succession flow from collectSample.sampleData to processData.unprocessedData;
+                     binding bind processData.processedData = resultData;
+               }
+               part def Sensor {
+                   item sensorMeasurement : DataPacket;
+                   attribute ff : FrequencyValue = 10 [Hz];
+                     binding bind ff = acquireData.filterFrequency;
+                     action acquireData : AcquireData;
+                     binding bind acquireData.resultData = sensorMeasurement;
+               }
+               view 'BasicAction View' : DS_Views::SymbolicViews::gv;
+      }
+
+Figure 11.1 – Basic actions
+
+Figure 11.1 shows how the AcquireData action is decomposed into ordered steps
+and connected through data and control flow.
+
+This basic example illustrates how a complex action is formally decomposed into
+ordered steps and interconnected via data and control flow. First, note that the order of action execution is determined solely by succession statements (first xxxx
+then yyyy) or succession flows (which are both flows and successions). The composite action, AcquireData , coordinates the performance of the nested action usages that define its steps ( initialize , collectSample , processData ).
+
+The performance of the action begins with its starting snapshot, referenced by the
+keyword start. The sequence of these steps is strictly governed by successions (a
+kind of connector), which declare that the source action must happen before the
+target action. This explicit use of successions is necessary because the order in
+which the steps are declared has no implication for temporal ordering; temporal
+ordering is defined solely by the succession connectors.
+
+Data dependencies are managed through flows and bindings, which connect the
+action's parameters (often termed pins in diagrams). Parameters are defined as
+the directed features (in, out, or inout) of the action definition, used to provide input values or accept output results. A flow defines the transfer of a payload (the
+data item) from the output feature of one step to the input feature of another (for
+example, collectSample.sampleData to processData.unprocessedData ), asserting connectivity for data transfer. Conversely, a binding (often written using the =
+shorthand) is a special kind of connection that asserts the equivalence of the values held by the connected features, typically used to delegate external parameters
+(such as filterFrequency ) into nested steps or to bind the result of the final step
+to the action's primary output parameter ( resultData ). These formal links ensure that the data and control logic are fully specified for coordinated execution.
+
+Note that the multiplicity for the Sensor::acquireData action usage is is unspecified, so it is assumed to be * . This is because, unlike attributes, items, ports, and
+parts, which all have a default multiplicity of 1, the default multiplicity for actions
+is 0..*. Because 0 is a valid multiplicity, if the multiplicity of the action is left unspecified, then the action will not automatically execute when the Sensor part is
+instantiated; however, it will if the multiplicity is declared as one or greater. This
+multiplicity defines the number of times the action will execute.
+
+SysML v1 has the notion of a classifier behavior – a behavior owned by the classifier that executes when the classifier is instantiated. In SysML v1, there could be
+at most a single classifier behavior but any number of owned behaviors. SysML
+v2 does it a bit differently. Any action specified at the part level will at least run n
+times, where n is the minimum value of its multiplicity range. That means that
+multiple behaviors can be executed automatically when the part is instantiated.
+However, the order of execution of those actions is unspecified.
+
+Consider the actions in behaviorPart :
+
+               part behavingPart {
+                   action a[1];
+                   action b[2..4];
+                     action c[1..*];
+                     action d;
+               }
+
+When the part is instantiated, a , b , and c will all execute but d will not (although it might be invoked at some point). Furthermore, a will execute once, b
+twice, and c once. Which happens first – a , b , or c – is not specified.
+
+The multiplicity of an action specifies the number of times that action may be performed during the lifecycle of its owning context. By defaulting to 0..*, an action
+may run any number of times, including zero, during the lifecycle of the owning
+part. With a multiplicity of 1, the action may run only once per part instance.
+
+Performing actions vs. simple action declarations
+
+An action can be declared as part of a model or specified as a behavior performed
+by a particular element. The following sections explain this distinction and how
+each form is used.
+
+Declaring an action
+A simple action declaration such as:
+
+      action a : AcquireData;
+
+defines that an action usage named a exists in the current context. It may reference an action def elsewhere or be defined inline. Such an action becomes part of
+the owner's behavior and will execute (possibly once or many times, depending
+on multiplicity and sequencing) within the owner's lifetime.
+
+A simple action statement therefore models what happens; it is part of the behavioral logic of the enclosing context. You control its order and flow using successions (first … then …) and control nodes (if, loop, and so on). No explicit performer
+is stated; the performer is implicitly the enclosing occurrence (the part or behavior that owns it).
+
+Declaring a perform action
+A perform action statement, in contrast, expresses who performs what. It is a referential action usage that links structure to behavior, with an additional constraint:
+The performed action must occur during the lifetime of the performer.
+
+This is the semantic bridge between structure and behavior (the SysML v2 replacement for SysML v1's CallBehaviorAction combined with a swimlane ).
+
+Named perform actions
+A named perform action introduces a usage that can later be refined or
+referenced:
+
+      perform action flyToPosition references avigationSystem.flyToPosition;
+
+This form explicitly names the perform action (flyToPosition) and specifies
+which action it performs via a reference subsetting (using references or the shorthand :>>).
+
+Reference subsetting is a specialized form of subsetting that identifies a referenced feature. It preserves the subset relationship while giving the reference a
+designated target. It says, in effect, "this feature points to that one and derives its
+meaning from it."
+
+In the context of perform actions, a perform action reference uses reference subsetting to identify which action definition or usage is being performed. For
+example:
+
+      perform action maintainClimate references climate.regulate;
+
+Here, the perform action maintainClimate reference-subsets the existing action
+usage climate.regulate , meaning it does not redefine or specialize that action;
+it simply declares that the GreenhouseSystem performs that specific behavior.
+Thus, reference subsetting provides the semantic bridge between a perform action
+and the action it performs, expressing who performs what without introducing a
+new variation of the referenced behavior.
+
+Unnamed perform actions
+You can also use the short form:
+
+      perform navigationSystem.flyToPosition;
+
+This declares an unnamed perform action whose target is directly specified.
+Textually, this is equivalent to the graphical case where a part simply shows that
+it performs a behavior without introducing a separate symbol for the perform action. Table 11.2 summarizes these differences.
+
+                                                       perform action a ref-
+  Aspect                  action a: A                                                 perform X
+                                                       erences X
+
+                                                                                      Declares an
+                          Declares that
+                                                       Declares that this con-        anonymous per-
+  Meaning                 behavior A oc-
+                                                       text performs action X.        form action that
+                          curs here.
+                                                                                      executes X.
+
+                                                                                      Shorthand for
+                          Defines what
+                                                       Defines who performs           assigning per-
+  Purpose                 happens inside
+                                                       what.                          former to an ex-
+                          a behavior.
+                                                                                      isting action.
+
+                          Occurs within                                               Same as per-
+                                                       Must occur within
+  Lifetime                owner's perfor-                                             form action, im-
+                                                       owner's lifetime (ex-
+  constraint              mance (if                                                   plicit performer
+                                                       plicitly enforced).
+                          composite).                                                 binding
+
+                                                       Cannot be sequenced
+                          Can be se-                   directly (but once de-
+  Sequencing              quenced (first a             clared the action us-          Same
+                          then b;).                    age may be
+                                                       sequenced).
+
+                          It is an optional
+  Reference                                            Explicit or implicit ref-      Always implicit
+                          reference to an
+  subsetting                                           erences target action.         target reference
+                          action def.
+
+Table 11.2 – Comparison of ref action and perform action
+
+When to use perform
+Use perform action when:
+
+          You want to declare that a structural element (a part, system, or subcompo-
+          nent) performs a specific behavior.
+          You need to bind a performer to a behavior that may be defined elsewhere
+          (such as in another part or package).
+          You want to model the responsibility mapping typical of a swimlane.
+
+Inside an action definition, however, you normally use plain action declarations to
+define the internal control flow; perform is reserved for expressing cross-context
+execution relationships.
+
+Example: Automated Greenhouse Control System
+
+      package GreenhouseExample {
+          private import ScalarValues::*;
+          private import ISQ::*;
+          private import SI::*;
+               private import Time::*;
+               /* --- Reusable actions --- */
+               action def RegulateTemperature {
+                   in attribute targetTemp : TemperatureValue;
+                   action measureTemp;
+                   action adjustHeater;
+                   first measureTemp then adjustHeater;
+               }
+               action def IrrigatePlants {
+                   action openValve;
+                   action closeValve;
+                   first openValve then closeValve;
+               }
+               action def ReportStatus {
+                     action gatherData;
+                     action sendReport;
+                     first gatherData then sendReport;
+               }
+               /* --- Structural parts --- */
+               part def ClimateController {
+                   action regulate : RegulateTemperature {
+                          in targetTemp = 22['°C'];
+                     }
+               }
+               part def WateringUnit {
+                   action irrigationCycle : IrrigatePlants;
+               }
+               part def GreenhouseSystem {
+                     part climate : ClimateController;
+                     part watering : WateringUnit;
+                     /* --- 1. Perform Action WITH Reference --- */
+                     perform action maintainClimate references climate.regulate;
+                     /* --- 2. Perform Action WITHOUT Reference --- */
+                     perform action generateStatusReport;
+                     /* This declares a perform action that has no explicit reference yet.
+                        It means: "The GreenhouseSystem performs a ReportStatus-like behavior,"
+                        even if we haven't connected it to a specific definition or usage yet.
+                        Later, we could redefine this to reference ReportStatus. */
+                     /* --- 3. Anonymous Perform --- */
+                     perform watering.irrigationCycle;
+                     /* --- 4. Simple Action (no perform) --- */
+                     action internalDiagnostics : ReportStatus;
+                     /* --- Orchestration (Sequencing) --- */
+                     action dailyRoutine {
+                         first start;
+                         then maintainClimate;
+                         then generateStatusReport;
+                         then watering.irrigationCycle;
+                         then internalDiagnostics;
+                     }
+               }
+      }
+
+Figure 11.2 – Perform actions and reference subsetting
+
+Figure 11.2 visualizes the four behavioral invocation patterns, and Table 11.3 summarizes their notation and meaning:
+
+  #        Construct             Example                              Meaning
+
+                                                                      Binds the
+           Perform               perform action main-                 GreenhouseSystem's lifetime
+  1        Action With           tainClimate references               to the behavior defined by
+           Reference             climate.regulate;                    climate.regulate. Explicitly
+                                                                      links who performs what.
+
+                                                                      Declares that the
+                                                                      GreenhouseSystem performs
+           Perform                                                    a reporting behavior, but
+           Action                perform action                       does not yet specify which
+  2
+           without               generateStatusReport;                one. The perform action it-
+           Reference                                                  self is the performed action.
+                                                                      Useful for early modeling or
+                                                                      placeholders.
+
+                                                                      Shorthand form: the
+                                                                      GreenhouseSystem performs
+           Anonymous             perform                              another part's action directly
+  3
+           Perform               watering.irrigationCycle;            without naming the perform
+                                                                      action. Common for one-off
+                                                                      bindings.
+
+                                                                      A local behavior defined and
+           Simple                                                     executed within the
+                                 action internalDiagnos-
+  4        Action                                                     GreenhouseSystem context.
+                                 tics : ReportStatus;
+           Declaration                                                Describes what happens, not
+                                                                      who performs it.
+
+Table 11.3 – Behavioral invocation patterns in SysML v2
+
+The dailyRoutine action then sequences all four behaviors to show how they integrate temporally:
+
+      first start;
+      then maintainClimate;
+      then generateStatusReport;
+      then watering.irrigationCycle;
+      then internalDiagnostics;
+
+Referencing actions vs. performing actions
+A ref action is used to reference an existing action (typically one defined in another structural or behavioral context) so that it can participate in sequencing,
+flow, or constraint expressions without creating a new performance. It establishes
+a referential connection between behaviors rather than an execution commitment. In contrast, a perform action statement asserts that the enclosing part or
+behavior actually performs the referenced action during its own lifetime. In
+short, ref action says "I'm requesting the owner of the behavior execute it," while
+perform action says "I'm responsible for performing that behavior."
+
+      action def ControlLoop {
+               in part sensor : Sensor;
+               in part heater : Heater;
+               ref action measure = sensor.collect;
+               perform action regulate references heater.adjust;
+               first measure then regulate;
+      }
+
+Use ref action when referencing existing behaviors, often behaviors owned by
+other parts (for example, when sequencing sensor.collect and
+processor.filter actions within a system controller). Use perform action when
+declaring the performer of a behavior (linking structure to behavior directly). The
+two constructs often appear together: ref action for referencing behaviors within
+orchestration logic, and perform action for establishing the who-does-what semantic bridge that ties those behaviors back to their structural performers.
+
+Action sequencing
+
+Actions in SysML v2 do not execute in the order they are declared. The textual order of action declarations has no temporal ordering implications. Instead, the execution order of actions is determined solely by explicit succession relationships.
+
+A succession specifies a temporal ordering between two actions or event occurrences: one must complete before the next begins. In textual form, the syntax is
+both simple and readable:
+
+      first <source> then <target>;
+
+This statement defines that the target action (or event) begins only after the
+source action (or event) finishes. Succession relations can be chained or branched
+to define complex control flows (sequential, conditional, or concurrent) without
+relying on action nesting or declaration order.
+
+Action declaration order does not imply execution order. I mean it.
+
+When modeling behaviors that modify state, such as actions that involve variable
+assignments, it is crucial to understand that SysML does not assume any temporal
+ordering based purely on the lexical sequence of declarations within an action
+body. Any restriction on the temporal order must be modeled explicitly using constructs such as successions.
+
+The ambiguous action example
+Consider an action definition, doX , intended to calculate and output a value
+based on sequential manipulation of a local variable x:
+
+      action def doX {
+          out result: Real;
+          attribute x: Real default 0.0;
+               assign x := x + 1;                      // Assignment 1 (A1)
+               assign x := x * 10 + 2;                 // Assignment 2 (A2)
+               assign result := x;                     // Assignment 3 (A3)
+      }
+
+In this definition, x is declared as an attribute with a starting value of 0.0. Since
+x is an attribute of the action occurrence, its value is allowed to vary over time.
+The three assign actions (A1, A2, A3) specify changes to the value of x.
+
+Because no temporal ordering is specified (the actions are merely listed), the sequence in which assignment statements A1, A2, and A3 are performed is unspecified.
+
+Ambiguity and potential outcomes
+The ambiguity in execution order results in five possible final values for the output parameter result, depending on the sequence in which the three assignment
+steps (A1, A2, and A3) are executed. Assignment A3, assign result := x, determines
+the final output value by reading the state of x at that moment.
+
+Table 11.4 shows all six possible execution orders and their resulting values for
+result, assuming x starts at 0.0:
+
+  Execution order                   Value captured by A3                  Final result
+
+  A1 → A2 → A3                      (0 + 1) × 10 + 2                      12.0
+
+  A2 → A1 → A3                      (0 × 10 + 2) + 1                      3.0
+
+  A1 → A3 → A2                      0+1                                   1.0
+
+  A2 → A3 → A1                      0 × 10 + 2                            2.0
+
+  A3 → A1 → A2                      initial x                             0.0
+
+  A3 → A2 → A1                      initial x                             0.0
+
+Table 11.4 – Effect of action execution order on the final result
+
+Without explicitly defining that A1 must happen before A2 and A2 must happen
+before A3, the final value of result is nondeterministic. Depending on the execution order, result can be 0.0, 1.0, 2.0, 3.0, or 12.0.
+
+Enforcing deterministic execution
+To ensure a specific outcome, such as the intended sequential calculation resulting in 12.0, we must explicitly define the temporal succession between the action
+usages. A succession is a binary connection that requires the source occurrence to
+happen completely separated in time, before the target occurrence. The shorthand first...then is used within action bodies to specify this ordering. This creates
+a series of succession relations.
+
+The deterministic form of the action requires assigning local names to each assignment step and linking them sequentially:
+
+      action def doX_Deterministic {
+          out result: Real;
+          attribute x: Real default 0.0;
+          // Actions must be performed in order A1 -> A2 -> A3
+          action A1 assign x := x + 1;
+          action A2 assign x := x * 10 + 2;
+               action A3 assign result := x;
+               // Explicitly enforce A1 then A2, and only then A3
+               first A1 then A2;
+               first A2 then A3;
+      }
+
+The following sequence statements are not equivalent to those shown earlier:
+
+               first A1 then A2;
+               then A3;
+
+In this example, A3 depends on the completion of A1 rather than A2. To make A3
+dependent on the completion of A2, both succession relationships must be stated
+explicitly:
+
+               first A1 then A2;
+               first A2 then A3;
+
+Here, A3 depends on the completion of A2. By adding these explicit successions,
+the model guarantees that the state changes imposed by A1 and A2 are completed
+before A3 reads the final value of x , ensuring that the result is definitively 12.0.
+This transformation clarifies the intended sequential behavior, moving the model
+from an ambiguous definition to one with guaranteed semantics.
+
+Flows and successions answer different questions. A flow identifies what moves
+and between which features; a succession identifies temporal order. A succession
+flow combines both: it represents a transfer while also establishing that the transfer occurs after the source completes and before the target begins.
+
+Example: action sequencing
+
+      package ChemicalMixingSequence {
+          private import ScalarValues::*;
+          private import ISQ::*;
+          private import SI::*;
+          item def Chemical;
+          item def Mixture;
+               action def MixChemicals {
+                   comment /* Define key actions */
+                   attribute shouldIRun : Boolean;
+                   action evaluateStability { out isExplosive : Boolean; }
+                   action dispenseA { out output : Chemical; }
+                   action dispenseB { out output : Chemical; }
+                   action combine {
+                          in chem1 : Chemical;
+                          in chem2 : Chemical;
+                          out mix : Mixture;
+                     }
+                     action heat { in mixIn : Mixture; }
+                     action runForIt;
+                     comment /* 1. Simple succession—order without data flow */
+                     first start; then dispenseA;
+                     first dispenseA then dispenseB;
+                     comment /* 2. Flow plus separate succession */
+                     flow chemA from dispenseA.output to combine.chem1;
+                     flow chemB from dispenseB.output to combine.chem2;
+                     first dispenseB then combine;
+                     comment /* 3. Successive flow—data transfer implies sequencing */
+                     succession flow mixtureFlow from combine.mix to heat.mixIn;
+                     first heat then evaluateStability;
+                     first evaluateStability
+                     if evaluateStability.isExplosive then runForIt;
+               }
+               view ChemicalMixingSequence : DS_Views::SymbolicViews::gv;
+      }
+
+Figure 11.3 shows this graphically:
+
+Figure 11.3 – Succession
+
+Explanation
+This model demonstrates multiple mechanisms of control and data flow in SysML
+v2:
+
+ 1.       Simple successions
+          1.       The lines first start then dispenseA ; and first dispenseA then dis‐
+                   penseB ; define purely sequential ordering.
+          2.       These successions control when each action happens but do not specify
+                   data flow between them.
+ 2.       Flows with separate successions
+          1.       The flows from dispenseA and dispenseB to combine carry chemical
+                   data (chemical items) into the combine action.
+          2.       However, because these are regular flows, they do not imply succes-
+                   sion. That is why a separate succession connects the dispense actions to
+                   combine.
+ 3.       Succession flow
+          1.       The statement succession flow mixtureFlow from combine.mix to
+                   heat.mixIn captures both data transfer and sequencing in a single
+                   declaration.
+          2.       The succession flow means that heat can begin only after combine com-
+                   pletes and makes its mix output available.
+ 4.       Conditional branch
+          1.       After heating, the mixture is analyzed in evaluateStability .
+          2.       If the mixture is found to be explosive
+                   ( evaluateStability.isExplosive == true), the conditional succession
+                   triggers the runForIt action, illustrating a control flow based on a
+                   computed Boolean value.
+
+This example used a guard. A guard is a Boolean condition that determines
+whether or not a succession can be taken. In the case of the example, the guard is
+the output parameter evaluateStability.isExplosive ; if that value is true
+when the succession is about to be taken, then the succession is taken; otherwise,
+control remains stuck at evaluateStability . Note that the guard is evaluated
+only once; it is not reevaluated later should the condition later become true.
+Guards are often used in conjunction with decide control nodes. Control nodes are
+discussed shortly.
+
+When an action is the target of multiple succession relationships, each relationship establishes a precondition for the target action. For example, in the following
+model:
+
+                     first a then c;
+                     first b then c;
+
+Both a and b must complete before c can run.
+
+Shorthand sequencing and the nearest-occurrence rule
+SysML v2 never infers execution order from the textual order of action declarations. If you want temporal ordering, you must declare it with successions (for example, first … then …). A succession is a relationship between two occurrence usages (actions, control nodes, and so on), and it is the only thing that establishes
+that one thing happens before another within an action body.
+
+You can write successions explicitly as a complete statement (first … then …;), or
+you can use the shorthand forms that split first and then across lines and allow
+then to appear multiple times. The key to understanding the shorthand is the
+nearest-occurrence rule: when you write then …, SysML determines the source as
+the nearest occurrence usage that appears lexically before then, skipping anything
+that is not an occurrence usage (including successions themselves).
+
+This is what enables clean notation for forks and decisions: you can put multiple
+then lines after a common source occurrence, and they all point back to that
+same source. Table 11.5 shows how referencing an existing occurrence differs
+from declaring a new occurrence in shorthand sequencing.
+
+  Statement                                     Effect on nearest
+                         Role                                                      Typical result
+  style                                         occurrence
+
+                                                Does not introduce a
+                                                                                   Branching (multi-
+                                                new occurrence usage;
+                                                                                   ple outgoing suc-
+                                                later then … lines can
+  then                                                                             cessions from one
+                         Reference              still resolve back to the
+  name;                                                                            source), especially
+                                                same prior occurrence
+                                                                                   after a fork or de-
+                                                (by the nearest-occur-
+                                                                                   cide
+                                                rence rule).
+
+                                                Introduces a new action
+                                                usage (an occurrence us-
+                                                                                   Chaining (a step-
+  then ac-                                      age); that declared action
+                         Declaration                                               by-step sequence)
+  tion name;                                    becomes the next near-
+                                                                                   when repeated
+                                                est occurrence for subse-
+                                                quent then … lines.
+
+Table 11.5 – Shorthand sequencing
+
+The following example contrasts the two cases. The first block uses then name; to
+create parallel outgoing successions from a fork. The second block uses then action name; repeatedly to create a sequential chain.
+
+               action def ShorthandSequencingExample {
+                   comment /* Case A: Branching from one source
+                              using 'then <name>;' */
+                   fork f;
+                   /* the nearest occurrence for the next
+                      two statement referencing a1 and a2 is the fork f */
+                   then a1;
+                   then a2;
+                   action a1;
+                   then j;
+                   action a2;
+                   then j;
+                   join j;
+                   comment /* Case B: Chaining by declaring each next step. */
+                   first start;
+                   then action step1;
+                   /* the nearest occurrence for the following
+                      statement is 'action step1' */
+                   then action step2;
+                   /* the nearest occurrence for the following
+                      statement is 'action step2' */
+                   then action step3;
+                   then done;
+               }
+
+In Case A, the two then lines immediately following f both use f as their source
+because f is the nearest lexically previous occurrence usage, and the first then
+succession does not consume or replace that source. In Case B, each then action
+stepN ; targets the succession and declares a new action usage, which then becomes the nearest occurrence for the next then … line, producing a simple linear
+chain.
+
+Flows and action parameters
+
+In SysML v2, a flow represents the conveyance of items, signals, or values between features. Flows provide the connective tissue that allows behavioral actions to exchange information and materials, linking structure and behavior into
+a coherent system model.
+
+Flows can appear in three contexts:
+
+          As parameters of actions (representing potential inputs and outputs),
+          As connections between parameters or features (representing actual transfers
+          during behavior), and
+          As structural flows between parts or ports (representing enduring physical or
+          logical pathways)
+
+Action parameters and data movement
+Action definitions can declare directed parameters—features that represent inputs
+(in), outputs (out), or bidirectional features (inout). These parameters define what
+data or items flow into or out of an action as it performs.
+
+Parameters are often connected to each other or to part features through flows,
+which describe how values and items move through the system during behavior.
+
+In graphical notation, parameters are represented as pins on action symbols (input pins for in parameters and output pins for out parameters) connected by flow
+connectors.
+
+Flow semantics
+A flow in SysML v2 expresses a potential or actual transfer between features.
+When used structurally, it defines the path along which material, energy, or data
+can move, for example, between ports on parts. When used behaviorally (inside
+an action definition), it represents the runtime transfer of a value or item from
+one action's output to another's input.
+
+Flows do not inherently specify execution order. Two actions connected by a flow
+may exchange data asynchronously or concurrently unless a succession or succession flow is explicitly defined.
+
+Succession flow semantics
+A succession flow combines both semantics: it represents a flow and a temporal
+ordering. The successor action begins only after the source action completes and
+produces its output.
+
+In essence:
+
+          flow → data transfer only
+          succession → order only
+          succession flow → both data and order
+
+This distinction lets modelers clearly separate control logic from data flow, or
+combine them when appropriate.
+
+Example: Coffee maker
+The following example models a simplified coffee-making system in which component actions exchange ingredients and intermediate products through flows
+and successions.
+
+      package CoffeeRunLite {
+          private import ScalarValues::*;
+          private import ISQ::*;
+          private import SI::*;
+          comment /* Payloads */
+          item def Grounds;
+          item def HotWater;
+          item def Slurry;
+          item def Brew;
+          comment /* Parts (who performs) */
+          part def Grinder {
+              action grindBeans { out grounds : Grounds; }
+          }
+          part def Kettle {
+              action heatWater { out water : HotWater; }
+              action doseWater {
+                  in water : HotWater;
+                  out metered : HotWater;
+              }
+          }
+          part def Brewer {
+              action combine {
+                  in g : Grounds;
+                  in w : HotWater;
+                  out slurry : Slurry;
+              }
+          }
+          part def FilterUnit {
+              action filterBrew {
+                  in slurry : Slurry;
+                  out brew : Brew;
+              }
+          }
+          part def Dispenser {
+              action pourCup { in brew : Brew; }
+          }
+          comment /* System context + orchestration */
+          part def CoffeeMaker {
+              part grinder : Grinder;
+              part kettle : Kettle;
+              part brewer : Brewer;
+              part filterUnit : FilterUnit;
+              part dispenser : Dispenser;
+              action MakeCoffee {
+                  comment /* reference who does what */
+                  ref action grind = grinder.grindBeans;
+                  ref action heat = kettle.heatWater;
+                  ref action dose = kettle.doseWater;
+                  ref action mix = brewer.combine;
+                  ref action strain = filterUnit.filterBrew;
+                  ref action pour = dispenser.pourCup;
+                  comment /* 1) Plain succession (order only) */
+                  first start then grind;
+                  comment /* 2) Plain flows (data handoff without implying order) */
+                  flow from grind.grounds to mix.g;
+                  flow from heat.water to dose.water;
+                  flow from dose.metered to mix.w;
+                  comment /* We still need execution order around these flows: */
+                  first grind then heat;
+                  first heat then dose;
+                  first dose then mix;
+                  comment /* 3) Succession flow (transfer + order in one) */
+                  succession flow from mix.slurry to strain.slurry;
+                  comment /* Finish: succession flow from filter to pour */
+                  succession flow coffee from strain.brew to pour.brew;
+              }
+          }
+          view 'CoffeeRunLite view' : DS_Views::SymbolicViews::gv;
+      }
+
+Figure 11.4 shows the CoffeeRunLite example graphically, including its flows,
+successions, and succession flows.
+
+Figure 11.4 – Flows and successions
+
+Example: CoffeeRunLite flows and
+successions
+The CoffeeRunLite example models a simple automated coffee-making process
+to illustrate how flows and successions define behavioral relationships in SysML
+v2. Figure 11.4 shows the textual model in a SysML graphical view. The system
+consists of structural parts—a Grinder , Kettle , Brewer , FilterUnit , and
+Dispenser —each of which owns its own atomic actions (for example, grind‐
+Beans , heatWater , filterBrew ). The system-level behavior MakeCoffee orchestrates these component actions using a combination of ordinary successions,
+flows, and succession flows.
+
+The model begins with a plain succession ( first start then grind ;), which defines a strict order of execution but does not transfer any data. Next, a set of flows
+connects the outputs of one action to the inputs of another (for example,
+grind.grounds → mix.g and dose.metered → mix.w ). Flows convey data or
+material between actions but do not, by themselves, imply order—so explicit successions (such as first heat then dose ;) are used to define the sequence in
+which those actions execute.
+
+Later in the process, the model uses succession flows, which combine both behaviors: they transfer outputs and impose temporal order. The following statement illustrates this combination:
+
+      succession flow from mix.slurry to strain.slurry;
+
+The succession flow carries the slurry from mix to strain and also orders the two
+actions. A final succession flow carries the finished brew to pourCup in the
+Dispenser part.
+
+Together, these constructs demonstrate how SysML v2 distinguishes between:
+
+          Succession: execution order only
+          Flow: data or material transfer only, and
+          Succession flow—both transfer and order in one relationship.
+
+This example clearly shows how a system-level action can coordinate multiple
+structural participants and integrate data movement with process sequencing in a
+clean, declarative form.
+
+Basic kinds of actions
+
+Beyond coordinating multiple participants, actions can serve different purposes
+within a system model. The following sections introduce the basic kinds of actions
+and how they are used.
+
+Assignment actions
+Assignment actions are the simplest and most direct way to express change in
+SysML v2.
+
+They represent the act of setting or updating a value in the system model, such as
+assigning sensor data to an attribute, updating a control output, or storing a com-
+
+puted result.
+
+An assignment action is only valid inside an action context (for example, within
+an action definition or a usage). It always uses the assign keyword and the assignment operator :=. This
+
+is what tells the model that a behavioral update is occurring, rather than a structural or declarative relationship.
+
+Example:
+
+      action def UpdateTemperature {
+                in newReading : TemperatureValue;
+                assign currentTemp := newReading;
+      }
+
+Here, currentTemp is changed during the execution of the action. The assignment
+is imperative; it happens in time, when the action executes.
+
+Assigning to sequences and sequence
+elements
+So far, you have mostly assigned values to simple (unary) attributes. But many
+useful model features have non-unary multiplicity—that is, they are sequences of
+values. For example, a bicycle's rear gear cluster might be modeled as:
+
+      attribute rearGears : Integer[*] ordered nonunique; // rearGears is a sequence
+
+This means that the bike can have multiple rear gears (typically 10–12 sprockets),
+represented as an ordered sequence. To access an element of the sequence, use
+the # (indexing) operator, as follows:
+
+      assign currentGear := rearGears#(3); // access the third element
+
+Assigning the whole sequence
+Assigning the entire sequence at once is straightforward. The left-hand side of the
+assignment is just the multi-valued feature, and the right-hand side is a tuple or
+sequence literal:
+
+      assign rearGears := (11, 13, 15, 17, 19, 21, 23, 25, 28, 32);
+
+This overwrites the whole set of gears in one shot. You can think of it as replace
+the entire gear stack with this new set of values. What about setting an individual
+gear? It turns out that assigning a value into the sequence is more problematic.
+
+Why rearGears#(2) := ... is not allowed
+Things get more interesting when you want to update just one element. In many
+programming languages, an individual element could be updated using a statement such as the following:
+
+      assign rearGear[2] := 14; // nope! Not in SysML v2
+      assign rearGears#(2) := 14;                     // also not legal in SysML v2
+
+Note that the second statement is still illegal even though SysML provides the # indexing operator. In SysML v2, the left-hand side of an assignment (in compiler
+terms, this is called the LVALUE of the expression) must be a feature (a named, addressable model element), not an arbitrary expression. An indexing expression
+like rearGears#(2) is a query using a function ("#()"), not a feature, so it cannot
+appear directly on the left-hand side of the expression. That is why individual element assignment is more indirect: you need to get hold of a feature that represents
+that element and assign through that.
+
+Using the # operator
+The #(...) operator can index into a sequence and retrieve an element in a way
+that preserves "feature-ness." A common idiom looks like this:
+
+      assign (rearGears#(2)).self := 14;
+
+Here is what is going on conceptually:
+
+          rearGears#(2) returns a reference to the second element of the sequence.
+          That reference has a self feature representing the actual stored value.
+          assign (rearGears#(2)).self := 14 ; says, "update the second gear's
+          value to 14."
+
+It is a bit awkward, but it satisfies the rule that the left-hand side must be a feature, not an expression. A better approach is to use the includingAt functions
+from the SequenceFunctions library, as in:
+
+      private import SequenceFunctions::*;
+      action setGears {
+                assign rearGears := gear->includingAt(11,3);
+      }
+
+In this example:
+
+          -> is the syntax for invoking a function known as a function operation
+          expression.
+          The 11 refers to the value being assigned into the sequence.
+          The 3 is the element position.
+          The result of the includingAt function is to return a sequence where that as-
+          signment has been done, so the "gear := " replaces the original gear sequence
+          with the updated one.
+
+The function operation expression is a shorthand form. The equivalent longhand
+form is:
+
+      includingAt(gear, 11, 3)
+
+Assigning and iterating over sequences
+The following example demonstrates assigning values to multi-valued features
+and iterating through sequences using the includingAt() and size() functions
+from the SequenceFunctions library. In this example, the BicycleDrivetrain
+defines two multi-valued attributes: rearGears and frontGears . Two
+
+actions operate on these sequences:
+
+          InitializeCluster assigns an entire sequence of gear ratios at once using
+          a tuple literal.
+          IterativelySetGears iterates through the sequence to compute new values
+          and construct an updated sequence.
+
+The size() function returns the number of elements in the sequence, and the #
+() operator allows indexed access to individual elements.
+
+      package GearingPkg {
+                private import SequenceFunctions::*;
+                private import ScalarValues::*;
+                action def InitializeCluster {
+                      inout gears : Integer[*];
+                      /* Assign entire sequence at once */
+                      assign gears := (11, 13, 15, 17, 19, 21, 23, 25, 27, 29);
+                }
+                action def IterativelySetGears {
+                      inout gears : Integer[*];
+                      // assign individually
+                      attribute firstGear : Integer;
+                      assign firstGear := gears#(1);
+                      attribute n: Integer = size(gears);
+                      for j in 1..n {
+                              assign gears := gears->includingAt(9 + j*2, j);
+                      }
+                }
+                part def BicycleDrivetrain {
+                    attribute rearGears : Integer[*];
+                      attribute frontGears : Integer[*] = (34, 54); // binding
+                      action initializeCluster : InitializeCluster{
+                              inout gears : Integer[*] = rearGears;}
+                      action iterativelySetGears : IterativelySetGears {
+                          inout gears = rearGears; }
+                      }
+                }
+
+Explanation:
+
+          The call assign gears := (...) assigns a full list of values to the sequence.
+          The loop action uses size(gears) to determine iteration bounds and in‐
+          cludingAt() to construct an updated sequence, which is then assigned back
+          to gears.
+          Both size() and includingAt() come from the SequenceFunctions
+          library.
+
+Sequences and collections
+In SysML v2, the terms sequence and collection relate to two different ways of
+grouping multiple values, distinguished primarily by their structure and their explicit data type definition.
+
+A sequence of values is the basic form of an ordered list in SysML. When you define a feature (like an attribute or part) with a multiplicity greater than one and
+specify that it is ordered nonunique (allowing duplicates and maintaining order),
+the feature's values form a sequence.
+
+          This structure is fundamentally flat, meaning you cannot have a sequence
+          where one of its elements is another sequence.
+          The SequenceFunctions library (with functions like includingAt ) is de-
+          signed to manipulate these flat, ordered sequences of values.
+
+A collection is an abstract data type (such as Array, Set, Map, or Bag) defined in
+the Collections library.
+
+          The primary reason these explicit data types exist is to model nested collec-
+          tion values. For example, if you need a list where each element is itself a list,
+          you must define the feature using a Collection data type, such as an Array.
+          The CollectionFunctions library is specifically designed to operate on
+          these formal, structured Collection data types.
+
+Generally speaking, when you declare a feature, such as an item, attribute, or
+part, with an upper multiplicity bound greater than one, treat it like a sequence
+and, when necessary, use functions from the SequenceFunctions ; only use functions from the CollectionFunctions library when you have explicitly created a
+collection, such as an Array or a Bag.
+
+Functions from the SequenceFunctions
+library
+The SysML v2 Kernel Function Library includes the SequenceFunctions package
+for manipulating ordered sets of values (sequences). These functions are summarized in Table 11.6.
+
+  Function                             Description
+
+                                       Returns the element at the given index (1-based).
+  # (Indexing)
+                                       This function specializes BaseFunctions::'#'.
+
+                                       Returns the number of elements in the sequence
+  size(seq)
+                                       (seq). The result is a Natural number.
+
+                                       Tests if sequence x is equal to sequence y. Returns a
+  equals(x, y)
+                                       Boolean.
+
+                                       Tests if sequence x has the same elements as se-
+  same(x, y)
+                                       quence y. Returns a Boolean.
+
+                                       Returns true if the sequence (seq) is empty. Returns a
+  isEmpty(seq)
+                                       Boolean.
+
+                                       Returns true if the sequence (seq) has one or more
+  notEmpty(seq)
+                                       elements. Returns a Boolean.
+
+                                       Returns true if sequence seq1 includes the elements
+  includes(seq1, seq2)
+                                       of sequence seq2. Returns a Boolean.
+
+  includesOnly(seq1,                   Returns true if sequence seq1 contains only the ele-
+  seq2)                                ments of seq2. Returns a Boolean.
+
+                                       Returns true if sequence seq1 excludes the elements
+  excludes(seq1, seq2)
+                                       of sequence seq2. Returns a Boolean.
+
+                                       Returns a new sequence representing the union of
+  union(seq1, seq2)                    seq1 and seq2. The result is an ordered, nonunique
+                                       sequence.
+
+                                       Returns a new sequence containing elements com-
+  intersection(seq1,
+                                       mon to seq1 and seq2. The result is an ordered,
+  seq2)
+                                       nonunique sequence.
+
+                                       Returns a new sequence including the specified val-
+  including(seq,
+                                       ues added to the end. The result is an ordered,
+  values)
+                                       nonunique sequence.
+
+                                       Returns a new sequence including the specified val-
+  includingAt(seq, val-
+                                       ues inserted at the given index. The index is 1-based
+  ues, index)
+                                       (Positive).
+
+                                       Returns a new sequence excluding the specified val-
+  excluding(seq,
+                                       ues (removes all matching instances). The result is an
+  values)
+                                       ordered, nonunique sequence.
+
+  excludingAt(seq,                     Returns a new sequence excluding the elements
+  startIndex,                          from the startIndex up to the endIndex. endIndex de-
+  endIndex)                            faults to startIndex.
+
+  subsequence(seq,
+                                       Returns a subset of the sequence from the startIndex
+  startIndex,
+                                       to the endIndex. endIndex defaults to size(seq).
+  endIndex)
+
+                                       Returns the first element of the sequence. Syntactic
+  head(seq)
+                                       equivalent to seq#(1).
+
+                                       Returns a new sequence consisting of all elements
+  tail(seq)                            except the first. The result is an ordered, nonunique
+                                       sequence.
+
+                                       Returns the last element of the sequence. Returns a
+  last(seq)
+                                       single element (Anything[0..1]).
+
+Table 11.6 – Functions from the SequenceFunctions library
+
+Assignment vs. binding
+While assignment describes a change to a value during execution, a binding declares an invariant truth (a relationship that must always hold in the context).
+
+          bind creates an invariant correspondence between features. It means that
+          two values are always equal throughout the lifetime of the context.
+          assign happens once (or however often the action executes), changing a
+          value at a point in time.
+
+Here is an example contrasting assignment and binding:
+
+                package BindingVsAssignment {
+                private import ScalarValues::*;
+                private import ISQ::*;
+                private import SI::*;
+                part def HydraulicSystem {
+                      comment /* Simple binding: constant invariant */
+                      attribute pi : Real = 3.14159265;
+                      comment /* Binding two attributes together (always equal) */
+                      attribute inputPressure : PressureValue;
+                      attribute outputPressure : PressureValue;
+                      binding bind outputPressure = inputPressure;
+                      comment /* Behavioral context: assign modifies values in time */
+                      action updatePressures : UpdatePressures;
+                      action def UpdatePressures {
+                              in delta : PressureValue;
+                              assign inputPressure := inputPressure + delta;
+                              assign outputPressure := outputPressure + delta;
+                      }
+                }
+                part def SystemController {
+                    part hydraulics : HydraulicSystem;
+                      action adjust : hydraulics.updatePressures { in delta := 0.5 [Pa]; }
+                }
+                view 'BindingVsAssignment View' : DS_Views::SymbolicViews::gv;
+      }
+
+In this example, the binding between outputPressure and inputPressure asserts an equality that must hold, whereas the assignments in UpdatePressures
+represent state changes that occur during execution. The example therefore contrasts an invariant relationship with behavioral updates to the same modeled
+state.
+
+Default values
+A default value provides an attribute with an initial value that it takes on when
+its owning element is first instantiated, unless explicitly overridden by a binding
+or assignment. It represents a convenient form of initialization, not a constraint
+or behavior; it simply states what value the attribute starts with. For example,
+
+      attribute temperature : TemperatureValue default 20 ['°C'];
+
+means that when the owning part comes into existence, temperature is initialized
+to 20 °C. Unlike a binding (which enforces an invariant equality) or an assignment
+(which occurs in time during execution), a default value is static; it defines the initial condition, not an enduring or dynamic relationship.
+
+Send and accept actions
+While assignments model change within a context, send and accept actions model
+interaction between contexts; they are how parts communicate. These actions represent the dynamic exchange of items, values, or messages between performers
+and can appear in both state machines and general actions. In fact, although state
+transitions often use accept to wait for an incoming event, both send and accept
+are equally valid in procedural action flows.
+
+A send action transmits something outward from the performer, such as an item,
+flow, or message. An accept action receives or waits for such an occurrence.
+When the transfer completes, the corresponding element becomes available in
+the receiver's context. The transmitted payload can be a physical flow (such as a
+measured quantity), an informational item (for example, a data packet), or a message (such as a command or signal).
+
+Messages represent communicative events exchanged between performers; they
+carry a semantic meaning (such as a " CommandStart " or " StatusUpdate ") and
+are handled through ports or connectors. Items and flows, in contrast, may represent tangible or abstract things moving through the system (such as hydraulic
+pressure, sensor data, or raw material). A more detailed exploration of messages
+follows later in this chapter, but for now it is enough to understand that both
+flows and messages use send and accept to model cause and effect across part
+boundaries.
+
+Example: Sensor reporting system
+
+      package SendAcceptExample {
+                private import ScalarValues::*;
+                private import ISQ::*;
+                private import SI::*;
+                item def SensorMeasurement {
+                    attribute value : Real;
+                      attribute units : String;
+                }
+                part def Sensor {
+                    port pDataOut;
+                      action senseAndSend {
+                              item reading : SensorMeasurement =
+                                new SensorMeasurement(value = 42.0, units = "°C");
+                              send reading via pDataOut;
+                      }
+                }
+                part def Controller {
+                      port pSensorIn;
+                      action waitAndProcess {
+                          item processed : SensorMeasurement;
+                              action getMeasurement accept received : SensorMeasurement via pSensorIn;
+                              action update {
+                                assign processed.value := getMeasurement.received.value * 1.8 + 32.0;
+                                /* Convert to °F */
+                                assign processed.units :=        "°F";
+                              }
+                              first getMeasurement then update;
+                      }
+                }
+                part def SensorSystem {
+                    part sensor : Sensor;
+                      part controller : Controller;
+                      connection connect sensor.pDataOut to controller.pSensorIn;
+                      action run [1] {
+                              first start;
+                              then sensor.senseAndSend;
+                              then controller.waitAndProcess;
+                      }
+                }
+      }
+
+Discussion
+In this example, Sensor performs a send action that transmits a
+SensorMeasurement item through its output port pDataOut . The Controller
+performs an accept action to wait for and receive that SensorMeasurement via its
+pSensorIn port. Once the payload arrives, the Controller converts the value
+from Celsius to Fahrenheit using an assignment action.
+
+The SensorSystem::run action then runs both actions. Note that both the sense‐
+AndSend and waitAndProcess actions are run, but their relative order is not
+specified (both execute after start ). waitAndProcess will wait on the accept action, so the relative synchronization of these two actions is managed by the
+send and accept actions within those actions. Also, remember again that specifying the action multiplicity of 1 for the run action makes it execute when the
+SensorSystem part is instantiated.
+
+Terminate actions
+A terminate action explicitly ends an ongoing performance. It is different from
+simply sequencing to done (for example, first monitor then done;), which represents a normal completion of an action after its logic finishes. terminate lets you
+cut that performance short due to faults, abort conditions, or external commands.
+
+Semantically, terminate has three main forms:
+
+          terminate; Terminates the current action (the one in which this statement
+          appears).
+          terminate this; Terminates the owning occurrence (for example, the part or
+          higher-level behavior that owns the action). This is a stronger form; it kills
+          the whole host, not just the current action.
+          terminate someAction; Terminates the referenced action performance (for
+          example, a loop or a worker action) from another action. This allows super-
+          visory logic to stop subordinate behaviors.
+
+Example: Supervisory control with different termination scopes
+
+The following model shows a simple supervisory control action that runs a monitoring loop and reacts differently to three kinds of faults:
+
+      package TerminateExample {
+                private import ScalarValues::*;
+                action def SupervisoryControl {
+                    attribute minorFault : Boolean;
+                      attribute majorFault : Boolean;
+                      attribute internalError : Boolean;
+                      loop action monitorLoop {
+                          action monitorSystem;
+                              then if minorFault {       terminate monitorSystem; } // stop just the loop
+                              else
+                              if majorFault {        terminate this; }    // kill the whole controller
+                                  else
+                                  if internalError {        terminate; } // abort SupervisoryControl only
+                              } until false; // loop forever
+                }
+      }
+
+Here is what this is doing:
+
+          monitorLoop is a loop action that repeatedly performs monitorSystem . The
+          until false means "keep going forever" unless something explicitly termi-
+          nates it.
+          On each iteration, the loop:
+           1.       Starts,
+           2.       Executes monitorSystem .
+           3.       Then evaluates the three fault flags.
+
+The three terminate uses model different scopes of stopping:
+
+ 1.       terminate monitorSystem ; Cancels the current performance of monitorSys‐
+          tem . The loop itself ( monitorLoop ) still exists and, depending on how the
+          tool interprets the loop body and condition, will typically proceed to the next
+          iteration. This is appropriate for a recoverable minor fault where you just
+          abandon the current monitoring step.
+ 2.       terminate this; Terminates the owning occurrence of SupervisoryControl ,
+          for example, the controller part or higher-level behavior that hosts this ac-
+          tion. This is a big red button for major faults where the entire controller
+          must shut down.
+ 3.       terminate; Terminates the SupervisoryControl action itself, but not its
+          owning part. This represents a local internal error in the supervisory logic:
+          the controller might still exist, but this particular control behavior is no
+          longer running.
+
+If you wanted to stop the loop entirely rather than just the current iteration, you
+could target the loop action instead (for example, terminate monitorLoop ;). In
+that case, the monitoring behavior as a whole would end.
+
+terminate models an explicit stop rather than normal completion. Without an
+operand, it terminates its immediately containing action; with an operand, it can
+terminate another specified action or even a part. This makes terminate appropriate for fault-driven, exceptional, or other early-shutdown paths.
+
+Taken together, these mechanisms show how SysML v2 represents behavior at
+several levels: actions define what happens, successions and flows coordinate behavior, and specialized actions provide state update, communication, and explicit
+termination. The next section turns to structured control actions, which organize
+other actions into conditional and iterative behavior.
+
+Structured control actions
+Structured control actions organize other actions, defining branching, looping, or
+synchronization.
+
+If actions
+
+The if action is one of SysML v2's structured control actions that models conditional behavior.
+
+It lets you express alternative paths in an action flow, performing one or more actions when a condition is true and optionally a different set when it is false.
+
+An if action has three key parts:
+
+          Condition—a Boolean expression that is evaluated at runtime.
+          Then-clause—an action (or sequence of actions) that executes if the condi-
+          tion is true.
+          Else-clause (optional)—an action (or sequence) that executes if the condition
+          is false.
+
+Only one branch executes for each evaluation. When the selected branch completes, control returns to the enclosing context and continues with the next succession. This control structure is equivalent to conditional constructs in procedural programming, but with explicit behavioral semantics and composability:
+you can nest if actions, use them inside loops, and define either or both branches
+using named action usages.
+
+Example 1: If action without an else branch
+
+This simple controller turns on a cooling fan when the measured temperature exceeds a threshold.
+
+      package IfActionExample1 {
+          private import ScalarValues::*;
+                private import ISQ::*;
+                private import SI::*;
+                action def CheckTemperature {
+                      in attribute temp : TemperatureValue;
+                      in attribute limit : TemperatureValue = 40 ['°C'];
+                      action startFan;
+                      if temp > limit then startFan;
+                }
+      }
+
+Here, the if action evaluates temp > limit . If true, it performs the nested action
+startFan . If false, the control simply continues after the if statement; no else
+branch is executed.
+
+Example 2: If action with an else branch
+
+This variant explicitly models both outcomes: cooling if too hot, and heating if too
+cold.
+
+      package IfActionExample2 {
+          private import ScalarValues::*;
+                private import ISQ::*;
+                private import SI::*;
+                action def ManageTemperature {
+                      in attribute temp : TemperatureValue;
+                      in attribute lowerLimit : TemperatureValue = 18 ['°C'];
+                      in attribute upperLimit : TemperatureValue = 26 ['°C'];
+                      action startHeater;
+                      action startCooler;
+                      action maintain;
+                      if temp < lowerLimit { startHeater; }
+                      else { if temp > upperLimit { startCooler; }
+                      else { maintain; }
+                }
+      }
+
+In this model, three temperature regimes are possible:
+
+          Below 18 °C → perform startHeater
+          Above 26 °C → perform startCooler
+          Otherwise → perform maintain
+
+Each branch represents a distinct behavioral path. Once the chosen branch finishes, control returns to the enclosing context (for example, a loop action that repeats the check).
+
+Loop actions
+
+SysML v2 provides several loop action forms for expressing iterative behavior—
+that is, actions that repeat a body of logic until a condition is met or over a defined set of values. Looping constructs make behaviors executable and precise
+while keeping their structure readable and declarative.
+
+There are two principal categories of loop actions:
+
+          Condition-controlled loops—which repeat based on a Boolean condition
+          (while and until forms)
+          Iteration-controlled loops—which repeat over a sequence or numeric range
+          (for form)
+
+Each loop is itself an action, meaning it can be sequenced, nested, or combined
+with other structured controls.
+
+While loops
+A while loop repeats an action body as long as a condition remains true.
+
+It is written as:
+
+      while <condition> { <actions> }
+
+This form is typically used when you want to test the condition before each
+iteration.
+
+Example: while loop
+
+      package WhileLoopExample {
+          private import ScalarValues::*;
+                private import ISQ::*;
+                private import SI::*;
+                action def FillTank {
+                    attribute currentLevel : VolumeValue default 0.0 ['L'];
+                      attribute maxLevel              : VolumeValue = 10.0 ['L'];
+                      action pumpIn;
+                      while currentLevel < maxLevel {
+                              action pumpStep;
+                              action increaseLevel assign currentLevel := currentLevel + 1.0 ['L'];
+                              first pumpStep then increaseLevel;
+                      }
+                }
+      }
+
+Here, the loop continues as long as the tank's currentLevel is below its
+maxLevel . Each
+
+iteration performs the pumpIn action, then increments the level.
+
+Loop … until
+A loop … until form checks the condition after each iteration, ensuring that the
+body executes at least once. It is written as:
+
+      loop { <actions> } until <condition>;
+
+Example: loop … until
+
+      package LoopUntilExample {
+                private import ScalarValues::*;
+                private import ISQ::*;
+                private import SI::*;
+                action def HeatFluid {
+                      attribute temperature : TemperatureValue default 20 ['°C'];
+                      attribute targetTemp           : TemperatureValue = 80 ['°C'];
+                      loop {
+                          assign temperature := temperature + 5 ['°C'];
+                      } until temperature >= targetTemp;
+                }
+      }
+
+In this example, the system repeatedly increases the fluid temperature in 5 °C increments until it reaches the target temperature. The body runs at least once,
+even if the starting value already satisfies the condition.
+
+For loops
+A for loop iterates either:
+
+ 1.       Over a sequence of values or items.
+ 2.       Over a range of numbers.
+
+The general syntax is:
+
+      for <variable> in <sequence> { <actions> }
+
+or, a for loop can iterate over a range of numbers:
+
+      for <index> in <start>.. <end> { <actions> }
+
+Example 1: for loop over a sequence
+
+      package ForSequenceExample {
+                private import ScalarValues::*;
+                private import ISQ::*;
+                private import SI::*;
+                action def ComputeTotalPower {
+                    attribute powerProfile : PowerValue[*]ordered nonunique = (100 [w], 120 [w], 80 [w]);
+                      attribute totalPower            : PowerValue = 0 ['W'];
+                      for p in powerProfile {
+                              assign totalPower := totalPower + p;
+                      }
+                }
+      }
+
+Here, for p in powerProfile iterates over each element in the list (100, 120, 80).
+Each
+
+iteration adds the current element's value to totalPower.
+
+Example 2: for loop over a range
+
+      package ForRangeExample {
+                private import ScalarValues::*;
+                action def SumIntegers {
+                      attribute total : Integer default 0;
+                      for i in 1..10 {
+                          assign total := total + i;
+                      }
+                }
+      }
+
+This loop executes exactly ten times, summing the integers from 1 through 10.
+Table 11.7 compares the principal loop forms used in SysML v2:
+
+                                        Evaluates         Executes at
+  Loop Form                                                                Typical Use
+                                        Condition         Least Once?
+
+                                                                           Repeating as long
+                                        Before each
+  while { ... }                                           No               as a condition is
+                                        iteration
+                                                                           true
+
+                                        After each                         Repeat until reach-
+  loop { ... } until                                      Yes
+                                        iteration                          ing a goal
+
+                                        Over values       Depends on       Iterate over items
+  for <v> in { ... }
+                                        in a set          size             in a list or sequence
+
+                                        Over nu-
+                                                                           Controlled number
+  for <i> in <range>                    meric             Yes
+                                                                           of repetitions
+                                        bounds
+
+Table 11.7 – Comparison of loop forms in SysML v2
+
+Each form provides explicit control over when conditions are evaluated and what
+variables govern iteration, making loop actions suitable for a wide range of physical and computational behaviors, from continuous monitoring loops to discrete
+sampling or control cycles.
+
+Structured control actions encapsulate branching and iteration within actions.
+Control nodes provide a complementary mechanism for routing, branching, and
+synchronizing successions among separate action usages.
+
+Control nodes
+Control nodes are specialized actions used to coordinate and route the control
+flow between other actions. They do not carry data items or values; they simply
+determine when and how execution proceeds.
+
+SysML v2 defines four fundamental control nodes: merge , decide , fork , and
+join . Each of these nodes may appear in an action definition to describe concurrent or conditional execution paths within a behavior.
+
+Merge
+
+A merge node unites multiple alternative control paths into a single continuation.
+It allows the next action to start as soon as any one of its incoming paths completes. This makes merges especially useful when different routes of execution
+can independently lead to the same next step. While merges can add clarity, they
+also change semantics: omitting a merge when multiple successions point to the
+same target creates synchronization behavior, where all preceding actions must
+finish before the successor can start.
+
+Consider a navigation system that determines its position using both GPS and an
+inertial navigation system (INS). The GetPosition action obtains GPS ephemeris
+data and updates the inertial navigation system, then computes a position estimate from each source. Once both estimates are available, the action resolves
+them into a single position and publishes the result. The process then repeats, using a merge node to accommodate both the initial entry into the action and subsequent iterations.
+
+      package ControlNodes {
+          action def GetPosition {
+                     item position : Position3D;
+                     merge m;
+                     // action declarations
+                     action getGPSEphemerisData;
+                     action computeGPSPosition;
+                     action updateINS;
+                     action getINSPosition;
+                     action publishPosition;
+                     action resolvePosition;
+                     // successions
+                     first start then m;
+                     first m then getGPSEphemerisData;
+                     first m then updateINS;
+                     first getGPSEphemerisData then computeGPSPosition;
+                     first updateINS then getINSPosition;
+                     first computeGPSPosition then resolvePosition;
+                     first getINSPosition then resolvePosition;
+                     first resolvePosition then publishPosition;
+                     first publishPosition then m;
+                }
+      }
+
+This example is shown graphically in Figure 11.5.
+
+Figure 11.5 – Merge node
+
+      NOTE
+                      Cameo Systems Modeler renders merge and join nodes with a small filled
+                      diamond inside the diamond symbol. The standard SysML v2 graphical
+                      notation uses an unfilled diamond. This is a tool-specific notational differ-
+                      ence and does not change the semantics of the control node.
+
+In this example, the GetPosition action definition begins at merge node m ,
+which routes control to both the GPS and inertial-position paths. Both computeGP‐
+SPosition and getINSPosition must complete before resolvePosition can execute. After publishPosition , control returns to m , allowing the initial path to
+run again. Without the merge, the model would instead require both of the following successions:
+
+      first start then getGPSEphemerisData;
+      first publishPosition then getGPSEphemerisData;
+
+The getGPSEphemerisData would never run because it would require both preconditions to be true at the same time, which cannot, in principle, ever happen.
+Using a merge in this way to support a looping action succession is a common
+modeling pattern.
+
+Decide
+
+A decide node is a control node that routes control based on one or more Boolean
+conditions. Conceptually, it is the SysML v2 counterpart to the UML/SysML v1 decision node, but with cleaner, succession-based semantics.
+
+A decide node:
+
+          Has one incoming succession (where control arrives).
+          Has one or more outgoing successions, each with an attached condition.
+          Selects at most one outgoing path each time it is reached: the one whose con-
+          dition evaluates to true.
+
+In textual notation, the conditions are written on the successions, using if, not on
+the decide node itself. This is the same guard style you have already used:
+
+      first getTemp
+          if temp > 25 then Cool;
+
+For a decide node, you simply route from the decide node instead of directly from
+an action. The condition on a succession relationship is known as its guard. In the
+preceding case, the guard on the succession relationship is temp > 25 .
+
+Guards on a decide node
+A typical pattern looks like this:
+
+      decide riskGate;
+      first evaluateRisk then riskGate;
+      first riskGate if riskScore < 0.3 then autoApprove;
+      first riskGate if riskScore >= 0.3 and riskScore < 0.7 then manualReview;
+      first riskGate if riskScore >= 0.7 then rejectOrder;
+
+or like this:
+
+        decide routeGate;
+               if riskScore < 0.3 and totalValue < 1000.0 then autoApprove;
+               if riskScore >= 0.3 and riskScore < 0.7 or totalValue >= 1000.0 then sendToHumanReview;
+               if riskScore >= 0.7 and riskScore < 0.9 then rejectOrder;
+               else callFraudDept;
+
+Key points:
+
+          riskGate is the decision point.
+          evaluateRisk runs first and sets riskScore (in this case a property of the
+          action).
+          When riskGate is reached, at most one of the guarded successions fires, de-
+          pending on riskScore.
+          The conditions are written on the first … if … then … successions, not as
+          some condition { ... } block.
+
+Example: order routing with a decide node
+
+Here is a complete, self-contained example that uses a decide node in context:
+
+                action def RouteOrderAction {
+                    comment /* Inputs and state */
+                    attribute riskScore : Real;
+                    attribute totalValue : Real;
+                    attribute isPreferred : Boolean;
+                    attribute isApproved : Boolean = false;
+                    attribute requiresReview : Boolean = false;
+                    comment /* Actions */
+                    action evaluateOrder;
+                    action autoApprove ;
+                    action sendToHumanReview ;
+                    action rejectOrder;
+                    action callFraudDept;
+                    comment /* Control node */
+                    decide routeGate;
+                    if riskScore < 0.3 and totalValue < 1000.0 then autoApprove;
+                    if riskScore >= 0.3 and riskScore < 0.7 or totalValue >= 1000.0 then sendToHumanReview;
+                    if riskScore >= 0.7 and riskScore < 0.9 then rejectOrder;
+                    else callFraudDept;
+                    first start then evaluateOrder;
+                    first evaluateOrder then routeGate;
+                }
+
+This is easier to see graphically, as in Figure 11.6.
+
+Figure 11.6 – Decide node
+
+What this illustrates:
+
+          Decide as an explicit decision point: routeGate marks where branching
+          happens.
+          Guards on outgoing successions:
+                    routeGate → autoApprove fires only when the "low-risk & low-value"
+                    condition holds.
+                    routeGate → sendToHumanReview handles medium risk or high-value
+                    orders.
+                    routeGate → rejectOrder handles high-risk cases.
+          Clear behavior narrative:
+           1.       evaluateOrder computes riskScore and totalValue .
+           2.       Control arrives at routeGate .
+           3.       Exactly one branch runs, setting isApproved and requiresReview
+                    accordingly.
+
+What happens when guards evaluate
+At a decision point, the behavior of a decide node (or any guarded succession) depends on how the guards evaluate at runtime:
+
+          Exactly one guard evaluates to true:
+          This is the normal and expected case. The corresponding outgoing succes-
+          sion is selected, allowing its target action to execute. Only that single branch
+          executes, and the others are ignored for this evaluation cycle.
+          More than one guard evaluates to true:
+          The semantics here are nondeterministic—exactly one of the true branches
+          is chosen, but you cannot predict which one it will be based on the language
+          definition. This is a defect in your model.
+          No guard evaluates to true:
+          If none of the outgoing conditions hold, no outgoing succession is selected.
+          SysML v2 allows an else succession to provide a default path in this situa-
+          tion. The else succession is taken when the guards in the immediately pre-
+          ceding set of conditional successions all evaluate to false. If no else succes-
+          sion is provided, the behavior will become stuck at the decide node. Care
+          must therefore be taken to ensure that the guards cover all possible
+          situations.
+
+Decide versus guarded successions
+You do not have to use a decide node. The following two fragments are semantically different from merges (where we saw a real difference); but for decisions,
+you can often choose whether or not to name the decision point explicitly.
+
+With a decide node:
+
+                 action withoutDecideNode {
+                    /* Inputs and state */
+                    attribute riskScore      : Real;
+                    attribute totalValue     : Real;
+                    attribute isPreferred    : Boolean;
+                    action evaluateRisk;
+                    action autoApprove;
+                    action sendToHumanReview;
+                    action rejectOrder;
+                    first start then evaluateRisk;
+                    first evaluateRisk;
+                        if riskScore < 0.3 then autoApprove;
+                        if riskScore >= 0.3 and riskScore < 0.7 then sendToHumanReview;
+                        if riskScore >= 0.7 then rejectOrder;
+                 }
+
+This is graphically shown in Figure 11.7.
+
+Figure 11.7 – Decisions without a decide node
+
+Both patterns express: after evaluateRisk , pick exactly one branch based on the
+guards. The decide node variant is often clearer when:
+
+          You want to emphasize a single decision point in the behavior.
+          The source of the decision may change over time (but the branching node
+          stays).
+          You are aligning with more graphical-style diagrams where decision dia-
+          monds are helpful landmarks.
+          You need an else succession path.
+
+Fork
+
+A fork node represents a control point where multiple successor actions are triggered concurrently. In SysML v2, concurrency does not require a fork node; any
+action may have multiple successors, all of which may execute concurrently once
+the preceding action completes.
+
+The fork node is therefore optional: it does not change execution semantics, but it
+clarifies intent. Use it to emphasize that multiple downstream actions begin independently, often as part of a pattern that later converges at a join.
+
+Characteristics of a fork node
+          One incoming succession: control arrives from a single preceding action.
+          Two or more outgoing successions: all successors begin once the fork
+          executes.
+          No ordering among successors: each runs independently of the others.
+
+Example 1: Concurrent actions with a fork
+node
+
+      package ForkExampleWithNode {
+          private import ScalarValues::*;
+          action def PrepareCoffee {
+              action fillReservoir;
+              action heatWater;
+              action grindBeans;
+              action brew;
+              action pourCup;
+              /* Explicit fork for clarity */
+              fork fPrep;
+              /* Control flow */
+              first start then fillReservoir;
+              first fillReservoir then fPrep;
+              /* Forked actions start concurrently */
+              first fPrep then heatWater;
+              first fPrep then grindBeans;
+              /* After both complete, brewing may start */
+              first heatWater then brew;
+              first grindBeans then brew;
+              first brew then pourCup;
+          }
+          view 'ForkExampleWithNode View' : DS_Views::SymbolicViews::gv;
+      }
+
+Figure 11.8 shows the explicit fork used to start the two preparation actions
+concurrently.
+
+Figure 11.8 – Fork node
+
+As you can see in Figure 11.8, a fork is shown as a bar. This bar may be oriented
+vertically or horizontally.
+
+Here, the fPrep fork makes the concurrency explicit: heating the water and
+grinding the beans begin independently once the reservoir is filled. When both
+are done, the system proceeds to brew, then pourCup .
+
+Example 2: Concurrent actions without a
+fork node
+
+      package ForkExampleWithoutNode {
+          private import ScalarValues::*;
+          action def PrepareCoffee {
+              action fillReservoir;
+              action heatWater;
+              action grindBeans;
+              action brew;
+              action pourCup;
+
+                     /* Same semantics, no explicit fork */
+                     first start then fillReservoir;
+                     first fillReservoir then heatWater;
+                     first fillReservoir then grindBeans;
+                     first heatWater then brew;
+                     first grindBeans then brew;
+                     first brew then pourCup;
+             }
+             view 'ForkExampleWithoutNode View' : DS_Views::SymbolicViews::gv;
+      }
+
+This simple example is apparent in Figure 11.9.
+
+Figure 11.9 – Concurrent successors without a fork node
+
+Both models behave identically: once fillReservoir completes, heatWater and
+grindBeans begin concurrently. The only difference is readability: the fork node
+makes the parallel split more explicit, particularly in large or complex action
+networks.
+
+      NOTE
+                 Understanding concurrency in SysML v2
+
+                 In SysML v2, concurrency means that actions have no specified temporal
+                 order with respect to each other. Once control reaches a fork (or any ac-
+                 tion with multiple successors), each successor may start as soon as its own
+                 preconditions are met.
+
+                 Concurrency does not necessarily mean simultaneous execution; concur-
+                 rency represents independence of temporal ordering, in which simultane-
+                 ity is just one possibility among many. The actions may:
+
+                          Execute in parallel (for example, different processors, machines, or
+                          physical mechanisms)
+                          Execute sequentially in any order
+                          Overlap partially in time
+
+                 The language does not specify which happens; that is determined by the
+                 implementation or the physical nature of the system. Concurrency is ap-
+                 propriate when you do not know (or care) about the relative orders of the
+                 actions.
+
+Concurrency in physical systems
+Consider again the coffee maker example:
+
+          Once the reservoir is filled, the system can heat water and grind beans
+          independently.
+          The order does not matter: either could happen first, or they might occur at
+          the same time.
+          Only after both are complete can the system begin brewing.
+
+This illustrates that concurrency is not limited to software threads or digital computation. Physical systems, mechanical, electrical, or chemical, also exhibit concurrent processes that share a common predecessor but are otherwise decoupled
+in time.
+
+Join
+
+A join node is a control node used to synchronize multiple concurrent branches
+back into a single flow. In SysML v2, joins are optional: whenever multiple actions
+feed into the same successor, that successor will not begin until all incoming predecessors have completed. The join node, therefore, does not change behavior but
+can improve clarity, explicitly showing the modeler's intent to reunite concurrent
+paths.
+
+Where a fork splits execution into parallel paths, a join merges them, restoring a
+single thread of control.
+
+Characteristics of a join node
+          Two or more incoming successions, all of which must complete before con-
+          trol proceeds
+          One outgoing succession: once synchronized, the unified control continues
+          Optional in text notation: multiple predecessors imply an implicit join
+          Useful for clarity when complex parallel paths need to reconverge before
+          continuing
+
+Example 1: Explicit join for clarity
+
+      package JoinExampleWithNode {
+             private import ScalarValues::*;
+             action def AssembleProduct {
+                 action pickComponents;
+                     action weldFrame;
+                     action tightenBolts;
+                     action applyLabel;
+                     action performQualityCheck;
+                     action packageItem;
+                     fork fAssembly;
+                     join jReadyForInspection;
+                     /* Parallel fabrication steps */
+                     first start then pickComponents;
+                     first pickComponents then fAssembly;
+                     first fAssembly then weldFrame;
+                     first fAssembly then tightenBolts;
+                     first fAssembly then applyLabel;
+                     /* Synchronize before inspection */
+                     first weldFrame then jReadyForInspection;
+                     first tightenBolts then jReadyForInspection;
+                     first applyLabel then jReadyForInspection;
+                     first jReadyForInspection then performQualityCheck;
+                     /* Final packaging */
+                     first performQualityCheck then packageItem;
+             }
+             view 'JoinExampleWithNode View' : DS_Views::SymbolicViews::gv;
+      }
+
+Figure 11.10 shows the explicit join used to synchronize the parallel fabrication
+actions before inspection.
+
+Figure 11.10 – Join node
+
+Visually, join nodes are represented by vertical or horizontal bars and look just
+like fork nodes in diagrams. The Cameo tool puts a border around the join node to
+make it visually distinct, but that is unique to that tool. See Figure 11.10.
+
+In this example, the system executes three fabrication steps concurrently: welding, tightening, and labeling, after the components are picked. The join node
+( jReadyForInspection ) explicitly synchronizes these parallel activities so that
+the quality check only begins once all three have completed.
+
+Example 2: Implicit join (no join node)
+
+      package JoinExampleWithoutNode {
+             private import ScalarValues::*;
+             action def AssembleProduct {
+                     action pickComponents;
+                     action weldFrame;
+                     action tightenBolts;
+                     action applyLabel;
+                     action performQualityCheck;
+                     action packageItem;
+                     /* Same semantics, no explicit join */
+                     first start then pickComponents;
+                     first pickComponents then weldFrame;
+                     first pickComponents then tightenBolts;
+                     first pickComponents then applyLabel;
+                     /* All must complete before inspection */
+                     first weldFrame then performQualityCheck;
+                     first tightenBolts then performQualityCheck;
+                     first applyLabel then performQualityCheck;
+                     first performQualityCheck then packageItem;
+             }
+             view 'JoinExampleWithoutNode View' : DS_Views::SymbolicViews::gv;
+      }
+
+Figure 11.11 shows this example graphically.
+
+Figure 11.11 – Synchronization without a join node
+
+This version behaves the same way: the performQualityCheck action will not
+start until all three fabrication actions— weldFrame , tightenBolts , and apply‐
+Label —have completed. The explicit join in the previous version simply makes
+the synchronization point obvious.
+
+When to use a join node
+You do not need to include a join node when a shared successor already implies
+synchronization, but you should consider adding one when:
+
+          You are rejoining several parallel flows and want to document the synchro-
+          nization point clearly.
+          The model involves multiple parallel paths that rejoin at different levels of
+          control.
+
+In short, joins are optional but clarifying: they do not alter behavior but make
+concurrent logic more understandable, particularly when modeling real-world
+systems where parallel activities converge before the next step begins.
+
+Merge, decide, fork, and join nodes make alternative, conditional, concurrent, and
+synchronized control paths explicit. Having established how control moves
+among actions, the next question is who is responsible for performing those actions. One way to show that responsibility is with swimlanes.
+
+Swimlanes
+Swimlanes are a graphical convention for clarifying who performs what within a
+behavior. They visually partition an action diagram into regions—each representing a performer (such as a system part or actor)—and show which actions that
+performer is responsible for.
+
+Conceptually, a swimlane corresponds to a perform action statement in textual
+notation. Each action in a swimlane is implicitly performed by the element represented by that lane.
+
+Semantics
+
+According to the SysML v2 specification (§ 7.11.1), a swimlane "represents one or
+more perform actions owned by the classifier of the lane." That means every action placed within a lane is understood to be performed by that performer,
+throughout the lifetime of the action or its parent behavior.
+
+In textual form, this corresponds to:
+
+      perform action control : autopilot.navigate;
+
+In a diagram, this same relationship is shown by placing navigate inside a swimlane labeled Autopilot.
+
+Visual appearance
+
+Swimlanes appear in views as vertically or horizontally oriented areas in which
+actions are depicted.
+
+          Each swimlane is drawn as a rectangular region (horizontal or vertical) la-
+          beled with the performer's name.
+          Actions performed by that element are drawn inside the lane.
+          Arrows crossing lanes show flows or successions between performers.
+          The diagram header identifies the containing behavior (the overarching ac-
+          tion or state machine).
+
+For example, a Flight Control activity might have lanes for Pilot, Autopilot, and
+Flight Computer, each showing the actions performed by those elements and the
+interactions between them.
+
+Example flight control with swimlanes
+
+The following example shows how swimlanes organize flight-control actions by
+performer and represent the interactions between them:
+
+      package FlightControlSwimlanesExample {
+             /* Performer types */
+             part def Aircraft;
+             part def NavSuite;
+             part def FlightComputer;
+             part def ActuatorController;
+             /* System composition + swimlane performer mapping */
+             part aircraft : Aircraft {
+                 perform mainControl;
+                 part nav : NavSuite {
+                     perform mainControl.acquireIMU;
+                     perform mainControl.fuseNavigation;
+                 }
+                 part fcu : FlightComputer {
+                     perform mainControl.computeCommands;
+                 }
+                 part actuators : ActuatorController {
+                     perform mainControl.sendCommands;
+                 }
+             }
+             /* Orchestrating action (with nested actions and successions) */
+             action mainControl {
+                 action acquireIMU;
+                 action fuseNavigation;
+                 action computeCommands;
+                 action sendCommands;
+                 first start then acquireIMU;
+                 first acquireIMU then fuseNavigation;
+                 first fuseNavigation then computeCommands;
+                 first computeCommands then sendCommands;
+                 first sendCommands then done;
+             }
+
+Figure 11.12 shows the performer mappings as swimlanes in the flight-control
+example.
+
+Figure 11.12 – Swimlanes
+
+Figure 11.12 shows the aircraft performing mainControl , while its nav, fcu, and
+actuators parts perform specific nested actions within that behavior. The swimlanes visualize those underlying perform relationships; they do not introduce additional behavioral semantics.
+
+      NOTE
+                 Notes
+
+                          Swimlanes do not have standalone semantics; they are a visual
+                          shorthand for the underlying perform relationships.
+                          A performer can have multiple lanes (for example, showing differ-
+                          ent phases or roles).
+                          Swimlanes can be nested or layered, depending on model clarity
+                          needs.
+                          In textual SysML, the same information is captured through perform
+                          actions, so swimlanes are purely a diagrammatic aid, not an addi-
+                          tional modeling construct.
+
+Once responsibility for behavior has been mapped to structural participants, the
+next concern is how those participants exchange information and coordinate
+with one another. The next section examines messages and interactions.
+
+Messages and interactions
+In SysML v1, interactions were defined as a kind of behavior describing how collaborating parts exchange signals and calls. KerML defines the concept of interaction, but SysML v2 does not carry it forward as a separate construct; instead, interactions are modeled directly using actions, flows, and messages. An interaction
+therefore focuses on what happens between elements rather than within them,
+the usual subject of action and state views, capturing the logic of collaboration
+and communication.
+
+Flows and messages
+
+A flow usage is both a kind of action usage that represents the transfer of some
+payload (often an item) between two features and a kind of connection between
+those features. A message is a specialization of a flow usage. It represents a temporal occurrence of a transfer, such as a signal or data packet, from one element to
+another at a specific instant in time.
+
+You never declare a message definition because a message is already a usage. The
+simplest message declaration names the message, specifies what kind of item it
+carries, and defines its source and destination events.
+
+For example:
+
+      message setSpeedMessage of SetSpeed
+             from driver.speedInput
+             to vehicle.cruiseController.speedReqReceived;
+
+Here, setSpeedMessage is a message usage typed by the item definition
+SetSpeed ; the from and to clauses identify its source and destination events,
+respectively.
+
+Messages versus flows
+
+Both messages and flows describe transfers of payloads, but they differ in focus
+and abstraction. Table 11.8 highlights the differences between message and flow
+usages.
+
+                                                              Flow usage (streaming
+  Feature                  Message usage
+                                                              flow)
+
+                           Specifies that a discrete          Specifies how the transfer oc-
+  Purpose                  transfer occurs between            curs between two structural
+                           two events.                        features.
+
+  Temporal                 Discrete, anchored by
+                                                              Continuous or streaming.
+  focus                    source and target events
+
+                           References event occur-            References structural fea-
+  Source/target
+                           rences (from/to).                  tures (from/to).
+
+  Payload                  Optional, specified with of        Optional, specified with of.
+
+  Structure                Abstract—no fixed physical         Concrete—binds to architec-
+  binding                  realization                        ture (ports, parameters).
+
+                           Logical interaction be-            Realized physical or software
+  Typical use              tween collaborating                connection for ongoing
+                           elements                           exchange.
+
+Table 11.8 – Messages versus flows
+
+Conceptually:
+
+          A message says "data will be transferred between these moments (event
+          occurrences)."
+          A flow says "data will continuously move between these two structural ele-
+          ments (parts)."
+
+Modeling the exchange of data, energy, or material within a system requires distinguishing between continuous, structural connections and discrete, event-based
+signaling. In SysML v2, this distinction is handled by the specialized flow usages:
+streaming flows and messages. A streaming flow models a concrete, ongoing
+transfer (or flow of items) between two features, reflecting a continuous or
+streaming interaction, such as a material pipe or a sensor stream.
+
+Because a flow is a kind of binary connector, its endpoint definition explicitly
+identifies the structural features responsible for the transfer: the source output
+feature and the target input feature. This mechanism ensures the flow is tightly
+bound to the architectural elements that carry the item or value.
+
+In contrast, a message models an abstract logical interaction that specifies that
+some discrete transfer occurs. Messages are instantaneous or event-based; they
+do not specify how the payload is obtained or delivered and do not constrain the
+actual connecting structural features. Instead, message declarations define their
+endpoints using explicit event occurrence usages (temporal markers) to identify
+the precise instants when the transfer may be initiated and received. This focus
+on temporal events makes messages ideal for synchronization or commanding.
+
+Example: flows and messages
+Here is a simple example that shows both flows and messages:
+
+      package SimpleCommunicationExample {
+             private import ScalarValues::*;
+             private import ISQ::*;
+             private import SI::*;
+             comment /* --- Payload Definitions --- */
+             item def CommandSignal;
+             item def AcknowledgeSignal;
+             comment /* --- Structural Component Definitions --- */
+             part def Sensor {
+                     out attribute sensorOutput : PressureValue;
+                     event occurrence dataReady;
+             }
+             part def Controller {
+                     in attribute dataInput : PressureValue;
+                     out attribute requestedForce : ForceValue;
+                     event occurrence sendCmd;
+                     event occurrence receiveAck;
+             }
+             part def Actuator {
+                     in attribute cmdForce : ForceValue;
+                     event occurrence receiveCmd;
+                     event occurrence sendAck;
+             }
+             comment /* --- System Context: Flows and Message Sequence --- */
+             part def MonitoringSystem {
+                 part sensor : Sensor;
+                     part controller : Controller;
+                     part actuator : Actuator;
+                     comment /* -- Two Streaming Flows (Continuous Structural Transfers) -- */
+                     flow pressureFlow of PressureValue from
+                       sensor.sensorOutput to controller.dataInput;
+                     flow forceFlow of ForceValue from
+                         controller.requestedForce to actuator.cmdForce;
+                     comment /* --- Message Sequence (Discrete Temporal Transfers) --- */
+                     message cmdMsg of CommandSignal from
+                         controller.sendCmd to actuator.receiveCmd;
+                     message ackMsg of AcknowledgeSignal from
+                         actuator.sendAck to controller.receiveAck;
+                     message finalSignal of Boolean from
+                       controller.receiveAck to sensor.dataReady;
+                     comment /* --- Sequencing the Messages in an Action --- */
+                     action def CommandCycle {
+                           ref message cmdMsg;
+                           ref message ackMsg;
+                           ref message finalSignal;
+                           first start then cmdMsg;
+                           first cmdMsg then ackMsg;
+                           first ackMsg then finalSignal;
+                           first finalSignal then done;
+                     }
+                     action executeCycle : CommandCycle;
+                     comment /* Messages*/
+             }
+             view 'SimpleCommunicationExample View' : DS_Views::SymbolicViews::gv;
+      }
+
+Figure 11.13 shows the continuous flows and discrete message occurrences in the
+communication example.
+
+Figure 11.13 – Flows and messages
+
+The dots in Figure 11.13 visually represent the event occurrences.
+
+Explanation: flows versus messages
+This example illustrates the fundamental difference between flows, which connect structural features, and messages, which connect temporal events. Flows represent continuous transfers of values or items between connected features such
+as ports or attributes. Messages, in contrast, model discrete transfers at some
+point in time between send and receive event occurrences.
+
+In the MonitoringSystem , three components (Sensor, Controller, and Actuator)
+collaborate using both flows and messages:
+
+          The Sensor continuously streams pressure readings to the Controller
+          through the pressureFlow .
+          The Controller streams computed command forces to the Actuator
+          through the forceFlow .
+
+These represent ongoing physical or logical data transfers defined structurally between features ( sensorOutput → dataInput , requestedForce → cmdForce ).
+Messages, on the other hand, represent temporal communication events:
+
+          cmdMsg transfers a discrete CommandSignal from the Controller's sendCmd
+          event to the Actuator's receiveCmd event.
+          ackMsg transfers an AcknowledgeSignal back from the Actuator's sendAck
+          to the Controller's receiveAck .
+          Finally, finalSignal communicates a Boolean notification from the
+          Controller's receiveAck event to the Sensor's dataReady event.
+
+The CommandCycle action sequences these message events explicitly:
+
+      first start then cmdMsg;
+      first cmdMsg then ackMsg;
+      first ackMsg then finalSignal;
+      first finalSignal then done;
+
+This defines a temporal ordering of discrete message occurrences, unlike the continuous nature of flows, which have no inherent start or stop but are instead continuously valid structural assertions.
+
+Thus, this model makes clear:
+
+          Flows describe what continually moves between parts.
+          Messages describe when discrete events occur between behaviors.
+
+Together, flows and messages provide a unified way to represent both physical
+data exchange and logical coordination in a single system.
+
+The following model demonstrates both flows and messages in a bicycle ergometer system with three parts: the ergometer, the rider, and a display:
+
+      package BicycleErgoInteraction {
+             private import ScalarValues::*;
+             private import ISQ::*;
+             private import SI::*;
+             comment /* --- Payload --- */
+             item def GearSetting {
+                     attribute gearIndex : Integer;
+                     attribute ratio : Real;
+                     comment /* e.g., 2.35 */
+             }
+             comment /* port defs */
+             port def iRiderErgo {
+                     out attribute power : PowerValue;
+                     in attribute resistance : Real;
+             }
+             port def iErgoDisplay {
+                     in attribute power : PowerValue;
+                     in item currentGear : GearSetting;
+                     comment /* Ergo -> Display */
+             }
+             comment /* --- Structural participants --- */
+             part def Rider {
+                     in attribute riderResistance : Real;
+                     out attribute riderPower : PowerValue;
+                     connection connect riderResistance to pErgometer.resistance;
+                     connection connect riderPower to pErgometer.power;
+                     event occurrence sendGearCmd;
+                     port pErgometer : iRiderErgo;
+             }
+             part def Ergometer {
+                     out attribute providedResistance : Real;
+                     in attribute receivedPower : PowerValue;
+                     out item currentGear : GearSetting;
+                     event occurrence recGearCmd;
+                     event occurrence sendGearNotice;
+                     connection connect providedResistance to pRider.resistance;
+                     connection connect receivedPower to pRider.power;
+                     connection connect currentGear to pDisplay.currentGear;
+                     port pRider : ~iRiderErgo;
+                     port pDisplay : ~iErgoDisplay;
+             }
+             part def Display {
+                 in item currentGear : GearSetting;
+                     connection connect currentGear to pErgometer.currentGear;
+                     event occurrence updatedPower;
+                     event occurrence receiveGearNotice;
+                     port pErgometer : iErgoDisplay;
+             }
+             comment /* --- System context & connectors --- */
+             part def BicycleErgometerSystem {
+                     part rider : Rider;
+                     part ergo : Ergometer;
+                     part display : Display;
+                     comment /* flows */
+                     flow powerFlow of riderPower : PowerValue from
+                         rider.pErgometer.power to ergo.pRider.power;
+                     flow resistanceFlow of resistanceBack : Real from
+                           ergo.pRider.resistance to rider.pErgometer.resistance;
+                     flow wattFlow of displayWatts : PowerValue from
+                         ergo.pDisplay.power to display.pErgometer.power;
+                     comment /* --- Messages */
+                     message gearCmdMsg of cg : GearSetting from
+                           rider.sendGearCmd to ergo.recGearCmd;
+                     message gearNoticeMsg of GearSetting from
+                         ergo.sendGearNotice to display.receiveGearNotice;
+                     comment /* orchestration sketch */
+                     action def Session {
+                           in gearCommand;
+                           in gearNotice;
+                           first start then gearCommand;
+                           first gearCommand then gearNotice;
+                     }
+                     action session : Session {
+                           in gearCommand = gearCmdMsg;
+                           in gearNotice = gearNoticeMsg;
+                     }
+             }
+             view BicycleErgoInteractionView : DS_Views::SymbolicViews::gv;
+      }
+
+Figure 11.14 shows the resulting flows and messages in the bicycle ergometer
+model.
+
+Figure 11.14 – Bicycle ergometer flows and messages
+
+      NOTE
+                 Cameo Systems Modeler displays message usages as filled circles when
+                 they are shown using the Nested Style View > Features presentation. This
+                 is a tool-specific representation and is not part of the standard SysML v2
+                 graphical notation. In the SysML v2 standard, messages are rendered as
+                 directed relationships between participating occurrences in an
+                 Interconnection View, or as arrows between lifelines in a Sequence View.
+
+This model represents the interactions among three collaborating parts in a bicycle ergometer system: a Rider, an Ergometer, and a Display. It combines both
+flows (for continuous transfers) and messages (for discrete transfers) to illustrate
+how SysML v2 supports different communication paradigms in a single behavioral context.
+
+The Rider and Ergometer exchange continuous values through a shared port
+pair (Rider.pErgometer and Ergometer.pRider).
+
+          The rider produces a continuous power flow (riderPower) representing
+          physical effort.
+          The ergometer responds with a continuous resistance flow (resistance-
+          Back), adjusting its braking level.
+
+Similarly, the Ergometer and Display communicate through a second port pair
+(Ergometer.pDisplay and Display.pErgometer):
+
+          The ergometer streams displayWatts to the display, showing current
+          power output.
+
+In addition to continuous flows, the system includes discrete messages carrying
+GearSetting:
+
+          The Rider sends gearCmd messages to the Ergometer to command gear
+          changes.
+          The Ergometer sends gearNotice messages to the Display to notify it of the
+          current gear ratio.
+
+Unlike a flow, which represents an ongoing structural transfer between connected
+features, a message models a temporal event: the act of sending and receiving a
+discrete payload at specific points in time. The structural flows are defined at the
+system level, while Session orders the two discrete message occurrences.
+
+This example demonstrates how SysML v2 unifies structural and behavioral
+views:
+
+          Flows describe how things move continuously through ports and
+          connections.
+          Messages describe when discrete transfers occur.
+          The Session action orchestrates both, integrating real-time and event-driven
+          aspects of system behavior.
+
+Message source and target events
+
+Every message in SysML v2 implicitly represents a transfer in time: it is sent at
+some point in time and received later (no tachyons allowed!). To express these
+temporal anchor points explicitly, a message can refer to two predefined event
+features:
+
+          .sourceEvent—the moment the message is sent (the transmission event)
+          .targetEvent—the moment the message is received (the reception event)
+
+You can use these events when you need to express temporal or causal relationships involving message timing (for example, to enforce that a reply is sent only
+after a request message is received, or to synchronize the start of one behavior
+with the end of another).In many models, you need not specify these events explicitly; the message's implicit timing semantics (send and receive) are enough.
+However, when you need to relate messages to other events, actions, or constraints over time, referencing .sourceEvent and .targetEvent becomes essential.
+
+Example: Timing of request and response messages
+
+This example models a simple interaction between a Client and a Server using
+message timing:
+
+      package MessageEventsExample {
+          private import ScalarValues::*;
+             private import Time::*;
+             item def Request;
+             item def Response;
+             part def Client {
+                 event occurrence sendRequest;
+                     event occurrence receiveResponse;
+             }
+             part def Server {
+                     event occurrence receiveRequest;
+                     event occurrence sendResponse;
+             }
+             part def Network {
+                     part client : Client;
+                     part server : Server;
+                     comment /* Request and response messages */
+                     message req of Request from
+                           client.sendRequest to server.receiveRequest;
+                     message rsp of Response from
+                         server.sendResponse to client.receiveResponse;
+                     comment /* Response is sent after the request is received */
+                     assert constraint       {
+                           TimeOf(rsp.sourceEvent) > TimeOf(req.targetEvent)
+                     }
+             }
+             view 'MessageEventsExample View' : DS_Views::SymbolicViews::gv;
+      }
+
+In this model, the message endpoints are explicitly anchored to event occurrences
+owned by the participating parts:
+
+          req.sourceEvent marks when the Client sends the request.
+          req.targetEvent marks when the Server receives the request.
+          rsp.sourceEvent marks when the Server sends the response.
+          rsp.targetEvent marks when the Client receives the response.
+
+The temporal constraint therefore states that the Server sends the response only
+after it has received the request.
+
+The constraint compares the message event occurrences directly: the Server's response-send event ( rsp.sourceEvent ) must occur after the Server's request-receive event ( req.targetEvent ). This makes the request-response causality explicit without tying message timing to the lifetimes of the Client or Server parts.
+
+Sequence view
+
+SysML v2 supports a Sequence View similar to a SysML v1 sequence diagram.
+However, current modeling tools do not yet provide complete support for rendering this view. As tool support matures, this section will be expanded to include
+worked sequence-view examples.
+
+Summary
+Previous chapters focused primarily on what a system is: its structure, properties,
+and relationships. This chapter focused on what the system does. In SysML v2, actions are behavioral occurrences: they have temporal extent, may be decomposed
+into other actions, and can exchange values or items through directed parameters. An action definition describes reusable behavior, while an action usage
+places behavior in a particular context. A perform action adds an explicit statement about performance or responsibility, linking structural elements to
+behavior.
+
+SysML v2 describes behavior declaratively rather than relying on textual statement order to imply execution. Successions establish temporal ordering between
+actions, while flows describe transfer of information, material, or values between
+features; a succession flow combines transfer with ordering. This distinction is
+fundamental: sequencing answers when, while flow answers what moves where.
+Larger behaviors can be decomposed and coordinated using successions, flows,
+decision and merge nodes, fork and join nodes, and structured control actions
+such as if, while, and for.
+
+Behavior may also change the state of the system. Bindings assert relationships
+that hold, defaults provide values in the absence of a more specific value, and assignment actions explicitly update feature values during execution. Send and accept actions, flows, and messages provide complementary ways to coordinate behavior across structural boundaries. Messages add explicit source and target
+event occurrences, making it possible to reason about when communication is
+sent and received as well as what is transferred.
+
+Taken together, these mechanisms provide a scalable behavioral semantics.
+Definitions capture reusable behavior; usages place that behavior in context; perform actions make responsibility explicit; successions and structured control establish execution order; flows and messages move information among participants; and assignments capture state change. The result is a declarative model of
+behavior in which sequencing, communication, concurrency, and responsibility
+are explicit parts of the engineering model rather than consequences of textual
+ordering or diagram layout.
+
+References
+ 1.       Introduction to the SysML v2 Language Textual Notation Release 2025-10,
+          Model-Driven Solutions, Inc.
+ 2.       Introduction to the SysML v2 Language Graphical Notation (2023-03-07),
+          Sandy Friedenthal.
+ 3.       Kernel Modeling Language (KerML) v 1.0 OMG Document Number
+          formal/2025-09-01.
+ 4.       OMG Systems Modeling Language (SysML) Version 2.0, OMG Document
+          Number formal/2025-09-03.

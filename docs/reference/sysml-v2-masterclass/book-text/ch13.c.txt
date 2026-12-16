@@ -1,0 +1,2204 @@
+13
+Calculations
+Math is fun! Everybody says so!
+
+Engineering models do more than describe structure and behavior; they must
+also reason about quantities. Nearly every nontrivial system depends on numerical relationships: power budgets, fuel consumption, stress margins, control gains,
+timing parameters, sensor thresholds, geometric relationships, or any of the
+countless mathematical properties that govern engineered artifacts. SysML v2
+provides first-class constructs for expressing these quantitative relationships
+through calculations, constraints, and a rich expression language supported by
+standardized mathematical libraries.
+
+This chapter introduces the mechanisms SysML v2 provides for defining and performing calculations within a model. A calculation represents a reusable expression of computational logic, something that consumes input values, performs a set
+of operations, and produces a result through its return parameter, potentially
+along with additional out parameters. Calculations can be used anywhere a
+model needs algorithmic or analytical reasoning: in parts, actions, state machines, interactions, or higher-level analyses. While many behaviors manipulate
+objects, signals, or control flow, calculations are the model's way of manipulating
+numbers. Calculations used for mathematical functions should normally be
+pure: they derive results without producing side effects. Although SysML v2 permits calculations to contain actions, if the intent is to change the state of something rather than simply compute a result, an action is generally the more appropriate modeling construct.
+
+SysML v2's expression language supports precise specification of these numeric
+relationships through arithmetic operators, comparison operators, Boolean
+operators, unit-aware numeric types, and a wide set of built-in mathematical
+functions. This allows models to capture not only how a system behaves but also
+how that behavior depends on quantities, from a simple ratio to a multi-step algorithm that computes derived properties. These expressions can be packaged into
+calculation definitions for reuse, abstraction, and clarity.
+
+As a special kind of calculation, SysML v2 also provides constraints: declarative
+expressions that evaluate to a Boolean result ( true when the condition holds and
+false when it does not).
+
+Another aspect of calculation modeling is the treatment of units and quantity
+kinds. Primitive data types, such as Integer and Real , are provided by the
+ScalarValues library. These are otherwise unqualified values and do not carry
+quantity kinds or units. As discussed in Chapter 7, quantity kinds, such as
+LengthValue and TimeValue , are defined in the ISQ library, while units such as
+meters , kilometers , seconds , minutes , and hours are defined in the SI
+library.
+
+The goal of this chapter is to give you a working understanding of calculation definitions and usages, the expression language on which they rely, the mathematical libraries that expand their capabilities, and the role that constraints play as a
+complementary modeling mechanism. By the end, you should be able to construct
+clear, reusable, unit-safe calculations that support system behavior, analysis, and
+architectural decision-making throughout your SysML v2 models.
+
+Calculation definitions
+A calculation definition ( calc def ) specifies a reusable computation in SysML
+v2. It declares inputs and a distinguished return parameter for its result and may
+also define intermediate values and additional out parameters. Calculations are
+commonly used to define mathematical functions, in which case they should be
+pure: given the same inputs, they produce the same result without side effects.
+Although SysML v2 permits calculations to contain actions that perform steps in
+the computation, as a modeling practice, calculations are best used to derive values rather than to change system state. When state changes or other side effects
+are required, use actions instead. This makes calculations particularly useful for
+expressing derived values, analytical formulas, and reusable mathematical
+relations.
+
+What a calculation definition is
+
+A calc def defines a computational rule:
+
+          It must return one value (the distinguished return parameter)
+          It may have zero or more in put (in), out put (out), and bidirectional ( in‐
+          out parameter), but note that this one value may be a sequence
+          It may declare local attributes to store intermediate results
+          All internal statements are bindings, not assignments
+          Statements have no sequencing; the calculation is conceptually declarative
+          and instantaneous
+          The last expression in the body, which must not end in a semicolon, is the re-
+          turned value
+
+A calculation thus behaves like a mathematical function: it computes something,
+returns that value, and has no effect on anything else.
+
+Structure of a calculation definition
+The essential structure of a calculation definition is:
+
+      calc def SumOfSquares {
+          in attribute x : Real;
+          in attribute y: Real;
+          return : Real;
+          x * x + y*y
+      }
+
+The attribute keyword may be omitted when the parameter's type makes its
+k in d unambiguous. For e x ample, because Real is a KerML data type that can
+type an attribute usage, in attribute x : Real ; is equivalent to in attribute x :
+Real ;. The last line evaluates to the returned value. Note that in this case, the return value is unnamed. It can optionally be given a name in the return parameter
+declaration.
+
+   NOTE
+                  The last expression is not followed by a semicolon.
+
+Local attributes and intermediate bindings
+Calculations can declare local attributes to hold intermediate results. These
+attributes:
+
+          Are typed
+          Are initialized using binding ( = ), not assignment ( := )
+          Have no lifecycle or mutation
+          Exist only inside the calculation definition's scope
+
+Example:
+
+      private import RealFunctions::*; // for sqrt
+      calc def RMS_TwoValues {
+          in x : Real;
+          in y : Real;
+          // Intermediate values
+          attribute x2 : Real = x * x;
+          attribute y2 : Real = y * y;
+          attribute meanOfSquares : Real = (x2 + y2) / 2;
+          return : Real;
+          sqrt(meanOfSquares)
+      }
+
+Here, x2 , y2 , and meanOfSquares are all bound values; they do not change, and
+the order of evaluation is irrelevant. This declarative character leads naturally to
+the next question: how should calculations be structured so that they remain predictable and easy to reason about?
+
+Pure calculations
+
+SysML v2 permits calculations to contain actions that perform steps in a computation and does not require every calculation to be purely functional. However,
+when using calculations to represent mathematical functions, I recommend treating them as pure computations: given the same inputs, they should produce the
+same results without side effects.
+
+In practice, this means avoiding assignments that change system state, behavioral
+sequencing, loops, successions, and other constructs whose purpose is to describe
+how system state changes over time. Instead, express the calculation in terms of
+inputs, intermediate values, and a returned result. If the computation fundamentally requires ordered behavior, iteration that changes state, or other side effects,
+model that behavior with actions rather than forcing it into a calculation.
+
+This distinction provides a useful modeling discipline: use calculations to derive
+values; use actions to change things.
+
+Alternatives: using conditional expressions
+
+Although calculations forbid temporal ordering, they do permit conditional expressions. A calculation may select between alternative value expressions using
+the SysML conditional:
+
+      if <condition> ? <value1> else <value2>
+
+The way to parse this syntax is that if the value of condition is true, then the result is value1 ; otherwise, the result is value2 .
+
+Example – selecting the larger of two values:
+
+      calc def GetLargerValueConditional {
+          in val1 : Real;
+          in val2 : Real;
+          return : Real;
+          if val1 >= val2 ? val1 else val2
+      }
+
+This returns whichever input satisfies the condition. No sequencing occurs; the
+conditional is a purely declarative expression. As it turns out, the RealFunctions
+library provides a calculation that already does this, named max . The libraries
+provided for calculations are discussed later in this chapter.
+
+Parameters in detail
+
+Parameters define what information flows into and out of a calculation. They are
+generally declared at the top of the calculation definition.
+
+SysML supports four parameter directions:
+
+In parameters (most common)
+The in parameters               provide the inputs to the calculation. They are immutable,
+read-only, and dominate typical usage.
+
+      in x : Real;
+      in y : Real;
+
+Out parameters (less common)
+The out parameters allow a calculation to conceptually produce additional outputs in addition to the return value. They behave like mathematical auxiliary outputs, not variable assignments.
+
+      out discriminant : Real;
+
+While valid, most models avoid the use of out parameters to preserve functional
+clarity.
+
+Inout parameters (rare)
+Inout parameters are allowed but almost never meaningful in a pure calculation. They effectively serve as both inputs and outputs of derived values. Use sparingly, if ever.
+
+The return parameter (required)
+Every calculation must declare exactly one return parameter:
+
+      return : Real;
+
+Alternatively, it can be named:
+
+      return result : Real;
+
+The type of the return parameter is required, but the name is optional. The return
+type can be a primitive data type, such as Real , or a more specific quantity kind,
+either from the ISQ library or user-defined. Because dimensional and unit consistency are important, for all but unitless values, using the more specific quantity
+kinds is recommended.
+
+How the returned value is defined
+Whatever expression appears last in the calculation body and does not end with a
+semicolon is the value of the return parameter:
+
+      calc def Add {
+             in a : Real;
+             in b : Real;
+             return sum : Real;
+             a + b
+      }
+
+The expression a + b supplies the value bound to sum .
+
+A calculation definition declares parameters, may introduce local bound attributes, and ends with an expression that defines its returned value. The examples in this chapter treat calculations as declarative analytical building blocks for
+derived values and reusable numeric relationships. With the structure of a calculation definition established, you can now turn to how those definitions are invoked in a model.
+
+Calculation usages
+A calculation usage is how a model calls or invokes a previously defined calculation. The usage supplies actual argument values for the inputs and receives the
+result.
+
+Invoking calculations within a part or behavior
+
+A calculation usage looks similar to calling a function. In the following example,
+two forms are used. The first invokes the calculation definition and constitutes an
+implicit calc usage, while the second explicitly uses the calculation usage com‐
+puteArea :
+
+             calc def ComputeArea { //calc                definition
+                 in width : Real;
+                  in height : Real;
+                  return : Real;
+                  width * height
+             }
+             calc computeArea : ComputeArea;                // calc usage
+             action ComputeDoorArea {
+                 in w : Real;
+                  in h : Real;
+                  out area : Real;
+                  out areaX2 : Real;
+                  assign area := ComputeArea(width = w, height = h);
+                  assign areaX2 := computeArea{
+                      in width = w*2;
+                      in height = h*2;
+                      }
+                  }
+      }
+
+The first assignment statement in the ComputeDoorArea action invokes the calculation definition directly by name. This is called an implicit calculation usage: the
+model simply applies the calc def inition ComputeArea using a parenthesized
+argument list. Parameters are passed positionally by name binding, with width =
+w and height = h within parentheses.
+
+The second assignment statement uses the computeArea calc usage explicitly.
+Note the difference in syntax. In this case, rather than having parentheses around
+the parameters, they are in curly braces, and you refer to them with their direction (in). In both cases, you use bindings to specify the values being passed with
+the parameters.
+
+Passing arguments
+
+Arguments are passed directionally, using in = syntax inside the implicit usage
+of a calculation definition:
+
+      assign drag := ComputeDragForce(velocity = v, area = refArea);
+
+Argument names must match the input names declared in the calculation definition, separated by commas.
+
+To use an already declared calculation usage, use curly braces and provide the
+used parameter and its feature direction in the usage:
+
+      computeDragForce: ComputeDragForce;
+      assign drag := computeDragForce{in velocity = v; in area = refArea;}
+
+   NOTE
+                  In the case of an explicit usage, the parameters enclosed in curly braces
+                  are separated by semicolons, and the statement does not have a semi-
+                  colon after the closing curly brace.
+
+Using calculations
+
+Although calculations themselves cannot modify attributes, the result of a calculation usage can be used to update an attribute inside an action:
+
+      action UpdateKineticEnergy {
+             in mass : Real;
+             in velocity : Real;
+             assign kineticEnergy := ComputeKineticEnergy(m = mass, v = velocity);
+      }
+
+The calculation computes a new value; the action performs the assignment.
+
+Using calculations inside state machines
+Calculations are often used inside:
+
+          Entry actions
+          Do behaviors
+          Exit actions
+          Transition effects
+
+For example, inside a state transition:
+
+      item brakeCommand;
+      calc def ComputeBrakingForce { in speed : Real;}
+      state def BigState {
+              attribute currentSpeed : Real;
+                  attribute brakeForce;
+                  state Moving;
+                  state Braking;
+                  transition computeBrakeForce
+                  first Moving
+                  accept brakeCommand
+                  do action {
+                          attribute force := ComputeBrakingForce(speed = currentSpeed);
+                          assign brakeForce := force;
+                  }
+                  then Braking;
+      }
+
+Why use an explicit calculation usage?
+
+SysML v2 lets you invoke a calculation in two different ways:
+
+          Implicit usage – using the calc def inition directly as an expression
+
+      assign area := ComputeArea(width = w, height = h);
+
+          Explicit usage – declaring a named calc usage and then invoking it
+
+      calc computeArea : ComputeArea; // declare calc usage
+      assign area := computeArea{ in width = w; in height = h; };
+
+Both evaluate the same calculation, but they serve different purposes. You should
+understand why each form exists so you can choose the right one for your modeling intent.
+
+Implicit usage: concise and lightweight
+
+An implicit calc usage is useful when a calculation is needed once and does not require a named reusable usage.
+
+Benefits:
+
+          This form is concise for a one-off calculation inside an action
+          No extra model elements: You do not introduce a new named feature
+          Used like an ordinary mathematical expression
+
+Example:
+
+      assign area := ComputeArea(width = w, height = h);
+
+This produces a value and nothing more, using the calc def inition
+ComputeArea . It is throwaway: there is no persistent name for this usage, and
+nothing can reference its intermediate values.
+
+Passing values: binding, specialization, or redefinition?
+
+When using a calculation definition in SysML v2, you must supply values for its
+parameters. SysML provides three distinct mechanisms to do this (binding, specialization, and redefinition), each appropriate in different modeling situations.
+
+Although they interact, these mechanisms differ in purpose, scope, and effect:
+
+          Binding supplies an argument when a calculation is invoked. This is the most
+          common means for passing values to a calc usage's parameters.
+          Specialization tailors a parameter's type or constraints for a particular usage.
+          Redefinition replaces a parameter with a new version in that usage's context.
+
+Understanding the differences is essential for writing clear, maintainable behavioral and analytical models.
+
+Passing values by binding
+Binding is the simplest and most common way of passing values into a calculation. It applies only to that invocation, does not alter the calculation definition,
+and does not persist beyond the expression in which it appears.
+
+Here is a simple example of passing values to a calc usage with binding:
+
+      calc def ComputeArea {
+          in width : Real;
+          in height : Real;
+          return : Real;
+          width * height
+      }
+      action doIt {
+             attribute doorWidth: Real;
+             attribute doorHeight: Real;
+             attribute doorArea: Real;
+             assign doorArea := ComputeArea(width = doorWidth, height = doorHeight);
+      }
+
+When to use binding
+Binding is the appropriate choice when the calculation itself remains unchanged
+and the model only needs to supply values at invocation. Use binding when:
+
+          You are invoking the calculation normally
+          You simply want to pass values
+          No semantic change to the calculation is required
+
+Binding is analogous to passing arguments to a function call. Note that you cannot
+redefine a parameter once bound.
+
+Passing values by specialization
+Specialization tailors a parameter for a specific calculation usage. The specialized
+parameter:
+
+          Remains the same conceptual parameter
+          Inherits the original semantics
+          Becomes more constrained (for example, tighter multiplicity, more specific
+          type)
+
+This is especially useful when a general-purpose calculation is reused in a domain
+with richer typing, for example, distinguishing Real from TemperatureValue ,
+VoltageValue , and LengthValue .
+
+Here is a simple example of specializing a parameter using the specializes operator :> :
+
+      attribute doorWidth: Real;
+      attribute doorHeight: Real;
+      calc panelArea : ComputeArea {
+          :> width : LengthValue = doorWidth;
+          :> height : LengthValue = doorHeight;
+      }
+
+Here, panelArea is still based on ComputeArea , but the widths and heights it accepts must now be of type LengthValue . Note that the specialization adjusts the
+contract of the usage, constraining the parameter type to be a subtype of the original. In this case, you also added binding to show that you can still pass values in.
+
+Passing values by redefinition
+Redefinition replaces an inherited parameter with a new one in the usage context. This is a stronger modification than specialization: the parameter is not simply refined; it is redeclared.
+
+Redefinition is appropriate when:
+
+          The parameter needs a different default value
+          The result must be a different type
+          You want to restrict multiplicity (for example, 0..1 → 1 , or * → 2 )
+          The semantics of the parameter change in this context
+
+Here is an example using the redefinition operator :>> :
+
+      calc def ComputeArea {
+          in width : Real;
+          in height : Real;
+          return area : Real;
+          width * height
+      }
+      calc panelArea : ComputeArea {
+          in panelWidth :>> width = 8.0;
+          in panelHeight :>> height = 15.0;
+      }
+
+Here, adjustedArea behaves like ComputeArea , but with a different local meaning for the height parameter. Table 13.1 summarizes when to use binding, specialization, or redefinition:
+
+                                                               Alters
+  Mechanism                  Purpose               Scope       defini-      Typical use
+                                                               tion?
+
+                             Provide argu-
+                                                   One-
+                             ment values                                    Normal calcula-
+  Binding                                          time        No
+                             during invo‐                                   tion call
+                                                   call
+                             cation
+
+                             Make a param-
+                                                                            Domain adapta-
+                             eter more spe-                    No (re-
+                                                   Specific                 tion (e.g., Real
+  Specialization             cific (type,                      fines
+                                                   usage                    →
+                             multiplicity,                     only)
+                                                                            VoltageValue )
+                             constraint)
+
+                             Replace a pa-
+                                                                            Change default,
+                             rameter en-           Specific    Yes
+  Redefinition                                                              meaning, or re-
+                             tirely in this        usage       (locally)
+                                                                            turn type
+                             context
+
+Table 13.1 – Binding, specialization, and redefinition
+
+Combined example using all three
+The following is a simple example that shows all three mechanisms in a realistic
+modeling scenario.
+
+Base calculation definition
+
+      package ParameterExample {
+          private import ScalarValues::*;
+          private import ISQ::*;
+      calc def ComputePower {
+          in voltage : NumericalValue;
+          in current : NumericalValue;
+          return : NumericalValue;
+          voltage * current
+      }
+      calc electricalPower : ComputePower {
+        :> voltage : SourceVoltageValue;
+        :> current : ElectricCurrentValue;
+      }
+      calc nominalPower : ComputePower {
+          in :>> voltage : Real default := 28.0;                     // default bus voltage
+      }
+      action EvaluatePower {
+          in measuredVoltage : SourceVoltageValue;
+          in measuredCurrent : ElectricCurrentValue;
+          out p1 : Real;
+          out p2 : Real;
+          out p3 : Real;
+          // Binding for a specialized usage
+             assign p1 := electricalPower(voltage = measuredVoltage,
+                                          current = measuredCurrent);
+             // Binding overriding the redefined default
+             assign p2 := nominalPower(voltage = 30.0, current = measuredCurrent);
+             // Binding relying on the default redefined voltage
+             assign p3 := nominalPower(current = measuredCurrent);
+             }
+      }
+
+In this example, specialization creates the typed calculation electricalPower ,
+redefinition creates the defaulted calculation nominalPower , and binding supplies the invocation values for p1 , p2 , and p3 . Together, these mechanisms
+serve different purposes: specialization narrows a usage, redefinition replaces an
+inherited parameter in a specific context, and binding supplies values when the
+calculation is invoked.
+
+Expression language and operators
+The SysML v2 expression language provides the mathematical and logical foundation for calculations, constraints, guards, and many other declarative elements of
+a model. Expressions are pure (they compute values without producing side effects) and therefore behave consistently in state machines, actions, calculations,
+and constraints.
+
+Expressions may consist of:
+
+          Literals ( 3 , 4.2 , "abc" , true )
+          References to features ( mass , length , sensor.voltage )
+          Operators (arithmetic, relational, logical)
+          Function-like calls (such as max (x, y)) from imported libraries
+          Conditional expressions (if <cond> ? <expr>else <expr>)
+
+All expressions evaluate deterministically. Ordering is controlled strictly by operator precedence and parentheses, never by time or execution order. This is especially important in calculations, where statements are declarative bindings rather
+than time-sequenced instructions.
+
+The following subsections describe the operator categories and provide small, focused examples of each.
+
+Assignment and binding operators (:=, =, default binding, and default initial value)
+
+SysML distinguishes two fundamentally different equals concepts: binding and assignment.
+
+Binding (=)
+Binding expresses an equality constraint or equivalence of values. It does not
+modify anything; it simply states that two values must be equal.
+
+Typical places where = appears:
+
+          Parameter binding in behavior or calc invocations
+          Attribute default bindings
+          Constraint expressions
+
+Bound values are invariant in their binding. If you bind an attribute to a scalar
+value within a context, it will always have that value in that context.
+
+Examples
+
+      // default binding
+      attribute area : Real = width * height;
+      // bindings inside invocation
+      assign result := ComputeArea(width = w, height = h);
+      // constraining a parameter
+      binding bind calcUsage.height = nominalHeight;
+
+Assignment (:=)
+Assignment is imperative and only allowed inside actions. It updates an attribute
+or output parameter, or, in the special case, gives an attribute an initial default
+value.
+
+Examples
+
+      assign count := count + 1;
+      assign isReady := (temperature > threshold);
+      assign area := ComputeArea(width = w, height = h);
+
+Default binding (default = or default)
+A default binding provides a value that will be bound to the feature only if no
+other value is supplied during instantiation. Unlike a fixed binding ( = ), a default
+binding does not introduce an implicit binding connector at the point of declaration. Instead, it is evaluated later, when the owning instance is created, and only
+in the absence of an overriding value.
+
+Default bindings are overridable, do not impose permanent equality constraints,
+and allow instance builders to replace the default with a supplied value.
+
+Examples
+
+      attribute gain : Real default 1.0;
+      attribute threshold : Real default = 5.0;
+      attribute mode : Integer default 0;
+
+In all three examples, the value is adopted only if no other value is provided in
+the invocation of the calculation. Once adopted, though, the value remains immutable in the context of the calculation since it is a binding.
+
+If the model later instantiates a part and supplies its own value for threshold ,
+that new value replaces the default. If not, the default expression is used to create
+the (bound) value for that instance.
+
+Default binding is most often used when a natural, common, or recommended
+value exists but must remain overridable.
+
+Default initial value (default :=)
+A default initial value provides a starting value for a feature only if no explicit
+initial value is given elsewhere. It behaves similarly to the default binding case,
+except:
+
+          The value applies only at initialization time
+          The feature may vary afterward (for variable features)
+
+That is, it is not a bound feature and is therefore mutable. Unlike fixed initial values ( := ), default initial values do not generate implicit binding connectors in the
+initial snapshot; they simply supply an optional starting value.
+
+Examples
+
+      attribute temperature : Real default := 20.0;
+      attribute counter     : Integer default := 0;
+      attribute phase       : Integer default := 1;
+
+If no initialization value is provided when the part is instantiated, these defaults
+become the feature's initial values. If a value is supplied by the instantiating context, it overrides the default. Later, assignment actions in the context may modify
+this feature's value.
+
+Use default initial values when modeling:
+
+          Startup or nominal conditions
+          Reset states
+          Reasonable initial values that should still remain overridable
+
+Default initial values are ideal when initialization matters but the feature must
+not be constrained to remain equal to the value thereafter.
+
+The preceding operators determine how values are established or changed. The
+next group of operators is used to compare those values and produce Boolean
+results.
+
+Relational operators
+
+Relational operators compare two values and produce a Boolean result, as summarized in Table 13.2.
+
+  Operator            Meaning
+
+  ==                  equal to
+
+  !=                  not equal
+
+  >                   greater than
+
+  <                   less than
+
+  >=                  greater than or equal
+
+  <=                  less than or equal
+
+Table 13.2 – Relational operators
+
+Examples
+
+      assign isHot := (temp >= maxSafeTemperature);
+      assign atLimit := (pressure == threshold);
+      assign valid := (speed >= 0) and (speed <= maxSpeed);
+      constraint safePressure { pressure < burstThreshold }
+      constraint validTempRange { (temp >= minTemp) and (temp <= maxTemp) }
+      constraint equalMass { leftWing.mass == rightWing.mass }
+      constraint structuralMargin { loadFactor != 0 }
+
+Note that = is not equality; it is binding. Use == for testing equality in
+expressions.
+
+Arithmetic operators
+
+Arithmetic operators have their conventional mathematical meaning, as summarized in Table 13.3.
+
+  Operator            Meaning
+
+  +                   addition
+
+  ‑                   subtraction
+
+  *                   multiplication
+
+  /                   division
+
+  %                   modulo (remainder)
+
+  ^                   exponentiation
+
+Table 13.3 – Arithmetic operators
+
+Examples
+
+      calc def CircleArea { in r: Real; return : Real; 3.14159 * r^2 }
+      assign ratio := (mass / volume);
+      assign remainder := (count % 5);
+      assign adjusted := base + (offset * gain);
+
+Logical operators
+
+Logical operators operate on Boolean expressions. Table 13.4 summarizes the
+forms used in this chapter.
+
+  Operator            Meaning
+
+  and                 logical and (short-circuit)
+
+  or                  logical or
+
+  not                 logical negation
+
+  xor                 exclusive or
+
+  &                   inclusive and (non-short-circuit)
+
+Table 13.4 – Logical operators
+
+In SysML's expression language, or and xor both operate on Boolean expressions, but they represent fundamentally different logical ideas. The or operator
+is inclusive: the result is true if either of the operands is true or if both are true. In
+contrast, xor (exclusive-or) is true only when exactly one operand is true, and becomes false when both operands are true or both are false. Inclusive-or is appropriate when multiple conditions may simultaneously hold, while exclusive-or is
+used when only one of a pair of alternatives may be selected.
+
+Examples
+
+      // true if either or both alarms are active
+      assign stopRequired := (overTemp or overPressure);
+      // true only if exactly one condition holds
+      assign invalidState := (doorOpen xor doorLocked);
+
+The difference between the and operator and the & operator is that the former
+uses short-circuit evaluation and the latter does not. To understand short-circuit
+evaluation, consider the following expression:
+
+      assign result := a and b;
+
+The result is true only if both a and b are true. If the evaluator determines that a
+is false, it does not evaluate b because doing so cannot change the result. On the
+other hand, consider the following expression:
+
+      assign result := a & b;
+
+Here, both a and b are evaluated in all cases.
+
+Examples
+
+      assign alarm := (temp > limit) and (systemOn);
+      assign enterSafe := not doorOpen;
+      assign critical := (overTemp xor overPressure);
+      assign ready := (a & b);   // both evaluated
+
+Operator precedence and grouping
+
+SysML follows conventional operator precedence rules, going from the highest
+precedence (evaluated first) to the lowest (evaluated last):
+
+          Parentheses
+          uniary operators (unary -, unary +, not)
+          Exponentiation ( ^ )
+          Multiplicative ( * , / , % )
+          Additive ( + , ‑ )
+          Relational ( < , <= , > , >= , == , != )
+          Logical and and &
+          Logical or and xor
+
+Consider the following binding declaration:
+
+      attribute result : Real = a + b * c^2 - d / e;
+
+This expression is evaluated according to operator precedence: exponentiation
+occurs first ( c^2 ), followed by multiplication (b * c^2) and division ( d / e ), and
+only then the additive operations, left to right, so the final computation is a + (b
+* c^2) ‑ (d / e) .
+
+Because precedence can produce non-intuitive results, parentheses are strongly
+recommended for readability and clarity.
+
+The ? operator is part of SysML's conditional expression, a compact, expression-level if–then– else that returns one of two values based on a Boolean condition. It allows a calculation or assignment to choose between alternatives without
+introducing additional statements or control-flow structures.
+
+Consider the following expression:
+
+      assign choose := if (x > y) ? x else y;
+
+The evaluation works as follows:
+
+          The expression after if is evaluated first: (x > y)
+          If the condition is true , the value after the ? is returned (x)
+          If the condition is false , the value after the else is returned (y)
+
+In other words, this example selects the larger of the two values. The ? operator
+does not perform actions; it simply chooses between expressions, making it ideal
+for concise computations inside assignments, guards, or calculations.
+
+Examples
+
+      assign a := (x + y) * z;          // parentheses override precedence
+      assign b := x + (y * z);          // different grouping
+      assign safe := (pressure < pMax) and (temp < tMax);
+      assign choose := if (x > y) ? x else y;
+
+Combined example using all operator categories
+
+The following example demonstrates binding, assignment, arithmetic operators,
+relational operators, logical operators, and operator precedence all in one
+calculation:
+
+      calc def EvaluateCoolingStatus {
+          in temp : Real;
+          in humidity : Real;
+          in maxTemp : Real;
+          in maxHumidity : Real;
+          return : Boolean;
+          // Intermediate local bindings
+          attribute tempRatio : Real = temp / maxTemp;
+          attribute humidityRatio : Real = humidity / maxHumidity;
+          // Return expression:
+          // Too hot OR (hot and humid), but only if both measurements are valid
+          if (temp >= 0 and humidity >= 0) ?
+              ((tempRatio > 1.0) or ((tempRatio > 0.8) and (humidityRatio > 0.9)))
+              else false
+      }
+
+This example uses:
+
+          Bindings for intermediate expressions ( tempRatio=temp/maxTemp )
+          Relational operators ( temp>=0 , humidityRatio>0.9 )
+          Logical operators ( and , or )
+          Arithmetic ( / )
+          Parentheses to ensure correct grouping
+
+The resulting computation can be reused in analysis cases or behavioral guards.
+
+Taken together, the expression operators provide the core syntax for building calculations. For common mathematical functions beyond those operators, SysML v2
+supplies reusable numeric libraries.
+
+Numeric and mathematical libraries
+By incorporating standard mathematical functions directly into SysML v2 models,
+calculations become first-class, analyzable, and reusable model elements. This represents a major advancement over SysML v1, where modelers could not express
+these computations directly within the language. Instead, v1 required the use of
+an external action language, such as C++, Java, or Groovy, to perform even basic
+numeric operations. The behavioral model had to escape SysML to carry out its
+quantitative logic, often resulting in fragmented specifications, loss of type safety,
+and disconnects between the model and the code that implemented its
+calculations.
+
+In SysML v2, by contrast, mathematical functions live in the model itself. They can
+be referenced from multiple parts of the system, used inside constraints, invoked
+within state actions, and connected to analysis tools, all while remaining typechecked, unit-consistent, and fully integrated with the system's structural and behavioral context. The following sections introduce the most commonly used scalar
+math libraries and illustrate how they support the development of precise, expressive, and computationally meaningful system models.
+
+SysML v2 includes a set of built-in scalar mathematical libraries that provide
+essential computational capabilities for engineering models. These libraries give
+modelers access to common arithmetic utilities, transcendental functions, statistical primitives, and complex-number operations (directly inside the modeling language). Each library focuses on a different category of numeric computation and
+supports writing clear, concise, and analyzable calculations.
+
+Choosing the right numeric library
+
+One of the subtle but important aspects of working with SysML v2 calculations is
+choosing which mathematical library to import. At first, it can seem mysterious
+that the same operator (*, /, or even a function like abs() ) appears in multiple libraries. The good news is that SysML v2 resolves these overlaps cleanly through
+type-directed overload resolution. The responsibility of the modeler is primarily to import the library (or libraries) that match the kind of numbers the model
+manipulates.
+
+For most engineering models, the starting point is the ScalarValues library. This
+library re-exports the standard scalar numeric libraries (most notably
+RealFunctions and IntegerFunctions ), providing the usual arithmetic operators ( + , ‑ , * , / , ^ ) and common utilities (such as abs , max , and sqrt ). If your
+model only uses plain scalar quantities, importing ScalarValues::* is typically
+sufficient. Once that import is in scope, the Real and Integer versions of the
+standard operators are available without further qualification.
+
+When working with angles or trigonometric operations, the TrigFunctions library becomes essential. It defines functions such as sin , cos , tan , their inverses, and common angle-related utilities (pi, rad() , deg() ). These are not included in ScalarValues , so models involving geometry, robotics, flight control, or
+navigation nearly always import TrigFunctions alongside the usual scalar libraries. The trig library does not replace or override arithmetic; it simply augments the available function set.
+
+By contrast, if your model manipulates complex numbers, you will need to import
+ComplexFunctions . This library defines the usual arithmetic operators for complex values, along with complex-specific operations such as magnitude ( abs ),
+phase (arg), real/imaginary extraction, and construction utilities such as rect
+and polar . When both RealFunctions and ComplexFunctions are imported,
+the tool selects the correct version of an overloaded operator based on the type of
+the argument. Calling abs(‑3.0) chooses the Real version; calling
+abs(rect(3.0,4.0)) chooses the Complex version.
+
+Finally, sitting underneath all of these is the NumericalFunctions library. This is
+a generic numerical toolkit with abstract function definitions intended to be specialized by concrete numeric domains. Most modelers never import it directly, because RealFunctions , ComplexFunctions , ISQ unit libraries, and other numeric
+extensions specialize it automatically. NumericalFunctions is best thought of as
+the mathematical foundation upon which the more user-facing libraries are built.
+
+When functions overlap
+Because so many of these libraries define operators with the same names, it is
+natural to wonder what happens when several are in scope at once. In practice,
+the type system resolves this cleanly. For example:
+
+      attribute r : Real    = abs(-3.0);      // Uses RealFunctions.abs
+      attribute z : Complex = rect(3.0, 4.0);
+      attribute m : Real    = abs(z);         // Uses ComplexFunctions.abs
+
+There is no ambiguity because the available overloads differ in the parameter
+types they accept. If a real is passed, the real overload is used; if a complex value
+is passed, the complex overload is used. Only in pathological modeling situations
+(usually involving ill-typed expressions or multiple implicit conversions) would
+the language require you to qualify a function explicitly, such as
+RealFunctions::abs(...) . Well-typed models using the correct imports almost
+never require such qualification.
+
+What if you import nothing?
+Arithmetic is not built into SysML v2 itself; operators are plain old functions supplied by libraries. If you write:
+
+      attribute x : Real = 2.0 * 3.0;
+
+If you then fail to import any library defining the * operator for Real , then the
+model is technically ill-formed: there is no function "*" ( Real , Real ) in scope.
+Many tools will implicitly pull in ScalarValues (or offer it as an automatic suggestion), but that is a tooling convenience rather than a language guarantee. The
+language rule is simple: mathematical operators are available only through the libraries that define them.
+
+In practice, most system models begin with imports such as:
+
+      private import ScalarValues::*;
+      private import SI::*;
+      private import ISQ::*;
+
+Once these are included, arithmetic expressions work as expected.
+
+A small example bringing it together
+The following miniature model shows how several numeric libraries might be
+used together:
+
+      package LibraryChoiceExample {
+          private import ScalarValues::*;
+          private import RealFunctions::*;
+          private import ComplexFunctions::*;
+          private import TrigFunctions::*;
+          attribute x   : Real    = -3.0;
+          attribute z   : Complex = rect(3.0, 4.0);
+          attribute ang : Real    = rad(45.0);
+          // Real math
+          attribute realAbs : Real = abs(x);
+          // Complex math
+          attribute mag     : Real = abs(z);
+          // Trigonometry
+          attribute s       : UnitBoundedReal = sin(ang);
+          // UnitBoundedReal is a real number bounded by -1 and 1
+      }
+
+Even though abs() appears in both RealFunctions and ComplexFunctions , the
+correct version is chosen entirely based on the argument's type. Since both sets of
+overloads are available through imports, the modeler never needs to think about
+which library defines which function; the type system handles the distinction.
+
+RealFunctions library
+   NOTE
+                  Author's Note: I will omit standard overloaded mathematical operators
+                  from the library descriptions to simplify the discussion. Remember that
+                  the language will use the most specific available form of an operator,
+                  provided the relevant library is imported.
+
+The RealFunctions library provides the core real-number mathematical operations used in engineering calculations, including absolute value, square root,
+min / max selection, rounding, and sign determination. Table 13.5 summarizes the
+functions discussed here.
+
+                                                                   Input
+                                                                                       Return
+  Function                 Description                             parame-
+                                                                                       type
+                                                                   ters
+
+                           Returns the absolute value of x,
+  abs                      specializing                             x: Real            Real
+                            ComplexFunctions::abs .
+
+                           Returns the maximum value,               x: Real;
+  max                      specializing                            y:                  Real
+                            NumericalFunctions::max .              Real[0..1]
+
+                           Returns the minimum value,               x: Real;
+  min                      specializing                            y:                  Real
+                            NumericalFunctions::min .              Real[0..1]
+
+  sqrt                     Returns the square root of x.            x: Real            Real
+
+                           Returns the floor value (nearest
+  floor                                                             x: Real            Integer
+                           integer toward −∞) of x.
+
+                           Returns the rounded value
+  round                                                             x: Real            Integer
+                           (nearest integer) of x.
+
+                           Converts the Real number x to
+  ToString                 a String , specializing                  x: Real            String
+                            ComplexFunctions::ToString .
+
+                           Converts the Real number x to
+  ToInteger                                                         x: Real            Integer
+                           an Integer .
+
+                           Converts the Real number x to
+  ToRational                                                        x: Real            Rational
+                           a Rational .
+
+                           Converts the input string x to a
+  ToReal                                                            x: String          Real
+                            Real number.
+
+                                                                                       Complex
+                           Converts the Real number x to                               (multi-
+  ToComplex                                                         x: Real
+                           a Complex number.                                           plicity
+                                                                                       assumed)
+
+                           Returns the cumulative sum of
+                                                                    collec‐
+                           a collection of real numbers,
+  sum                                                              tion:               Real
+                           specializing
+                                                                   Real[0..*]
+                            ComplexFunctions::sum .
+
+                           Returns the cumulative product
+                                                                    collec‐
+                           of a collection of real numbers,
+  product                                                          tion:               Real
+                           specializing
+                                                                   Real[0..*]
+                            ComplexFunctions::product .
+
+Table 13.5 – RealFunctions library
+
+TrigFunctions library
+
+The TrigFunctions library provides trigonometric and inverse-trigonometric
+functions and constants operating primarily on Real values. These functions are
+useful in models involving geometry, navigation and guidance, robotics, angles,
+rotations, waveforms, and oscillatory behavior. Table 13.6 summarizes the functions discussed here.
+
+                                                     Input
+  Function              Description                                          Return type
+                                                     parameters
+
+                        Feature/attribute rep-
+  pi                    resenting the mathe-         N/A                     Real
+                        matical constant pi .
+
+                        Converts an angle
+                                                     theta_rad:
+  deg                   from radians to                                      Real
+                                                     Real
+                        degrees.
+
+                        Converts an angle
+                                                     theta_deg:
+  rad                   from degrees to                                      Real
+                                                     Real
+                        radians.
+
+                        Returns the sine of
+  sin                                                theta: Real             UnitBoundedReal
+                        the angle theta .
+
+                        Returns the cosine of
+  cos                                                theta: Real             UnitBoundedReal
+                        the angle theta .
+
+                        Returns the tangent
+  tan                                                theta: Real             Real
+                        of the angle theta .
+
+                        Returns the cotan-
+  cot                   gent of the angle            theta: Real             Real
+                        theta .
+
+                        Returns the inverse
+                                                     x:
+  arcsin                sine ( arcsin ) of in-                               Real
+                                                     UnitBoundedReal
+                        put x.
+
+                        Returns the inverse
+                                                     x:
+  arccos                cosine ( arccos ) of                                 Real
+                                                     UnitBoundedReal
+                        input x.
+
+                        Returns the inverse
+  arctan                tangent ( arctan ) of        x: Real                 Real
+                        input x.
+
+Table 13.6 – TrigFunctions library
+
+ComplexFunctions library
+
+The ComplexFunctions library provides operations on complex numbers, including magnitude, phase, conjugation, and construction of complex values. Complex
+arithmetic is particularly useful in signal processing, radar systems, electrical engineering, and control theory. Table 13.7 summarizes the functions discussed
+here; standard overloaded operators are omitted for brevity.
+
+                                                                  Input                  Return
+  Function                Description
+                                                                  parameters             type
+
+                          A feature/attribute representing
+  i                                                               N/A                     Complex
+                          the complex number i .
+
+                          Constructs a complex number
+                                                                   re: Real; im:
+  rect                    based on input re al (re) and                                   Complex
+                                                                  Real
+                          im aginary (im) components.
+
+                          Constructs a complex number
+                                                                   abs: Real;
+  polar                   from magnitude ( abs ) and                                      Complex
+                                                                  arg: Real
+                          phase angle (arg).
+
+                          Returns the real component of
+  re                                                               x: Complex             Real
+                          the comple x number x.
+
+                          Returns the imaginary compo-
+  im                                                               x: Complex             Real
+                          nent of the comple x number x.
+
+                          Returns the absolute value
+                          (magnitude) of the complex
+  abs                                                              x: Complex             Real
+                          number x, specializing
+                          NumericalFunctions::abs .
+
+  arg                     Returns the argument (phase
+  (im‐                    angle) of the comple x number            x: Complex             Real
+  plicit)                 x.
+
+                          Converts the complex number x
+  ToString                to a String , specializing               x: Complex             String
+                          BaseFunctions::ToString .
+
+                          Converts the input string x to a
+  ToComplex                                                        x: String              Complex
+                          Complex number.
+
+                          Returns the cumulative sum of a
+                          collection of complex numbers,           collection:
+  sum                                                                                     Complex
+                          specializing                            Complex[0..*]
+                          NumericalFunctions::sum .
+
+                          Returns the cumulative product
+                          of a collection of complex num-          collection:
+  product                                                                                 Complex
+                          bers, specializing                      Complex[0..*]
+                          NumericalFunctions::product .
+
+Table 13.7 – ComplexFunctions library
+
+Example using library functions
+
+To illustrate how SysML's native calculation capabilities combine with languagespecific bodies to support executable analysis, consider a simple damped spring–
+mass system. The physics of a lightly damped oscillator are compactly and naturally expressed using the mathematical functions provided by the standard scalar
+and trigonometric libraries: exponentials, square roots, and cosines. A calculation
+definition captures this relationship in a purely declarative and analyzable form,
+returning the instantaneous displacement as a function of time. A couple of things
+are provided by the programming language Groovy using a feature called textual
+representation. This feature is discussed in the next section.
+
+The following example demonstrates this combined approach:
+
+      package DampedSpringExample {
+             private import ScalarValues::*;
+             private import RealFunctions::*;
+             private import TrigFunctions::*;
+             private import SI::*;
+             comment /* Exponential function: exp(x) = e^x, implemented in Groovy */
+             calc def exp {
+                 in x : Real;
+                    return : Real;
+                    rep language "Groovy" /* Math.exp(x) */
+             }
+             comment
+              /* Underdamped spring–mass system:
+               * x(t) = A * exp(-ζ * ω0 * t) * cos(ωd * t)
+               * where ωd = ω0 * sqrt(1 - ζ^2) */
+             calc def DampedDisplacement {
+                  in t : Real;
+                  in amplitude : Real;
+                  in zeta : Real;
+                  in omega0 : Real;
+                  return : Real;
+                  attribute omegaD : Real = omega0 * sqrt(1.0 - zeta * zeta);
+                  attribute decay : Real = exp(x = -zeta * omega0 * t);
+                  amplitude * decay * cos(omegaD * t)
+             }
+             comment /* Groovy-backed printing action: delegate to println */
+             action def PrintValue {
+                  in t : Real;
+                  in displacement : Real;
+                  rep language "Groovy"
+                    /*
+                      println(String.format("t = %.3f s, x(t) = %.4f", t, displacement));
+                   */
+             }
+             comment /* Pure-SysML action: iterate over time and sample the damped response */
+             action def SimulateDampedSpring {
+                in amplitude : Real;
+                in zeta : Real;
+                in omega0 : Real;
+                in timeDurationToRun : Real default = 20.0;
+                attribute dt : Real = 0.5;
+                attribute sampleTime : Real := 0.0;
+                attribute x : Real;
+                first start;
+                then action sampleLoop while sampleTime <= timeDurationToRun {
+                    first start;
+                    then action compute assign x := DampedDisplacement(
+                         t = sampleTime,
+                         amplitude = amplitude,
+                         zeta = zeta,
+                         omega0 = omega0
+                         );
+                    then action printIt : PrintValue {
+                         in t = sampleTime;
+                         in displacement = x;
+                    }
+                    then action advance assign sampleTime := sampleTime + dt;
+                }
+             }
+
+This example demonstrates how SysML computations and imperative actions
+work together to produce a simple, time-stepped simulation. The heart of the
+model is the DampedDisplacement calculation, which expresses the closed-form
+solution for an underdamped spring–mass system using standard mathematical
+functions ( sqrt , cos ) and the locally defined exponential ( exp ). Because
+DampedDisplacement is a pure calculation, it has no side effects and returns a
+value solely determined by its inputs.
+
+The SimulateDampedSpring action provides the executable driver. It declares local attributes for the current time (t), time step (dt), and computed displacement
+(x). A SysML while‑action iterates as long as t remains less than or equal to the
+requested simulation duration. Inside the loop, three actions are sequenced:
+
+          Compute displacement:
+          The action a1 invokes the DampedDisplacement calc with the current time
+          and system parameters, storing the result in x.
+          Print the current sample:
+          The action printIt performs the Groovy-backed PrintValue action, which
+          formats and prints (t, x(t)) using println .
+          Advance simulation time:
+          The update action increments the local time attribute by the fixed time step.
+
+The sequencing expressions (first a1 then printIt , first printIt then update)
+ensure that each iteration performs its compute-print-update cycle in the intended order. With this structure, the example cleanly separates declarative
+physics (the calculation), imperative iteration (the loop), and tool-specific behavior (the Groovy printing), offering a small but realistic illustration of how SysML
+v2 blends mathematical modeling with light executable support.
+
+Using a textual representation (action
+language)
+Surprisingly, some common functions are not provided by these libraries, including log , uniform , random , Gaussian , and the hyperbolic trigonometric functions. This may be addressed in a future release of the standard; in the meantime,
+SysML v2 provides an alternative mechanism for supplying such functionality.
+
+SysML v2 supports a mechanism called a textual representation, which allows a
+modeler to embed bodies of external programming or scripting languages directly
+inside a calculation, action, assertion, or other representable element. This mechanism provides access to capabilities that lie outside the expressiveness of the
+SysML expression language, for example, random-number generation, GUI interactions, file operations, or specialized mathematical routines not included in the
+SysML standard libraries.
+
+A textual representation is written similarly to a multi-line comment, but instead
+of the comment keyword, it uses the keyword rep :
+
+      rep language "Groovy" /* ...external code... */
+
+SysML v2 specification §7.4.3 provides several important rules about this
+notation:
+
+          Notation and syntax
+                 The construct looks like a comment block ( /* ... */ ) but is preceded
+                 by replanguage "<lang>"
+                 The string literal after language identifies the external language (for ex-
+                 ample, "Groovy" , "Alf" , or "Python" if supported by the tool)
+          Ownership
+                 A textual representation is always owned by the element it represents.
+                 This means that if you place a rep body inside a calc or action, the
+                  calc/action owns that representation.
+          Optional rep keyword
+                 If the textual representation declaration has no name or short name,
+                 the rep keyword may be omitted, leaving only language "<lang>"/*
+                 ... */ as the body.
+                 This is useful for very small calculations where the representation is
+                 the entire definition.
+
+Together, these rules clarify that a textual representation is not an opaque attachment or external file; it is a first-class part of the model, with precise ownership
+and identity.
+
+Why language-specific bodies exist
+
+SysML calculations are pure, declarative, side-effect-free, and have no sequencing
+or iteration. They cannot express:
+
+          Random number generation
+          File or stream I/O
+          OS or GUI interactions
+          Algorithmic loops or recursion
+          Access to large math libraries outside the SysML standard set
+          Imperative behaviors that depend on execution order
+
+In SysML v1, modelers often had to leave SysML entirely and embed such logic in
+external code, such as C++, Java, Groovy, or ALF, simply referenced by opaque behaviors. SysML v2 achieves the same goal with textual representation: the model
+declares the parameters, types, and semantics, while the textual representation
+provides the executable realization, all within the same modeling element.
+
+This keeps the system model authoritative, type-checked, and reusable, while still
+enabling executable behaviors that may not be implemented in SysML or its provided libraries.
+
+Examples of textual representations in calculations
+
+Here are the examples adapted in fully standards-conformant form:
+
+      calc def uniformDistribution {
+             in min : Real;
+             in max : Real;
+             return : Real;
+             rep language "Groovy"
+                    /* Math.random() * (max - min) + min */
+      }
+      calc def normalDistribution {
+             in mean : Real;
+             in deviation : Real;
+             return : Real;
+             rep language "Groovy"
+                    /* new Random().nextGaussian() * deviation + mean */
+      }
+      A more interactive (tool-dependent) example:
+      calc def input {
+          in text : String;
+             return : Real;
+             rep myScript language "Groovy"
+                    /* import javax.swing.JOptionPane
+                     * try {
+                     *     Integer.parseInt(JOptionPane.showInputDialog(text))
+                     * } catch (NumberFormatException e) { }
+                     */
+      }
+
+These examples show cases where SysML cannot express the behavior natively
+(random numbers, GUI dialogs), making a textual representation appropriate.
+
+Use textual representations only when necessary, specifically when:
+
+          SysML's expression language cannot express the required computation
+          A function requires imperativeness, side effects, or library calls not available
+          in SysML
+          You need a concrete execution body for simulation or co-simulation
+          The behavior should remain a first-class model element with defined param-
+          eters and return types
+
+Avoid using them:
+
+          For any behavior that can be expressed declaratively in SysML
+          When model portability across tools is a concern
+          For large logic blocks, as SysML is not meant to contain full application
+          programs
+
+In short, SysML declarations remain normative, while textual representations
+provide implementation bodies that must still honor the model's declared parameter types and return structure. Tool support may vary, so external code is most
+effective when it remains small, focused, and consistent with the model's intent.
+This distinction provides the context for the next section, where expressions are
+bound directly to attributes.
+
+Binding expressions to attributes
+So far, calculations and expressions have mostly been treated as things you call
+from actions or other calcs. In practice, though, one of the most common and useful places for expressions and calculations to show up is in feature value specifications, especially default values and bound values on attributes of a part. This is
+where the math in your model quietly encodes design intent: this parameter is always 2× that one, or this value defaults to a derived quantity unless the user overrides it.
+
+Remember from earlier chapters:
+
+          A fixed bound value (using = ) expresses an always-true relationship: the
+          attribute is bound to the expression
+          A default bound value ( default 1.0; or default =1.0; ) supplies a value
+          that is used only if no other value is provided at instantiation time
+          A default initial value ( default :=1.0; ) sets a starting value that may
+          later change, but only if a more specific value is not supplied at construction
+
+In all of these cases, the right-hand side is just an expression in the SysML v2 expression language. That expression can:
+
+          Refer to other attributes of the same part (for example, width * height )
+          Call a calculation
+          Use functions from imported libraries (for example, cos , sin , and sqrt )
+
+This allows you to centralize your formulas in a small number of calcs while still
+wiring those formulas into the default behavior of your parts.
+
+Example: binding, calculation output, and default
+values
+
+Default and bound values are one of the most common places where SysML calculations and expressions naturally show up in executable models. Instead of hardcoding numbers, a part can derive its internal attribute values from mathematical
+expressions, library functions, or reusable calculation definitions. This lets the
+structural model itself encode relationships such as this parameter is always computed from the inputs or this attribute defaults to a derived value unless overridden.
+The following example illustrates several ways to do this: direct expression binding, using calculation definitions, using default bound values, using default initial
+values, and even declaring explicit calculation usages inside a part so that derived
+relationships can be reused or specialized.
+
+      package DefaultBindingExample {
+             private import ScalarValues::*;
+             private import RealFunctions::*;
+             private import TrigFunctions::*;
+             comment /* Calculation definition: compute a simple weighted combination */
+             calc def WeightedCombination {
+                    in a : Real;
+                    in b : Real;
+                    return : Real;
+                    2.0 * a + 3.0 * b
+             }
+             comment /* Calculation definition used to compute an adaptive bias value */
+             calc def ComputeBias {
+                    in a : Real;
+                    in b : Real;
+                    return : Real;
+                    sin(a) + cos(b) / 2.0
+             }
+             part signalCombiner {
+                    in attribute x : Real default 2;
+                    attribute y : Real = 3;
+                    attribute z : Real = 2.0 * sin(x) ^ 2 + 3.0 * cos(y);
+                    attribute combined : Real = WeightedCombination(a = x, b = y);
+                    attribute gain : Real default 1.0 + abs(x - y);
+                    attribute bias : Real default := ComputeBias(a = x, b = y);
+             }
+      }
+
+Example description
+
+This signalCombiner part demonstrates several distinct kinds of value specifications working together:
+
+1. Direct inputs and bound expressions
+
+The attribute x is an input to the part and has a default bound value ( default 2 ),
+meaning that if no caller provides a value, it defaults to 2 but ma y be overridden.
+The attribute y is given a fi x ed bound value ( = 3 ), meaning it is always 3 in this
+definition; the binding holds at all times.
+
+The attribute z shows a pure mathematical e x pression, bound directl y to a
+function of x and y using standard trigonometric operators:
+
+      attribute z : Real = 2.0 * sin(x)^2 + 3.0 * cos(y);
+
+Because the value is bound with =, z is always equal to that expression and is
+invariant.
+
+2. Binding to calculation results
+
+The attribute combined is bound to the output of the WeightedCombination
+calculation:
+
+      attribute combined : Real = WeightedCombination(a = x, b = y);
+
+This shows how a part can use its own attributes as arguments to a reusable calculation to compute a derived quantity.
+
+3. Computed default values
+
+The gain attribute uses a computed default bound value:
+
+      attribute gain : Real default 1.0 + abs(x - y);
+
+This means gain is derived by default from the relationship shown, but a user
+may override it when instantiating signalCombiner . No binding connector is created in the part definition unless the default is actually used.
+
+4. Computed default initial values
+
+The bias attribute uses a default initial value:
+
+      attribute bias : Real default := ComputeBias(a = x, b = y);
+
+The default expression seeds the attribute's initial value when an instance is created, but, because it is an initial value, not a bound one, it may change later during execution.
+
+Evaluation in Cameo
+
+Cameo 2026x Refresh1 now provides limited SysML v2 simulation through Magic
+Model Analyst. This means that while behavioral execution support is limited, calculations may be evaluated. The preceding example may be evaluated using the
+Evaluate option either at the top menu just above the diagram or in the rightclick menu. Figure 13.1 shows the signalCombiner part and its attributes preevaluation and the right-click menu with the Evaluate option highlighted.
+
+Figure 13.1 – Calculation example
+
+After the evaluation option is selected, the same view looks like Figure 13.2:
+
+Figure 13.2 – Evaluation of the example
+
+Cameo evaluates both the simple expressions and those that call user-defined and
+library-provided calculations. To remove the evaluated values from the view, click
+Evaluation and select Clear Values. Figure 13.3 shows the Clear Values option in
+the Evaluation menu.
+
+Figure 13.3 – Clear values option
+
+Constraints
+Constraints in SysML v2 provide a declarative way to express conditions that
+must, may, or are expected to hold within a model. Conceptually, a constraint behaves like a calculation that always returns a Boolean value. If the condition is
+satisfied, the constraint evaluates to true; if the condition is violated, it evaluates
+to false.
+
+Unlike general calculations, constraints do not need an explicit return parameter
+since a constraint's return value is always Boolean, and the final expression is interpreted as such. Internal expressions may use any part of the SysML expression
+language, including arithmetic, relations, logical operators, and calls to user-defined or library calculations.
+
+Because constraints integrate tightly with model semantics, they can:
+
+          Define invariants on parts or attributes
+          Articulate assumptions about the environment
+          Express conditions that must always hold
+          Encode domain rules from system requirements
+          Support analysis and verification tools by being machine-checkable
+
+SysML v2 provides several specialized constraint forms (generic, assume, assert,
+and require), each intended for specific modeling purposes.
+
+A constraint behaves like a calculation with the following restrictions:
+
+          It always returns a Boolean value
+          The return value is the final expression, without a semicolon
+          Constraints cannot have side effects
+          They may contain local attribute declarations to simplify or structure
+          expressions
+          They may have in parameters that supply values for evaluation
+
+Example:
+
+      constraint IsWithinRange {
+             in x : Real;
+             x >= 0 and x <= 10
+      }
+
+This constraint evaluates to true whenever x is between 0 and 10 , inclusive.
+
+Implies
+
+The keyword implies is the conditional implication operator in SysML v2,
+used to express logical dependencies within Boolean expressions, most often inside constraint bodies. Semantically, implies corresponds to the conditional implication function ( ControlFunctions::'implies' ) in the Kernel Function
+Library and is implemented as a Conditional Binary Operator Expression. This
+means it always has exactly two operands (traditionally written as P implies Q),
+and the operator evaluates the right-hand operand only when the left-hand operand evaluates to true. The purpose of this structure is to model conditional truths:
+situations where one statement being true obligates another statement to also
+be true. If the first operand is false, the implication is satisfied regardless of the
+second operand, following standard logical implication semantics.
+
+The practical value of implies becomes clear in constraints that express conditional requirements. Because the right-hand expression is evaluated only when
+the left-hand expression is true, the operator avoids unnecessary or invalid evaluations, which is particularly important when the right-hand side may depend on
+conditions that are undefined or irrelevant unless the left-hand side holds. This
+makes implies especially useful when a constraint applies only under certain
+circumstances but must be upheld when those circumstances arise.
+
+It is useful to contrast implies with the if operator, which is also a conditional
+construct but behaves very differently. While implies is binary (concerned only
+with enforcing that if P is true, then Q must also be true), the if operator is a
+ternary conditional expression that selects between two alternative values or
+expressions. An if contains a test, a then branch, and an else branch. Only one of
+the branches is evaluated, depending on the result of the test condition. Whereas
+if is used to produce a result based on a Boolean test, implies is used to enforce a
+logical dependency within a truth-valued expression. In other words, if chooses;
+implies obligates.
+
+A short example illustrates the idiom clearly. Consider a constraint stating that if a
+vehicle's parking brake is engaged, then the vehicle must not be moving:
+
+      constraint def ParkingBrakeSafety {
+             in attribute isEngaged              : Boolean;
+             in attribute currentSpeed : ISQ::SpeedValue;
+             assert constraint {
+                    isEngaged implies currentSpeed == 0[km/h]
+             }
+      }
+
+Generic constraints
+
+A generic constraint is the simplest form. It expresses a Boolean condition that
+may be satisfied or violated. Declaring the constraint does not require the condition to hold; use an assert constraint to impose that requirement. Generic constraints may appear inside:
+
+          Part definitions
+          Attributes
+          Behaviors
+          Ports
+          Blocks representing domain rules
+
+Example:
+
+      constraint NonNegativeMass {
+             in mass : Real;
+             mass >= 0
+      }
+
+A generic constraint specifies a Boolean-valued condition that can be used in
+other parts of the model. When the constraint is used with specific input values,
+its expression can be evaluated to determine whether the constraint is satisfied or
+violated.
+
+Assume constraints
+
+Assume constraints are a special category of constraint that may be declared
+only inside a requirement. Their purpose is to define the preconditions under which
+the requirement applies. They do not describe behavior the system must satisfy.
+They do not specify conditions that must always be true. Instead, they constrain
+the context in which the requirement should be checked.
+
+The simplest way to understand an assume constraint is:
+
+An assume constraint specifies when a requirement is applicable. If the assumption holds, the requirement must hold. If the assumption does not hold, the requirement does not apply.
+
+Formally, this aligns with the semantics of implication:
+
+      if (assumptions) ⇒ (required constraints must be true)
+
+If the assumed constraint evaluates to false, the requirement is not violated; instead, it is considered not applicable under those conditions. This is what distinguishes assumed constraints from invariants or assert constraints:
+
+          An asserted constraint must always be true for the lifetime of the element to
+          which it applies; it is an invariant.
+          An assumed constraint contributes to the antecedent of the requirement's
+          logical implication. It does not, by itself, define when an evaluator runs or
+          continuously monitor a condition. It is a precondition.
+
+Assume constraints therefore define an applicability envelope, such as environmental conditions, operating modes, or usage scenarios. They can reference external actors, environmental features, or parameters provided to the requirement.
+
+Because their role is fundamentally about scoping when a requirement must be
+satisfied, assume constraints may only appear inside a requirement definition or requirement usage. They cannot be used in parts, actions, state machines, or general
+constraint contexts.
+
+Example: Requirement with an assume
+constraint
+
+      package ConstraintsPkg {
+             private import ScalarValues::*;
+             private import SI::*;
+             requirement batteryThermalPerformance {
+                 in ambientTemp : TemperatureValue;
+                    in dischargeRate : Real;                 // fraction of max current
+                    in capacity : Real;                      // amp-hours
+                    in nominalCapacity : Real;
+                    assume constraint ambientInRange {
+                           ambientTemp >= -10 ['°C'] and ambientTemp <= 40 ['°C']
+                    }
+                    require constraint capacityPreserved {
+                           dischargeRate <= 0.5 and capacity >= 0.80 * nominalCapacity
+                    }
+             }
+      }
+
+This requirement specifies that a battery must retain at least 80% of its nominal
+capacity when discharged at or below 0.5C, but only under the assumed ambient
+temperature range.
+
+          If the ambient temperature is within –10°C to +40°C, then the require con-
+          straint must hold
+          If the ambient temperature is outside that range, the requirement is not ap-
+          plicable and therefore cannot be violated
+
+This is typical of engineering requirements, which are meaningful only under certain environmental or operational conditions.
+
+Require constraints
+
+A require constraint expresses the actual formal content of a requirement, that
+is, the condition the system must satisfy whenever the requirement is applicable.
+Whereas assume constraints define the context in which a requirement applies,
+a require constraint defines the obligation imposed on the subject. In SysML v2,
+this obligation is written using the calculation/constraint expression language,
+giving requirements a precise, analyzable, and executable form.
+
+In other words:
+
+A require constraint is the requirement, expressed formally.
+
+It must evaluate to true whenever its requirement's assumed constraints (if any)
+are satisfied.
+
+Thus, require constraints serve as the enforceable rules, limits, or guarantees that
+the system under design must meet. They may express physical bounds, safety
+limits, performance thresholds, functional guarantees, or logical relationships
+among system parameters. Require constraints appear only inside requirement
+definitions or requirement usages, and each requirement may contain one or
+more of them.
+
+By providing a formal Boolean expression that must hold, require constraints
+make the requirement precise, verifiable, and executable, supporting early validation, automated analysis, and unambiguous communication between system
+stakeholders.
+
+             requirement ChargeRateSafety {
+                    in cellTemp : TemperatureValue;
+                    in chargeCurrent : Real;      // amps
+                    in ratedCapacity : Real;                  // amp-hours
+                    assume constraint tempSafe {
+                           cellTemp >= 0 ['°C'] and cellTemp <= 45 ['°C']
+                    }
+                    require constraint chargeRateLimited {
+                           chargeCurrent <= 0.20 * ratedCapacity
+                    }
+             }
+
+This example distinguishes the conditions under which the requirement applies
+from the constraint that must be satisfied.
+
+What this require constraint says
+The two constraints in this example serve different purposes:
+
+          The assumed constraint establishes the conditions under which this require-
+          ment is supposed to apply: normal-temperature charging.
+          The require constraint states the formal requirement:
+          If the temperature is within the safe range, the battery must not be charged
+          at a rate exceeding 0.20C.
+
+This is typical in battery systems engineering: charge-rate limits apply only when
+temperature is normal. If the assumed constraints are not true (such as charging
+below 0°C), the responsibility of this requirement does not apply; another requirement (such as No Charging Below Freezing) would govern.
+
+Assert constraints
+An assert constraint expresses a condition that must always hold. When it applies to an occurrence, the condition is asserted to hold throughout that
+occurrence's lifetime. The constraint may be evaluated at particular points in time
+to determine whether the condition holds at those points; it is not necessarily continuously evaluated. An assert constraint therefore represents an invariant, a condition that must not be violated in a logically consistent model.
+
+Assert constraints are fundamentally different from assume constraints (which
+set applicability conditions on requirements) and require constraints (which express what must be true when a requirement applies). An assert constraint instead declares directly that its condition must hold at all times.
+
+Assert constraints are useful for expressing conditions that must hold continuously, such as physical laws, design invariants, and safety properties. Evaluating
+such a constraint at a particular point in time determines whether the asserted
+condition holds at that point.
+
+An assert constraint:
+
+          Must evaluate to true at all times
+          Represents a modeling invariant, not a conditional rule
+          Makes the model inconsistent if it evaluates to false at any time
+          May appear:
+                 Inside a part definition
+                 Within an item definition
+                 Inside a requirement (to assert properties about the requirement's
+                 subject)
+
+This makes assert constraints the correct tool for expressing must-always-be-true
+system properties: conservation rules, geometric invariants, monotonic conditions, or safety limits that must never be exceeded.
+
+Example
+A UAV battery must never exceed its certified maximum temperature:
+
+      package AssertOnPart {
+          private import ScalarValues::*;
+          private import SI::*;
+          part def UAVBattery {
+              attribute temp : TemperatureValue;
+              attribute maxTemp : TemperatureValue = 60 ['°C'];
+              assert constraint temperatureAlwaysSafe {
+                  temp <= maxTemp
+              }
+          }
+      }
+
+Interpretation: At any moment in time, in any state, and under any conditions, the
+battery's temperature must remain below its certified maximum. If temp ever exceeds maxTemp , the model violates the invariant. Table 13.8 summarizes the four
+constraint forms, their purposes, and where they are allowed.
+
+  Constraint
+                          Purpose                      Allowed in              Example
+  type
+
+                                                       parts, attributes,
+                          General Boolean con-
+Generic                                                behaviors, ports,       x > 0
+                          dition or invariant
+                                                       blocks
+
+                          Assumptions about
+                                                       requirements            ambientTemp
+Assume                    the environment for
+                                                       only                    >= 0 ['°C']
+                          analysis
+
+                          Conditions guaran-
+                          teed by the model            parts, states, ac-      speed <=
+Assert
+                          during correct               tions, behaviors        limit
+                          execution
+
+                          Formal requirement           requirements            responseTime
+Require
+                          conditions                   only                    <= 50 [ms]
+
+Table 13.8 – Constraint types
+
+With these distinctions in view, the following example brings the four constraint
+types together in a single component.
+
+Complete example: a simple electrical component
+
+The following is a compact example illustrating all four kinds of constraints working together:
+
+      package ConstraintExamplePkg {
+          private import ScalarValues::*;
+          private import ISQ::*;
+          private import SI::*;
+          part def Resistor {
+              in attribute resistance : ResistanceValue;
+              in attribute current : ElectricCurrentValue;
+              attribute voltage : SourceVoltageValue = resistance * current;
+              attribute power : PowerValue = voltage * current;
+              constraint OhmsLawOK { voltage == resistance * current }
+              assert constraint withinPowerRating { power <= 0.25 [W] }
+          }
+          requirement def VoltageLimit {
+              in voltage : SourceVoltageValue;
+              in temperature : TemperatureValue;
+              assume constraint applicableTemperature {
+                  temperature >= 0 ['°C'] and temperature <= 60 ['°C']
+              }
+              require constraint voltageWithinLimit { voltage <= 12 [V] }
+          }
+          part example {
+              part resistor : Resistor;
+              attribute ambientTemp : TemperatureValue;
+              requirement voltageLimitReq : VoltageLimit {
+                  in voltage = resistor.voltage;
+                  in temperature = ambientTemp;
+              }
+              assert constraint ambientSafe { ambientTemp < 60 ['°C'] }
+          }
+      }
+
+This illustrates:
+
+          A generic constraint ( OhmsLawOK ) ensuring Ohm's law consistency
+          An assert constraint ensuring the resistor does not overheat
+          An assume constraint specifying requirement applicability
+          A require constraint expressing a requirement on maximum voltage
+
+The constraint forms described earlier define when Boolean conditions apply and
+what they mean. The next concern is whether the numerical expressions inside
+those conditions are dimensionally meaningful and use compatible units.
+
+Units and dimensional consistency
+Modelers who come to SysML v2 from traditional programming languages are often surprised by how explicitly the language represents and checks physical
+quantities. Unlike general-purpose languages, where you can accidentally add a
+temperature to a distance or combine values expressed in different units with no
+knowledge of their physical meaning, SysML v2 provides quantity kinds, dimensions, and measurement references that allow such inconsistencies to be detected.
+And for good reason: dimensional and unit errors are not just mathematical
+niceties; they can lead to subtle, costly, and sometimes catastrophic system
+failures.
+
+A quantity kind (such as Length, Time, Temperature, or Mass) defines the dimension of a value. Units, such as meters, feet, seconds, and kelvins, are measurement references of these quantity kinds. In principle, SysML v2's quantity and
+unit system is designed to support dimensional reasoning and help prevent nonsensical expressions.
+
+   NOTE
+                   Author's Note: I use the term syntactically ill-formed somewhat more
+                   broadl y than simply meaning that an e x pression cannot be parsed. For
+                   example, if x: LengthValue and y: SpeedValue , I consider the expression
+                   x ‑ y syntactically ill-formed because the operands are dimensionally
+                   incompatible. The expression may be grammatically parseable, but it does
+                   not constitute a well-formed statement in the language. I distinguish this
+                   from a semantic problem, in which an expression is well-formed but does
+                   not appropriately represent the intended system or engineering meaning.
+
+However, current tools may not enforce dimensional correctness in every case. It
+may still be possible, for example, to write an expression that combines incompatible quantities. In addition, quantities with compatible dimensions but different
+units (such as miles and kilometers) should be explicitly converted to a common
+measurement reference using the ConvertQuantity() function before they are
+combined, because tools are not required to perform that conversion automatically. The type system and quantity libraries provide the semantic structure for
+dimensional reasoning, but modeler vigilance and tool validation remain important: expressions must still be checked for physical meaning and unit consistency.
+
+When dimensions do not match
+
+Some errors are obvious. Adding temperature and distance is nonsensical in the
+physical world, and a dimension-aware validator can identify such an expression
+as incompatible:
+
+      calc def dimensionalIssue {
+          return : TemperatureValue;
+          attribute x : TemperatureValue = 10;
+          attribute y : LengthValue = 20;
+          x + y   // Dimensionally incompatible: Temperature + Length
+      }
+
+Under SysML v2 quantity semantics, this expression is dimensionally invalid. A
+particular tool may or may not diagnose the error during validation or evaluation, but the absence of a diagnostic does not make the expression valid.
+
+Although this calculation returns a TemperatureValue , the expression being returned is not physically meaningful. This is precisely the kind of category error
+that dimensional types are designed to prevent.
+
+Note that this example is obvious only because the declarations of the quantity
+kinds are co-located. In a more complex model, such errors may be difficult indeed to identify. This is especially true if the quantities use simple Real types
+rather than the more specific (and therefore recommended!) quantity kinds.
+Often, modelers use Real for physical quantities when a quantity kind that captures the dimensionality would be more appropriate, which is almost always the
+better choice for a dimensioned engineering value.
+
+Here is an example that is just as wrong but harder to identify. In this case, it uses
+implicit dimensionality (the attributes are meant to have dimensions and units),
+but they are not stated, so it is easy to state nonsense.
+
+      package ImplicitThermalExample {
+          private import ScalarValues::*;
+          part def AvionicsCoolingModel {
+              attribute internalTemp : Real = 45.0;
+              attribute ambientTemp : Real = 25.0;
+              attribute heatCapacity : Real = 120.0;
+              attribute coolingPower : Real = 15.0;
+              attribute estimatedDrop : Real =
+                  (coolingPower / heatCapacity) - ambientTemp;
+          }
+      }
+
+Why this example is convincingly wrong
+yet sneaky
+This all looks reasonable, right?
+
+          Variable names: internalTemp , ambientTemp , coolingPower (totally
+          reasonable)
+          Structure resembles standard thermal modeling formulas
+          Expression looks like a proportional control law or differential equation
+          term
+          No obviously mismatched units if you are only eyeballing names
+
+However, because the dimensionality is implicit rather than explicit through the
+use of quantity kinds, the dimensionality is actually incorrect. Let's consider the
+intended dimensionality:
+
+                    // Intended meanings (but typed as Real):
+                    // internalTemp      → temperature in °C
+                    // ambientTemp       → temperature in °C
+                    // heatCapacity      → thermal mass (J/°C)
+                    // coolingPower      → cooling rate (W = J/s)
+                    // Attempt to estimate "temperature drop per second":
+                    // ΔT = coolingPower / heatCapacity
+                    // Looks correct… but then modeler "corrects" for ambientTemp
+                    // by subtracting it — WRONG dimensionally but totally legal as Real.
+                    coolingPower / heatCapacity → °C per second (a rate)
+                    Subtracting ambientTemp (°C) produces (°C/s) – (°C) ⇒ nonsense
+
+Nothing in SysML v2 can identify this error because:
+
+          All are typed as Real
+          There is no unit checking
+          There is no quantity-kind structure
+          The modeler intended the expressions to be meaningful
+
+This example illustrates one of the most dangerous modeling traps: implicit dimensionality expressed through naming alone. Nothing in SysML v2 prevents a
+modeler from typing physically meaningful quantities such as temperature, heat
+capacity, and cooling power as plain Real values. The resulting expressions may
+look entirely reasonable; indeed, the thermal formula shown earlier resembles a
+valid heat-transfer relationship. Yet the model silently mixes a temperature rate
+(°C/s) with a temperature (°C), producing a dimensionally meaningless result that
+the type system cannot detect. This is precisely the sort of subtle, engineering-specific semantic error that quantity kinds are designed to address. Relying solely on
+
+informal naming conventions invites these errors to propagate unnoticed through
+larger analyses.
+
+Here is the same example but using appropriate quantity kinds from the ISQ library. Note that the issue is much easier to see and, at least in principle, can be
+automatically identified with appropriate tooling.
+
+     package ExplicitDimensionExample {
+            private import ScalarValues::*;
+            private import SI::*;
+            private import ISQ::*;
+            private import Quantities::*;
+            private import MeasurementReferences::*;
+
+            attribute def TemperatureRateUnit :> DerivedUnit {
+                 private attribute temperatureFactor : QuantityPowerFactor {
+                     :>> quantity = ISQBase::isq.'Θ';
+                      :>> exponent = 1;
+                 }
+
+                 private attribute timeFactor : QuantityPowerFactor {
+                     :>> quantity = ISQBase::isq.T;
+                      :>> exponent = -1;
+                 }
+
+                 attribute :>> quantityDimension {
+                      :>> quantityPowerFactors =
+                             (temperatureFactor, timeFactor);
+                 }
+            }
+
+            attribute def TemperatureRateValue :> ScalarQuantityValue {
+                 attribute :>> num : Real;
+                 attribute :>> mRef : TemperatureRateUnit;
+            }
+
+            part def AvionicsCoolingModel {
+                 /* Explicit quantity kinds instead of bare Real */
+                 attribute internalTemp : TemperatureValue = 45.0 ['°C'];
+                 attribute ambientTemp : TemperatureValue = 25.0 ['°C'];
+                 attribute heatCapacity : HeatCapacityValue; // e.g., J/K
+                 attribute coolingPower : PowerValue;       // e.g., W = J/s
+
+                 // Intentionally invalid:
+                 // temperature per time minus temperature
+                 attribute estimatedDrop : TemperatureRateValue =
+                     coolingPower / heatCapacity - ambientTemp;
+            }
+     }
+
+With everything typed as Real , this looked innocuous. With explicit quantity
+kinds ( TemperatureValue , PowerValue , HeatCapacityValue ,
+TemperatureRateValue ), the mistake is now obvious:
+
+         coolingPower / heatCapacity → something like °C/s (a temperature rate)
+         ambientTemp → °C (a temperature)
+         You cannot subtract a temperature from a temperature rate in any physi-
+         cally meaningful way
+
+This is exactly the kind of problem that implicit dimensionality hides and explicit
+quantity kinds expose.
+
+When units do not match (and you do not notice)
+
+More subtle, and therefore more insidious, are the cases where the dimensions
+match but the units differ. For example, both miles and kilometers represent
+Length, yet adding them directly is incorrect unless they are converted into a common unit:
+
+     calc def unitsIssue {
+            return : LengthValue;
+            attribute x : LengthValue = 10 [mi];
+            attribute y : LengthValue = 20 [km];
+            x + y     // Length + Length allowed... but unit interpretation is wrong!
+     }
+
+In this example, x + y is type-compatible because both operands are of type
+LengthValue . However, x and y use different measurement references, and
+SysML v2 does not require a tool to normalize compatible units automatically before performing the addition. A particular tool may do so, but a portable model
+should not depend on that behavior. To ensure a correct result, explicitly convert
+one operand to a common unit using ConvertQuantity() before adding them.
+
+SysML v2 helps prevent such errors through its quantity-based type system, but it
+cannot infer your unit conversion intent. You must either convert values manually or use helper functions provided by the QuantityCalculations library.
+
+Converting units correctly
+
+The QuantityCalculations library provides the ConvertQuantity() function,
+which converts values to a specified unit of the same quantity kind. This resolves
+inconsistencies cleanly:
+
+     calc def resolvedUnits {
+            return : LengthValue;
+            attribute x : LengthValue = 10 [mi];
+            attribute y : LengthValue = 20 [km];
+            x + ConvertQuantity(y, mi)   // Correct: kilometers converted to miles
+     }
+
+This is the correct pattern whenever values arrive from mixed sources (sensor
+readings, imported datasets, legacy system interfaces, or engineering parameters), each of which may use different unit systems.
+
+     NOTE
+                The $327 million Mars Climate Orbiter that forgot to convert units
+
+                Few historical examples better illustrate the importance of unit consis-
+                tency than NASA's Mars Climate Orbiter. Launched in 1998, the spacecraft
+                disintegrated in the Martian atmosphere because of a simple but devastat-
+                ing unit mismatch.
+
+                The navigation software team expected thruster impulse values in new-
+                ton-seconds (SI).
+
+                The contractor team supplying data delivered it in pound-seconds
+                (USCU).
+
+                No unit conversion was performed.
+
+                As a result, the spacecraft's trajectory calculations were consistently off by
+                a factor of 4.45. The probe descended far too low into Mars' atmosphere
+                and was destroyed. NASA's official mission failure report summarized the
+                cause succinctly:
+
+                "The root cause of the loss of the spacecraft was the failure to use metric
+                units in the coding of a ground software file used in trajectory modeling."
+                [5]
+
+                The incident remains a sobering reminder: unit consistency is not merely
+                a matter of elegance; it is essential for system correctness and mission
+                success.
+
+Drilling deeper into measurement reference
+
+When you use quantity kinds from the ISQ library for num eric values, the model
+represents more than the numeric value alone. Quantity kinds such as
+LengthValue and MassValue specialize ScalarQuantityValue from the
+Quantities library. Relevant here are the numeric value and its measurement reference, which carries the unit information associated with that value.
+
+Most of the time, you do not need to explicitly reference the num and mRef attributes of a value typed by a quantity kind, but they are there nonetheless. Their
+presence means that the tooling can, in principle, perform unit-consistency
+checking.
+
+The type and quantity libraries provide the information needed for tools to check
+dimensional relationships and perform unit conversions where supported:
+
+         Dimensional mismatches can be detected and rejected
+         Incompatible unit operations can produce warnings or errors
+         Unit conversions can be done manually, but you do not have to; the function
+         QuantityCalculations::ConvertQuantity() can do it for you
+
+Explicit quantity kinds make dimensional inconsistencies visible to the model
+rather than leaving them implicit in names or documentation.
+
+Dimensional and unit consistency helps expose category and conversion errors
+that might otherwise remain hidden when physical quantities are represented as
+unqualified numeric values.
+
+The practical lesson is to let the model carry dimensional meaning explicitly: do
+not mix incompatible quantity kinds, convert units before combining values, use
+QuantityCalculations::ConvertQuantity() to standardize conversions where
+appropriate, and treat type-system warnings as safeguards against invalid
+models.
+
+Summary
+Calculations are SysML v2's way of expressing numerical and analytical relationships directly in the model. Engineering systems rarely depend only on structure
+and control logic; they also depend on quantitative relationships: power, timing,
+geometry, thermodynamics, margins, and more. Calculations make these relationships first-class model elements instead of comments on a diagram or hidden formulas in a spreadsheet.
+
+A calculation definition ( calc def ) defines a reusable computation with a distinguished result parameter. It may declare input parameters and local features
+used to compute intermediate results, and its final result may be given by the last
+expression in the body, written without a trailing semicolon. Feature values
+within the calculation follow the normal SysML v2 rules: = specifies a bound
+value, := specifies an initial value, default = specifies a default bound value,
+and default := specifies a default initial value. These should not be confused
+with an assignment action, written assign ... := ..., which changes a value during behavior.
+
+Calculations used as mathematical functions should normally be pure: the same
+inputs produce the same result, and the computation has no externally visible
+side effects. In such calculations, intermediate attributes serve as names for derived values rather than mutable state.
+
+Parameters define how information flows into and out of a calculation. SysML
+supports in , out , inout , and a distinguished return parameter. Every calculation must declare exactly one return parameter and give it a type (for example,
+return: Real ; or return resultingValue : TemperatureValue ;). The in param‐
+eters are the most common and serve as read-only inputs. The out and inout parameters are allowed but used sparingly, since they complicate the pure function
+mental model; most calculations rely on a single return value as their logical result. Calculation usages are how models invoke these definitions. SysML provides
+two styles:
+
+Implicit usage, where you call the calc def inition directly like a function:
+
+     assign area := ComputeArea(width = w, height = h);
+
+and explicit usage, where you declare a named calc usage as a feature and then invoke it:
+
+     calc computeArea : ComputeArea;
+     assign areaX2 := computeArea{ in width = w*2; in height = h*2; }
+
+This is useful when you need a named computational step, want to specialize or
+redefine parameters (for example, refine Real to LengthValue ), or plan to reuse
+that usage in multiple places.
+
+There are three related mechanisms when passing values into calculations:
+
+         Binding (normal argument passing) supplies values for parameters in a par-
+         ticular invocation
+         Specialization tailors a parameter's type or constraints for a given usage (for
+         example, specializing a general Real parameter to a domain-specific
+         VoltageValue )
+         Redefinition replaces a parameter in a specific usage context, often to change
+         defaults, multiplicity, or meaning (such as redefining the return type to be
+         more specific, or changing a default bus voltage)
+
+The expression language underpins calculations, constraints, guards, and many
+other declarative elements. It provides arithmetic operators ( + , ‑ , * , / , % , ^ ),
+relational operators ( == , != , < , <= , > , >= ), and logical operators ( and , or ,
+not , xor , & ). Operator precedence follows conventional rules, but liberal use of
+parentheses is encouraged to improve clarity.
+
+A key distinction is between binding ( = ) and assignment ( := ): bindings express
+equalities or default/default-initial values, while assignments are imperative updates allowed only in actions. Defaults come in two flavors: default binding (default or default = ) provides an overridable bound value if none is supplied,
+whereas default initial value ( default := ) supplies an overridable starting value
+that may change later.
+
+Beyond basic operators, SysML v2 provides a suite of numerical libraries that lift
+many familiar math functions into the modeling space. ScalarValues re-exports
+core scalar functionality; RealFunctions adds utilities such as abs , sqrt , max ,
+min , and conversion helpers; TrigFunctions supplies trigonometric and inverse
+trigonometric functions and angle utilities; ComplexFunctions introduces complex numbers and their associated operations.
+
+Underneath, the more abstract NumericalFunctions library provides a generic
+foundation. A worked example of a damped spring–mass system illustrates how a
+closed-form physical relationship can be captured as a pure calculation and then
+sampled over time by an action.
+
+Some functions simply do not exist in the standard libraries yet: random distributions, GUI dialogs, specialized math, and so on. For such cases, SysML v2 offers
+textual representations via the rep keyword, which allow you to embed external
+language bodies (such as Groovy or ALF) directly inside a calc or action. The
+model still declares the parameters and types, but the executable body is implemented in the external language. This mechanism lets you stay within SysML for
+structure and semantics while calling out to more expressive programming environments for behaviors that require side effects, loops, or advanced libraries.
+
+Calculations are closely related to constraints, which are introduced as a special
+class of pure computations that always return a Boolean value. Rather than an explicit return declaration, the last expression is implicitly Boolean. SysML distinguishes several constraint flavors:
+
+         Generic constraints, general Boolean conditions attached to parts, attributes,
+         or behaviors
+         Assume constraints, used only inside requirements, define the conditions un-
+         der which the requirement applies (preconditions for applicability)
+         Require constraints, also used only in requirements, capture the formal
+         must-hold content of the requirement when the assumptions are true
+         Assert constraints, which express invariants that must hold at all times over
+         the lifetime of a part, item, or requirement; violations represent inconsisten-
+         cies in the model
+
+These forms use the same expression machinery as calculations to represent assumptions, obligations, and invariants.
+
+Finally, SysML v2 provides units and dimensional consistency as a critical aspect of
+trustworthy calculations. Quantity kinds (such as LengthValue , TimeValue , and
+TemperatureValue ) and units (such as meters, seconds, or degrees Celsius ) from
+the ISQ and SI libraries give the type system enough structure to flag nonsense
+(such as adding a temperature to a length) and to highlight mixed-unit expressions (such as combining miles and kilometers without explicit conversion). The
+QuantityCalculations library function ConvertQuantity() provides a standard way to convert units within a given quantity kind.
+
+The result is a model in which quantitative relationships are expressed explicitly
+alongside the structure and behavior they help define. Rather than residing in
+separate spreadsheets, code, or documentation, these relationships become reusable parts of the system model itself.
+
+References
+1.       Introduction to the SysML v2 Language Textual Notation Release 2025-10,
+         Model-Driven Solutions, Inc.
+2.       Introduction to the SysML v2 Language Graphical Notation (2023-03-07),
+         Sandy Friedenthal.
+3.       Kernel Modeling Language (KerML) Version 1.0, OMG Document Number
+         formal/2025-09-01.
+4.       OMG Systems Modeling Language (SysML) Version 2.0, OMG Document
+         Number formal/2025-09-03.
+5.       NASA Mars Climate Orbiter Mishap Investigation Board. Mars Climate
+         Orbiter Mishap Investigation Board Phase I Report. November 10, 1999.

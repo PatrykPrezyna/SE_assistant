@@ -1,0 +1,1345 @@
+5
+Use Cases
+In the previous chapter, you focused on requirements: how to capture stakeholder needs precisely, structure them for traceability, and progressively refine them into verifiable statements. That work is necessary, but it is not sufficient, because requirements are inherently fragmented: each one is a narrow slice of obligation or quality-of-service property.
+This chapter shifts the lens upward to use cases: behavioral descriptions that model what the system does for its environment and stakeholders. Use cases capture system capabilities at a higher level of abstraction than individual requirements by organizing many detailed requirements into coherent, value-delivering threads of behavior. In SysML v2, a use case is a structured case with a defined subject, explicit actors, and an objective that clarifies the actor-visible outcome. This allows the model to connect interaction and traceability in one place.
+We should discuss use cases now because they sit at the intersection of stakeholder intent and engineering rigor. They connect stakeholder intent with the behavioral perspective developed later in the model. They expose hidden assumptions about scope, interfaces, and data exchanges; they provide a practical yardstick for assessing the adequacy of a requirements set; and they create an effective bridge from what must be true (requirements) to what happens (behavior) in a way that supports analysis. In short, good use case analysis produces better requirements and a clearer functional story for the system.
+We'll cover the following topics in this chapter:
+Understanding cases in SysML v2
+Defining use cases
+The value of use cases
+Use case best practices
+Use cases in SysML v2
+Use case relations
+Working with use cases
+Behavioral refinement of use cases
+Use case anti-patterns
+Understanding cases in SysML v2
+In SysML v2, the concept of a case provides a generalized framework for structuring a process that evaluates a subject with respect to an objective, a special kind of requirement that identifies the purpose of the use case.
+This foundational concept is extended into three specialized kinds of cases: use cases, analysis cases, and verification cases. The following sections cover how they are similar and how they differ.
+The SysML v2 specification has this to say about case definitions:
+A CaseDefinition is a CalculationDefinition for a process, often involving collecting evidence or data, relative to a subject, possibly involving the collaboration of one or more other actors, producing a result that meets an objective.
+What all cases have in common
+The definitions of all three specialize CaseDefinition, while their usages specialize CaseUsage
+Subject: What the case is about. Defined using subject.
+Objective: The goal or purpose of performing the case. Declared with objective and modeled as a RequirementUsage.
+Actor(s) (optional): External entities involved in the case.
+Result: Output produced by the case, usually used to evaluate whether the objective is achieved.
+Subcases: Other cases that are included as part of the case to help achieve the objective.
+These components provide a structured way to define each type of case. They help formalize processes such as system interaction, analysis, or verification.
+So, cases are essentially computations with a purpose in mind, such as providing a value to an actor (use case), providing a result of an analysis (analysis case), or verifying an element against a requirement (verification case).
+In the following sections, you will examine the different types of cases and how they differ from one another.
+Use cases
+Use cases are meant to specify interactions between a system (subject) and external actors to achieve a value-adding result.
+Subject: The system being used.
+Actors: Typically, users or external systems.
+Objective: A distinguished requirement stating the result or outcome the use case is intended to achieve.
+Result: The value/output provided to the actor(s)
+Notation: Uses the use case keyword.
+Use cases are especially useful for capturing and analyzing system-level functional requirements from a user perspective.
+Analysis cases
+Analysis cases are used to analyze the subject and produce an evaluative result.
+Subject: What is being analyzed (for example, a system, component, concept)
+Objective: Always about the result of the analysis (not the subject itself)
+Result: Some metric or value about the subject (for example, performance, cost, reliability)
+Notation: Uses the analysis keyword.
+The analysis result is compared to criteria in the objective to evaluate acceptability or inform decisions, including trade-off studies.
+Verification cases
+Verification cases are meant to verify whether a subject satisfies one or more specified requirements.
+Subject: The "unit under test" or system being verified.
+Objective: To check if requirements are satisfied.
+Result: A verdict (pass, fail, inconclusive, or error).
+Special feature: Uses verify to link requirements in the objective.
+Notation: Uses the verification keyword.
+Verification cases often include multiple actions such as inspection, test, or analysis to derive the final verdict.
+Comparison of different kinds of cases
+Table 5.1 summarizes the key differences among the types.
+Feature
+Use case
+Analysis case
+Verification case
+Goal
+Deliver a result to actor(s)
+Evaluate subject's properties
+Check requirement satisfaction
+Subject
+System being used
+Item being analyzed
+Item being verified
+Result
+Value provided to actor
+Analysis outcome (e.g., metric)
+Verdict (pass/fail/etc.)
+Objective focus
+Interaction with actors
+About the result of analysis
+About the subject's requirement
+Actors
+Required
+Optional
+Optional
+Keywords
+use case
+analysis
+verification
+Table 5.1 – Comparing different kinds of cases
+This chapter focuses on use cases because they relate closely to requirements, the topic of the previous chapter. Cases, and especially analysis and verification cases, are discussed in more detail in Chapter 14.
+Defining use cases
+A use case relates to actors, which provide inputs or receive outputs as the system performs the use case. A use case is a computation or set of actions performed by a system of concern, which yields a result observable by at least one actor. It is incorrect to think that all use cases are initiated by actors, although that situation is very common. For example, in autonomous systems, a use case can be initiated by the system itself under various conditions. However, it is imperative that the use case returns an observable result to at least one actor; if a use case is completely invisible to all actors, that is, it does not interact with actors to perform its behavior, then it cannot be considered a use case. It may be an important behavior performed by the system, but it is not a use case. With this distinction in place, let us consider why use cases are valuable in systems engineering.
+The value of use cases
+Use cases sit at the intersection of stakeholder intent and engineering rigor, making them one of the most effective tools for functional analysis. By forcing the analyst to identify every external actor and enumerate the interactions required to achieve a goal, a use case exposes hidden assumptions about scope, interfaces, and data exchanges. In my experience, the primary value of use cases and their analyses is that use case analysis can expose missing, incorrect, or inconsistent requirements before they are handed off to the engineering team for design, resulting in a better design and less rework.
+Because each use case captures a single, coherent thread of value (often expressed as a state machine or a set of interactions), it becomes much easier to decompose higher-level mission needs into concrete functions that the system must perform, inputs that the system must process, and outputs and outcomes that the system must produce. In practice, engineering teams use the behavior of a use case to improve the set of requirements.
+Perhaps most importantly, use cases serve as a powerful yardstick for determining the adequacy of sets of requirements. Because each use case can be traced to a set of requirements, engineers can assess coverage of need. Use cases are refined with behaviors that have steps corresponding to the performance of system functions, reception of inputs, or transmission of outputs. Each of these steps should trace to one or more requirements. If steps are missing, then requirements are missing. If steps are incorrect, then requirements are incorrect. Use case analysis of requirements, simply put, results in better requirements.
+Use cases for modeling system capabilities
+The term capability does not appear in SysML per se, but the concept is used extensively in engineering, especially in more complex systems. In the Unified Architectural Framework Modeling Language (UAFML), a capability is defined as follows [1]:
+An enterprise's ability to achieve a desired effect realized through a combination of ways and means.
+This is close to but not entirely the same as the SysML definition of a use case [2]:
+Specifies a set of actions performed by its subject, in interaction with one or more actors external to the subject.
+The difference between the two is mostly a matter of emphasis. Capability is not a concept defined in SysML directly, so system engineers employ use cases to model system capabilities. The following are the key things to remember:
+Use cases represent capabilities that bring value to actors
+Use cases specify a set of actions that emphasize the interaction of the system with those actors but not how those actions are performed internally
+Use cases trace to requirements that provide detail over various aspects of the capability being represented
+Use cases can be specified by defining the sequencing and performance of those actions, often using action definitions or state definitions
+Use cases can be exemplified with interactions among elements in sequence views (known in SysML v1 as sequence diagrams). It is common to have many sequence views for a single use case, illustrating the flow of actions in different situations.
+A use case can be thought of as a capability that emerges due to the set of requirements that it collectively represents. This relationship can be modeled in multiple ways, but I prefer to use dependency relations, so that the use case depends on the set of requirements that provide the detail of what is necessary for the definition of that capability.
+Good use cases often serve as an organizing frame for requirements: each use case groups the set of requirements the system must satisfy to deliver a specific, actor-visible capability.
+Consider this simple use case:
+package UseCaseRequirementsExample {
+    private import ScalarValues::*;
+    private import SI::*;
+    private import ModelingMetadata::refinement;
+    comment /* Provides the refinement metadata */
+    comment /* System subject */
+    part def SmartDoorSystem;
+    comment /* Use case describing a system behavior */
+    use case UnlockDoorUC {
+        subject doorSystem : SmartDoorSystem;
+        actor Resident;
+        actor MaintenanceTechnician;
+        doc /* A resident or technician initiates a door unlock operation. The system authenticates the user, verifies door status, and commands the door actuator to unlock. */
+    }
+    comment /* Requirements for the Smart Door System */
+    requirement 'User Authentication' {
+        subject sds : SmartDoorSystem;
+        doc /* The system shall authenticate all users before unlocking the door. */
+    }
+    requirement 'Door Status Check' {
+        subject sds : SmartDoorSystem;
+        doc /* The system shall verify that the door is closed before initiating unlock operations. */
+    }
+    requirement 'Unlock Response Time' {
+        subject sds : SmartDoorSystem;
+        attribute maxDelay : DurationValue = 1.0 [s];
+        doc /* The system shall command the door to unlock within 1 second of user authentication. */
+        require constraint  {
+            maxDelay <= 1.0 [s]
+        }
+    }
+    requirement 'Logging Requirement' {
+        subject sds : SmartDoorSystem;
+        doc /* The system shall record each unlock event to secure audit logs. */
+    }
+    requirement 'Unauthorized Access Lockout' {
+        subject sds : SmartDoorSystem;
+        doc /* The system shall lock out access after three failed authentication 
+               attempts. */
+    }
+    comment /* Refinement relations from the use case to the requirements */
+    #refinement dependency  refineAuth from UnlockDoorUC to 'User Authentication';
+    #refinement dependency  refineStatus from UnlockDoorUC to 'Door Status Check';
+    #refinement dependency  refineTiming from UnlockDoorUC to 'Unlock Response Time';
+    #refinement dependency  refineAudit from UnlockDoorUC to 'Logging Requirement';
+    #refinement dependency  refineSecurity from UnlockDoorUC to 'Unauthorized Access Lockout';
+}
+This example is shown in Figure 5.1.
+Figure 5.1 – Simple use case example
+In this example, the requirements detail necessary system actions such as user authentication, logging entry, and unlocking performance, but none of them define the capability for unlocking the door. Each is a step in that capability, but it is not the capability itself. The capability UnlockDoorUC is an emergent capability collectively described by the set of requirements. Note that in this case, the use case depends on all of the related requirements, so there are traceability links between the use case and the related requirements. The specific form of the dependency is refinement. The refinement is created by adding metadata to the dependency relation and is available directly by importing it from the ModelingMetadata library. A normal dependency can be used if desired, but refinement is a bit more indicative of the semantic intent; the requirements add detail about (refine) the use case.
+The value of use cases from an engineering process standpoint is that they provide an excellent means to accomplish the following:
+Consider system capabilities at a more abstract level (UnlockDoorUC) than individual requirements
+Analyze requirement sets for capability completeness, consistency, accuracy, and correctness
+Support the development of coherent requirement sets that deliver collective value in a timely way
+Provide larger-scale coherent units of capability for allocation to engineering processes, such as development iterations
+Later in this chapter, you will examine how best to employ use cases in your modeling; see the section entitled Working with use cases. In my experience, use cases are profoundly useful both in the early conceptualization of the value a future system will deliver and in analyzing a large set of requirements for completeness and adequacy.
+If use cases are to provide this kind of value, however, they need to be modeled well. The language gives you considerable freedom in how you construct them, but experience suggests a number of practices that make use cases far more effective for requirements analysis and capability modeling.
+Use case best practices
+Although not strictly required for the definition of use cases as a SysML language feature, understanding the best practices for their application is crucial to using them effectively. Let's talk about the properties of good use cases.
+Exhibiting coherence
+Good use cases depend on a number of requirements that are at least informally related by subject, topic, and feature. A Manage Autonomous Flight use case would depend on requirements related to thrust, attitude control, and navigation, but not on requirements related to target acquisition or weapons deployment, for example. A use case should focus on the control or data transformation (such as calculation) being performed, and various aspects of the calculation are specified by the requirements on which the use case depends.
+Covering all the functional and QoS requirements
+Use cases model capabilities that are relatively large things, while requirements are small, relatively primitive elements. Thus, it is most profitable to represent use cases as being refined by a set of requirements; that is, there will be a refinement relation from the use case to each related requirement (although a simple dependency relation can be used if desired). A use case should relate to all requirements that refine the capability it represents.
+Ultimately, all functional and quality-of-service requirements should be represented by at least one behavioral step or property of the use case. The reverse is true as well. If you find a step or property necessary to properly represent the use case, then there should be at least one requirement related to it.
+Some non-functional requirements, especially those representing static properties of a system (volume or mass, for example), do not relate to use cases because they are not the result of a set of system actions.
+Being independent
+Since one of the primary purposes of use cases is to analyze the adequacy of a set of requirements, it is imperative that use cases are independent from each other in terms of those requirements. This means that different use cases do not depend on the same requirements and the use cases divide the requirements into (largely) disjoint sets. This allows the use cases to be analyzed separately without invalidating the analyses. If requirements are shared among use cases, then the use cases cannot be analyzed independently. This rule can be broken in small ways without destroying the value of use cases, but it is important to minimize the requirements overlap between use cases.
+Note that this does not mean that use cases are independent in terms of design or implementation. Indeed, design and implementation are completely out of scope for use case analysis, and the same set of system components will collaborate to realize multiple use cases.
+Managing use case size
+For practicality, use cases should depend on anywhere from 10 to 100 requirements. Use cases that depend on fewer than 10 requirements are "too small," and little benefit can be had from use case analysis. On the other end, use cases that depend on more than 100 requirements are "too large," and analysis can be more useful if the use case is broken down into smaller use cases. Most commonly, a use case has two or three dozen requirements, but it can vary quite a bit.
+Recommendation: You should never have a use case that only depends on one or two requirements.
+Having actors
+Every use case needs to have at least one actor, but it may have several. An actor is an element outside the scope of the subject that interacts with the subject during the performance of the use case. Actors may be humans, or they may be systems or items external to the subject. For example, a Navigate use case might have an Aircraft subject with the following actors: Pilot, GPS Satellite, Air Traffic Controller, Air Condition and Ground Terrain.
+Using verb-phrase names
+Use cases should have verb or verb-phrase names, such as Maintain Attitude or Control Cabin Environment. They should not have noun or noun-phrase names, such as Flight Management System or Inertial Controller; nouns are subjects or design elements, not use cases.
+Documenting use cases well
+Every important model element should have a meaningful and useful description. In SysML v2, this is done with the doc property. With use cases, it is also common to add an objective and put this description in its doc property instead of the use case.
+Including the objective
+The objective of a use case states its purpose. An objective, as you will see, is a kind of requirement owned by a case, such as a use case. It typically has a textual statement of its objective in its doc property and also specifies preconditional constraints (using the assume constraints available for requirements) and post-conditional constraints (using the require constraints available for requirements). Note that these pre- and post-conditional constraints describe logical constraints not temporal ones; SysML does not define exactly when these constraints are evaluated
+Using constraints to add rigor
+The true value of requirements is in their constraints, and the same is true for use cases. The requirement documentation is just a human-readable, if ambiguous, statement of a necessary characteristic, while constraints are more formal and precise statements of those characteristics. Generally speaking, generic and invariant constraints (using assert constraints) are put within the use case directly, while pre- and post-conditions are placed within the use case objective.
+By way of an example, the MaintainAircraftAttitude use case specifies a use case for maintaining the roll, pitch, and yaw of an aircraft. This definition does not include actions but shows other important elements. Note that the documentation field gives a way to elaborate the preconditions, postconditions, and invariants if you do not want to use constraints, but actual constraints are added, which is generally preferred. The example also has refinement relations to a number of requirements (not shown):
+use case MaintainAircraftAttitude {
+    doc
+    /* Purpose: See Objective
+     * Description: Using on board sensors and control surfaces,
+     * the system maintains roll, pitch and yaw.
+     * Preconditions:
+     * Post-Conditions:
+     * Invariants: */
+    subject vehicle : Aircraft;
+    actor driver : Pilot;
+    actor wind : 'Wind Condition';
+    objective maintainAttitudeObjective {
+        doc /* maintain aircraft stability to support flight operations */
+        subject vehicle : Aircraft;
+        comment /* pre- and post-conditional constraints go in the Objective */
+        assume constraint inAir : Precondition {
+            doc /* Aircraft is in flight */
+        }
+        require constraint stableAttitude : Postcondition {
+            doc /* Aircraft stability is maintained */
+        }
+    }
+    comment /* invariants and generic constraints go here */
+    assert constraint sensorAvailability : Invariant {
+        doc /* rotational sensors for roll, pitch, and yaw are continuously available */
+    }
+    #refinement dependency from MaintainAircraftAttitude to 
+                                MaintainAttitude_Stability;
+    #refinement dependency from MaintainAircraftAttitude to 
+                                MaintainAttitude_LossDetection;
+    #refinement dependency from MaintainAircraftAttitude to 
+                                MaintainAttitude_SensorRedundancy;
+    #refinement dependency from MaintainAircraftAttitude to 
+                                MaintainAttitude_ResponseTime;
+    #refinement dependency from MaintainAircraftAttitude to 
+                                MaintainAttitude_PowerAvailability;
+}
+constraint def Precondition;
+constraint def Postcondition;
+constraint def Invariant;
+Graphically, this is shown in Figure 5.2. This figure shows a number of related elements, such as the Pilot, Wind Conditions, and the objective of the use case.
+Figure 5.2 – Use case example
+In this example, I created constraint definitions to clarify the intent of the constraints, but simple constraints would suffice as well. With these use-case modeling principles established, you can now look more closely at how use cases are represented in SysML v2.
+Good use cases represent coherent, actor-visible capabilities rather than arbitrary collections of behavior. They should encompass enough requirements to make analysis worthwhile, cover the functional and quality-of-service requirements associated with the capability, remain largely independent of other use cases in terms of those requirements, identify meaningful external actors, and clearly state their purpose and objective. The goal is not merely to create use cases, but to create useful units of functional analysis that help expose missing, inconsistent, or incorrect requirements.
+Use cases in SysML v2
+Use cases in SysML v2 are similar to those in SysML v1, but a bit more formal. They are sets of actions that together provide capabilities of value to at least one actor.
+Use case usages versus use case definitions
+Just as with almost all other SysML v2 elements, use cases can be either use case definitions or use case usages. Employ a use case definition when you want to define a kind or type of use case and a use case usage when you want to create a use case.
+Different kinds of use cases (use case definitions) are useful when the type of use case has a different structure than others. For example, it might be appropriate to define a 'Safety Use Case' with properties such as hazard and safety integrity level, or a 'Performance‑Oriented Use Case' with attributes such as KPI (key performance indicator) name, an actual KPI value, and an objective target value for the KPI. Here is an example with such use case types with a single usage for each:
+    private import ScalarValues::*;
+    private import SI::*;
+    /* safety use cases */
+    enum def HazardType {
+        ENERGY;
+        TOXIN;
+        PATHOGEN;
+        LIFE_SUPPORT;
+        RADIATION;
+    }
+    use case def 'Safety Use Case' {
+        doc /* usage of this definition are safety-critical capabilities */
+        attribute hazard : HazardType;
+        attribute safetyIntegrityLevel : Integer;
+    }
+    use case ventilation : 'Safety Use Case' {
+        hazard = HazardType::LIFE_SUPPORT;
+        safetyIntegrityLevel = 2;
+    }
+    /* Performance use cases */
+    use case def 'Performance-Oriented Use Case' {
+        doc /* usages of this definition are assessed via key performance indicators */
+        attribute kpiName : String;
+        attribute <kpiValue> keyPerformanceIndicatorValue : NumericalValue;
+        attribute <kpiTarget> keyPerformanceTargetValue : NumericalValue;
+    }
+    use case performBuiltInTest : 'Performance-Oriented Use Case' {
+        kpiName = "Time to perform BIT";
+        kpiValue = 10 [s];
+        kpiTarget = 5 [s];
+    }
+This snippet illustrates the SysML v2 definition–usage split applied to use cases. A use case definition classifies a family of capabilities by defining the features that all such use cases share, while a use case (a usage) is typed by that definition for a specific capability by assigning values to those features.
+The code defines two use case templates. The use case definition 'Safety Use Case' introduces common attributes for safety-critical capabilities—hazard and safetyIntegrityLevel—so any usage typed by this definition can be consistently annotated and queried for safety analysis. The usage ventilation : 'Safety Use Case' is a concrete capability instance: it classifies ventilation as a safety-relevant capability by setting hazard to HazardType::LIFE_SUPPORT and assigning safetyIntegrityLevel to 2.
+Similarly, the use case definition 'Performance‑Oriented Use Case' defines a KPI-oriented template with attributes kpiName, keyPerformanceIndicatorValue (using the identifier kpiValue), and keyPerformanceTargetValue (using the identifier kpiTarget). The usage performBuiltInTest : 'Performance‑Oriented Use Case' then instantiates that template by naming the KPI and setting both the measured value (10 [s]) and the target (5 [s]).
+You need not have a use case definition to add these properties, but having them in a use case definition means that these properties are available in a reusable way.
+Name
+The use case has a name like all other elements in SysML v2. You can use standard naming conventions such as camel case (myUseCase) or snake case (my_use_case). If you use whitespace or special characters, you will need to enclose them in single quotes ('my use case' or 'my use case!!!'). Adding the def keyword in the declaration adds a use case definition, while omitting it adds a use case usage. You may add a short name by placing it in angle brackets (<shorty> myUseCase):
+use case def <MedUC> MedicalUseCase; // use case definition
+use case ventilateUC: MedicalUseCase; // use case usage
+use case 'measure vital signs': MedicalUseCase; // usage with special chars
+use case monitorBloodPressure: MedUC; // ref short name of definition
+It is very common to begin the names of definitions with uppercase letters and the names of usages and features with lowercase letters.
+Documentation
+Documentation allows you to add descriptions and other comments to model elements. It is good practice to add documentation to every important model element. Documentation uses the doc keyword followed by a comment.
+I like to use a standard template for use case documentation. Some fields in the standard form can be omitted if the corresponding property is included elsewhere in the use case declaration that meets the need, such as through a constraint. My standard form for use case documentation is this:
+    use case standardDocExample {
+        doc
+        /* Purpose: can be moved to objective doc if present
+         * Description:
+         * Preconditions: can reference appropriate constraints if present
+         * Postconditions: can reference appropriate constraints if
+           present
+         * Invariants: can reference appropriate constraints if present
+         *
+         */
+    }
+Subject
+The subject parameter is the anchor that ties a use case definition to the piece of the system that actually performs the scenario. Declared with the subject keyword inside the use case body, it must appear exactly once and is typed by a distinguished usage parameter, typically a part usage that represents the system-of-interest or one of its major subsystems.
+By naming the subject, the modeler fixes the system boundary: everything inside the subject belongs to the system, while everything bound to actor parameters remains external. This clear boundary lets tools derive interface requirements automatically, allocate the use case to structural parts, and ensure traceability from stakeholder goals down to concrete design elements.
+In practice, the subject parameter also enables reuse: the same use case definition can be instantiated in multiple contexts simply by binding a different subject, keeping the behavioral description intact while exploring architectural alternatives. A concise textual pattern looks like subject vehicle : Vehicle, making it immediately evident who is responsible for executing the actions described in the scenario.
+Objective
+An objective gives a SysML v2 use case its purpose. It captures, in a single, concise block, the actor-visible outcome that clarifies the value of the use case. Unlike normal requirements, which live as independent model elements and must be verified with formal tests, an objective is stored inside the use case itself. This tight coupling keeps stakeholder intent close to the flow of actions: when you read the use case, you immediately see why the subject system and its actors are interacting. The wording should describe a measurable end-state ("all containers locked and logged," or "order acknowledged within 30 s"), yet remain high-level enough that the same goal is understandable by both engineers and domain experts.
+Formally speaking, an objective is actually a kind of requirement but serves a special role in use cases: to identify desired outcomes (measurable benefits) of the use case. Further, because an objective is a kind of requirement, it can own assume constraints (modeling pre-conditions) and require constraints (modeling post-conditions) for the use case, whereas the use case itself cannot own these kinds of constraints directly.
+Practically, the objective serves three roles in the larger digital thread. First, it provides a ready touchstone when decomposing the scenario into detailed actions: every step should demonstrably contribute to achieving the stated outcome. Second, it becomes the seed for deriving formal requirement specifications; whenever the objective is not testable as-is, you refine it into one or more requirements and trace back with refinement relations. Third, during design reviews, objectives offer a fast completeness check; if a use case lacks an objective or the objective no longer matches stakeholder need, more work is needed. Writing clear, actor-centric objectives therefore ensures that the model remains anchored to operational value while still enabling the rigorous requirement and verification machinery elsewhere in SysML v2.
+Here is an example of a simple ATM use case for getting cash, showing just the subject and the objective:
+   private import ScalarValues::*;
+    part def ATM;
+    enum def WithdrawalOutcome {
+        cashDispensed;
+        requestRejected;
+    }
+use case 'Withdraw Cash' {
+    subject atm : ATM;
+    objective {
+        attribute requestedAmount  : Real;
+        attribute dispensedAmount  : Real;
+        attribute userValidated    : Boolean;
+        attribute sufficientCash   : Boolean;
+        attribute outcome          : WithdrawalOutcome;
+        doc /*
+        The requested cash is dispensed when the user is validated and
+        sufficient cash is available. Otherwise, the request is rejected
+        without dispensing cash.
+        */
+        require constraint {
+            (
+                userValidated
+                and sufficientCash
+                and outcome == WithdrawalOutcome::cashDispensed
+                and dispensedAmount == requestedAmount
+            )
+            or
+            (
+                (not userValidated or not sufficientCash)
+                and outcome == WithdrawalOutcome::requestRejected
+                and dispensedAmount == 0
+            )
+        }
+    }
+}
+Actors
+Actors define how a SysML v2 use case interacts with its environment. Formally, an actor is a parameter of the use-case definition—declared with the keyword actor—that represents an external role interacting with the subject system. Because actors are parameters, they are typed by a part definition (or another kind of occurrence) and can carry multiplicity just like any other part‐oriented parameter, yet they are logically outside the system boundary: the run-time instance that binds to the actor plays its role only for the duration of the use case performance and owns none of the subject's internal state.
+Most actors will be usages of part definitions and represent systems inside the system's operational environment with which the subject (system of concern) will interact. Actors are always part usages representing entities external to the subject. Environmental conditions such as wind or terrain can therefore be modeled as actors only if they are represented by part definitions; otherwise, they should be modeled using another appropriate kind of occurrence or input rather than as actors.
+This parameterization of actors pays off in three ways. First, it makes a single use case definition reusable across many systems: you simply bind different concrete parts to the actor parameter in different contexts, keeping the scenario text intact. Second, the model can capture directionality; by giving the actor parameter a direction (in, out, or inout), you state whether the role primarily sends, receives, or exchanges information with the subject (information that drives interface allocation later in the design). Finally, because actors are modeled objects, they can themselves participate in other behaviors, carry properties such as skill level or authentication state, and appear in constraint expressions or post-conditions, allowing rigorous traceability from stakeholder goals to verification.
+A concise textual pattern looks like this:
+package UCContextualPatterPkg {
+    private import ScalarValues::*;
+    part def Weather;
+    part def Aircraft {
+      flightPlan : String [*];
+      planSubmitted : Boolean;
+    }
+    part def Person {
+      isLoggedIn : Boolean;
+    }
+    part def AirTrafficControl {
+        calc hasFiledPlan {
+            in aircraft : Aircraft;
+            return Boolean;
+            aircraft.flightPlan != null & aircraft.planSubmitted
+        }
+    }
+    use case fileFlightPlan {
+        subject aircraft : Aircraft;
+        actor pilot[1] : Person;
+        actor atc : AirTrafficControl;
+        actor weather : Weather;
+        objective  {
+            doc /* Flight plan filed and acknowledged */
+            assume constraint loggedin {
+                pilot.isLoggedIn
+            }
+            require constraint  {
+                atc.hasFiledPlan(aircraft)
+            }
+        }
+    }
+}
+This snippet illustrates how actors are modeled as explicit parameters of a use case, distinct from the subject that performs the capability. The use case fileFlightPlan declares its subject as aircraft : Aircraft, then introduces three actor parameters that participate in the scenario: pilot : Person (with multiplicity [1] to require exactly one pilot), atc : AirTrafficControl, and weather : Weather (typed by the occurrence definition Weather to represent an external environmental participant). The objective compartment then captures the success condition and its constraints: the assume constraint loggedin requires pilot.isLoggedIn to hold as a precondition, and the require constraint asserts that the filed plan is recognized by air traffic control by calling atc.hasFiledPlan(aircraft). Together, the subject–actor split makes the use case context explicit: the aircraft is the system element being modeled, while the pilot, ATC, and weather are external participants whose states and services shape whether the objective is achieved.
+Concerns
+A concern is a specialized kind of requirement that captures cross-cutting qualities, conditions, policies, or stakeholder issues that are broader in scope than a single functional obligation. Whereas a conventional requirement typically expresses a specific, testable system property, behavior, or performance condition, a concern formalizes higher-level issues (safety expectations, regulatory obligations, business drivers, usability needs, mission constraints, security goals, or operational risks) that shape and motivate many parts of the system. Because a concern is a first-class requirement itself, it inherits the same structural capabilities as any requirement (documentation, attributes, relations), but it is used to express enduring and pervasive system obligations and issues that must be addressed rather than specific functional or quality-of-service statements.
+In a use case, a concern provides the mechanism to integrate these cross-cutting issues directly into the behavioral narrative. SysML v2 treats a concern usage as a peer to other use case features (subject, actor, stakeholder), allowing the modeler to state, "This use case exists, in part, because of this concern," without introducing additional dependency relations. Embedding a concern inside the use case makes the motivating quality attribute or governing rule visible at exactly the point where behavior is being defined. This keeps the relationship tight: the use case is not just a sequence of steps, but a behavior carried out in service of addressing the concern.
+Because a concern is a typed requirement, it can carry reusable structured properties such as priority, governing standard, safety integrity level, risk category, or business justification. These attributes allow concerns to be consistently applied across multiple use cases, requirements, architectural elements, and verification activities. Tools can utilize this typed structure to answer queries such as "Which use cases are associated with the safety concern?", "Which concerns lack satisfaction or verification?" or "Which concerns propagate to which subsystems?". Rather than creating dozens of bespoke trace links, the model can employ parameterized concern usages to establish those relationships naturally. This makes concerns a powerful organizing mechanism for ensuring that cross-cutting qualities (such as security, safety, reliability, maintainability, privacy, compliance, and performance) remain visible, analyzable, and systematically addressed across the entire system model.
+The following example illustrates the use of concerns to carry cross-cutting stakeholder issues directly into a use case. It defines a reusable safety concern with formal parameters and constraints, and then shows how a use case can reference that concern alongside its subject and actors so the motivating safety obligation remains visible at the point where the capability is described:
+package UAV_Operations {
+    private import ScalarValues::*;
+    /* issues to be addressed */
+    concern def 'Battery Safety Concern' {
+        subject UAV;
+        attribute minReserveLevel : Real = 0.15; // 15% reserve required
+        attribute remainingBattery : Real; // dynamically assessed
+        doc /* UAV operations shall maintain sufficient battery reserves
+               to ensure a safe return-to-base or emergency landing.
+               This concern captures energy safety margins that must
+               be preserved across all mission profiles. */
+        assume constraint {
+            remainingBattery >= 0.0 and remainingBattery <= 1.0
+        }
+        require constraint {
+            remainingBattery >= minReserveLevel
+        }
+    }
+    /* structural things */
+    occurrence def Weather;
+    part def GroundOperator;
+    part def MissionPlanner;
+    part def UAV {
+        attribute batteryLevel : Real; // normalized 0.0–1.0
+        attribute payloadMass : Real;
+    }
+    /* use case */
+    use case ConductSurveillanceUC {
+        subject drone : UAV;
+        actor weather : Weather;
+        actor groundOperator : GroundOperator;
+        actor planner : MissionPlanner;
+        concern batterySafety : 'Battery Safety Concern';
+        concern weatherRisk {
+            doc /* Severe winds, icing, or turbulence may compromise
+                   mission success or threaten UAV integrity. */
+        }
+        doc /* The UAV performs a scheduled surveillance mission along
+               a predefined route. The ground operator initiates the
+               mission, and the UAV autonomously navigates, captures
+               imagery, and maintains operational safety margins while
+               monitoring energy reserves and environmental conditions. */
+    }
+}
+In this example, 'Battery Safety Concern' is defined as a reusable concern with UAV as its subject, along with quantitative parameters for battery safety margin (minReserveLevel) and the assessed state of charge (remainingBattery). Its assume constraint bounds the battery fraction to a sensible range, and its require constraint formalizes the safety objective: remaining battery must stay above the required reserve.
+The use case ConductSurveillanceUC then references concerns directly: batterySafety : 'Battery Safety Concern' associates the mission capability with a formally constrained safety issue, while weatherRisk captures an additional mission hazard in descriptive form. By attaching concerns to the use case, the model makes it explicit which stakeholder issues the capability must address, and it provides a clear trace target for later refinement into detailed requirements, verification cases, and design mitigations.
+Use case parameters
+In SysML v2, a use case definition is more than a narrative description of system behavior; it is an executable contract whose parameters precisely define the interaction surface between the system and its environment. The subject and actors are distinguished parameters with special, language-defined roles: the subject identifies the system or subsystem whose behavior is being described, while actors represent the external participants that initiate, influence, or receive the effects of that behavior.
+Beyond these distinguished roles, a use case may declare additional parameters to capture data, events, or entities that participate in the scenario but are neither the system-under-control nor external actors. These parameters model inputs, outputs, or contextual elements required for the behavior to make sense. For example, a use case may include a missionPlan, sensorReading, weatherSnapshot, or authorizationToken as parameters, each typed by a domain-appropriate definition. Such parameters allow the use case to explicitly state the information it consumes and produces, making the behavioral contract transparent and analyzable.
+These additional parameters bring several benefits. First, they clarify data dependencies: what information must be available before the behavior can occur, and what information is produced as a result. Second, they promote behavioral consistency across the system by allowing multiple use cases to reference the same parameter types (for example, Location, UserCredentials, RoutePlan). Third, they support formal reasoning and automated checking: tools can ensure that behaviors requiring certain inputs are only invoked in contexts where those inputs are available, and can propagate constraints or assumptions on parameters through the model. Finally, because parameters appear in the abstract syntax of a use case, they can participate in typing, metadata annotation, constraint evaluation, and scenario execution, making them powerful carriers of both semantics and structure.
+In short, additional parameters transform a use case from a loosely described scenario into a precise behavioral specification, one that describes what the system does, as well as specifies the conditions under which it does so and the information it relies upon to enact that behavior.
+Here is an example of input parameters for a use case:
+package UCParametersExample{
+    private import ScalarValues::*;
+    private import RealFunctions::*;
+    /* --- type declarations used by the scenario ------------------- */
+    part def Aircraft {
+        attribute currentAirSpeed : Real;
+    }
+    part def Pilot;
+    item def WindSpeedReading {
+        attribute value : Real;
+    }
+    /* --- use-case ----*/
+    use case maintainAirSpeed {
+        subject aircraft : Aircraft;
+        actor pilot : Pilot;
+        /* parameters that cross the subject boundary */
+        in item wind : WindSpeedReading;
+        in attribute commandedSpeed : Real;
+        objective  {
+            doc /* Maintain the aircraft's true air speed within ±2 knots of the 
+                   commanded value.*/
+            assume constraint pre_validCommand {
+                in cmdSpeed: Real = commandedSpeed;
+                cmdSpeed > 0.0
+            }
+            require constraint post_speedMaintained {
+                in cmdSpeed : Real = commandedSpeed;
+                in part aircraft : Aircraft;
+                abs(aircraft.currentAirSpeed - cmdSpeed) <= 2.0
+            }
+        }
+    }
+}
+The maintainAirSpeed use case example demonstrates how SysML v2 parameters make a scenario explicit, testable, and reusable. Here the Aircraft is declared as the single subject, fixing the system boundary, while the Pilot appears as an external actor issuing the command. Two kinds of data cross that boundary: an item parameter wind of type WindSpeedReading, which the aircraft merely reads, and an in parameter commandedSpeed, the pilot's desired airspeed. The objective's doc comment states the stakeholder goal (holding true airspeed within ±2 knots of the command), so the intent is captured right where the behavior is defined.
+Pre- and post-execution checks are contained within the use case objective and are expressed as constraint usages: the precondition (assume constraint) ensures the commanded value is positive, and the postcondition (require constraint) verifies the aircraft's current speed stays within tolerance of the commanded value. Because each constraint declares its inputs and returns a Boolean result, analysis tools can evaluate the use case automatically. Together, these elements illustrate how subject, actor, item, and data parameters combine with constraints to form a self-contained, machine-checkable contract for a common flight-control capability.
+Parameters define the information and interaction boundary of an individual use case. Larger capabilities, however, often need to reuse behavior defined by other use cases. SysML v2 provides the include relationship for this purpose.
+Include
+Including a use case means the parent scenario embeds the behavior of another use case every time it runs. In SysML v2, you express this with the include keyword inside a use case usage: when executeFlightMission (see the code in this section) runs, its include statements automatically include preFlightCheck or maintainAirSpeed, run them to completion, and then return control to the parent flow. include is unconditional; its child behavior is always performed, so the engineer can guarantee that indispensable steps (such as a preFlightCheck) occur in every relevant mission thread.
+This mechanism delivers two principal benefits for system modeling. First, it enables behavior reuse: common sequences are written once and reused wherever they apply, ensuring that later updates propagate consistently and eliminating copy-and-paste errors. Second, include supports clean functional decomposition. A large capability, such as executeFlightMission, can be broken into smaller, testable slices such as maintainAirSpeed or manageNavigation, each with its own subject, actor, and verification constraints. Teams can develop, simulate, and validate these sub-scenarios independently while still maintaining a single, traceable thread back to the high-level objective, improving both clarity and maintainability of the overall model.
+The following example illustrates how a use case can include other use cases:
+package IncludeExamplePkg {
+    private import ScalarValues::*;
+    private import RealFunctions::*;
+    comment /* ── supporting type declarations ── */
+    part def Aircraft;
+    part def Pilot;
+    comment /* ── included use-case definitions ── */
+    use case preFlightCheck {
+        subject aircraft : Aircraft;
+        actor pilot : Pilot;
+        objective  {
+            doc /* Verify flight controls, fuel, and navigation systems. */
+        }
+    }
+    use case maintainAirSpeed {
+        subject aircraft : Aircraft;
+        actor pilot : Pilot;
+        in commandedSpeed : Real;
+        objective  {
+            doc /* Hold true air speed within ±2 kt of the commanded value. */
+        }
+    }
+    comment /* parent use-case definition that includes the two above */
+    use case executeFlightMission {
+        subject aircraft : Aircraft;
+        actor pilot : Pilot;
+        comment /* Include relationships */
+        include preFlightCheck {
+            objective  {}
+        }
+        include maintainAirSpeed;
+        objective  {
+            doc /* Complete the flight mission from take-off to landing. */
+        }
+    }
+}
+Figure 5.3 graphically shows the two included use cases, preFlightCheck and maintainAirSpeed, as part of the executeFlightMission use case. Notice that the included use cases remain distinct use cases with their own subjects, actors, and objectives while their behavior is incorporated into the parent use case.
+Figure 5.3 – Included use case example
+Parameters define the information and interaction boundary of an individual use case. Larger capabilities, however, often need to reuse behavior defined by other use cases. SysML v2 provides the include relationship for this purpose.
+Constraints
+There are four primary roles for constraints in use cases:
+Generic constraints: additional semantic restrictions on the use case not tied to any specific lifecycle moment.
+Preconditions: what must be true before the use case begins execution. These are best represented using assume constraints in the objective.
+Postconditions: what must be true after the use case completes. These are best represented using require constraints in the objective.
+Invariants: what must remain true throughout the entire performance of the use case. These may be declared using the assert keyword in SysML v2.
+In SysML v2, requirements may formally distinguish assume and require constraints, but use cases may not employ these keywords directly. The correct modeling pattern is to place preconditions and postconditions inside the use case's objective, where such constraints are permitted. These constraints define the behavioral contract: the conditions the environment promises to provide (preconditions), and what the system guarantees upon completion (postconditions).
+It is important to understand, however, that the relationship between assume and require constraints is logical rather than temporal. An assume constraint states the conditions under which the objective applies, and when those assumptions hold, the require constraints state what must be true. SysML v2 does not specify that assume constraints are evaluated before the use case executes or that require constraints are evaluated after it completes. Therefore, when these constraints are used to represent preconditions and postconditions, the intended temporal interpretation must be established separately by the model.
+By contrast, invariants should appear in the main body of the use case, outside the objective, and should be written as assert constraint usages. An invariant expresses a condition that must hold continuously while the use case behavior is underway, for example, an aircraft must have access to airspeed data, or a medical ventilator must always have input flows from the gas supplies during operation. The use case is invalidated if an asserted invariant fails at any point during its execution.
+Note that invariants are not generally checked during performance of the use case; they must always hold and are not handled by the use case. For example, if your use case accounts for a condition to be false, even if rare, then it is not an invariant but simply a case to be handled. Situations in which things go wrong but are handled by the use case are typically called rainy-day scenarios. This is opposed to situations when everything goes as expected, so-called sunny-day scenarios.
+Consider this example:
+package InfusionPumpExample {
+    private import ScalarValues::*;
+    private import SI::*;
+    comment
+    /*
+     * -------------------------*
+     * System subject & types  *
+     * -------------------------*/
+    part def InfusionPump {
+        attribute availablePower : Real;
+        attribute minOperationalPower : Real;
+        attribute reservoirVolume : Real;
+        attribute infusedVolume : Real;
+    }
+    part def Patient;
+    part def Clinician;
+    item def evStartInfusion;
+    item def evLowPower;
+    item def evInfusionComplete;
+    item def evPowerRestored;
+    comment
+    /*
+     * -------------------------*
+     * Use case with invariant *
+     * -------------------------*/
+    use case InfuseMedicationUC {
+        doc /* The infusion pump delivers medication at a controlled rate.
+             * The use case assumes adequate power margin for its validity.
+             * The exhibited state machine handles a low-power condition
+             * by switching to backup power and alerting the clinician. */
+        subject pump : InfusionPump;
+        actor patient : Patient;
+        actor clinician : Clinician;
+        comment /* Input parameter: ordered dose to administer */
+        in orderedDose : Real;
+        comment /* Invariant: must hold throughout the use case */
+        assert constraint inv_stablePower {
+            in pump : InfusionPump;
+            pump.availablePower >= pump.minOperationalPower
+        }
+        comment /* Preconditions / Postconditions in the objective */
+        objective {
+            assume constraint pre_medAvailable {
+                in pump : InfusionPump;
+                pump.reservoirVolume > 0.0
+            }
+            require constraint post_infusionComplete {
+                in pump : InfusionPump;
+                pump.infusedVolume >= orderedDose
+            }
+        }
+        state infusionBehavior {
+            state Infusing {
+                entry action startInfusion;
+            }
+            state LowPowerHandling {
+                entry action switchToBackupPower;
+            }
+            state Completed {
+                entry action stopInfusion;
+            }
+            comment /* Initial transition: begin infusion */
+            transition first Infusing accept evStartInfusion then Infusing;
+            comment /* Nominal completion path */
+            transition first Infusing accept evInfusionComplete then Completed;
+            comment /* Rainy-day: low power detected during infusion */
+            transition first Infusing accept evLowPower then LowPowerHandling;
+            comment /* Power restored: return to Infusing */
+            transition first LowPowerHandling accept evPowerRestored then Infusing;
+            transition first Actions::Action::start then Infusing;
+        }
+    }
+}
+Figure 5.4 shows this model graphically, bringing together the use case, its objective, the invariant constraint, and the state machine that handles the rainy-day low-power condition.
+Figure 5.4 – Infusion pump use case with constraints
+This example illustrates how constraints in a use case define the contractual conditions under which the behavior is valid, as well as the conditions that the system must check and handle during execution. The critical distinction is between invariants, which define the safety envelope in which the use case is meaningful, and rainy-day cases, which represent expected operational deviations that the system is designed to manage.
+The invariant in this model, inv_stablePower, states that the infusion pump must maintain a minimal safe power margin throughout the execution of the use case:
+assert constraint inv_stablePower {
+    pump.availablePower >= pump.minOperationalPower
+}
+This is not simply a requirement that power be available in general; rather, it expresses the safety-critical boundary below which the infusion procedure is no longer valid. If the pump's available power falls below the minOperationalPower threshold, the use case itself is invalidated; the pump cannot meaningfully or safely perform its duty. Nothing in the use case attempts to "handle" this situation; instead, the invariant expresses a condition that must continuously hold for the use case's behavior to be considered correct. This is a classic invariant: a truth that must remain valid throughout the entire execution.
+In contrast, the example also includes a rainy-day condition for low power, but importantly, this is not the same as the invariant. A low-power condition (one that does not violate the invariant but indicates diminishing reserves) is explicitly handled in the behavior realized by the state machine. When the infusion pump detects a low-power event, it performs compensating actions such as switching to backup power. This is modeled in the state machine transitions as an expected contingency, not a violation of the use-case validity:
+transition Infusing accept evLowPower then LowPowerHandling;
+Here, the system acknowledges that power levels may fall enough to require operational adjustments but not so low as to violate the invariant. In other words:
+The invariant defines the minimal acceptable safety boundary
+The rainy-day case handles degradations that remain within that boundary
+Finally, because preconditions and postconditions live in the objective of the use case, they define what must be true before and after the behavior, while the invariant defines what must be true throughout. Taken together, these constraints transform the use case from a narrative scenario into a precisely defined behavioral contract with clear boundaries and well-specified responses to operational deviations.
+Messages and event occurrences
+In SysML v2, a message line inside a use case body represents a directed transfer between source and target event occurrences; in this example, those event occurrences are owned by the subject and actor. Because these messages are written directly in the use case declaration, the behavioral narrative and the interface contract stay in one place; there is no need to duplicate the flow on a separate sequence diagram unless you want the picture.
+You can chain messages with the then keyword to show strict order, embed them inside if/else blocks to express conditional branches, and reference item parameters when the interaction carries structured data.
+Consider the following example, where maintainAirSpeed is a use case for the Aircraft system:
+package UCWithMessages {
+    private import ScalarValues::*;
+    part def Aircraft {
+        attribute airspeed : Real;
+        attribute weightOnWheels : Boolean;
+    }
+    part def Pilot;
+    item def Wind;
+    item def SpeedCmdMsg {
+        attribute cmdSpeed : Real;
+    }
+    item def SpeedMsg {
+        attribute timeStamp;
+        attribute speed : Real;
+    }
+    use case maintainAirSpeed {
+        subject aircraft : Aircraft {
+            event occurrence enableReceived;
+            event occurrence systemIsOnSent;
+            event occurrence setAirspeedReceived;
+            event occurrence speedMsgSent;
+            event occurrence notAirborneSent;
+        }
+        actor pilot : Pilot {
+            event occurrence enableSent;
+            event occurrence systemIsOnReceived;
+            event occurrence setAirspeedSent;
+            event occurrence speedMsgReceived;
+            event occurrence notAirborneReceived;
+        }
+        comment /* Messages */
+        message enable from pilot.enableSent to aircraft.enableReceived;
+        message systemIsOn from aircraft.systemIsOnSent to pilot.systemIsOnReceived;
+        message setAirspeed of cmd : SpeedCmdMsg from pilot.setAirspeedSent to 
+            aircraft.setAirspeedReceived;
+        message speedm of msg : SpeedMsg from aircraft.speedMsgSent to 
+            pilot.speedMsgReceived;
+        message notAirborne from aircraft.notAirborneSent to pilot.notAirborneReceived;
+        comment /* Control flow */
+        decide airborneDecision;
+        first start then enable;
+        first enable then systemIsOn;
+        first systemIsOn then setAirspeed;
+        first setAirspeed then airborneDecision;
+        first airborneDecision;
+        if not aircraft.weightOnWheels then speedm;
+        if aircraft.weightOnWheels then notAirborne;
+        first speedm then done;
+        first notAirborne then done;
+    }
+}
+In this scenario:
+The pilot initiates control by sending the enable message to the aircraft.
+The aircraft confirms readiness with systemIsOn.
+The pilot commands a target speed via setAirspeed.
+The flow then branches on the Aircraft's weightOnWheels attribute:
+If the aircraft is in the air (not aircraft.weightOnWheels), the system periodically sends the structured SpeedMsg item (timestamp plus measured speed) back to the pilot
+Otherwise, it issues notAirborne, indicating that wind data or other airborne-specific logic should be applied before speed updates resume
+The speedm message carries a payload msg typed by SpeedMsg, whose attributes are timeStamp and speed .These values are said to be the payload of the message.
+Each message line not only documents what crosses the boundary but also implicitly constrains sequencing: the then chain states that enable must complete before systemIsOn can fire, and so on. By embedding these interactions directly in the use case, you gain a single location that expresses actor intent, system response, data content, and control order, thereby providing a clear, testable contract for both interface designers and verification teams.
+Using messages within the use case provides exemplars of the use case behavioral flow, but it does not (at least easily) define all such cases. To specify all such cases, actions and/or states are a superior approach. Behavior is discussed further in Chapters 11 and 12.
+An event occurrence and a message both mark points along the behavioral timeline, yet they serve different modeling purposes. An event occurrence records "something of interest has happened at some point in time" without necessarily identifying who caused it or who consumes it; it can represent an internal state change (aircraft has powered up), a clock tick, or an external stimulus that enters the system boundary. Because no sender or receiver is specified, an event occurrence is context-neutral: it anchors pre- and postconditions, drives if/else branches, or synchronizes parallel flows without implying an interface.
+A message, by contrast, is an explicit interaction that crosses the boundary between the subject and one of its actors. The keyword requires from and to clauses, so a message always documents a direction, an initiator, and a recipient. It therefore doubles as an interface contract: modeling tools can derive signal or service ports, allocate data structures, and generate sequence views directly from the message list. In short, event occurrences capture what happens, while messages capture who talks to whom (and with what payload) and when it happens.
+The following snippet illustrates both constructs inside the performBIT scenario for Aircraft:
+use case performBIT {
+    subject aircraft : Aircraft;
+    actor   pilot    : Pilot;
+    message startUp from pilot to aircraft;
+    then event occurrence powerOn;  // system powered up
+    then event occurrence initiateBIT; // built-in test initiated
+    then event occurrence BITComplete; // BIT finished internally
+    then message bitResults from aircraft to pilot;
+    // results reported externally
+}
+Here, the first message represents the pilot starting up the plane, and the next three lines mark internal milestones that must occur in order—powerOn, initiateBIT, BITComplete. None of them specifies a sender or receiver because they describe steps confined to the aircraft's own control logic. The final line, a message, documents the moment the subject sends a structured result back to the pilot, turning an internal condition into an observable outcome. By mixing event occurrences for internal sequencing and messages for external communication, the model cleanly separates system state progression from actor-visible interactions, giving engineers a precise yet readable contract for both functional flow and interface design.
+Actions
+Actions play a central role in expressing how a use case unfolds over time. In SysML v2, the actions within a use case definition represent the system functions performed as the scenario proceeds. By placing actions directly inside the use case, the modeler describes how the system carries out the capability, capturing the operational logic, sequencing, and interactions that constitute the use case's behavior. In this sense, actions provide the algorithmic spine of the use case: they show what the system does and how the behavior progresses from initiation to completion.
+Use case actions are particularly effective for scenarios that are inherently procedural (what might be called algorithmic use cases). Once initiated, these use cases typically proceed through a series of system-driven steps, exchanging messages with actors and reacting to events along the way. The actions specify these steps explicitly, while the sequencing constructs (especially the first … then … statements) define the order in which they execute. This gives the modeler a highly expressive, yet disciplined, way to articulate the narrative flow of the capability.
+The behavior specified inside the use case may be simple or complex, depending on what is required to accurately describe the capability. A basic use case might consist of only a few actions in a straight-line sequence. More sophisticated use cases may introduce branching conditions, loops, parallel (concurrent) flows, or interactions with multiple actors. The use case body can also receive or send messages, react to events, and incorporate rainy-day handling logic that describes what the system does when something unexpected occurs. Together, these elements transform the use case from a static description into a dynamic, analyzable execution contract.
+Like all behaviors in SysML, a use case has a lifetime with two distinguished snapshots: start and done. The transition from start marks the initiation of the system's behavior, and reaching done marks the ending snapshot of the use-case performance; satisfaction of the objective is a separate condition. Actions occur within this lifespan, and their sequencing determines the path the system follows from the first snapshot to the last.
+Although use case actions provide a high-level operational narrative, they are not intended to specify every internal detail of system implementation. They describe externally visible behavior and logically significant internal steps, leaving low-level control, data transformations, or structural mechanisms to other model elements. Actions themselves, as well as the rich family of action types in SysML v2, are discussed in greater depth in Chapter 11, where the full behavioral semantics and composition techniques are presented.
+Here is an example:
+package UCWithActionsPkg {
+    private import ScalarValues::*;
+    part def MedicalVaporizer;
+    use case MaintainDrugConcentration {
+        subject vap : MedicalVaporizer;
+        actor clinician;
+        in attribute procedureDone : Boolean;
+        in attribute targetConcentration : Real;
+        in attribute gasFlowRate : Real;
+        out attribute deliveredConcentration : Real;
+        objective  {
+            doc /* Maintain delivered drug concentration within ±0.5 % of the commanded 
+                   value. */
+        }
+        comment /* action declarations */
+        action measure;
+        action adjust;
+        action deliver;
+        action 'set drug concentration value';
+        action shutDown;
+        comment /* sequencing */
+        first start then 'set drug concentration value';
+        first 'set drug concentration value' then mergePt;
+        merge mergePt;
+        first mergePt then measure;
+        first measure then adjust;
+        first adjust then deliver;
+        first deliver then 'done Yet?';
+        decide 'done Yet?';
+        if not procedureDone then mergePt;
+        if procedureDone then shutDown;
+        first shutDown then done;
+    }
+}
+Figure 5.5 shows the corresponding graphical representation of the use case, including its action flow, merge and decision nodes, and the succession flows that carry data between actions.
+Figure 5.5 – Use case with actions
+In this use case, the actions collectively define an algorithm for how the vaporizer maintains the commanded drug concentration over the course of a procedure. The objective states the intent: keep the delivered concentration within ±0.5% of the target; however, it is the actions and their sequencing that specify how the system attempts to achieve that goal.
+The behavior starts with the 'set drug concentration value' action, which conceptually initializes the control setpoint based on the targetConcentration and gasFlowRate input attributes. From there, control flows into a loop structured around a merge node (mergePt) and a decide node ('done Yet?'). The merge node acts as a hub: the first time through, it is reached directly from the initial set action; on subsequent iterations, it is reached from the decision that the procedure is not yet done. From mergePt, the system repeatedly performs the three core functional actions: measure, adjust, and deliver:
+measure represents taking a reading of the actual delivered drug concentration
+adjust uses that measurement (and the target concentration) to compute and apply a control correction, changing vaporizer settings, valve positions, or other internal parameters
+deliver represents the actual delivery of the drug-laden gas to the patient, conceptually updating the deliveredConcentration output attribute to reflect what is being provided
+After each delivery, the flow enters the decide 'done Yet?' node, which uses the procedureDone input flag to determine whether to continue or terminate the loop. If procedureDone is false, the "not done" branch sends control back to mergePt, causing another cycle of measure–adjust–deliver. This repeats for as long as the procedure is ongoing, modeling the continuous closed-loop control needed to keep the concentration within tolerance. When procedureDone becomes true, the "done" branch instead invokes the shutDown action, representing a controlled cessation of drug delivery and associated cleanup or safe-state behavior, and then flows to done, the distinguished end snapshot of the use case.
+These first … then statements that define the flow of actions are known as successions; those that carry data or items, such as those between measure.measuredDrugConc and adjust.measuredConc, are called succession flows.
+Taken together, these actions and successions define a clear, algorithmic realization of the use case's objective: the vaporizer repeatedly measures the delivered concentration, adjusts its settings, and delivers gas in a loop that continues until the procedure is complete, at which point it shuts down safely. The structure supports both the continuous nature of the control problem and the explicit endpoint of the clinical procedure, providing an executable, analyzable description of how the system maintains drug concentration over time.
+Action definitions are a great way to refine use cases that are algorithmic in nature rather than event driven.
+States
+In SysML v2, a state machine is often the most natural way to refine a use case's behavior because the majority of high-level scenarios are event-driven rather than purely algorithmic. A use case is typically triggered by a series of external stimuli (events), but the exact sequence or timing of these events may not be known or even knowable; they are often performed by actors that are, by definition, outside the system scope. Nevertheless, the resulting behavior is determined by the timing and sequencing of these events, which makes such use cases stateful rather than algorithmic.
+Stateful use cases are best described as a series of stable situations (states) interrupted by incoming events that cause transitions. Unlike in action flows, where actions are executed in the order specified by successions, state flows occur via transitions taken when events of interest are accepted by the use case.
+Inside the state machine, each transition can specify a triggering event, an optional guard, and an effect that calls one or more action usages. This mechanism sequences behavior without a long then chain in textual form: the order of actions emerges from the event timeline rather than a hard-wired list.
+Here is a simple example of a state machine:
+   state def TwoStateMachine {
+      in attribute okToSwitch : Boolean;
+      entry; then stateA;
+      state stateA {
+         entry action onEntryA : EnterStateA;
+         exit action onExitA : ExitStateA;
+      }
+      state stateB {
+         entry action onEntryB : EnterStateB;
+         exit action onExitB : ExitStateB;
+      }
+      transition A_to_B
+         first stateA
+         accept ModeEvent
+         if okToSwitch
+         do action effect : OnTransition
+         then stateB;
+   }
+The interesting part is the state definition TwoStateMachine { ... }. Everything around it is just setup: imports and type/action definitions you can reuse.
+This state definition defines a state machine (also known as a state-based behavior) with the following:
+Two states: stateA and stateB.
+An initial transition into stateA (entry; then stateA;)
+One explicit transition from stateA to stateB (transition A_to_B)
+It also defines one Boolean input used as the guard condition:
+in attribute okToSwitch : Boolean;
+The in keyword means this value is provided to the state machine from its invoking context (some owning part/behavior), not computed internally here.
+Each state is declared as a nested state inside the state machine: state stateA { ... } and state stateB { ... }. These are the only two modes this machine can be "in" at runtime. In this example, both states define entry and exit actions. There is no self-transition, no B_to_A transition, and so on, so once you get to stateB, this machine has no modeled way to leave it.
+Each state's entry and exit actions define behavior executed when entering or leaving that state. For example, entry action onEntryA : EnterStateA; means that the entry action runs when the machine enters stateA (including the initial arrival in stateA), and exit action onExitA : ExitStateA; means that the exit action runs when the machine leaves that state via a transition.
+The : EnterStateA part means the entry action is an invocation/usage of the action definition EnterStateA. The same pattern applies to exit.
+So conceptually, this results in the following behavior:
+Entering stateA → run EnterStateA
+Leaving stateA → run ExitStateA
+Entering stateB → run EnterStateB
+Leaving stateB → run ExitStateB (though in this model it never leaves)
+This is the clean "hooks" pattern: put state-specific setup/teardown into entry/exit.
+Transitions between states are triggered by events. In this model, the event trigger is modeled as an item. Here is the transition:
+transition A_to_B
+   first stateA
+   accept ModeEvent
+   if okToSwitch
+       do action effect : OnTransition
+   then stateB;
+The trigger is the accept ModeEvent. ModeEvent is defined with item definition ModeEvent;. In the model, accept ModeEvent means that this transition is enabled by the reception or acceptance of an occurrence of that item.
+If ModeEvent is not defined and visible to the state machine, the tool will identify this as an error.
+So, instead of a raw signal name or a call trigger, you are modeling the trigger as an item type. That is useful for the following reasons:
+You can later give ModeEvent structure (fields or attributes)
+You can type it consistently across model boundaries
+You can trace "what events exist" as first-class model elements
+In short, the transition fires when a ModeEvent is accepted.
+In addition to the triggering event, transitions may include guard conditions that must evaluate to true for the transition to occur. Here, the guard is if okToSwitch. This means that even if the trigger occurs, the transition only fires if okToSwitch evaluates to true at that moment. So, this transition has two gating conditions: an event arrives (accept ModeEvent) and the guard passes (if okToSwitch).
+If the event occurs but the guard is false, the transition does not fire (and the machine remains in stateA).
+Transitions can also include a transition action (effect) that runs during the transition. In this example, do action effect : OnTransition defines an action that is performed after leaving stateA but before completing entry into stateB (conceptually: exit → transition effect → entry).
+So if A_to_B fires, the execution order is typically the following:
+stateA exit action (ExitStateA)
+transition effect action (OnTransition)
+stateB entry action (EnterStateB)
+The initial behavior of the state machine is defined by this line:
+entry; then stateA;
+This represents the "start here" behavior. On activation of the state machine, it immediately enters stateA, which will run stateA's entry action.
+So the machine's lifecycle is as follows:
+Start → go to stateA (run EnterStateA)
+Wait in stateA until a ModeEvent arrives and okToSwitch is true.
+Fire A_to_B:
+Run ExitStateA
+Run OnTransition
+Enter stateB (run EnterStateB)
+Refining a use case with a state machine also clarifies which actions belong to which operating modes. In textual syntax, you declare states with the state keyword, transitions with transition, and effects with the do, entry, or exit keywords. Because these constructs are first-class in the metamodel, you can trace each action back to its parent state and ultimately to the original use case, preserving a clear digital thread. Verification teams can then attach constraints to transitions (for example, "transition allowed only if battery > 20 %") or to states ("drug flow must remain within ±0.5 % while in the Regulating state") and prove that the refined behavior still satisfies the use case objective.
+Finally, pairing state machines with use cases supports incremental elaboration. You start with a stakeholder-visible use case, add a top-level state machine to capture modes, and refine each state with nested state machines or activities as needed.
+Here is an example of a state machine refining a use case. The first part of the example defines the actions, the subject, and the actor:
+    action def OpenValve;
+    action def CloseValve;
+    action def AdjustFlowRate;
+    part def DrugVaporizer {
+        attribute outputConc : Real;
+    }
+    part def Clinician;
+The second part is the use case declaration itself. In this case, the state machine is embedded within the use case.
+package UCWithStates {
+    private import ScalarValues::*;
+    action def OpenValve;
+    action def CloseValve;
+    action def AdjustFlowRate;
+    part def DrugVaporizer {
+        attribute outputConc : Real;
+    }
+    part def Clinician;
+    comment /* ── use-case definition that binds the machine ─── */
+    use case DeliverInhalantDrug {
+        subject vaporizer : DrugVaporizer;
+        in commandedConc : Real;
+        in faultCleared : Boolean;
+        actor clinician : Clinician;
+        comment /* events of interest */
+        item def powerOn;
+        item def enable;
+        item def disable;
+        item def sensorFault;
+        item def reset;
+        comment /* ── state-machine definition ── */
+        state VaporizerDeliverySM {
+            comment /* states */
+            state Off {
+                entry action shut : CloseValve;
+            }
+            state Idle {
+                entry action openValue : OpenValve;
+            }
+            state Regulating {
+                do action regulate : AdjustFlowRate;
+            }
+            state Alarm {
+                entry action stop : CloseValve;
+            }
+            comment /* transitions */
+            first start then Off;
+            transition Off_to_Idle first Off accept powerOn then Idle;
+            transition Idle_to_Regulating first Idle accept enable 
+                if commandedConc > 0.0 then Regulating;
+            transition Regulating_to_Idle first Regulating accept disable then Idle;
+            transition Regulating_to_Alarm first Regulating accept sensorFault 
+                then Alarm;
+            transition Alarm_to_Idle first Alarm accept reset if faultCleared then Idle;
+        }
+        objective {
+            doc /* Maintain delivered drug concentration within ±0.5 % of the commanded 
+                   value whenever the vaporizer is in the Regulating state. */
+        }
+    }
+}
+The use case is visualized in Figure 5.6.
+Figure 5.6 – Use case state machine example
+The VaporizerDeliverySM state machine refines the DeliverInhalantDrug use case usage by making the drug vaporizer's event-driven behavior explicit. It declares four operational states—Off, Idle, Regulating, and Alarm—and begins with transition start to indicate the state machine's initial state. Inside each state, the machine anchors physical effects to their operating mode: a CloseValve entry action in Off guarantees the drug valve is shut whenever power is first applied, while a continuous do action AdjustFlowRate in Regulating maintains the commanded concentration.
+Behavioral flow is captured with clear transitions. Every transition uses the following pattern:
+first <sourceState> accept <eventName> [if <guard>] then <targetState>
+This provides an unambiguous mapping to control-flow edges.
+For example, this line specifies that a clinician's enable event moves the device from Idle to Regulating only when the requested concentration (commandedConc) is positive:
+transition Idle_to_Regulating first Idle accept enable if commandedConc > 0.0 then Regulating;
+Similarly, faults are handled by the following line:
+transition Regulating_to_Alarm first Regulating accept sensorFault then Alarm;
+This ensures that the system drops into Alarm and executes its CloseValve entry action whenever a sensor problem is detected.
+The machine also models recovery logic. In the Alarm state, this line captures the requirement that the clinician's reset command returns the device to Idle only when the fault condition has been cleared (faultCleared == true):
+transition Alarm_to_Idle first Alarm accept reset if faultCleared then Idle;
+By embedding the guard directly in the transition, the model makes this safety rule machine-checkable and easy to trace during hazard analysis.
+Placing the entire state definition inside the DeliverInhalantDrug use case usage keeps all behavior, parameters, and events in a single namespace. The use case subject DrugVaporizer and actor Clinician are therefore available to every transition and action, and the data parameters commandedConc and faultCleared can be referenced without cross-package imports. This tight encapsulation preserves traceability from stakeholder intent (the use case objective) through event-driven modes to concrete actuator commands, illustrating the preferred SysML v2 workflow for refining an event-oriented capability.
+State machines are covered in detail in Chapter 12.
+SysML v2 turns a use case into much more than a named behavioral scenario. A use case can explicitly identify its subject, actors, objective, concerns, parameters, constraints, messages, events, and behavioral refinement. Definitions provide reusable kinds of use cases, while usages represent capabilities in a particular modeling context. Together, these features allow a use case to capture not only what capability is being provided and to whom, but also the conditions under which it applies, the information exchanged across the system boundary, and enough behavioral detail to support rigorous functional analysis.
+So far, you have focused primarily on what a use case contains and how its behavior can be elaborated. Use cases also gain much of their engineering value from how they connect to requirements, other use cases, and the rest of the model. The next section examines those relationships.
+Use case relations
+At the language level, use cases can relate to other model elements through several types of relationships. Table 5.2 summarizes these relationships and their purpose in the context of use cases.
+Relationship
+Purpose
+Interpretation
+Feature membership
+Breaks down complex use cases into simpler aspects.
+Use cases can be a scope in which other elements are defined. This can be for decomposition of complex elements, for having requirements which are solely defined in the context of the use case, or for other elements that aid in the specification of the use case.
+Parameterization
+Relates the use case with other elements as parameters.
+subject and actor are distinguished parameters. Other parameters, such as data or item flows, may be added as parameters as well.
+Dependency
+Indicates dependency between a use case and other element.
+Provides a relatively semantic-free relation between elements. Often used from the use case to the requirements that provide details.
+Refinement
+Indicates that the target refines or elaborates the source.
+Refinement is metadata applied to dependency. In the use case context, refinement is often used from the use case to the requirements that provided detailed statements about aspects of the use case.
+Specialization
+Use when one use case is a more specific form of another.
+Provides a means for organizing complex sets of requirements. Requirements that apply to all more specific use cases relate to the more general use case, while requirements that only apply to the more specific use case can relate only to the relevant specialized use case.
+Inclusion
+Used when the performance of one use case includes the performance of another.
+Provides a means of decomposing use cases into small use cases.
+Table 5.2 – Use case relations
+Feature membership
+Use cases can provide a definitional context in which other elements are defined. This is most often the case with behaviors (state machines, actions, and successions of messages and event occurrences), represented as the metaclass Interaction. However, use cases can also contain other elements.
+Be careful not to use feature membership to scope a use case when what you actually want is use case inclusion. The former relation is one of ownership of the declaration, while the latter affects the performance of the use case.
+Parameterization: who plays and what flows
+Every use case usage must name one subject with the subject keyword; one or more external actors with the actor keyword; and whatever additional data parameters the use case behavior reads or produces. These other parameters are given directionality: in for inputs, out for outputs, and inout for parameters that flow in both directions. Parameters are typically defined by either attributes (for scalar values, such as Real, String, or Boolean) or items (for flows that have independent identity, such as physical flows).
+You can see subject, actor, and other parameters defined in this code:
+use case maintainDrugConcentration {
+   subject vaporizer : DrugVaporizer; // subject parameter
+   actor   clinician : Clinician; // actor parameter
+   in attribute commandedConc : Real; // input value parameter
+   in item gasFlow: GasFlow;
+   out item alert: MedicalAlert;
+}
+Dependency
+In SysML 2.0, a dependency is a type of relationship that links a client (source) element to a supplier (target) element. The key principle of a dependency is that any change in the supplier may impact the client. Dependencies are often used to represent abstract relationships between elements, such as an upper-layer architectural component relying on a lower-layer component. Most commonly, it is a one-to-one relation, but SysML v2 also supports an n-ary version.
+When to use a dependency with use cases:
+Use a dependency relation to relate the use case (source) to the requirement (target)
+Use a dependency relation to relate a use case to another use case or model element when the other defined relations, such as connection, generalization, satisfy, or verify, might not be appropriate
+Refinement
+In SysML v2, refinement is a specialization of the dependency relation used to express that one model element provides a more detailed, constrained, or operationalized description of another. Because refinement is a form of dependency, it shares the basic dependency semantics: the client (the refining element) depends on the supplier (the refined element), meaning changes to the supplier may impact or invalidate the refinement. What makes refinement distinct, however, is its semantic intent: refinement asserts that the client represents a more elaborate or exact form of the supplier.
+Semantically, a refinement indicates that the refining element adds precision to the abstract obligations of the refined element. Refinement does not imply behavioral inheritance (as in generalization), nor does it indicate fulfillment (as in satisfy), verification (as in verify), or structural decomposition. Instead, refinement expresses that the refined element is conceptually realized, elaborated, or made more concrete by the refining element. Refinements frequently bridge the gap between what the system must achieve and how the system expresses that intent behaviorally, structurally, or analytically.
+To use refinement, a model must import the refinement metadata from the ModelingMetadata package, typically with the following statement:
+private import ModelingMetadata::refinement;
+This metadata type is then applied to dependency relations (such as #refinement dependency …) to indicate that they carry the specific semantics of refinement rather than a generic dependency. Without the import, the dependency would remain untyped and carry only the more general meaning of change impact.
+When to use refinement with use cases:
+A common use of refinement is to relate a use case to one or more requirements. In this situation, the requirement expresses an obligation (what) and the use case elaborates that obligation operationally (how), refining the requirement by providing the detailed behavioral narrative through which the system fulfills the stated intent. The refinement relation helps tools and readers understand that the use case is not satisfying or verifying the requirement, but rather strengthening and specifying it.
+Refinement is also appropriate when a use case elaborates another use case or a higher-level capability. For example, a system-level use case may be refined by subsystem-level use cases that describe the same capability in greater operational detail. Similarly, behaviors, analyses, or architectural elements may refine higher-level functional or capability descriptions, especially when the modeler wants to clarify that the relationship is one of elaboration rather than satisfaction or structural decomposition.
+Here is a simple example of using refinement with use cases:
+ package UCtoUCRefinementExample2 {
+   private import ModelingMetadata::refinement;
+   part def PropulsionSystem;
+   use case ProvidePropulsionUC {
+      subject propulsionSystem : PropulsionSystem;
+      actor missionOperator;
+      doc /* Abstract intent: the operator commands propulsion
+            and the system provides it. */
+   }
+   use case ProvidePropulsionUC_Detailed {
+      subject propulsionSystem : PropulsionSystem;
+      actor missionOperator;
+      doc    /* Refined operational narrative:
+             1) Operator issues thrust command (magnitude + duration).
+             2) System validates command against limits and inhibits.
+             3) System configures valves/igniters to achieve target
+                thrust.
+             4) System monitors chamber pressure and adjusts to maintain
+                profile.
+             5) System reports achieved thrust and any faults back to
+                operator. */
+   }
+   #refinement dependency refineProvidePropulsion
+      from ProvidePropulsionUC_Detailed
+      to ProvidePropulsionUC;
+}
+This example illustrates how refinement captures the relationship between an abstract use case and a more detailed realization of the same intent. ProvidePropulsionUC expresses the high-level objective: that the mission operator commands propulsion and the system provides it, without prescribing how that interaction occurs. ProvidePropulsionUC_Detailed preserves that same intent but expands it into a concrete operational narrative that identifies the major steps involved, from issuing the thrust command through validation, execution, monitoring, and reporting.
+The refinement dependency makes this relationship explicit by declaring that ProvidePropulsionUC_Detailed is a more detailed expression of ProvidePropulsionUC rather than an independent use case. This preserves traceability between levels of abstraction while allowing the model to evolve incrementally. Engineers can begin with a concise statement of intent and progressively elaborate it as understanding grows, without losing the connection between the detailed behavior and the original engineering objective.
+Specialization
+In SysML v2, specialization is a key mechanism used to relate elements that share a common structure or behavior, allowing modelers to define families of related model elements.
+Definitions are related by subclassification while usages are related by subsetting. The :> shorthand is used for both, with its meaning determined by whether the elements are definitions or usages.
+Specialization is particularly useful with use cases where generalized use cases can serve as a reusable base for more specific or specialized scenarios. To be clear, the specialized use case is a kind of the more general use case and is free to extend the capability by adding new elements and to redefine the inherited properties to make them more relevant for its specialized use.
+Key implications of specialization:
+Inheritance: The specialized (child) use case inherits the behavior and properties (such as actions, parameters, and constraints) of the generalized (parent) use case.
+Extension and specialization: The specialized use case can augment or refine the behavior and/or structure of the parent use case with additional features or context-specific variations.
+Specialization is indicated with the keywords specializes and subsets, or the operator :>. The keyword specializes can only be used between definitions, while the subsets keyword can be used only between usages. The :> operator is applicable with either definitions or usages:
+use case def BasicStartupUC; // definition
+use case basicStartupUC;  // usage
+use case def AdvancedStartupUC specializes BasicStartupUC;
+use case def QuickStartUp :> BasicStartupUC;
+use case emergencyStartupUC :> basicStartupUC;
+use case highPriorityStartupUC subsets basicStartupUC;
+In the preceding example, the first specialization uses the specializes keyword, while the other uses the :> operator. Specialization in all its forms will be discussed in more detail in Chapter 9.
+Here is a simple example:
+package 'Authenticator Pkg' {
+    private import ScalarValues::*;
+    item def Credential;
+    item def PasswordCredential :> Credential {
+        attribute value : String;
+    }
+    item def bioScanImage :> Credential;
+    part def Client {
+        attribute name : String;
+    }
+    part def SecuritySystem;
+    abstract use case def Authenticate {
+        subject system : SecuritySystem;
+        actor client : Client;
+        in user : String;
+        in item credential : Credential;
+        in securityLevel : Integer;
+        attribute authenticated : Boolean;
+        action def ValidateUser {
+            in userID : String;
+            in item credential : Credential;
+            out isValid : Boolean;
+        }
+        action validateUser : ValidateUser;
+    }
+    use case def AuthenticatePassword :> Authenticate {
+        subject ;
+        in item pw : PasswordCredential :>> credential;
+        action def PasswordValidateUser :> ValidateUser {
+            in item pw : PasswordCredential :>> credential;
+        }
+        action :>> validateUser : PasswordValidateUser;
+    }
+    use case def AuthenticateBiometric :> Authenticate {
+        subject ;
+        in item bioScan : bioScanImage :>> credential;
+        attribute correlationMethod : Integer;
+        action def BioValidateUser :> ValidateUser {
+            in item bio : bioScanImage :>> credential;
+        }
+        action :>> validateUser : BioValidateUser;
+    }
+}
+In the package 'Authenticator Pkg', the goal is to show specialization as a classification relationship: you are creating a family of authentication use cases, not just adding narrative detail.
+The base use case definition Authenticate defines the general authentication interaction between a client and the system, using inputs user, pw, and securityLevel. It is the general "authenticate a client" capability that other, more specific authentication variants can inherit.
+The specialized use case definition AuthenticateBiometric :> Authenticate asserts that biometric authentication is a specific kind of authentication. It stays within the same conceptual boundary as Authenticate, but tightens the definition by adding biometric-specific input bioScan and configuration correlationMethod.
+The nested action definition bioValidateUser :> validateUser reinforces the same specialization story at the behavioral level: biometric validation is modeled as a subtype of validateUser, preserving the same essential outcome isValid while introducing biometric evidence as part of how validation is performed.
+This is more appropriate than refinement because the intent is "is-a" classification, not "same thing, only more precise." Refinement would fit if AuthenticateBiometric were merely a more detailed description of Authenticate; here it is explicitly a distinct subtype in an authentication taxonomy, which is exactly what specialization is for.
+Graphically, it can be rendered as in Figure 5.7. The relation with the closed, unfilled arrowhead is specialization and it points from the more specialized element to the more general one.
+Figure 5.7 – Use case generalization
+This diagram illustrates several key SysML v2 graphical relations among use case definitions and actions. Specialization is shown with a hollow triangle arrowhead pointing from the specialized element (AuthenticateBiometric) to its more general parent (Authenticate), indicating inheritance of parameters, subject, actors, and actions.
+In addition to specialization, the diagram also shows a few SysML v2 structural relationships for completeness. Composition usage, such as a use case owning an action usage, is represented by a solid black diamond at the owning end, meaning the owned feature (such as validateUser) is a part of the use case definition.
+A reference usage is depicted with a white (hollow) diamond, indicating a non-compositional relationship in which the referenced instance is not an integral part of the containing element. Note that attributes are always reference usages.
+Finally, definition relations between an action and its action definition use a hollow triangle arrowhead (generalization-style symbol) from the action usage to the action definition, indicating that the usage is typed by and conforms to the behavior defined by the action definition.
+Note that the properties of the AuthenticateBiometric use case are shown with a preceding caret (^) to indicate that they are inherited.
+These graphical conventions help distinguish ownership, reuse, typing, and specialization relationships at a glance.
+Inclusion
+Use case inclusion in SysML v2 is a structural mechanism for modularizing behavior by allowing one use case to include the behavior of another. When a use case A includes use case B, it means that B's behavior is always executed as part of A's behavior, at the location specified by the inclusion. This is a form of referential behavioral reuse, where the included use case defines a reusable behavior fragment that can be shared among multiple parent use cases. Inclusion is particularly useful for avoiding redundancy, ensuring consistency, and simplifying maintenance, since common behaviors such as authentication, logging, or validation can be defined once and reused wherever needed.
+In large-scale systems, especially those with tens of thousands of requirements and complex capability hierarchies, use case inclusion becomes a powerful tool for organizing functionality. Capabilities at higher levels of abstraction can be represented by top-level use cases that include smaller, more focused use cases representing sub-capabilities or shared services. This decomposition via inclusion supports layered modeling, where high-level behaviors can be systematically broken down into reusable units. It also supports traceability, allowing analysts to associate lower-level requirements with their corresponding included behaviors, which roll up into more abstract capabilities. This approach not only reduces duplication but also clarifies the system architecture and supports scalable development across teams and domains.
+Use case inclusion or composition?
+SysML v2 provides two distinct mechanisms for reusing or structuring use case behavior: use case inclusion and use case composition. Although they may appear similar in diagrams, they differ fundamentally in the kind of relationship they create and the ownership semantics they imply. Understanding the distinction is essential for choosing the correct modeling pattern.
+Use case inclusion (invoked with the include use case keyword) establishes a referential relationship to another use case. The included use case is performed as part of the containing use case, but it remains externally defined and independent of the owner's structure.
+In contrast, use case composition occurs when a use case is declared as a nested usage within another use case without the ref keyword. This creates a composite relationship: the sub-use case is an integral part of the containing use case's structure and execution. The nested usage must specialize the subUseCases feature, which collects all use cases executed as internal components of the larger scenario. Composition implies strong ownership: if the containing use case's performance ends, all composite sub-use case performances end with it. This pattern is appropriate when modeling internal sub-tasks that exist only within the structure of the main use case, such as Validate Order Items inside Process Customer Order.
+Inclusion and composition differ in much the same way that referencing a shared utility differs from embedding a dedicated sub-routine. Inclusion reuses behavior defined elsewhere, leaving its lifecycle independent of the containing use case. Composition, on the other hand, embeds the sub-use case behavior tightly within the owner's execution. When deciding which to use, the key question is whether the behavior is shared (inclusion) or structural and integral to the parent scenario (composition).
+This example shows both inclusion and composition of smaller use cases:
+package UCIncludeOrCompose {
+    private import UseCases::*;
+    part def SecuritySystem;
+    comment /* Reusable use case */
+    use case authenticateUser {
+        subject system : SecuritySystem;
+        actor user;
+    }
+    comment /* Including use case */
+    use case accessSecureArea {
+        subject system : SecuritySystem;
+        actor user;
+        include authenticateUser;
+    }
+    comment /* Sub-use case defined as a nested composite usage */
+    use case ProcessEntryRequest {
+        subject system : SecuritySystem;
+        actor user;
+        use case validateBadge;
+        use case checkAccessRights;
+        use case authenticateDuringEntry :> authenticateUser;
+    }
+}
+In the package UCIncludeOrCompose, the include statement is used to model reuse of a common interaction step across use cases, without claiming subtype semantics. The reusable use case authenticateUser defines a standalone authentication interaction for the user with the system (typed by SecuritySystem).
+The including use case accessSecureArea then declares include use case authenticateUser;, which means accessSecureArea incorporates authenticateUser as a required sub-function of its own behavior. When you perform accessSecureArea, you also perform authenticateUser as part of it. That is the key meaning of inclusion here: it is not "a more specific kind of" (that would be specialization), and it is not "a more detailed version of" (that would be refinement); it is "this use case uses that other use case as a reusable chunk of behavior."
+The last use case ProcessEntryRequest shows a contrasting style. Rather than using an include, it defines sub-use cases as nested composite usages (validateBadge, checkAccessRights) and even specializes one of them (authenticateDuringEntry :> authenticateUser) to indicate that this entry-time authentication is still a kind of authenticateUser but embedded as part of a larger composed interaction.
+The next example focuses on use case inclusion. The AccessSecureArea use case example demonstrates how use case inclusion supports modular and hierarchical organization of system behavior. In this scenario, AccessSecureArea represents the broader goal of granting access to a secure area. To achieve this, it includes two other use cases: Authenticate and VerifyAccessPrivileges. The inclusion of Authenticate ensures that the user is properly identified, while VerifyAccessPrivileges determines whether the authenticated user has the appropriate authorization to access the secure area.
+These inclusions allow both common functionalities, authentication and privilege checking, to be defined once and reused in multiple higher-level use cases. This structure not only promotes clarity and reuse but also enables maintainability in large systems where behaviors such as authentication and access control may be involved in dozens or hundreds of scenarios. Inclusion supports the decomposition of complex capabilities into smaller, testable, and independently useful units of behavior, which can then be combined as needed in layered or nested forms to represent sophisticated system interactions. The following example shows how inclusion can be used to define reusable behaviors within higher-level use cases:
+package UCInclusionExample {
+    private import ScalarValues::*;
+    part def Client;
+    part def SecuritySystem;
+    use case authenticate;
+    use case verifyAccessPrivileges {
+        subject system;
+        out attribute granted : Boolean;
+    }
+    use case AccessSecureArea {
+        subject secSys : SecuritySystem;
+        actor client : Client;
+        in user : String;
+        in pw : String;
+        in securityLevel : Integer;
+        in areaID : String;
+        in preauthorized : Boolean;
+        include use case auth :> authenticate;
+        include use case vcCheck :> verifyAccessPrivileges;
+        action openDoor;
+        action lockDoor;
+        decide isOK;
+        decide wasGranted;
+        first start then isOK;
+        first isOK if preauthorized then openDoor;
+        first isOK if not preauthorized then auth;
+        first auth then vcCheck;
+        first vcCheck then wasGranted;
+        first wasGranted if vcCheck.granted then openDoor;
+        first wasGranted if not vcCheck.granted then lockDoor;
+        first openDoor then done;
+        first lockDoor then done;
+    }
+}
+Figure 5.8 shows the inclusion relationships graphically. AccessSecureArea includes authenticate and verifyAccessPrivileges, allowing those independently defined behaviors to be reused as part of the larger capability.
+Figure 5.8 – Use case inclusion
+The relationships surrounding a use case are what connect a capability to the rest of the engineering model. Parameters identify the subject, actors, and information involved; dependencies and refinements connect capabilities to the requirements that give them detail; specialization organizes families of related capabilities; and inclusion or composition lets larger capabilities reuse or contain smaller ones. Choosing the right relationship matters because each says something different about why two model elements are connected.
+Knowing the available relationships tells you what SysML v2 can express; the next question is how to use these mechanisms effectively in an engineering process. There are two common ways to incorporate use cases into an MBSE workflow: top-down from capabilities and bottom-up from existing requirements.
+Working with use cases
+In the context of model-based systems engineering (MBSE), use cases are powerful modeling constructs for capturing system capabilities, functional intent, and stakeholder interactions. Their value lies in documenting what a system does and in structuring how that functionality is explored, refined, understood, and validated throughout the engineering lifecycle.
+Two principal strategies for incorporating use cases into an MBSE process are the top-down and bottom-up approaches. Each supports different modeling scenarios and project conditions. Used properly, these approaches help ensure the system architecture is traceable, comprehensible, and grounded in both stakeholder needs and system-level behaviors.
+Top-down use case modeling: capability-driven
+In a top-down approach, use case modeling begins at the capability level. The objective is to capture what the system must do from the viewpoint of external stakeholders, independent of technical implementation. Once this is done, then the requirements specification process begins. This is particularly well-suited for projects in their early conceptual or requirements analysis phases.
+This is the process:
+Identify system capabilities: Begin by working with stakeholders and domain experts to elicit high-level capabilities, such as Authenticate User, Manage Mission Data, or Control Payload Operations. These capabilities are modeled as use cases.
+Define actors and subjects: Each use case should clearly define the external actors (humans, other systems) and the internal subject (the system or subsystem being modeled).
+Decompose use cases: Large use cases are progressively decomposed using inclusion or specialization, capturing the internal structure and interactions needed to realize the capability.
+Derive requirements: As the use case is elaborated, functional and non-functional requirements are derived collaboratively with stakeholders. These can be traced back to their originating use case using refine or satisfy relationships.
+Refine with behaviors: Use cases can be connected to more detailed behaviors (such as action definitions or state machines) to express how the system enacts the use case.
+This process has the following benefits:
+Ensures strong stakeholder alignment and traceability
+Supports capability-based planning that might be important for planning acquisitions
+Facilitates early validation and verification through scenario modeling
+Ideal for mission-level or operational analysis
+Bottom-up use case modeling: requirement-centric
+In the bottom-up approach, the starting point is a large set of detailed requirements, often originating from contractual documents, regulations, or standards. This is a common scenario in large system acquisitions where specifications often precede formal capability definition.
+This is the process:
+Aggregate and analyze requirements: Review the existing requirements set for patterns and related behaviors. Look for functional themes or repeated entities, data, or interactions.
+Cluster into capabilities: Group related requirements based on shared functional intent. These clusters form the basis for identifying the use cases. For instance, dozens of low-level authentication requirements may collectively represent a broader Authenticate User use case.
+Define use cases: Create use cases that encapsulate the clusters. Associate the original requirements to these use cases via a dependency.
+Expose system purpose: By modeling the use cases, the underlying system capabilities become clearer, even if they were not originally captured explicitly.
+Validate completeness: Comparing use cases against stakeholder expectations helps identify gaps or redundancies in the original requirement set.
+This process has the following benefits:
+Makes large requirement sets manageable by introducing structure
+Reveals the intent and capabilities implied by scattered specifications
+Supports traceability from high-level behavior down to individual requirements
+Enables progressive refinement toward architectural design
+Integrating both approaches
+In practice, many MBSE efforts combine both approaches. A hybrid method might begin with a few high-level top-down use cases based on mission needs and then expand or enrich those models by incorporating clusters of detailed requirements. Conversely, bottom-up clustering may reveal emergent capabilities that might have been overlooked in early top-down analyses.
+Regardless of which approach is used, maintaining traceable relations, such as through the refinement relation, between use cases and requirements, supported by tools and modeling standards such as SysML v2, ensures alignment and makes it possible to assess completeness, redundancy, and coverage with confidence.
+Table 5.3 summarizes the best uses and primary strengths of these approaches.
+Approach
+Best for
+Primary strengths
+Top-down
+New systems, capability-based planning
+Stakeholder alignment, capability traceability
+Bottom-up
+Legacy systems, contract-driven projects; also when starting with sets of requirements one needs to understand and analyze
+Organization of specs, discovery of capabilities
+Hybrid
+Most realistic modeling environments
+Integrates intent with specification detail
+Table 5.3 – Use case approaches
+Use cases, when used effectively, bridge the gap between intent and implementation, enabling an MBSE model to remain navigable, verifiable, and connected to stakeholder value throughout the system lifecycle. New systems should be developed primarily top-down, while elaborations of legacy systems, especially when undocumented, are best managed bottom-up.
+Whether use cases are developed top-down from capabilities or bottom-up from requirements, identifying the use cases is only part of the job. To use them for functional analysis, you must elaborate the behavior implied by each capability. That is the role of behavioral refinement.
+Behavioral refinement of use cases
+In SysML v2, the concept of refinement is formally defined as a kind of dependency relationship, where one model element provides additional detail or constraints on another. However, when we talk about refining use cases in the context of MBSE, we often mean something broader: elaborating the behavior implied by the use case to better specify system behavior and support analysis, communication, and validation. The purpose of this behavioral refinement is to support the analysis of requirements for correctness and completeness. Use cases may be refined with either actions or state behavior. Generally speaking, state machines are better for most overall use case behavior refinement, with actions defining the system functions that are performed during execution of the use case. In some cases, use cases are algorithmic in nature; in these cases, using actions alone may be the best choice.
+Specifying with actions
+As discussed earlier in this chapter, actions are owned features of use cases. In this section, the use of actions in pursuit of use case refinement is discussed. Most system use cases are best described as mode-based or stateful, where the system transitions between discrete states over time, such as Logged Out to Logged In, in which case a state machine is the most natural representation. However, other use cases are fundamentally algorithmic: they consist of a sequential and conditional flow of actions, typically triggered by a single event and evaluated to completion in a relatively short span. These algorithmic behaviors are well suited to representation using a SysML v2 activity flow.
+The ResetPasswordUC use case exemplifies this algorithmic structure. The behavior begins when a user is prompted to enter a new password. The password is then subjected to a series of logical checks:
+Length check: Is the password sufficiently long?
+Content rule validation: Does it contain a valid combination of uppercase, lowercase, numbers, or special characters?
+Reuse rule validation: Has this password been used in the recent past?
+Each validation step is modeled as an action, with decision points (such as d1, d2, and d3) evaluating the outcome of that action. Failures result in branching to corresponding error-handling actions, such as displaying feedback messages and returning the flow to the beginning (via the merge m1) so the user can retry. If all checks pass, the old password is stored, the new password is committed, and a success message is displayed.
+This flow is deterministic and sequential, with conditional branching. It does not depend on persistent system state between steps or on asynchronous event handling.
+Because of these properties, this behavior is not stateful but rather driven by the logic of control flow and conditions, making a SysML v2 action flow the most appropriate modeling mechanism. In this model, each decision and merge node (d1, m1, and so on) clearly delineates conditional paths and looping, while the modular actions represent concrete steps that could be implemented in software or invoked as services.
+This example underscores the expressive power of activity modeling for behaviors that are procedural, rule-based, and require clear visibility into decision logic, such as user input validation, data transformation pipelines, or system configuration workflows.
+The text for the use case activity flow is shown as follows:
+    use case ResetPasswordUC {
+        action ResetPasswordActivity {
+            attribute password : String;
+            attribute passwordTooShort : Boolean;
+            attribute passwordRulesCheckFail : Boolean;
+            attribute passwordReusedFail : Boolean;
+            /* actions */
+            action 'Display password too short message';
+            action 'Check password content rules';
+            action 'Display password changed message';
+            action 'Prompt User for password';
+            action 'Display password not matching content rules message';
+            action 'Check password reuse rules';
+            action 'Display password reuse error message';
+            action 'Store old password';
+            action 'Update user password';
+            /* control nodes */
+            decide d1;
+            decide d2;
+            decide d3;
+            merge m1;
+            merge m2;
+            /* action flow */
+            first start then m1;
+            action 'Check password length';
+            first m1 then 'Prompt User for password';
+            first 'Prompt User for password' then 'Check password length';
+            first 'Check password length' then d1;
+            first d1 if passwordTooShort then 'Display password too short message';
+            first d1 if not passwordTooShort then 'Check password content rules';
+            first 'Check password content rules' then d2;
+            first d2 if passwordRulesCheckFail then 'Display password not matching 
+                                                     content rules message';
+            first 'Display password not matching content rules message' then m2;
+            first m2 then m1;
+            first d2 if not passwordRulesCheckFail then 'Check password reuse rules';
+            first 'Check password reuse rules' then d3;
+            first d3 if passwordReusedFail then 'Display password reuse error message';
+            first 'Display password too short message' then m1;
+            first d3 if not passwordReusedFail then 'Store old password';
+            first 'Store old password' then 'Update user password';
+            first 'Update user password' then 'Display password changed message';
+            first 'Display password changed message' then done;
+            first 'Display password reuse error message' then m2;
+        }
+    }
+Figure 5.9 shows this action flow graphically. Notice how the decision and merge nodes express the validation logic and retry loops directly, making an action flow a natural representation for this algorithmic use case.
+Figure 5.9 – Use case action flow
+Specifying with state machines
+The ManageAccountLockout use case models the interaction between a user, an account, and an account manager. It centers on the security behavior of an account system that must protect against unauthorized access while allowing legitimate users to authenticate successfully. This behavior is captured using a state machine named lockoutStateMachine.
+The lockoutStateMachine defines a set of states and transitions representing the lifecycle of an account with respect to login activity, including authentication attempts and lockout conditions. The key objective is to track the number of failed login attempts and trigger account locking when a threshold is exceeded.
+The text for the use case and its state machine is shown in the following listing.
+package ManageAccountLockoutPkg {
+    private import ScalarValues::*;
+    part def Account;
+    part def User;
+    part def AccountManager;
+    item def evLogIn;
+    item def evLogOut;
+    item def evReset;
+    use case ManageAccountLockout {
+        subject acct : Account;
+        actor user : User;
+        actor manager : AccountManager;
+        state LockoutStateMachine [1] {
+            attribute logInAttempts : Integer;
+            attribute passwordOk : Boolean;
+            state active {
+                entry action zeroLogInAttempts {
+                    action assign logInAttempts := 0;
+                }
+                state LoggedOut;
+                state LoggedIn;
+                state LoggingIn {
+                    entry action evaluatePassword {
+                        action assign passwordOk := evaluatePassword();
+                        action assign logInAttempts := logInAttempts + 1;
+                    }
+                }
+                action augmentLogInAttempts {
+                    action assign logInAttempts := logInAttempts + 1;
+                }
+                transition first start then LoggedOut;
+                transition first LoggedOut accept evLogIn then LoggingIn;
+                transition first LoggingIn if not passwordOk 
+                    and logInAttempts < 5 then LoggedOut;
+                transition first LoggingIn if passwordOk then LoggedIn;
+            }
+            transition logOut first active.LoggedIn accept evLogOut then active;
+            state Locked;
+            transition t1 first active.LoggingIn if not passwordOk 
+                and logInAttempts >= 5 then Locked;
+            transition t3 first Locked accept evReset then active;
+            transition first Actions::Action::start then active;
+        }
+    }
+}
+The state machine consists of the following key states:
+Active (composite state): Represents the normal operating mode of the account and contains three nested substates:
+LoggedOut: The account is idle, waiting for a login attempt.
+LoggingIn: The system is evaluating login credentials.
+LoggedIn: The user is authenticated and actively using the account.
+Locked: A top-level state representing a locked account due to excessive failed login attempts.
+Two key attributes are declared within the state machine:
+logInAttempts : Integer;: Tracks the number of failed login attempts.
+passwordOk : Boolean;: Indicates whether the submitted credentials are valid.
+The behavior of the state machine can be described as follows:
+The system's entry into the active state begins with the execution of zeroLogInAttempts, an action that resets the login attempt counter to zero.
+When in the LoggedOut state, receiving an evLogIn event transitions the account into the LoggingIn state.
+Upon entering the LoggingIn state, the system invokes the evaluatePassword action to check the validity of the provided credentials:
+If the password is correct (passwordOk == true), the user transitions to the LoggedIn state.
+If the password is incorrect but the attempt count is still under 5, the user returns to LoggedOut and may try again.
+If the attempt count reaches 5 or more (logInAttempts >= 5), the system transitions to the Locked state:
+While in LoggedIn, receiving an evLogOut event transitions back to the composite active state. Reentering active resets the login counter to zero and then enters its initial substate, LoggedOut.
+Locked prevents further login attempts. Receiving an evReset event transitions the account back to active, resetting the login attempt counter and allowing login attempts to resume.
+Figure 5.10 shows the completed state-machine refinement of ManageAccountLockout. The nested active state captures normal account operation, while Locked represents the exceptional mode entered after repeated authentication failures.
+Figure 5.10 – Use case state machine
+Behavioral refinement turns a use case from a statement of capability into a model that can be analyzed. Use actions when the behavior is primarily algorithmic, driven by a sequence of steps, decisions, loops, and data flows, and use state machines when the behavior is primarily event-driven or mode-oriented. In practice, many useful refinements combine both. The purpose is not to prematurely specify implementation, but to expose the system behavior implied by the capability so that the associated requirements can be checked for completeness, consistency, and correctness.
+Alongside these modeling approaches, it is also useful to recognize several common practices that weaken the clarity or intent of a use case. These are commonly called anti-patterns.
+Use case anti-patterns
+One of the Laws of Douglass is that any language rich enough to say something useful is also rich enough to say utter nonsense which, at first glance, seems reasonable. So, it is with SysML. There are a number of common poor practices that are syntactically allowed and permitted by tools but are just bad ideas.
+Using noun phrases for use case names
+Use cases represent behaviors or interactions between actors and a system. Therefore, their names should be verb phrases (such as Adjust Altitude, Analyze Logs, Perform Maintenance) rather than noun phrases (such as System Controller). The use of a noun implies a structural element rather than a behavioral scenario, undermining the intent of use case modeling.
+Anti-pattern: Use names like System Controller, Aircraft Attitude
+Best practice: Use names like Adjust Aircraft Attitude or Manage System Power
+Misusing use case definitions instead of usages
+In operational modeling, most use cases should be declared as usages (such as use case AdjustAltitude) rather than as definitions (such as use case def AircraftUseCase). Definitions are ultimately types that will be instantiated or used in different contexts, but usages represent specific use cases applied to a given subject.
+Anti-pattern: use case def Control Aircraft Attitude
+Best practice: use case Control Aircraft Attitude when instantiating the scenario in a context
+Lack of subject or actors
+A use case must define its subject (the system under consideration) and one or more external actors (entities that initiate or participate in the interaction). Omission of either obscures who or what performs the use case and to what system it applies.
+Anti-pattern: Perform Behavior has no subject or actors
+Best practice: Clearly define the subject (for example, Control System) and relevant actors (for example, Pilot, Maintenance Personnel)
+Using internal parts as actors
+Actors must be external to the system being modeled. This ensures a clear boundary between what the system does and what external entities (for example, humans or external systems) do. Naming parts as Internal Sensor or Internal Motor and then assigning them actor roles violates this separation.
+Anti-pattern: Internal Sensor, Internal Motor as actors
+Best practice: Define external actors such as Operator, Maintenance Terminal, or Diagnostic Tool
+Sequencing use cases
+Use cases describe what the system does, not how it sequences actions internally. Linking multiple use cases sequentially (for example, arrows from Turn On to Turn Off) suggests control flow or data flow, which is ultimately design and not requirements, capability, or use case specification. An exception to this is coordinating included use cases.
+Anti-pattern: Turn On → Turn Off.
+Best practice: Model behavior flow with actions or states. Use cases should remain orthogonal and scenario-driven.
+Poorly named or vague use cases
+A use case name like Perform Behavior is vague and uninformative. Names should be specific, meaningful, and goal-oriented, reflecting what the actor intends to accomplish through the system.
+Anti-pattern: Perform Behavior
+Best practice: Use names like Log Flight Data, Initiate Self‑Test, or Display Alert
+Overly small use cases
+Use cases should map to substantial behavioral functionality, typically refined by several to dozens of requirements. Extremely fine-grained use cases risk cluttering the model and diluting the value of use case analysis. Each use case should be refined by at least a dozen requirements.
+Anti-pattern: Turn On, Turn Off as standalone use cases
+Best practice: Consolidate into larger use cases like Manage Power Mode, refined into specific actions or states
+Naming parts poorly
+Parts (for example, those used in actor roles or system structure) should be labeled with nouns or noun phrases for clarity and consistency. For example, consider the following naming choices:
+Anti-pattern: Perform Maintenance as a part name
+Best practice: Use terms like Maintenance Technician, Maintenance Interface, or Maintenance Workstation that use the vocabulary of the domain of discourse.
+A modeling language can tell you what is legal, but it cannot tell you what is wise. Good use case modeling depends on disciplined judgment: use verb phrases for behaviors, noun phrases for structural elements, keep actors outside the system boundary, use usages in context, avoid turning use cases into control-flow diagrams, and keep use cases large enough to represent meaningful stakeholder goals. The objective is not merely to build a syntactically valid model, but to build one that communicates intent clearly and supports sound systems engineering.
+Summary
+A use case in SysML v2 represents a system capability: a stakeholder-relevant outcome achieved through interactions between the system (the subject) and one or more external actors. As a kind of case, a use case provides a structured behavioral contract centered on what the system must accomplish in collaboration with its environment. Use cases serve as an important means for reasoning about the correctness and adequacy of system requirements since a use case represents a capability defined through the collective set of requirements that refine it. The key outcome of use case analysis is better requirements.
+Each use case contains several key properties. The subject identifies the system element whose capability is being described, while actors denote the external participants involved in the performance of that capability. Actors and subjects are distinguished parameters of the use case, meaning that these are special, language-defined use case parameters. Use cases may also declare additional parameters (both inputs and outputs) that specify contextual information required for or produced by the capability.
+Other properties owned by use cases include objectives and constraints. The use case objective expresses the stakeholder goal that the use case must achieve, written as a clear and measurable capability statement. An objective is a kind of requirement, which allows it to own assume constraints, which specify use case preconditions, and require constraints, which specify post-conditions. The use case itself can have generic constraints, but more importantly, use cases can own assert constraints, which represent invariants.
+Use cases participate in a variety of relations that place them within the system's capability hierarchy. Refinement relations connect the use case to the requirements, enabling traceability from stakeholder goals to verifiable system obligations. Specialization allows one use case to define a more specific capability based on a general one, inheriting parameters and objectives while narrowing or elaborating the capability. Inclusion provides referential reuse of one use case within another, while composition introduces owned sub-use cases that form integral parts of the overall capability. Together, these relations support reuse, abstraction, decomposition, and progressive elaboration of system capabilities.
+Behavioral refinement increases the precision of a use case by specifying how the capability unfolds over time. Algorithmic use cases can be refined with actions, expressing sequences, branches, decisions, loops, and concurrent flows using constructs such as first … then, decide, and merges. Stateful or mode-driven capabilities can be refined using state machines whose states, transitions, and entry actions capture the temporal or modal logic of the behavior. Many real-world capabilities combine both patterns: high-level sequencing governed by actions intertwined with state-based behavior that captures operating modes, conditions, or exceptional paths.
+SysML v2 use cases therefore provide a capability-centered link among stakeholder needs, system requirements, and behavioral design. Their structured properties, explicit constraints, semantic relations, and flexible behavioral refinement patterns allow engineers to express system capabilities with clarity, precision, and traceability across the entire model.
+This chapter completes the discussion of modeling functionality, a topic that included stakeholder concerns, system requirements, and use cases. In the next few chapters, we will explore structure. Chapter 6 provides an overview of structural concepts in SysML v2 (and there are several of importance). Following that, Chapter 7 focuses on information modeling and data schemas. Chapters 8–10 cover parts, items, and occurrences in more detail. These topics are separated into three chapters to give each sufficient attention.
+References
+Unified Architecture Framework (UAF), Object Management Group https://www.omg.org/spec/UAF
+OMG Systems Modeling Language Version 2.0, Object Management Group https://www.omg.org/spec/SysML

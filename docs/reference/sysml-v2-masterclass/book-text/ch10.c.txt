@@ -1,0 +1,1521 @@
+10
+Occurrences, Individuals, and Temporal
+Modeling
+In the preceding chapters, you examined parts, features, and relations – the static
+backbone of system structure. You learned how to describe what a system is and
+how its elements connect. In this chapter, you will turn your attention from structure to realization – from definitions and usages to individuals and occurrences.
+
+A model is not complete until it can describe how the elements it defines exist and
+evolve in time. In SysML v2, occurrences connect definitions of what can exist
+with usages and individuals that represent particular real-world entities. Time
+slices and snapshots then let the model describe how those occurrences change
+over time.
+
+You will explore the following topics:
+
+        The definition–usage–individual distinction
+        Occurrences
+        Temporal extent of occurrences
+        Modeling time
+
+The definition–usage–individual distinction
+SysML v2 distinguishes among definitions, usages, and individuals. Definitions describe kinds of things, usages place those kinds in context, and individuals represent particular real-world entities without being the real-world entities
+themselves.
+
+Figure 10.1 – Definitions, usages, and instances
+
+To summarize these distinctions, Table 10.1 compares the meaning of each level
+and provides a representative example.
+
+  Level          Represents                                          Example
+
+Definition       The abstract specification of a concept             part definition Motor
+
+                 A role that an instance of the defini-              part leftMotor :
+Usage
+                 tion plays within a context                         Motor
+
+                                                                     individual part def
+                 The concrete, realized entity existing              AMotor:> Motor ;
+Individual
+                 in time                                             individual LM1 :
+                                                                     Motor
+
+Table 10.1 – Definitions, usages, and individuals in SysML v2
+
+An individual represents a particular real-world entity; it is not the real-world entity itself. Remember, a picture of your grandma is not your grandma.
+
+Part definitions describe potential. Usages describe composition or context.
+Individuals describe realization. Here is a simple example:
+
+    package TrichotomyPkg {
+        private import ScalarValues::*;
+        private import ISQ::*;
+        private import SI::*;   // if you later bind units for MassValue, etc.
+           /* Type-level structure */
+           part def Vehicle {
+               attribute passengerCapacity : Integer;
+               attribute loadCapacity       : MassValue;
+               ref part driver              : Employee;
+           }
+           enum def EmployeeRole { Overlord; Minion; }
+           part def Employee {
+               attribute role         : EmployeeRole;
+               attribute employeeID : String;
+               attribute name         : String;
+               ref part assignedVehicle : Vehicle;
+           }
+           part def Fleet {
+               part passengerVehicle : Vehicle[*];
+               part cargoVehicle      : Vehicle[*];
+               part tankerVehicle     : Vehicle[*];
+           }
+           /* Unique real-world individuals */
+           individual part def CEO_Car :> Vehicle {
+             attribute :>> passengerCapacity = 6;
+             :>> driver : CEO;
+             // binds after CEO is defined (forward ref allowed in many tools)
+           }
+           individual part def CEO :> Employee {
+             :>> role          = EmployeeRole::Overlord;
+             :>> name          = "Melon Husk";
+             :>> employeeID    = "Number 1";
+             :>> assignedVehicle : CEO_Car;
+           }
+           individual part def Sam_Smith :> Employee {
+             :>> name          = "Sam Smith";
+             :>> employeeID    = "17001";
+             :>> role          = EmployeeRole::Minion;
+           }
+           individual part def EmployeeBus1 :> Vehicle {
+                   attribute :>> passengerCapacity = 60;
+              :>> driver : Sam_Smith;
+           }
+           /* Context using the same unique individuals */
+           individual part def Fleet_20251030 :> Fleet {
+               individual part ceoCar : CEO_Car :> passengerVehicle;
+               individual part employeeBus : EmployeeBus1 :> passengerVehicle;
+           }
+    }
+
+The example is shown graphically in Figure 10.2.
+
+Figure 10.2 – The definition–usage–individual trichotomy illustrated using a vehicle
+fleet example
+
+This trichotomy is what allows SysML v2 to unify design-time, model-time, and
+run-time views within a single semantic framework. For example, a Fleet may
+define the structure of multiple Vehicles , some of which fulfill different roles,
+such as personnel transportation, cargo transportation, and tankers. These different roles are all fulfilled by individual definitions (representing real-world instances) of Vehicles , such as CEO Car , Employee Bus 1 , Long Haul Truck 16 ,
+and Gas Tanker 4 .
+
+In model-based systems engineering, design time and runtime represent distinct
+but complementary phases of system understanding. Design time refers to the
+conceptual and analytical domain—when engineers define system structure, behavior, and constraints using definitions and usages that specify what could exist
+and how it should interact. These elements are abstractions; they establish the
+blueprint but do not themselves exist in the operational world. Runtime, by contrast, is the domain of realization: the system as it actually operates, either in realworld execution or simulation. At runtime, only instances exist, which may be
+modeled as individuals. Instances are the concrete manifestations of the designtime definitions and usages. They possess measurable properties, execute behaviors, and generate data. Bridging these two domains (through allocation, verification, and digital-thread integration) ensures that what was conceived at design
+time performs as intended at runtime.
+
+In order to get there, let's back up a bit. Data modeling with items and attributes
+and structural modeling with parts have already been covered. Let's discuss a
+more general SysML v2 concept: the occurrence.
+
+Occurrences in SysML v2
+In SysML v2, an occurrence is a kind of thing that exists, executes, or happens in
+time; specialized kinds of occurrences include items and parts. Occurrences provide temporal semantics, including lifetime and time slices or snapshots, and may
+also have spatial extent. Each thing classified as an occurrence has a lifetime: it
+comes into existence, may persist or evolve, and eventually ceases. An occurrence
+definition describes a kind of thing that can exist or happen; an occurrence usage
+places that kind of occurrence in a context. An individual occurrence definition
+identifies one specific occurrence.
+
+A real-world instance (a unique entity) is modeled with an individual. An individual definition represents one specific real-world thing, and individual usages place
+that same thing into contexts (roles, connections, behaviors) without creating
+copies.
+
+To put it simply, we can summarize these concepts as follows:
+
+        Definitions say what could exist.
+        Usages say how/where something is used.
+        Individuals represent one specific thing.
+        Occurrences give temporal semantics to what exists, acts, or happens and
+        provide the broader concept from which the more specialized forms derive.
+
+Structural modeling: Occurrences versus parts versus
+items
+
+Consider a mission thread [2], which is a description of a set of systems and other
+resources collaborating to achieve some mission objective. The distinctions
+among occurrences, parts, and items can be illustrated as follows:
+
+        The mission thread itself is an occurrence (it unfolds over time).
+        A system participant (such as a ship or radar) is modeled as a part; to model
+        a specific ship or radar, use an individual part definition.
+        Personnel can be modeled as parts if you want to detail their behavior, items
+        if they are resources passed around, or occurrences if you want to model
+        them as participants in the mission thread but do not feel the more special-
+        ized kinds of occurrences (items or parts) are appropriate.
+        A radar track in that thread is an item.
+
+This model is shown here:
+
+    package MissionThreadExample {
+        public import ScalarValues::*;
+        public import ISQ::*;
+        public import SI::*;
+           comment /* Domain participants (structural types) */
+           part def Ship {
+               port pCommander;
+                port pRadar : ~iTrack;
+                port pMissile : iMissileComms;
+           }
+           part def Radar {
+                in item positionIn : RadarPosition;
+                port pTrackClient : iTrack;
+           }
+           part def Missile {
+               out item positionOut : RadarPosition;
+           }
+           item def MissileMessage;
+           part def Commander {
+               port pSystem;
+           }
+        comment /* Operational information entity */
+    item def RadarPosition {
+        doc /* Position relative to the radar's location
+               and orientation. */
+           attribute slantRange : LengthValue;
+           attribute azimuth : AngularMeasureValue;
+           attribute elevation : AngularMeasureValue;
+    }
+    item def Track {
+        attribute trackID : Integer;
+        item pos : RadarPosition;
+           attribute confidence : Real;
+    }
+           comment /* Interfaces */
+           port def iTrack {
+               out item trackOut : Track;
+           }
+           port def iMissileComms {
+                out item msg : MissileMessage;
+           }
+           comment /* Mission thread as an occurrence definition */
+           occurrence def DefendMissionThread {
+               part commander : Commander;
+               part ship : Ship;
+               part radar : Radar;
+                part enemyMissile : Missile;
+                part interceptorMissile : Missile {
+                    port pMaster : ~iMissileComms;
+                }
+                comment /* Connections between system participants */
+                connection connect radar.pTrackClient to ship.pRadar;
+                connection connect interceptorMissile.pMaster to ship.pMissile;
+                connection connect commander.pSystem to ship.pCommander;
+                flow track : Track from radar.pTrackClient.trackOut to ship.pRadar.trackOut;
+                flow of RadarPosition from enemyMissile.positionOut to radar.positionIn;
+                flow of MissileMessage from ship.pMissile.msg to interceptorMissile.pMaster.msg;
+           }
+    }
+    view 'TrackOccurrences View' : DS_Views::SymbolicViews::gv;
+
+The model is shown diagrammatically in Figure 10.3.
+
+Figure 10.3 – Structural modeling of a mission thread using occurrences, parts, and
+items
+
+This example models the design-level structure of a defensive mission. The
+DefendMissionThread defines a kind of mission-thread occurrence whose executions unfold over time when the mission is carried out. Inside that occurrence, the
+participants in the mission are modeled as parts, structural roles that will later be
+filled by specific physical assets. These include a Commander , a Ship , a Radar , an
+incoming enemyMissile , and an interceptorMissile .
+
+The information exchanged during the mission is represented differently. A radar
+track is defined as an item, an informational occurrence kind that is not part of
+the system's structure but flows through it. The iTrack port specifies that the
+Radar produces Track information and the Ship consumes it, and the flow
+statement in the mission thread makes this exchange explicit in the runtime
+context.
+
+Together, this illustrates the essential SysML v2 distinctions:
+
+  Concept         What it represents here               Operational interpretation
+
+                  The mission thread itself—a           When the mission executes in
+Occurrence
+                  happening with a timeline             a scenario
+
+                  System participants —                 A participating asset occupy-
+Part              structural roles (ship, radar,        ing that role; an individual can
+                  commander, missiles)                  identify a specific asset.
+
+                  Informational entities
+                                                        When created/flowing during
+Item              (radar tracks) that move be-
+                                                        mission execution
+                  tween parts
+
+Table 10.2 – Occurrences, parts, and items in the mission-thread example
+
+By modeling system participants as parts and exchanged data as items, the mission thread can later be refined to identify specific participants by introducing individual definitions (such as USS Freedom, Radar_A, Cmdr. Smith, and Track_42)
+and by recording the behavioral and event occurrences that unfold during the
+mission. SysML v2's separation of roles from runtime semantics gives the modeler
+clear control over:
+
+        What can participate (part)
+        How the parts connect in the context of the thread (connections)
+        What information is managed (items)
+        How information moves (flows)
+
+This provides a powerful and precise foundation for moving from architectural
+intent to scenario-level, time-based mission analysis.
+
+Kinds of occurrences
+
+Occurrences appear in several specialized forms depending on what aspect of system reality they capture: structural participants, flows of information or material,
+performed behaviors, instantaneous events, or conditions that must hold over intervals. Table 10.3 summarizes the principal kinds of occurrences discussed in
+this chapter.
+
+  Occurrence                                       Temporal
+                       What it captures                                  Examples
+  kind                                             extent
+
+                       Domain entities that
+                       the system repre-                                 Radar track
+                                                   Persists while
+                       sents or manipu-                                  Patient record
+                                                   information or
+Informational          lates—data, energy,                               Water in a
+                                                   material re-
+occurrence             fluids, or materials                              humidifier
+                                                   mains
+                       that exist and                                    Gas mixture in a
+                                                   relevant.
+                       change through                                    breathing circuit
+                       time
+
+                       Participants that           Persists while        Radar
+Structural             make up the system          the system or         Person
+occurrence             structure or                component             Pedal assembly
+                       environment                 exists.               Engine
+
+                                                                         Move a robot arm
+                                                                         Approve a medical
+                       Executions or per-
+                                                   Finite dura-          procedure
+Behavioral             formances of behav-
+                                                   tion (has start       Tracking an
+occurrence             iors that unfold
+                                                   and end).             aircraft
+                       through time
+                                                                         Deliver drugs to a
+                                                                         patient
+
+                                                                         Aircraft is detected
+                       Instantaneous hap-
+                                                   It is instanta-       Temperature
+                       penings that mark a
+Event                                              neous (no             threshold reached
+                       change, trigger, or
+occurrence                                         measurable            Cooking time
+                       synchronization
+                                                   duration).            expires
+                       point
+                                                                         Message arrives
+
+                                                                         Calculate a
+                                                                         trajectory
+                       A computation (kind         The calcula-
+                                                                         Determine the
+                       of action) that is not      tion is per-
+Calculation                                                              amount of drug to
+                       allowed to have ef-         formed at
+occurrence                                                               inject
+                       fects but returns a         some point in
+                                                                         Calculate distance
+                       result                      time.
+                                                                         based on radar
+                                                                         ping/return pair
+
+                                                                         Maintain separa-
+                                                                         tion distance be-
+                                                   Holds over the
+                       Logical or physical                               tween aircraft
+                                                   interval dur-
+Constraint             conditions that                                   Message checksum
+                                                   ing which the
+occurrence             must hold for some                                is valid
+                                                   condition
+                       interval                                          Target is validated
+                                                   applies.
+                                                                         Fuel level is above
+                                                                         minimum
+
+Table 10.3 – Principal occurrence kinds in SysML v2
+
+Occurrences thus provide the framework for describing what exists, what acts,
+what happens, and what conditions must hold as systems operate and evolve
+through time.
+
+Informational occurrences
+An informational occurrence represents something that exists and changes over
+time but is not part of the system's physical or logical structure. These occurrences encompass both data (such as sensor readings, tracks, or commands) and
+physical domain entities (such as fluids, materials, and energy) that the system
+produces, consumes, or manages.
+
+Informational occurrences are typically represented by items, which define entities with identity, lifetime, and measurable state. They may persist, flow, or transform through the system, but they are not themselves structural components.
+
+While parts represent the structural participants of a system (its devices, subsystems, and agents), items represent the things that those parts operate on. In practice, the same real-world object may be modeled differently depending on
+context:
+
+        An engine is a part in a vehicle system (it performs behaviors in its opera-
+        tional context).
+        The engine is an item during manufacturing or in a logistics context (it is
+        handled, tracked, or sold).
+        The energy output from the engine is also an item, a transient flow of
+        power that the system measures and regulates.
+
+This modeling flexibility allows systems engineers to capture both the structure of
+a system and the information and materials that move through it.
+
+This example captures informational occurrences in an anesthesia system:
+
+    package AnesthesiaInformationModel {
+           private import ScalarValues::*;
+           private import ISQ::*;
+           private import SI::*;
+           /* Informational items */
+           item def GasMixture {
+               attribute o2Percent : Real;
+               attribute airPercent : Real;
+                attribute n2Percent           : Real;
+                attribute totalFlow           : VolumeFlowRateValue;
+           }
+           item def PatientStatus {
+               attribute heartRate     : FrequencyValue;
+               attribute breathingRate : FrequencyValue;
+               attribute spo2          : Real;
+                attribute tidalVolume            : VolumeValue;
+           }
+           /* Port interface contracts */
+           port def iGas {
+               out item gas : GasMixture;             /* producer publishes a GasMixture */
+           }
+           port def iStatus {
+                out item status : PatientStatus;
+           }
+           /* Structural parts */
+           part def GasSupply {
+               port pOut : iGas; /* produces unmixed gas */
+           }
+           part def Ventilator {
+                port pSupply : ~iGas; /* consumes unmixed gas from 1..* supplies */
+                port pPatient : iGas; /* produces mixed gas toward circuit */
+                action mixGases { in unmixed : GasMixture; out mixed : GasMixture; }
+           }
+           part def BreathingCircuit {
+               port pIn : ~iGas; /* consumes mixed gas from ventilator */
+           }
+           part def PatientMonitor {
+               port pOut : iStatus; /* publishes patient status (not wired here) */
+               item status : PatientStatus;
+               action displayPatientStatus { in s : PatientStatus; }
+           }
+           /* System composition with connectors and flows */
+           part def AnesthesiaSystem {
+              part supplies : GasSupply[1..*];
+              part ventilator : Ventilator;
+              part circuit   : BreathingCircuit;
+              part monitor   : PatientMonitor;
+       /* Connectors among elements (structure) */
+       connect supplies.pOut      to ventilator.pSupply; /* N→1 gas feed */
+       connect ventilator.pPatient to circuit.pIn; /* mixed gas path */
+     /* Named flows over those connectors (informational) */
+            flow unmixedGas : GasMixture
+                from supplies.pOut.gas
+                  to ventilator.pSupply.gas;
+            flow mixedGas : GasMixture
+                from ventilator.pPatient.gas
+                  to circuit.pIn.gas;
+        }
+    }
+
+Figure 10.4 illustrates the example.
+
+Figure 10.4 – Informational occurrences in an anesthesia system
+
+This model illustrates how informational occurrences represent the entities that
+the system manipulates: data, fluids, and materials that persist or flow through
+time. The GasMixture and PatientStatus are items, not parts. They have attributes that define measurable or computable quantities (gas composition, physiological data) but are not themselves components of the anesthesia device.
+
+The GasSupply , Ventilator , BreathingCircuit , and PatientMonitor are
+parts; they define the system's physical structure. Their interaction through item
+flows (gas mixtures, patient data) represents the informational layer of system
+operation.
+
+By modeling gases and physiological data as informational occurrences, the
+system's architecture captures both what it is and what it acts upon or manages.
+This enables integrated reasoning about energy flow, material use, and information transfer, which are essential for system-level safety, performance, and verification analysis.
+
+Structural occurrences
+A structural occurrence is a participant that exists in the modeled domain over
+time. In the SysML model, structural occurrences are modeled using part definitions and part usages. Structural participants may own and perform behaviors,
+contain other parts, expose ports, and participate in connections, and the occurrences they classify have identity and lifetime. When a specific real-world or simulated asset must be identified (for example, Drone_17), an individual part definition can be used to represent that specific asset while preserving its identity in the
+model.
+
+The key points to remember regarding structural occurrences:
+
+        Participants: They represent the structural entities that perform and experi-
+        ence behavior. These are active participants that own and perform
+        behaviors.
+        Compositional: Parts own parts, and the resulting structure forms the con-
+        text for flows and actions.
+        Stateful: Parts carry state via attributes and evolve through time.
+        Not data: They differ from items, which represent informational/material
+        things the structure manipulates.
+
+Structural occurrences are the primary topic of Chapters 8 and 9.
+
+The following autonomous delivery drone example is shown in two parts. The
+first part defines the port definitions:
+
+           private import ScalarValues::*;
+           private import ISQ::*;
+           private import SI::*;
+           comment /* Interface contracts (directionality declared inside) */
+           item def EphemerisData;
+           port def iPayload {
+               out attribute payloadDoorStatus : Boolean;
+               in attribute payloadPosition : Real;
+           }
+           port def iComms {
+               out attribute telemetry : String;
+               out attribute position : String;
+               in attribute cmdSpeed : SpeedValue;
+                in attribute speed : SpeedValue;
+                in attribute orientation : AngularMeasureValue;
+           }
+           port def iPropulsion {
+               in attribute throttleCmd : Real;
+           }
+           port def iGPS {
+                in item ephemerisData : EphemerisData;
+           }
+           port def iPosition {
+               in attribute position : String;
+           }
+           port def iExternalComm {
+               inout item msg : ProtocolMsg;
+           }
+           item def ProtocolMsg;
+
+This second part defines the parts using those port definitions, their features, and
+how they connect inside the drone system:
+
+          comment /* Structural participants */
+           part def Propulsion {
+               attribute maxThrust : ForceValue;
+               attribute rpm : FrequencyValue;
+               port pAvionics : iPropulsion;
+               comment /* connects to Avionics */
+           }
+           part def Avionics {
+               attribute swVersion : String;
+               port pPropulsion : ~iPropulsion;
+               comment /* connects to Propulsion */
+               port pPayload : ~iPayload;
+               comment /* connects to PayloadBay */
+                port pComms : iComms;
+                comment /* connects to CommsLink */
+                port pGnss : iPosition;
+                comment /* connects to GNSS */
+                attribute speed: SpeedValue;
+                attribute rotationalAngle: AngularMeasureValue;
+           }
+           part def GPSReceiver {
+               attribute fixQuality : Integer;
+               port pAvionics : ~iPosition;
+               port pGPS : iGPS;
+               comment /* connects to Avionics */
+           }
+           part def CommsLink {
+                port pAvionics : ~iComms;
+                comment /* connects to Avionics */
+                port pExtComms : iExternalComm;
+           }
+           part def PayloadBay {
+               attribute capacity : MassValue;
+               attribute doorOpen : Boolean;
+               port pAvionics : iPayload;
+                comment /* connects to Avionics */
+           }
+           comment /* System composition */
+           part def Drone {
+               part propulsion : Propulsion;
+               part avionics : Avionics;
+               part gpsReceiver : GPSReceiver;
+                part comms : CommsLink;
+                part payload : PayloadBay;
+                port pGPS : iGPS;
+                port pExtComms : iExternalComm;
+                comment /*Structural connections between ports (internal wiring and delegation)*/
+                connection connect avionics.pPropulsion to propulsion.pAvionics;
+                connection connect avionics.pPayload to payload.pAvionics;
+                connection connect gpsReceiver.pAvionics to avionics.pGnss;
+                connection connect comms.pAvionics to avionics.pComms;
+                connection connect gpsReceiver.pGPS to pGPS;
+                connection connect comms.pExtComms to pExtComms;
+           }
+
+Graphically, the system is presented in Figure 10.5.
+
+Figure 10.5 – Structural occurrences illustrating structural composition and
+connectors
+
+This example models a Drone system composed of persistent structural elements: parts such as Avionics , Propulsion , GNSS , CommsLink , and
+PayloadBay . Each part has its own internal attributes and may expose ports that
+define how it interacts with peer parts. The Drone itself aggregates these participants and connects them via part-to-part or port-based connectors, illustrating
+how SysML v2 represents the enduring configuration of a system.
+
+This model exemplifies structural occurrences: entities that persist while the system exists, provide context for behaviors, and define the topology through which
+data, control, and physical interactions occur. The structural occurrences classified by these part usages exist continuously over time, maintaining their identities and relationships even as behaviors execute or states change. Together, these
+structural occurrences form the backbone of the system's architecture: the participants that perform actions, experience events, and realize the system's operational capabilities.
+
+Behavioral occurrences (performances)
+In SysML v2, an action is an occurrence: it is a thing that exists in time with a lifetime, start/done event points, parameters, and effects. Structural participants perform actions, so each action occurrence is anchored to the parts that host or enact
+it. Unlike SysML v1, SysML v2 has no operations or functions as system-modeling
+constructs; everything the system does is expressed using actions and their specialized forms. States are specialized actions that persist while active. Actions are
+covered in Chapter 11, and states in Chapter 12.
+
+The following model shows how behavioral occurrences are tied to the systems
+that perform them and how actions can coordinate multiple participants in time:
+
+    package BehavioralOccurrencesWithStructure2 {
+        private import ScalarValues::*;
+        private import SI::*;
+        private import Time::*;
+           /* === Action types (what can be done) === */
+           action def InitializeSensors;
+           action def AcquireData;
+           action def TransmitData;
+           /* Orchestration action that expects two participant parts */
+           action def ExecuteSurveillance {
+               in part sensor : Sensor;       // participant to perform init/acquire
+               in part comms : CommSystem; // participant to perform uplink
+               ref action initializeSensor = sensor.init;
+               ref action acquireData = sensor.acquire;
+               ref action uploadData = comms.uplink;
+               first start then initializeSensor;
+               first initializeSensor then acquireData;
+               first acquireData then uploadData;
+               /* Timing over behavioral event points (see "Modeling Time") */
+               assert constraint { DurationOf(sensor.init) < 2[s] }
+               assert constraint {
+                   TimeOf(sensor.acquire.done) - TimeOf(sensor.init.start) < 10[s]
+               }
+           }
+           /* === Structural participants that own actions (who does it) === */
+           part def Sensor {
+               action init    : InitializeSensors;
+               action acquire : AcquireData;
+           }
+           part def CommSystem {
+               action uplink : TransmitData;
+           }
+           /* === Mission as an occurrence definition (does NOT specialize the action) === */
+           occurrence def SurveillanceMission {
+               /* Name the concrete participants in this mission pattern */
+               part aircraftTracker : Sensor;
+               part telemetryRadio : CommSystem;
+               /* Own a usage of the orchestration action and bind its participants */
+               action runMission : ExecuteSurveillance {
+                   in part sensor = aircraftTracker;
+                   in part comms = telemetryRadio;
+               }
+           }
+    }
+
+This example shows how actions function as occurrences within structural
+context:
+
+        ExecuteSurveillance defines a behavioral template, an orchestration of
+        sensor and communication activities.
+        When a SurveillanceMission occurrence executes, the runMission usage
+        specifies the orchestration, binding aircraftTracker and telemetryRadio
+        as the performers.
+        The subactions ( sensor.init , sensor.acquire , comms.uplink ) each rep-
+        resent behavioral occurrences performed by their respective parts during
+        that mission.
+        The assert constraint expressions reason over temporal event points
+        (e.g., sensor.init.start and sensor.acquire.done ). DurationOf mea-
+        sures the elapsed time of a single action occurrence, and TimeOf provides
+        the timestamp of an event point (concepts explored further in the Modeling
+        time section later in this chapter).
+
+Together, this pattern demonstrates how SysML v2 unifies structure and behavior: actions are not merely declared; they happen within the lifetimes of the parts
+that perform them.
+
+Event occurrences
+If you are familiar with SysML v1, you likely read event occurrence and thought
+signal. That is a reasonable expectation. It is also wrong.
+
+In SysML v2, event occurrences represent moments in time, specific temporal
+points within the lifetime of some behavior, part, or state. They do not represent
+signals or messages. Instead, an event occurrence reflects something happening in
+time: a behavior being performed, a state being achieved, or a message being sent
+or received.
+
+Event occurrences are not themselves things that move through the system; they
+do not carry payloads or data. Instead, they are temporal references, markers that
+denote when something happens. Because of that, they provide the temporal glue
+that links structure, behavior, and data across the system model. They let the
+modeler say "this is when it happens," whether that is the start or end of an action,
+the transition between states, or the instant an event synchronizes two behaviors.
+
+Although event occurrences can serve as triggers for state machine transitions,
+that is not their most common use. In most models, state transitions are triggered
+by the arrival of another kind of occurrence (an item or other payload, a change
+in a value, or a time-based trigger). The first of these is sometimes informally
+called a payload trigger.
+
+In short, event occurrences are about when, not what. They define temporal relationships, not exchanged content.
+
+State transitions in SysML v2 can be triggered in several different ways, depending on what the modeler wants to capture: a change in data, the passage of time,
+the arrival of a payload, or the recognition of a temporal moment in an ongoing
+behavior.
+
+Table 10.4 summarizes the primary kinds of triggers available in SysML v2 state
+machines, along with their syntax, descriptions, and typical use cases.
+
+  Trigger                                     What it                    Used when you
+                  Syntax / Context
+  kind                                        represents                 want to…
+
+                                                                         Model a state
+                                                                         change caused by
+  Item                                        The arrival of an          the reception of
+                  accept
+  transfer                                    item, signal, or           something con-
+                  <ItemUsage>
+  trigger                                     data packet                crete (a message,
+                                                                         measurement, or
+                                                                         signal).
+
+                                              A delay relative to        Trigger a transi-
+  Relative
+                  accept after                the start of the           tion after a speci-
+  time
+                  <duration>                  state or enclosing         fied period of time
+  trigger
+                                              occurrence                 has elapsed.
+
+                                              A moment corre-            Synchronize a
+  Absolute
+                  accept at <time             sponding to a sys-         transition with a
+  time
+                  instant>                    tem or scenario            scheduled time or
+  trigger
+                                              clock value                global event.
+
+                                                                         React to a logical
+                  accept when                                            or computed con-
+  Change                                      A Boolean condi-
+                  <Boolean                                               dition change (for
+  trigger                                     tion becoming true
+                  expression>                                            example, tempera-
+                                                                         ture > limit).
+
+                                                                         Reference a point
+                                              A specific moment          in time—such as
+                  event occurrence
+  Event oc-                                   during the lifetime        the start or end of
+                  <name>
+  currence                                    of a behavioral            an action or mes-
+                  (used via accept
+  trigger                                     performance or             sage—without rep-
+                  <event>)
+                                              interaction                resenting a
+                                                                         payload.
+
+Table 10.4 – State-machine trigger types
+
+The following example shows the use of the different kinds of triggers on state
+machines:
+
+    package HeaterControlExample {
+        private import ScalarValues::*;
+        private import ISQ::*;
+        private import SI::*;
+        private import Time::*;
+        comment /* === Domain data === */
+        item def TempReading {
+            attribute value : TemperatureValue;
+        }
+        comment /* Command payload to recover from Fault / shut down */
+        item def HeaterShutdownCmd;
+        comment /* Pure temporal marker: "we entered Fault now" */
+        item def heaterFault;
+        comment /* Simple sink to receive fault notifications */
+        part def Display {
+            in item faultIn : heaterFault;
+            state displayStates : DisplayStateMachine;
+            state def DisplayStateMachine {
+                state displaying;
+                accept heaterFault do action print {
+                    in msg : String = "OMG We\'re all gonna die!";
+                }
+                then displaying;
+            }
+        }
+        comment /* === Structural context === */
+        part def Heater {
+            attribute targetTemp : TemperatureValue = 22 ['°C'];
+            attribute currentTemp : TemperatureValue = 20 ['°C'];
+            attribute powerOn : Boolean = false;
+            out item faultOut : heaterFault;
+            port pSensor;
+            port pCommand;
+            ref part display : Display;
+            comment /* State machine usage (executes for each Heater instance) */
+            comment /* === State machine definition (nested inside Heater) === */
+            state HeaterControl [1] {
+                comment /* Controller states */
+                state Idle;
+                state Heating;
+                state Cooling;
+                comment /* Fault state declares and sends an item on entry */
+                state Fault {
+                    comment /* Notify display on entry (no payload; just the moment) */
+                    entry action send new heaterFault() to display;
+                }
+               first start then Cooling;
+                comment /* === Transitions triggered in different ways === */
+                comment /* 1) Item transfer trigger — new reading arrives */
+                transition first Idle accept reading : TempReading via pSensor then Heating;
+                comment /* 2) Change trigger — when currentTemp exceeds targetTemp */
+                transition first Heating accept when currentTemp > targetTemp then Cooling;
+                comment /* 3) Relative time trigger — safety timeout while Heating */
+                transition first Heating accept after 10 [min] then Fault;
+                comment /* 4) Absolute time trigger — scheduled cooldown boundary */
+                transition first Cooling accept at 24 [h] then Idle;
+                comment /* 5) Payload trigger out of Fault — recover on command */
+                transition first Fault accept cmd : HeaterShutdownCmd via pCommand then Idle;
+                comment /* Optional safety constraint while controller is active */
+                assert constraint {
+                    currentTemp <= targetTemp + 5 ['°C']
+                }
+            }
+        }
+        part display : Display;
+        part heater : Heater;
+        flow of heaterFault from heater.faultOut to display.faultIn;
+        view 'Heater Control State View' : DS_Views::SymbolicViews::stv;
+    }
+
+The example is shown diagrammatically in Figure 10.6.
+
+Figure 10.6 – Use of different kinds of triggers
+
+This example illustrates how behavioral occurrences unfold over time and interact via different kinds of event triggers, showing how SysML v2 models the runtime behavior of systems.
+
+The Heater part defines a small control system that manages its own temperature. It performs a continuous behavioral occurrence, the HeaterControl state
+machine, which governs transitions between operational states such as Idle ,
+Heating , Cooling , and Fault .
+
+Each of these states represents an action occurrence (a behavior in progress)
+whose execution can begin, persist, or terminate based on various event
+occurrences.
+
+Transitions are triggered by different event types:
+
+        Item trigger: A new TempReading item arriving through the pSensor port
+        starts heating.
+        Change trigger: A transition to Cooling fires when currentTemp >
+        targetTemp .
+        Relative time trigger: If heating continues beyond 10 minutes, the system
+        enters the Fault state.
+        Absolute time trigger: At 24 hours, the controller cycles back to Idle for a
+        scheduled cooldown.
+        Payload trigger: While in the Fault state, a HeaterShutdownCmd received
+        through pCommand resets the controller.
+
+The example also demonstrates how parts can coordinate their behavior by exchanging notifications. When the Fault state is entered, the Heater sends a new
+heaterFault item to the Display part. The Display's own state machine accepts that item and executes an action intended to print a warning message. This
+pattern illustrates how independently executing parts can coordinate their behavior through communication. The notification is an item transfer, while the sending and receiving actions are behavioral occurrences that happen at particular
+points in time.
+
+Conceptually, each state (such as Heating or Cooling ) is a behavioral occurrence,
+and each transition specifies how the system moves from one state to another in
+response to an appropriate trigger. In this example, those triggers include incoming items, changes in attribute values, and the passage of time. The heaterFault
+notification illustrates communication between the Heater and Display , while
+the occurrences associated with sending and receiving it provide the temporal
+relationships that let us reason about when those interactions take place.
+
+The model thus captures how a simple reactive system behaves through time, reacts to events, and maintains continuous constraints (such as currentTemp ≤
+targetTemp + 5 °C ) that are enforced as constraint occurrences during
+operation.
+
+Calculation occurrences
+A calculation occurrence represents the execution of a calculation action, a specialized kind of action in SysML v2 dedicated to evaluating or deriving results
+without causing side effects. Unlike general actions, calculations cannot modify the
+system, environment, or even other values.
+
+A calculation is not so much performed as it is evaluated. The results of a calculation may be used by other actions or constraints to cause change, but the calculation itself never changes the state of anything. A calculation must have at least
+one computed result, modeled as a parameter whose direction is return .
+
+A calculation is still an occurrence in time: each evaluation happens during system
+execution and can be scheduled, triggered, or repeated. The system may calculate
+a thrust, pressure, or control signal value many times during its lifetime, but each
+of those evaluations is a distinct calculation occurrence.
+
+The key characteristics of calculation occurrences are:
+
+        Specialized action: A calculation is a restricted form of action dedicated to
+        producing values.
+        No side effects: It cannot alter model state or other properties.
+        Produces results: It computes output values (numeric or logical).
+        Evaluative nature: It is often used in constraints, monitors, or derived prop-
+        erty computations.
+        Occurs over time: Each evaluation is a separate occurrence with measurable
+        duration or frequency.
+
+Consider this example of computing engine thrust:
+
+    package CalculationExample {
+        private import ScalarValues::*;
+        private import ISQ::*;
+        private import SI::*;
+        /* === Structural context (performs the calculation) === */
+        part def EngineController {
+            attribute airDensity : DensityValue;
+            attribute speed       : SpeedValue;
+            attribute thrustCmd   : ForceValue;
+            /* Executes a side-effect-free calculation */
+            action computeThrust : CalculateThrust;
+        }
+        /* === Specialized calculation action === */
+        calc def CalculateThrust {
+            in attribute rho : DensityValue;
+            in attribute v : SpeedValue;
+            return attribute t : ForceValue;
+            /* Local constraint verifying result range */
+            assert constraint {
+                t <= 20000 [N]
+            }
+            comment /* Pure computation — no side effects */
+            0.5 * rho * v ^ 2 * 1.2 ['m²']
+        }
+    }
+
+In this model, the EngineController performs a calculation action named
+CalculateThrust . Each time it evaluates the expression 0.5 * rho * v² *
+1.2['m²'] , it performs a calculation occurrence (a specific runtime evaluation of
+the thrust equation). The embedded constraint checks that the computed result
+remains within the valid range.
+
+Because calculations are pure (that is, they have no side effects), they provide a
+clean separation between computation and action. Their results can be consumed
+by other parts of the model (for example, as inputs to control actions or verification logic) without changing anything about the system itself.
+
+Constraint occurrences
+A constraint is a special kind of calculation that returns a Boolean result, a statement of truth about some aspect of the system. While many constraints apply to
+behavioral contexts (for example, an invariant that must hold during an action),
+constraints can also express truths about physical, structural, or informational
+properties, for example, mass balance, fuel efficiency, or safety limits.
+
+A constraint occurrence represents the evaluation of such a condition in a particular context. Its temporal extent is the moment or interval during which the condition is evaluated, and its context identifies what it constrains.
+
+SysML v2 provides several forms of constraints depending on modeling intent:
+
+        Generic constraint expresses any Boolean predicate that should hold at a
+        point in time. It is often used to describe a postcondition (a condition that
+        must be true after an action completes) or a static truth about the system.
+        Example: constraint { totalMass < maxLiftCapacity } .
+        assert constraint declares a condition that must always be true while it ap-
+        plies, an invariant that remains valid for the lifetime of a structure or behav-
+        ior. Example: assert constraint { speed <= maxSpeed } .
+        require constraint defines a mandated or externally imposed requirement.
+        These appear in the requirements domain and represent target conditions
+        the system must meet. Example: require constraint { fuelEfficiency
+        >= 25['km/L'] } .
+        assume constraint identifies a precondition, something that must be true
+        for a requirement to be applicable. Example: assume constraint { ambi‐
+        entTemp < 50['°C'] } .
+
+Note that these constraint forms have logical semantics, but SysML v2 does not
+prescribe exactly when they are evaluated. Constraint occurrences can still have
+temporal extent and lifecycle. Constraints, therefore, form a truth hierarchy:
+
+        Assumptions (aka preconditions) define the world before a system acts.
+        Assertions ensure correctness during action.
+        Generic constraints express Boolean conditions that may be evaluated in
+        their modeling context.
+        Requirements state mandated properties of their subjects.
+
+Here is an example that uses all the constraint forms discussed:
+
+      package ConstraintKindsExample {
+              private import ScalarValues::*;
+              private import ISQ::*;
+              private import Quantities::*;
+              private import MeasurementReferences::*;
+              private import SI::*;
+              private import Time::*;
+              comment /* --- define constants --- */
+              attribute maxSpeed : SpeedValue = 30 ['m/s'];
+              attribute maxLiftCapacity : MassValue = 500 [kg];
+              attribute safeTemp : TemperatureValue = 80 ['°C'];
+              comment /* define quantity kind and unit for */
+              attribute def DistancePerVolumeValue :> ScalarQuantityValue;
+              attribute def KilometrePerLiterUnit :> DerivedUnit;
+              attribute <'km/L'> KilometrePerLiter : KilometrePerLiterUnit;
+              comment /* --- Boolean calculation used by multiple constraints --- */
+              calc def CheckSpeedWithinLimit {
+                    in attribute current : SpeedValue;
+                    in attribute limit : SpeedValue;
+                    return ok : Boolean;
+                    current <= limit
+              }
+              requirement <r1> efficiencyRequirement {
+                  subject vehicle : Vehicle;
+                    doc
+                    /* the vehicle fuel efficiency shall be greater than or equal to 25 km per liter.         */
+                    comment /* Required condition — performance target */
+                    require constraint {
+                        vehicle.fuelEfficiency >= 25 ['km/L']
+                    }
+                    comment /* assumed precondition — environmental bound */
+                    assume constraint {
+                        vehicle.ambientTemp < safeTemp
+                    }
+              }
+              comment /* --- Structural context --- */
+              part def Vehicle {
+                  attribute ambientTemp : TemperatureValue;
+                    attribute velocity : SpeedValue;
+                    attribute fuelEfficiency : DistancePerVolumeValue;
+                    attribute temperature : TemperatureValue;
+                    attribute mass : MassValue;
+                    comment /* Supporting calculation */
+                    calc check : CheckSpeedWithinLimit {
+                      in :>> current = velocity; in :>> limit = maxSpeed;
+                    };
+                    comment /* Generic constraint — postcondition or physical truth */
+                    constraint {
+                        mass < maxLiftCapacity
+                    }
+                    comment /* Asserted invariant — must remain true during operation */
+                    assert constraint {
+                         check.ok
+                    }
+                    comment /* Generic constraint on vehicle temperature */
+                    constraint {
+                         temperature <= safeTemp
+                    }
+              }
+      }
+
+This model shows multiple constraint occurrences active under different
+conditions:
+
+          mass < maxLiftCapacity : A generic, structural constraint about a physical
+          property (mass).
+          assert constraint { check.ok } : A behavioral invariant that must re-
+          main true while the vehicle operates.
+          requirement efficiencyRequirement : A requirement that constrains the
+          Vehicle ; it contains both a require and an assume constraint.
+          require constraint { fuelEfficiency >= 25['km/L'] } : A formal state-
+          ment of the actual fuel efficiency requirement.
+          assume constraint { ambientTemp < safeTemp } : A precondition that de-
+          fines the conditions under which the requirement applies.
+          constraint { temperature <= safeTemp } : A generic constraint that
+          checks whether the vehicle temperature is within the specified limit.
+
+Each of these constraints is an occurrence whose temporal extent begins when its
+context becomes relevant and ends when that context concludes. These constraints occur in model contexts that may themselves have temporal extent. When
+timing matters, use explicit occurrences, slices or temporal constraints to state the
+interval over which a condition must hold.
+
+Note the attribute usages that define named constants and the definition of the
+DistancePerVolumeValue quantity kind and the KilometrePerLiter unit definition. These quantity kinds and units are discussed in more detail in Chapter 7.
+
+Having distinguished the main kinds of occurrences, you can now examine the
+temporal properties they share.
+
+Temporal extent of occurrences
+Every occurrence in SysML v2, whether structural, behavioral, or constraintbased, exists within a temporal framework. This temporal dimension defines
+when and for how long the occurrence exists and can be observed. In SysML's underlying semantics (as defined in KerML), each occurrence has a lifetime, which
+represents its total duration of existence from creation to destruction. Within that
+lifetime, it can be examined through time slices and snapshots, which provide progressively finer-grained temporal views.
+
+Time is the universe's way of making sure everything doesn't happen at once. Space
+is the universe's way of making sure it doesn't all happen to me.
+
+Law of Douglass #65
+
+Lifetimes
+
+A lifetime is the continuous temporal span during which an occurrence exists.
+For example, the lifetime of a part might span from when the part is instantiated
+within a system to when it is destroyed or decommissioned. Behavioral occurrences (such as performances of actions) typically have shorter, discrete lifetimes
+bounded by their start and end events.
+
+Time slices
+
+A time slice represents a portion of an occurrence over a finite subinterval of its
+lifetime. Conceptually, a time slice can be used to reason about the state of an occurrence during that interval, but SysML v2 does not define an explicit relationship between states and time slices. For example, a time slice can describe the interval during which a heater is Heating, Cooling, or Idle, or a lifecycle phase in
+which a part is being manufactured, sold, operated, or decommissioned. Each
+slice captures how the occurrence's properties and relationships persist or evolve
+during that interval without losing continuity of identity.
+
+Snapshots
+
+A snapshot is a representation of an occurrence at a single point in time in its
+lifetime, capturing the values of its properties and relationships at that instant. It
+is analogous to a single frame in a movie: not the thing itself, but a record of its
+state at that moment. In formal terms, a snapshot is a time slice with zero duration. Snapshots generally represent significant milestones or points of interest in
+the lifecycle of an occurrence, such as when the occurrence fails in some significant way, achieves a particularly important state, or satisfies specific conditions.
+
+Sequencing slices and snapshots
+
+SysML v2 lets you order temporal parts of an occurrence with the following sequencing idiom:
+
+      first … then ….
+
+You typically use this to specify how time slices and snapshots unfold within an
+occurrence's lifetime. Two special snapshots exist for every occurrence and every
+slice:
+
+          startShot : The instant the occurrence (or slice) begins.
+          endShot : The instant the occurrence (or slice) ends.
+
+You can assign an explicit time to any snapshot by redefining its time value (for
+example, :>> time = 120[s] ). For analysis, the Time library provides the following functions:
+
+          TimeOf(x) : The time instant of snapshot x (or the start/end instant of a time
+          slice).
+          DurationOf(x) : The duration of an interval such as a time slice or behav-
+          ioral occurrence such as a state.
+
+Together, these constructs let you express readable order (for example, first
+warmup then steady) while also writing precise temporal constraints over starts,
+ends, and durations. More detail on the Time library follows later in this chapter.
+
+Conceptual lineage
+
+This treatment of temporal extent parallels ideas introduced by James F. Allen in
+his seminal 1983 paper Maintaining Knowledge About Temporal Intervals [1],
+which formalized relationships between time intervals such as before, during,
+overlaps, and meets. SysML's occurrence model echoes Allen's interval algebra:
+lifetimes correspond to intervals, time slices to subintervals, and snapshots to
+temporal points, all allowing formal reasoning about ordering, overlap, and
+causality.
+
+Why temporal modeling matters
+
+Modeling the temporal extent of occurrences, through lifetimes, time slices, and
+snapshots, adds a powerful new dimension to systems reasoning. Most models describe what a system is or does; temporal modeling also describes when and for
+how long.
+
+This enables several key capabilities:
+
+          Causal reasoning: By making the order and timing of changes explicit, a
+          model can express why certain conditions occur. For instance, you can rea-
+          son that an engine overheat condition follows a period of excessive throttle,
+          not simply that both happened.
+          Lifecycle traceability: Time slices let you distinguish among phases in the ex-
+          istence of a thing, such as when a vehicle is being manufactured, deployed,
+          operated, or maintained, while preserving its continuous identity throughout.
+          State persistence and transitions: By considering time slices in relation to
+          state machine states, you can analyze how long a component remains in a
+          given condition (for example, a heater spent 15 min in cooling) and whether
+          transitions occur as intended.
+          Temporal validation: Snapshots provide concrete, inspectable records of sys-
+          tem conditions at precise moments, which is essential for verification, audit
+          trails, or debugging simulation traces.
+          Performance and reliability assessment: Modeling duration, delay, and con-
+          currency allows engineers to reason about throughput, latency, or failure
+          timing, all of which depend on the temporal structure of system behavior.
+
+In short, temporal modeling transforms SysML v2 from a static structural description into a dynamic narrative of system evolution. It connects the what and the
+how of system modeling with the crucial when, enabling analysis of causality, concurrency, and endurance across the system lifecycle.
+
+The following example shows sequencing of time slices and snapshots:
+
+         package TemporalSlicesAndShots {
+              private import ScalarValues::*;
+              private import SI::*;
+              private import Time::*;
+              /* One occurrence partitioned into slices, with named snapshots */
+              occurrence def PowerCycle {
+                    /* --- Time slices (sub-intervals of this occurrence's lifetime) --- */
+                    timeslice rampUp;
+                    timeslice steady;
+                    timeslice coolDown;
+                    /* --- Snapshots (zero-duration instants) --- */
+                    snapshot t0 {
+                        /* explicit timestamp */
+                        :>> time = 0 [s];
+                    }
+                    snapshot tMid;
+                    /* constrained to lie within steady */
+                    snapshot tEnd {
+                        /* explicit timestamp */
+                        :>> time = 120 [s];
+                    }
+                    /* --- Sequencing (readable, declarative order) --- */
+                    first rampUp then steady;
+                    first steady then coolDown;
+                    /* --- Well-formedness & non-overlap via startShot/endShot --- */
+                    assert constraint {
+                        TimeOf(rampUp.startShot) < TimeOf(rampUp.endShot) and
+                        TimeOf(steady.startShot) < TimeOf(steady.endShot) and
+                        TimeOf(coolDown.startShot) < TimeOf(coolDown.endShot) and
+                        TimeOf(rampUp.endShot) <= TimeOf(steady.startShot) and
+                        TimeOf(steady.endShot) <= TimeOf(coolDown.startShot)
+                    }
+                    /* --- Anchor snapshots to lifetime boundaries --- */
+                    assert constraint {
+                        TimeOf(t0) == TimeOf(rampUp.startShot) and
+                        TimeOf(tEnd) == TimeOf(coolDown.endShot)
+                    }
+                    /* --- Constrain tMid within the steady slice (§9.7.2.2.4 pattern) --- */
+                    assert constraint {
+                        TimeOf(steady.startShot) <= TimeOf(tMid) and
+                        TimeOf(tMid) <= TimeOf(steady.endShot)
+                    }
+                    /* --- Duration reasoning using slices & snapshots --- */
+                    assert constraint {
+                        DurationOf(steady) >= 30 [s]
+                    }
+                    assert constraint {
+                        DurationOf(rampUp) + DurationOf(steady) + DurationOf(coolDown)
+                            == TimeOf(tEnd) - TimeOf(t0)
+                    }
+              }
+      }
+
+This example shows how SysML v2 expresses the temporal structure of an
+occurrence's lifetime. The occurrence PowerCycle represents a single run of
+some process, say, powering a system on, operating steadily, and shutting down. It
+is divided into three time slices— rampUp , steady , and coolDown —each representing a finite interval of activity. The model uses first … then … to sequence
+these slices declaratively so that the temporal order is both readable and formally
+analyzable.
+
+Within and across those slices are snapshots, zero-duration instants that mark
+key temporal reference points: t0 (the start, explicitly assigned 0 s), tMid (some
+point inside steady ), and tEnd (the final instant at 120 s).
+
+Special snapshots startShot and endShot belong to every slice automatically;
+they are used in the constraints to check well-formedness (start < end) and to ensure non-overlap between intervals.
+
+The constraints also use the Time library's TimeOf() and DurationOf() functions to reason about time numerically, anchoring snapshots, verifying containment, and ensuring that the total duration equals the sum of all slices.
+
+Altogether, this example illustrates how slices and snapshots let you capture both
+sequence (first rampUp then steady) and duration (DurationOf(steady) >= 30 [s])
+within a single coherent temporal model. With these temporal views established,
+you can now turn to the time values and clocks used to model them.
+
+Modeling time
+Because occurrences are temporal, SysML v2 provides explicit constructs for representing time and clocks. The SysML Time library defines a standard vocabulary
+for modeling temporal quantities, clock domains, and synchronization.
+
+Time values and units
+
+SysML v2 provides a rich set of libraries for modeling time and duration precisely
+and consistently across systems. The foundational quantity for elapsed time is
+DurationValue in the ISQ (International System of Quantities) library, which is
+made available when you import ISQ::* .
+
+For absolute time representations (specific moments rather than intervals), SysML
+v2 defines several quantity kinds in the Time library:
+
+          TimeInstantValue : A specific instant in time, such as the value returned by
+          TimeOf().
+          DateTime : A generic representation of a time instant as a calendar date and
+          time of day.
+          Date : A generic representation of a time instant as a calendar date.
+          TimeOfDay : A generic representation of a time instant as a time of day.
+          TimeScale : Identifies the temporal reference system, such as UTC.
+          Iso8601DateTime : A UTC time instant represented using an ISO 8601 date-
+          time encoding.
+          Iso8601DateTimeEncoding : The ISO 8601 string encoding of a date and
+          time.
+
+The SI library provides the commonly used units for these quantities: second
+[s] , minute [min] , and hour [h] .
+
+The Time library also includes a couple of helpful calculation definitions.
+TimeOf() returns a TimeInstantValue for a given occurrence relative to a given
+clock. DurationOf returns the duration of an occurrence relative to a given clock.
+
+Together, these libraries let you represent both how long something lasts and
+when it occurs, making it possible to align events, durations, and intervals across
+system behaviors.
+
+Here is an example:
+
+      package TimeValuesExample {
+          private import ScalarValues::*;
+              private import ISQ::*;
+              private import SI::*;
+              private import Time::*;
+              private import QuantityCalculations::*;
+              comment /* Use ISQ and Time quantity kinds and SI units */
+              attribute plannedDuration : DurationValue = 5 [min];
+              attribute startTime : TimeInstantValue = 12.0 [h];
+              attribute endTime : TimeInstantValue = startTime + plannedDuration;
+              attribute missionDate : Iso8601DateTime {
+                  attribute :>> val = "2025-11-02T00:00:00Z";
+              }
+              attribute timestamp : Iso8601DateTimeEncoding = "2025-11-02T12:05:00Z";
+              occurrence missionActivity;
+              attribute activityStart : TimeInstantValue = TimeOf(missionActivity);
+              attribute activityDuration : DurationValue = DurationOf(missionActivity);
+              assert constraint {
+                  abs(endTime - startTime - 300 [s]) <= 0.01 [s]
+              }
+      }
+
+This example shows several complementary ways of representing time. start‐
+Time and endTime represent time instants, while their difference is a duration.
+TimeOf() obtains the start time of an occurrence, and DurationOf() obtains its
+duration. Dates and ISO 8601 date-time values provide calendar-based representations of time. Together, these constructs support precise temporal modeling of
+mission schedules, behavioral timing, and event synchronization.
+
+Clocks and local clocks
+
+Every model that represents things unfolding in time needs a way to measure that
+passage of time. That is the role of a clock. In SysML v2, a clock provides a monotonically increasing numerical reference that can be used to quantify when an occurrence happens or how long it lasts.
+
+Formally, a Clock is a part definition in the Time library: "A Clock provides a
+currentTime as a TimeInstantValue that advances monotonically over its lifetime."[3] If not otherwise defined, each model has an implicit singleton univer‐
+salClock that advances time. All occurrences have a localClock as well. If not
+otherwise redefined, this localClock is bound to the singleton universalClock .
+However, an occurrence can refine the inherited localClock to provide an independent clock for that occurrence and all its nested occurrence usages.
+
+Declaring and initializing a new Time::Clock() within an occurrence definition has
+the following effects:
+
+          Independent time reference: Each server instance will have its own indepen-
+          dent clock. When multiple instances of Server are created (for example,
+          Server_A and Server_B ), the clock of Server_A is distinct from the clock
+          of Server_B .
+          Contextual time triggers: All absolute time triggers ( accept at... ) and rela-
+          tive time triggers ( accept after... ) used within the Server and its nested
+          behaviors will reference the specific time values generated by that instance's
+          local clock, rather than the universal system time.
+          Inheritance for nested elements: This locally defined clock is used as the de-
+          fault time context for all owned occurrences.
+
+For instance, the transition accept after 5 [min] will wait 5 minutes according
+to the Server instance's clock, irrespective of other system clocks.
+
+This capability lets an occurrence use its own local time reference. For example, a
+state waiting for a specific time instant ( TimeInstantValue ) or duration
+( DurationValue ) can be interpreted relative to the occurrence's localClock
+rather than relying solely on the universal clock. Local clocks let you express timing relationships and constraints that are meaningful within a single component's
+temporal frame of reference, without assuming perfect synchronization across
+the system.
+
+The following example demonstrates using local clocks in a real-time system. It is
+in two parts. The first part shows the definition of the parts (and their base classifier DeviceBase and its specification of a local clock). Each of the two subtypes
+will then have its own clock:
+
+      package RealTimeSystemExample {
+              // Import necessary time and unit components
+              private import Time::*;
+              private import SI::*;
+              private import ScalarValues::*;
+              // --- Part Definitions (Components with Local Clocks) ---
+              part def DeviceBase {
+                  // 1. Define an independent local clock for each instance of this type.
+                  // This clock will be the default time reference for all its nested behaviors.
+                  // Redefines inherited localClock
+                  part :>> localClock = new Time::Clock();
+                  state def DelayedStart {
+                      state pause;
+                      first start then pause;
+                      transition first pause
+                      accept after 30 [s] then operating;
+                      state operating;
+                  }
+                  state delayedStart: DelayedStart;
+              }
+              part def SensorHub :> DeviceBase {
+              /* Specialize the inherited usage */
+                  state calibration :>> delayedStart {
+                  /* Redefine the substate 'operating' */
+                  state :>> operating {
+                      action calibrate;
+                  }
+                  }
+              }
+              part def ActuatorUnit specializes DeviceBase {
+                  state selfCheck :>> delayedStart{
+                       // entering the operating state uses it's own localClock
+                      state performingBIT :>> operating {
+                          action builtInTest;
+                      }
+                  }
+              }
+
+The second part defines a RealTimeSystem that uses the two parts, SensorHub
+and ActuatorUnit , and provides a context. Because it does not redefine its lo‐
+calClock , it uses the universalClock as its timebase :
+
+              // --- Real-Time System Definition (Context) ---
+              part def RealTimeSystem {
+                  attribute today : String;
+                  part hub : SensorHub;
+                  part actuator : ActuatorUnit;
+                  action SystemStartup {
+                      attribute wakeTime : TimeInstantValue =
+                          new Time::Iso8601DateTime(today + "T06:00:00Z");
+                      action waitForWakeTime {
+                          action accept at wakeTime;
+                      }
+                      first waitForWakeTime then hub.calibration;
+                      first start then actuator.selfCheck;
+                  }
+              }
+              individual part def RealTimeSystem_2026 :> RealTimeSystem {
+                  // Bind the required attribute 'today' using a FeatureValue binding '='
+                  attribute redefines today = "2026-10-27";
+              }
+
+The example is shown graphically in Figure 10.7.
+
+Figure 10.7 – Use of local and global clocks in coordinating system behavior
+
+This model shows how local clocks and absolute time triggers are used in a distributed real-time system to coordinate startup behavior among different
+components.
+
+The base definition DeviceBase establishes a general behavioral pattern
+( DelayedStart ) that delays entering its operating state for 30 seconds. Each instance of DeviceBase (or any part derived from it) owns its own independent local clock:
+
+      part :>> localClock = new Time::Clock();
+
+That means every device runs on its own temporal reference (its internal sense of
+time) so that timing-based transitions such as accept after 30 [s] then oper‐
+ating; are measured relative to the instance's local clock, not a global one.
+
+SensorHub and ActuatorUnit both specialize DeviceBase , refining its delayedstart pattern in their own ways:
+
+          SensorHub redefines the inherited operating state into a specialized sub-
+          state that performs a calibrate action when it begins operation.
+          ActuatorUnit does the same, renaming its version of the delayed start to
+          selfCheck and performing a builtInTest action when it enters its own
+          operating phase.
+
+Each of these refinements continues to use its own local clock, allowing each to
+start or complete actions on independent timelines.
+
+RealTimeSystem is the top-level context. It uses the universal clock (the default
+system-wide time reference) and owns two subsystems, a hub and an actuator ,
+each with its own local clock. It also defines an action, SystemStartup , that sequences the overall startup procedure:
+
+ 1.       It constructs an absolute time instant wakeTime from the system's today at-
+          tribute using the Iso8601DateTime constructor:
+
+              attribute wakeTime : TimeInstantValue =            new Time::Iso8601DateTime(today + "T06:00:00Z");
+
+          This represents a specific, global time at 06:00 UTC on the modeled day.
+ 2.       The system waits until that time:
+
+              accept at wakeTime;
+
+          Because this is a global (absolute) time reference, it uses the system's univer-
+          sal clock.
+
+Once the wait ends, the hub begins its calibration sequence, while the actuator
+performs its selfCheck , starting immediately when the system starts up.
+
+This demonstrates how absolute time triggers ( accept at ) can coordinate actions based on global time, while each component continues to perform its own
+time-bounded behaviors according to its local clock.
+
+The model concludes by defining a unique instance of the system:
+
+              individual part def RealTimeSystem_2026 :> RealTimeSystem {
+                    // Bind the required attribute 'today' using a FeatureValue binding '='
+                    attribute redefines today = "2026-10-27";
+              }
+
+This binds a concrete date to the system, anchoring all time computations (such as
+the 06:00 wake time) to that calendar day.
+
+Summary
+This chapter ties structure to reality. Earlier, you defined what things are (types)
+and how they fit together (usages). Here, you learned how those ideas actually exist and unfold in time. SysML v2 separates three roles cleanly: definitions describe
+what could exist, usages place those kinds into context, and individuals name the
+unique, real-world entities with which your system actually deals. Individuals
+represent instances in the real (or simulated) world, but are not the real-world element itself. The structural and behavioral elements discussed in this chapter are
+modeled through occurrence definitions and usages; individuals identify specific
+occurrences.
+
+Occurrences supply the temporal semantics (lifetimes, time slices, and snapshots)
+needed to talk about existence, behavior, and change. They are the way the language says "this thing can exist, act, or happen in space and time." An occurrence
+alone does not identify a particular real-world or simulated individual; an individual is the model element used to represent one specific individual. Together,
+these concepts let you tell a coherent story: what could exist, which specific individual is being modeled, and how it evolves.
+
+For structure, keep the roles straight: parts are the participants that own behavior
+and get connected; items are the informational or material stuff that flows
+through and is manipulated by the structure. In a mission thread, the thread itself
+is an occurrence that unfolds over time, the ship/radar/commander are parts
+(participants), and a radar track is an item (information) moving between them.
+This separation lets you later introduce individuals ( USS Freedom , Radar_A ,
+Track_42 ) without rewriting the architecture.
+
+SysML v2 recognizes several useful kinds of occurrences. Informational occurrences capture data, energy, fluids, and materials that persist or flow. Structural
+occurrences are the realized participants, the enduring "who/what" that performs
+behavior. Behavioral occurrences are performances of actions with start/done
+points and duration. Event occurrences mark when something happens in a
+behavior's lifetime (they are temporal references, not payloads). Calculations are
+side-effect-free evaluations that produce results; constraints are special calculations that produce Boolean truth (assertions, assumptions, requirements, or general predicates about the world).
+
+Actions deserve special attention: in SysML v2, what the system does is expressed
+entirely with actions, and states are actions that endure while their condition
+holds. You orchestrate with readable sequencing, first … then … , and you can
+reason over behavioral event points such as init.start or acquire.done .
+Event occurrences provide the temporal glue across behaviors and parts, but
+most state transitions are actually triggered by payload arrivals ( accept ), relative
+time ( accept after ), absolute time ( accept at ), or condition changes ( accept
+when ). Use event occurrences when you need to reference a moment, not carry a
+message.
+
+Temporal extent is a first-class aspect of every occurrence. Every occurrence has a
+lifetime you can partition into time slices (finite subintervals) and mark with
+snapshots (zero-duration instants). Two snapshots (startShot and endShot) exist
+for every occurrence and slice, so you can both narrate and measure execution:
+"first warmup then steady," "DurationOf(steady) ≥ 30 s," "TimeOf(tMid) lies within
+steady." This supports analysis of ordering, overlap, and causality.
+
+All of that runs in a time progression provided by clocks. There is an implicit universal clock, and every occurrence also has a local clock bound to it by default.
+When you redefine localClock (for example, :>> localClock = new
+Time::Clock() ), each instance gets its own advancing time base. Absolute ( ac‐
+cept at ) and relative ( accept after ) time triggers then resolve against the appropriate clock domain, which is exactly what you want in distributed or realtime systems.
+
+Finally, the standard libraries make time practical: ISQ and SI give you the
+DurationValue quantity kind and familiar units (s, min, h). The Time library
+provides TimeInstantValue , Date , TimeOfDay , DateTime , Iso8601DateTime ,
+TimeScale , plus the TimeOf and DurationOf calculations you used throughout.
+Put together, the pattern is consistent: define structure with parts and ports,
+model informational stuff with items, orchestrate behavior with actions, declare
+truths with constraints, introduce unique assets with individuals, and use slices,
+snapshots, and clocks to make the whole thing live in time.
+
+Chapter 11 builds on this temporal foundation by turning to actions in detail. It
+examines how SysML v2 defines and uses actions, how actions are sequenced and
+coordinated, and how behavioral occurrences are performed by the structural elements introduced in the preceding chapters.
+
+References
+ 1.       Allen, J. F. (1983). Maintaining Knowledge About Temporal Intervals.
+          Communications of the ACM, 26(11), 832-843.
+ 2.       Department of Defense Mission Engineering Guide v 2.0, Office of the Under
+          Secretary of Defense for Research and Engineering, https://ac.cto.mil/wp-
+          content/uploads/2023/11/MEG_2_Oct2023.pdf.
+
+ 3.       Object Management Group (OMG), Kernel Modeling Language (KerML),
+          Version 1.0, September 2025. https://www.omg.org/spec/KerML/1.0.

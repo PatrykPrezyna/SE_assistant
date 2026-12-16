@@ -1,0 +1,962 @@
+1
+Welcome to MBSE with SysML v2
+This chapter establishes the conceptual foundation for the rest of the book by positioning model-based systems engineering as systems engineering performed
+with models as the primary work products, and by framing SysML v2 as the language used throughout this book to express those work products. It distinguishes
+language, work products, and process, emphasizing that SysML v2 is intentionally process-agnostic and that the focus here is on creating analyzable engineering artifacts rather than prescribing a specific methodology.
+
+It also clarifies what systems engineering models are meant to capture (functionality, structure, behavior, and computation) and why modeling must be treated as
+more than drawing diagrams. It introduces principles such as the Eightfold Way,
+which includes hypothesis-driven modeling, and the need for models to be falsifiable and verifiable through computation or execution. Finally, it situates SysML v2
+within the four-tier modeling stack (M0–M3, with KerML as the foundation), explains how metadata definitions provide a lightweight but powerful extension
+mechanism, and closes with pragmatic guidance on adopting MBSE as part of a
+broader digital engineering environment.
+
+We'll cover the following topics in this chapter:
+
+        MBSE is just systems engineering
+        Processes
+        Models
+        The Eightfold Way of Modeling
+        Key concepts of modeling
+        Where SysML v2 fits in
+        Adopting MBSE
+
+MBSE is just systems engineering
+Model-based systems engineering (MBSE) is fundamentally just systems engineering done with models. While this definition sounds simple, understanding
+MBSE requires a clear understanding of what systems engineering is and what
+role modeling plays within it.
+
+Any engineering methodology, whether model-based or not, consists of three
+foundational elements:
+
+        Language: used to express and capture engineering information.
+        Work products: the artifacts produced to define, analyze, or verify a system.
+        Process: the structured set of activities by which those work products are
+        created and evolved.
+
+In MBSE, the primary work products are models, the process defines how those
+models are developed and used, and the language for expressing them in this
+book is SysML v2. Although process matters, it is not the focus of this book;
+process is introduced only to provide context for how and why the language is
+used.
+
+What is MBSE?
+
+MBSE is a shift away from the traditional approach of describing a system across
+a collection of disconnected documents. In MBSE, the engineering data is captured directly in models that represent the system itself and its relevant properties. Those models become the authoritative source of truth for the design intent.
+This makes it possible to reason about and engineer the system without chasing
+information across multiple artifacts.
+
+But MBSE is not something separate from systems engineering. It is systems engineering, expressed through models rather than ad hoc documents. Thus, before
+you can understand how SysML v2 is used, you must understand what systems
+engineering itself is.
+
+Systems engineering in context
+
+Systems engineering exists to deal with the complexity of system specification
+and design. It defines system properties and functionality, and it provides structure to the design itself. It also organizes the information to reason about the system. This is done by characterizing aspects of the system in four independent but
+related conceptual domains:
+
+        Functionality: what the system must do.
+        Structure: what the system is made of.
+        Behavior: how the system acts and reacts over time.
+        Computation: how information is transformed, processed, or controlled.
+
+Through these domains, systems engineering enables organizations to:
+
+        Specify systems that meet stakeholder needs
+        Develop architectures and high-level designs
+        Define correct and incorrect behaviors in various circumstances
+        Analyze alternative technologies and domain-specific approaches
+        Perform tradeoffs among cost, performance, mass, power, safety, reliability,
+        and other concerns
+        Reason about emergent properties and system-wide characteristics
+        Address safety, reliability, security, performance, and other life-cycle
+        attributes
+        Adapt to changing environments, requirements, and technologies
+        Manage complexity throughout system evolution
+        Mitigate business and operational risks
+        Produce consistent, accurate system documentation
+
+Critically, early systems engineering is technology-independent. The goal is to specify what the system must do and why, before deciding how each part will be implemented. Only after these system-level properties are captured are they handed
+off to discipline-specific engineers (software, mechanical, electrical, chemical, and
+others) who implement their respective engineering facets of the design.
+
+To avoid ambiguity, this book refers to discipline-specific contributions as engineering facets and to the work performed by these specialized disciplines as
+downstream engineering.
+
+   NOTE
+                 The focus of this book
+
+                 This book is not a comprehensive text on systems engineering. Its purpose
+                 is narrower and more focused: to teach the SysML v2 language, which is
+                 the linguistic foundation for creating and interpreting MBSE work prod-
+                 ucts. Understanding MBSE provides the conceptual backdrop, but the em-
+                 phasis of this book is on learning how to express system knowledge effec-
+                 tively using SysML v2. For a deeper understanding of how to perform
+                 MBSE itself, the reader is referred to a couple of the author's other books
+                 [1, 2].
+
+Processes
+We won't spend much time in this book on processes other than a brief overview
+here and short discussions elsewhere in the book. For a more detailed description
+of engineering processes, see [1]. We can nevertheless discuss the basic systems
+engineering tasks and processes at a high level.
+
+First, let's consider the primary systems engineering tasks and their sequence:
+
+Figure 1.1 – Basic systems engineering functions
+
+Different processes organize and orchestrate these tasks differently. In more traditional activities, these functions are executed more or less completely before
+moving on, and a return to a previously performed engineering function is made
+if either a major defect is uncovered or there is a significant change to the project
+scope. In more agile processes, these functions are done incompletely and incrementally, resulting in a series of releases of the work products. An example of an
+agile systems engineering process is the author's Harmony agile MBSE (aMBSE)
+process [1, 2]. This is an incremental and iterative process that focuses on the systems engineering functions up to the point of handoff to downstream engineering
+teams (see Figure 1.2).
+
+Figure 1.2 – Harmony aMBSE process overview
+
+How the process works in practice is that an initial stab is made to identify the
+stakeholder needs and group them into required capabilities. In each iteration,
+some capabilities are explored in detail, resulting in an analysis and detailed set
+of requirements for the set of capabilities considered. An architecture is created
+(or elaborated from previous iterations) to support the current iteration's capabilities. At the subsystem level, the architectural aspects are allocated to engineering
+disciplines, and a handoff occurs to those engineering disciplines for the detailed
+design and development work. If there are more capabilities to consider, then the
+next set of capabilities is analyzed in another iteration. This cycle continues until
+all the capabilities are defined and have been incrementally handed off to downstream engineering.
+
+Table 1.1 describes these primary activities in the workflow and their outputs.
+
+                                                                 Primary outputs or
+  Process activity                 Description
+                                                                 outcomes
+
+                                   Establish the project
+                                   vision, development           Project roadmap
+                                   environment, and              Engineering environ‐
+                                   high-level roadmap;           ment definition
+                                   bring together the            Method (initial)
+                                   team and prepare to           Installation of engi‐
+Initiate project
+                                   begin the engineering         neering tools and
+                                   work; and create an           methods
+                                   initial iteration plan,       Engineering team
+                                   mapping capability            Iteration plan
+                                   development to                (initial)
+                                   iterations.
+
+                                                                 Stakeholder use
+                                   For the capabilities in       cases
+Define stakeholder                 the current iteration,        Stakeholder user sto‐
+requirements                       identify the stake-           ries (optional)
+                                   holder needs in detail        Stakeholder
+                                                                 requirements
+
+                                   Determine the set of
+                                   system capabilities
+                                   necessary to meet the         System use cases
+                                   stakeholder needs be-         System use stories
+System requirements                ing considered in this        (optional)
+definition and analysis            iteration. Define de-         System use case
+                                   tailed system require-        analysis model(s)
+                                   ments corresponding           System requirements
+                                   to the stakeholder
+                                   needs.
+
+                                   In order to create ef-
+                                   fective architectures,
+                                   it is often necessary to
+Architectural analysis             perform analyses to           Analysis models
+                                   understand the issues
+                                   or to select from
+                                   among alternatives.
+
+                                   The system architec-          System architecture
+                                   ture is the set of            model
+                                   strategic design              Subsystem
+                                   choices that optimize         specifications
+Architectural design               the most important            Subsystem logical
+                                   system measures of ef-        interfaces
+                                   fectiveness while             Allocation of capa‐
+                                   achieving necessary           bilities and require‐
+                                   functionality                 ments to subsystems
+
+                                   Review of the program
+                                   progress and compari-         Iteration plan
+Perform iteration
+                                   son to plan. Identify         (update)
+retrospective
+                                   changes to the plan to        Method (update)
+                                   improve outcomes.
+
+                                                                 System handoff model
+                                                                 Subsystem physical
+                                                                 interfaces
+                                   This converts the sys-
+                                                                 Subsystem capabili‐
+                                   tems engineering data
+                                                                 ties and requirements
+                                   into a form that can be
+Handoff to downstream                                            Allocation of re‐
+                                   consumed by subsys-
+engineering                                                      quirements to engi‐
+                                   tem teams and down-
+                                                                 neering facets
+                                   stream engineering
+                                                                 Interdisciplinary in‐
+                                   activities.
+                                                                 terfaces (for exam‐
+                                                                 ple, software to
+                                                                 electronics)
+
+                                   Perform ongoing
+                                                                 Project metrics
+Control project                    project monitoring
+                                                                 Project dashboard
+                                   and control activities
+
+                                   Monitor some percent-
+                                   age of the work to en-
+Perform quality assur-                                           Quality assurance
+                                   sure adherence to
+ance activities                                                  records
+                                   project plans, stan-
+                                   dards, and guidelines
+
+                                   Manage work product           Change requests
+Manage change
+                                   change requests               Work product updates
+
+                                   Manage work product           Work product baseline
+Manage configurations
+                                   configurations                revisions and versions
+
+Table 1.1 – Primary activities in the Harmony aMBSE process
+
+With this process context established, you can now turn to the primary work
+product at the center of MBSE: the model.
+
+Models
+The concept of what constitutes a model is quite broad, but you will consider a
+narrower definition in this book. A model is a representation of something in a different form. A model is always an abstraction in two fundamental ways. First, the
+subject of a model (that is, the thing being modeled) has an infinite set of properties or aspects to consider, such as physical properties (weight, volume, shape,
+color, and so on), functional properties (effects it has in terms of transformation of
+inputs to outcomes or outputs), behavioral properties (what it does and how its
+properties change over time), and even computational properties (functionality
+that can be described mathematically). Models are an abstraction first and foremost because a model does not represent all properties of the subject, but instead
+only the ones relevant to the purpose of the model. Different models of the same
+subject will not only contain different sets of properties, but even when they represent the same properties, they may be represented in a fundamentally different
+way.
+
+Consider a model of a car (Figure 1.3). If you are concerned with the creation of
+movement from the engine, you might model aspects of the engine, drivetrain,
+wheels, and gas tank. If you are concerned with the materials, you might model
+the amount of steel, aluminum, glass, or plastic. If you are showing the car, you
+probably care about make, model, color, and styling.
+
+   NOTE
+                 Different model purposes represent different aspects of the same subject,
+                 but no model includes all aspects. That is the difference between a model
+                 and a copy.
+
+Figure 1.3 – Different models of a car
+
+This figure shows three different ways to describe the same system, a car, depending on what you care about.
+
+At the top, the car is described in terms of its major physical components. The car
+is made up of an engine, drivetrain, wheels, and a gas tank. Each of these is a part
+of the car, and each part is based on a corresponding definition (for example, the
+engine part is based on the Engine definition).
+
+In the middle, the same car is described from a materials perspective. Instead of
+components, the focus is on what the car is made of: aluminum, steel, plastic, and
+glass. This is useful when thinking about weight, cost, or manufacturing.
+
+At the bottom, the car is described using descriptive or identifying properties such
+as color, make, model, year, and styling. These are not physical components, but
+they are still important characteristics of the car.
+
+Across all three views, the key idea is the same: a system can be understood by
+breaking it down into parts or properties. The diagram simply shows that there is
+more than one valid way to do that, depending on the question you are trying to
+answer.
+
+The other way in which models are abstractions has to do with precision, or the
+degree of detail with which something is represented. Real things have essentially
+infinite precision, but models do not. With models, at some point, we stop and say,
+"that's enough detail to meet our purpose." Models are abstractions because the
+represented properties are represented only to a finite level of detail.
+
+With our car model example, the amount of precision required to assemble the
+car (various separable pieces and fasteners) does not require knowledge of the internal structure of those pieces, such as the internals of the car's radio. For another model focused on repair and maintenance, replaceable pieces of the radio
+(such as the front panel, backup battery, receiver unit, tuner, or antenna) must be
+represented. Even this level of detail is inadequate for the detailed design of those
+structures, which might need to go down to the chip level or even the representation of digital gates and transistors.
+
+Models are essential tools for representing and reasoning about complex subjects.
+In the much narrower realm of MBSE, a model is a model of a system, although to
+be fair, the concept of a system is still pretty broad. According to the
+International Council of Systems Engineering (INCOSE), a system is "an arrangement of parts or elements that together exhibit behavior or meaning that the
+individual constituents do not. Systems can be either physical or conceptual" [3]. In
+practice, models can refer to physical things that are manufactured, such as ECG
+machines or airplanes, or to conceptual things, such as a monetary system or a
+military mission.
+
+Models are represented in a modeling language with concrete syntax (representational symbols), abstract syntax (underlying rules for construction of statements
+in the language), and semantics (the meaning or proper interpretation of the elements of the abstract syntax). In SysML, for example, the concrete syntax includes
+the textual and graphical notations defined in the standard; the abstract syntax is
+specified in the metaclasses represented by those symbols, their properties, and
+their relations; and the semantics refers to what the elements represent, including the interpretation of those constructs, how they behave, and how they apply
+to different domains of interest (such as requirements or structure).
+
+Models create value because they help us understand their subjects by abstracting
+away irrelevant properties and levels of detail. This is useful because we can focus our attention and reasoning on things that are actually relevant to the purpose of the model. To do this, models make statements of truth, both declarative
+and imperative. Declarative statements state that something is true without
+specifying exactly how it is true. Imperative statements state how things are
+true. For example, a requirement such as "The aircraft rudder shall move between -10 and +10 degrees of arc" does not state anything about how the aircraft
+moves the rudder; it could be via hydraulics, pneumatics, or an electric motor. A
+requirement is a declarative statement. On the other hand, a behavior, such as an
+activity, explicitly identifies actions that are performed and the sequence of those
+actions, and thus is an imperative statement. A behavior is an imperative specification: it tells the system what to do and in what order, for example, "Read the
+rudder position, compute the error, command the actuator, and repeat until the
+rudder is within ±10°," thereby prescribing actions and their sequencing rather
+than merely stating an outcome.
+
+Above all, a model is a coherent representation of aspects of the system of concern down to an appropriate level of detail to meet the need. Views of this information, including diagrams, tables, and matrices, help us understand and reason
+about that information, but ultimately it is the information that is important, not
+the views.
+
+A model can be thought of as a repository of information, some of which may be
+rendered in views to communicate that information. For this reason, I will categorically state that one does not model in purely graphical tools such as Visio™ or
+PowerPoint™. This is because drawing ≠ modeling. Purely graphical tools do not
+have an underlying knowledge base of the semantic information being represented and are not capable of modeling, only drawing. Such tools enforce neither
+the abstract syntax nor the concrete syntax. They are drawing tools, not modeling
+tools. This is an extremely common misunderstanding among people who are either getting into modeling (likely because they were told to, not out of any genuine interest) or just want to get "modeling out of the way so they can do real
+work." To be clear, modeling is the real work in the same way that MBSE is just
+systems engineering in the cloak of models.
+
+The eightfold way of modeling
+My career has largely involved instructing and mentoring engineers and organizations in what I call the Eightfold Way of Modeling, and it is common that people talk about drawing diagrams when they should be talking about creating models. I get it; diagrams look cool and are great aids in reasoning about systems, but
+diagrams are at best a secondary consideration. Modeling the appropriate properties in a way that supports the purpose and intent of the model should always be
+your focus. Throughout this book, I will offer factual information as well as opinions and recommendations that I have formed over decades of doing engineering,
+and I will try to be clear as to which is which.
+
+The Eightfold Way of Modeling has eight principles, as shown in Figure 1.4, that
+provide guidance as you create models.
+
+Figure 1.4 – The Eightfold way of modeling
+
+(Yes, that is me wearing my Tae Kwon Do black belt; fight me.)
+
+Let's look at each of the eight principles in turn.
+
+Right intention
+Right intention is critically important. I highly recommend that, when first creating a model, you make a clear statement within the model as to the purpose, objectives, scope, necessary precision (detail), and means for verification of the
+model. I do this by creating a package named Model Overview Pkg and creating
+a general graphical view named Model Overview on it. On this diagram, I generally place comments that provide this information in a highly visible way, along
+with a graphical representation of the model organization and hyperlinks to important views (diagrams, tables, matrices, and the like). This adds clarity not only
+for others coming in and looking at your model but also for yourself as a guide to
+the work you should be doing.
+
+Another aspect of this principle is the practice that every important model element
+should have a useful and meaningful description. Many modelers avoid documenting their models, which only serves to limit their usefulness, understandability,
+and longevity.
+
+Right representation
+
+Choose the modeling construct that matches your intent. Use a definition to establish a reusable architectural concept. Use a usage to place that concept into a specific context, where it plays a particular role within the system. If you need an exemplar, then use an individual. (These concepts are discussed in much more detail, starting in Chapter 3.) Do not misuse the language because it is easier to create pretty diagrams for your manager.
+
+Additionally, use appropriate visualization for that information. It is common to
+use "semantically weak" constructs to represent things in models when a more
+formally correct approach is available. I have seen beginning modelers use colorcoding to represent different types of information when generalization and specialization were far more appropriate.
+
+Right action
+
+You should construct semantically correct and complete-for-purpose models. You
+almost always have many ways to represent modeling information. How you
+choose to do it should reflect the purpose and objectives of the model. Rather than
+using definitions when you should be using usages or instances, or using structural elements when you should be using behavioral elements, it is important to
+always progress towards your model's objectives. Further, remember that the
+Right intention section discussed the means for verification of your model's correctness. Most often, this means that the means for verification must be accounted for during the modeling. Although the Key concepts section discusses this,
+the means for verification include inspection, simulation/execution, computation,
+and formal (mathematical) analysis.
+
+Right organization
+
+This principle refers to model organization and following standard guidelines.
+Later, in the Model Structure and Organization section of Chapter 6, we will discuss model organization and its principles, and recommend a standard organization approach. Good model organization will allow people to find what they need
+while at the same time permitting multiple people to work on the model without
+interfering with each other. As for following a standard for modeling, if only one
+person creates and maintains a model, this is less important as people will generally be more or less self-consistent. However, as soon as you have a team working
+on the model, it is important to have a clear idea of model organization, naming
+conventions, and modeling language usage. This is often done via the adoption of
+a set of well-documented modeling guidelines to ensure what I refer to as syntactic consistency. The larger the model, the more important such consistency is.
+
+Right effort
+
+Always focus on model correctness. The Law of Douglass #30 [4] states:
+
+The best way not to have defects is to not enter defects in the first place.
+
+How can this be done? I use an approach that I call hypothesis-driven modeling
+as I create elements within models:
+
+Figure 1.5 – Hypothesis-driven modeling
+
+Briefly stated, once you understand your objective, you develop a testable hypothesis of a possible solution (including the means to verify its correctness); you then
+implement that hypothesis and verify it. You do this in tiny incremental steps
+known as nanocycles, which generally last from 10 minutes to a few hours in duration. Once proven correct, you elaborate your solution (and hypothesis) with
+more breadth and depth.
+
+Right mindfulness
+
+Models make statements of truth. For maximal effectiveness, it is crucial that
+those statements be falsifiable. That means that statements of truth that are actually untrue can be demonstrated to be false. The flip side of that is that models
+should be verifiable. This normally means that models are either computable or
+can be executed through simulation; verification cases can be constructed and applied to the model elements with known outputs or outcomes, and those outcomes can be (and should be) examined to ensure that they meet those
+expectations.
+
+In addition, similar elements that have a similar intent should be represented in
+similar ways. A trivial, but nevertheless important, example is compliance with
+modeling guidelines for naming conventions, model organization, and use of
+modeling language features.
+
+Right focus
+
+Keep in mind the purpose, objectives, scope, and precision of your work. This is
+certainly important with respect to the model as a whole, but it is also true with
+respect to views, such as diagrams. In my practice, I emphasize that every diagram
+should have a singular purpose and everything shown on that diagram must contribute to that purpose. I typically state this purpose with a comment of some kind
+on the diagram that details what I refer to as the mission of the diagram.
+Unreadable and unusable diagrams come either from having no obvious purpose
+or from trying to show too many different things. For example, with structural
+views, some common missions include:
+
+        Show a type generalization taxonomy
+        Show type properties and relations
+        Show a system context
+        Show a system structure in terms of its parts
+        Show how parts connect in the context of an owning system
+        Show an information architecture ("data schema")
+        Show a service architecture
+        Show interfaces
+
+If you have three different things you want to show, such as a system context, a
+set of interfaces, and a generalization taxonomy, create a separate view for each.
+
+Right views
+
+This principle aligns closely with the previous one. Decide which are the important ways to visualize the information and create views that aid in comprehension and communication of that information. Want to show requirements so that
+you can easily review their text and constraints? A requirements table is perfect
+for that. Want to show the relations among a set of requirements? A requirements
+diagram is a much better view for that. Want to show a summary of relations between two different sets of requirements, such as stakeholder versus system requirements? A matrix is perfect.
+
+Key concepts of modeling
+
+There are a number of underlying principles and truths of modeling that ease the
+creation and maintenance of useful models. These ideas are not specific to SysML
+but are common to any kind of modeling. Each of these is discussed in turn.
+
+Authoritative source of truth
+When an engineering organization represents information in silos, shared information must be replicated in the silos. This can lead to well-known problems
+when the information is modified. If two different information silos represent a
+system property but the value of the property differs, the first problem is that the
+inconsistency may not be noticed, leading to system or usage errors, which can be
+costly. The second problem is that even if the inconsistency is identified, there
+may be questions about which value is actually correct.
+
+To address this issue, models are often used as authoritative sources of truth for
+system properties. When the value of a system property must be used, it is drawn
+from that authoritative source. This means that the model representation of an element is represented once and referenced where needed. This largely avoids the
+problems facing siloed engineering data.
+
+Know what you are about (model purpose,
+scope, precision)
+You must understand what to model (and what not to model), how it is represented, and the amount and selection of detail to include in your model. Once
+again, the very first thing a modeler should do when creating a model is to clearly
+state the purpose, objectives, scope, and precision of a model. I put this information in the Model Overview mentioned previously. Being explicit and clear about
+this is crucial because it will ultimately drive all of the work done within that
+model: all the model elements, all the views, and all the verification. It is a common but fundamental mistake to just start modeling without a clear understanding of these aspects.
+
+It is all about the information
+A systems engineering model is ultimately a representation of system properties.
+These include values owned or referenced, interfaces provided or required, functionality provided, computations evaluated, and behaviors performed. That is the
+engineering data held within the model. As a secondary consideration, views such
+as diagrams are created to allow humans to more easily create and understand
+the information; however, the diagrams are not the objective. Representing the
+information to achieve the modeling purpose is the objective. To enable this representation, modeling tools provide a model repository, which holds all of the
+model elements, their properties, and their relations. This is most commonly
+available to the modeler in a tree-like view known as a browser or containment
+tree. Some properties may only be accessed through queries or dialogs, depending on the tool.
+
+Drawing ≠ modeling
+Similarly, creating drawings is not the same as modeling. A drawing in Visio™ or
+PowerPoint™ is just that, a picture of something. It inherently has no information
+and is not the same as the thing it visualizes. This is brilliantly illustrated with
+René Magritte's famous painting La Trahison des Images ("The Treachery of
+Images") [5]. In this painting, a pipe is shown above the words "Ceci n'est pas une
+pipe" ("this is not a pipe"), pointing out that the image is a painting of a pipe, not
+an actual pipe. My version is shown in Figure 1.6, which notes that a picture of
+your grandma is not your grandma; the picture cannot bake cookies for you.
+
+Figure 1.6 – The picture of your grandma is not your grandma
+
+There is a distinction made between a model element and the symbol used to show
+it in a diagram. The symbol is not the element. In a modeling tool, you can remove
+a symbol from the diagram, but the element it represents remains; however, if
+you remove the element, then all symbols referring to it are removed from all diagrams within the model.
+
+Diagrams are useful
+Having said that, the engineering information held within the modeling tool
+repository is the true value here; diagrams are nonetheless useful. Diagrams in
+modeling tools are used in three fundamental ways.
+
+First, they serve as a very common means of information entry. To create a
+model, you can begin by creating symbols, and the modeling tools will create elements that they represent, or refer to existing elements. While it is possible to
+work primarily or even (if you are determined enough) entirely in a text editor
+(SysML v2 is primarily a text-based language, as we will see), most people find
+that inefficient. Diagrams provide a simple, easy way to enter information into a
+model.
+
+The second use of diagrams is to visualize existing information. In a modeling
+tool, I can create a new blank diagram and populate it with symbols representing
+existing elements, properties, and relations. Most tools support dragging elements
+from the browser and dropping them on the diagram, but what the tool actually
+does is create a symbol for that previously existing model element on the diagram. Remember that every diagram should have a singular purpose, as
+stated previously. In this way, you can create multiple diagrams, each with a different mission, from the same set of model elements.
+
+The third primary use of diagrams is to support verification. This verification is
+most commonly done with inspection (the weakest form), simulation, or computation. Many modeling tools support the notion of executing behavioral models and
+allowing the modeler to examine values, visualize execution focus (often by dynamically coloring states or actions currently the focus of execution), set breakpoints, and view outcomes.
+
+Verifiability/falsifiability
+Law of Douglass #6:
+
+It ain't right if it does not run.
+
+If programming over the last several decades has taught us anything, it is that it is
+remarkably easy to have defects in complex things. The ability to demonstrate
+falsehood (doing the wrong thing) has been accomplished in software with a combination of inspection (looking at the code), formal verification (application of formal mathematics; used sparingly because, while valuable, it is very, very hard),
+and mostly testing. By testing, we normally mean that we create a set of verification cases with a defined set of inputs with specified order and timing, and expected outputs and/or outcomes. You apply a set of test cases to the software until
+all the test cases provide the expected outcomes. There are fundamental problems
+with the approach, such as coverage and getting the preconditions right, but the
+biggest problem is that there is an essentially infinite set of possible test cases, so
+it is theoretically impossible to fully verify a system through test. Nevertheless, it
+is the best practice today.
+
+The same is true of systems engineering models. Like software, models make
+statements of truth, which may (or may not) be actually true. In models of any
+reasonable size, it is impossible to fully verify the models via inspection, for exactly the same reasons that inspection of source code, while valuable, is a completely inadequate means for software verification. So, to demonstrate the model
+is fit-for-purpose, you rely heavily on model simulation and computation to
+demonstrate the correctness of the models. It is not perfect, but I can practically
+guarantee that any non-trivial model that has not undergone systematic simulation and testing contains significant defects.
+
+For this reason, I highly recommend you plan from the outset how you will
+demonstrate the correctness of your model through simulation and computation.
+This is true for design models, but it is equally true for requirements models, as
+we will see and demonstrate throughout this book.
+
+Type/part/instance (aka
+definition/usage/individual)
+A strong (and potentially confusing) distinction is made between three closely related kinds of model elements. A definition establishes a reusable type, much like
+a blueprint that describes what something is. A usage places that type into a particular context, where it plays a specific role within a larger structure. An individual represents a uniquely identifiable instance of that type that exists in the real
+world or during simulation but is represented in the model. Figure 1.7 Illustrates
+these distinctions with a car engine.
+
+Figure 1.7 - Example of type/usage/instance trichotomy
+
+The type (in SysML v2, the part definition) is the blueprint defining what all engines of this type are, including their structure and behavior. The usage (in SysML
+v2, the part) is the usage of an engine in a context, in this case, the car. The exemplar (in SysML v2, the individual) represents a real-world engine with a unique serial number driving down the road on the way to the beach. These distinctions
+are fundamental to modeling.
+
+Element/view
+The element/view dichotomy has been mentioned before. A symbol representing a
+thing is not the thing itself. This means that a model may have many symbols that
+all reference the same model element; if you change the model element, such as
+adding a property, then that property will be automatically changed in every diagram with every symbol that references that element and exposes that property.
+Not only can the same model element be shown with different symbols on different diagrams, but the same element can be referenced by multiple different symbols on the same diagram, should this be useful. If you remove a symbol from a
+diagram, the model element and all the other symbols that reference it are unaffected. However, if you remove the model element, then all symbols referencing
+that model element across all diagrams in the model will also be removed.
+
+Modeling/metamodeling/metadata
+The actual systems represented by models are known as the instance model,
+sometimes called layer 0 (M0). Modeling is the process of creating models of these
+actual systems where engineers create representations of systems of concern,
+their properties, and their relations. Such models are known either as models or
+user models (M1). M1 also includes the KerML and SysML libraries. The user
+models are defined in terms of a language, such as SysML v2. The definition of
+that language (both KerML and SysML, which extends KerML) is known as the
+metamodel (M2), which resides at modeling layer 2. The metamodel consists of
+metaclasses (such as part definition or state definition) that are used to define the
+user model elements. The definition of the language in which the metamodel is
+defined is known as the meta-metamodel (M3), or layer 3. In this hierarchy,
+KerML provides the direct foundation for the SysML v2 metamodel.
+
+Thus, models are structured into a relatively strict four-tier conceptual hierarchy, as shown in Figure 1.8.
+
+Figure 1.8 – Four-tier metamodel hierarchy
+
+For the most part, engineers work in M1, the user model. They create models of
+systems, including their properties and relations, using concepts from the metamodel, M2. They do this work usually because they want to develop or analyze
+systems that exist in the instance model, M0. Most of the time, engineers do not
+concern themselves with the meta-metamodel, M3.
+
+In the case of SysML v2, the elements from M2 include language elements such as
+part definition, part, operation, action, association, port, and so on. The user model
+uses those conceptual structures to define the system models. That is, M2 defines
+the language in which user models are expressed. In the vast majority of cases,
+the defined modeling language is completely adequate for the effective expression of useful user models. Occasionally, engineers might decide that the language
+for expressing models is inadequate, and they may extend the language in one of
+two ways. The first, and more formal, is to do metamodeling. This is effective but
+can be complex and is generally far removed from the subject matter of the
+engineer's concerns. Metamodeling is the process of changing existing metaclasses or meta-relations or defining new ones, changing the modeling language
+in important ways.
+
+Metadata definition is a lightweight means to enhance the modeling language by
+augmenting existing model elements with additional information for which they
+have no predefined properties. Formally speaking, metadata definitions are part
+of M1, as they exist in the user model. However, their purpose is to provide structured annotations for model elements. There are two primary uses of metadata
+definitions. The first, and most common, is to "color" user model elements. When
+used in this way, metadata definitions do not actually add any additional metadata, but are used to indicate special kinds of elements. Metadata definitions are
+typically shown with guillemets "«»". For example, system elements that would be
+implemented using mechanical parts might be marked «mechanical» , other elements that would be implemented using electronics might be marked «elec‐
+tronic» , and elements implemented in software might be marked «software» .
+
+The other use of metadata definitions is to add new properties to hold metadata
+(information about the model element that cannot be conveniently represented
+otherwise). Consider an action definition. An action definition is a definition of
+an invokable behavior; the timeliness of such an action is not directly representable as a system property. A «real‑time» action might add properties such
+as maximum lag time , deadline , and average execution time . The addition of
+such properties eases the schedulability analysis of a system. Figure 1.9 shows a
+simple example:
+
+Figure 1.9 – Example use of metadata definition
+
+This figure shows how metadata can be used to extend the meaning of model elements without changing their structure.
+
+At the top are metadata definitions. Some of these act as simple markers, such as
+electronics , mechanical , and software , which can be applied to elements to
+indicate the engineering discipline to which they belong. These do not add new
+data; they notionally classify elements so they can be filtered, organized, or
+viewed in context.
+
+Other metadata definitions add additional properties. The RealTimeAction
+metadata, for example, introduces attributes such as maximum lag time , execu‐
+tion time , and deadline . These capture timing characteristics that are not part
+of the action's core functional behavior but are important for analysis.
+
+The lower part of the figure shows metadata in use. The discipline markers are applied to parts such as Actuator and Valve to indicate their domain. The
+RealTimeAction metadata is applied to the SetValvePosition action, providing
+specific timing values. This allows the model to represent real-time constraints
+alongside functional behavior.
+
+The key idea is that metadata augments model elements with additional
+meaning, either by classifying them or by attaching extra information, without
+altering the underlying system structure.
+
+Where SysML v2 fits in
+SysML v2 is the second major release of the Systems Modeling Language. The
+language specification is available at www.omg.org and is owned by the Object
+Management Group. This specification precisely defines the language and is
+used primarily by tool vendors and highly experienced modelers. Most modelers
+will not read the rather opaque standard itself. It is important to understand that
+while it is called SysML v2, it is not built upon the foundations of SysML v1. It is a
+fundamentally new language, which has some superficial similarities to SysML v1.
+
+I contributed to the initial release of SysML v1 in 2006. This version of the language was developed as a profile of the Unified Modeling Language (UML)—a dialect that subsets UML and then extends it in minor ways, including adding
+stereotypes derived from existing metaclasses and specialized diagrammatic
+views. SysML v1 was highly successful but lacking in some ways because of its
+foundation in the UML. SysML v2 is a complete redefinition of the language,
+maintaining much of the core conceptual structure but changing all of the underlying foundation. Rather than being based on the UML, a new base language
+(KerML) was developed as the foundation. This new foundation regularizes the
+language and eliminates some of the awkwardness in SysML while extending its
+rigor and expressiveness. If you know SysML v1, much of your skill will transfer,
+but you will need to learn the new terms and structures to effectively model in
+SysML v2.
+
+As mentioned, SysML v2 is a language. As such, it provides a semantic basis for
+capturing concepts and the means for visualizing and expressing those concepts.
+In a radical departure from SysML v1, this language is primarily textual, but diagrammatic forms will likely remain the primary means for visualization. This will
+aid in adding automation to engineering tasks, including formal mathematical
+analysis of models and the application of AI to the development and reasoning
+about models.
+
+As a language, SysML v2 intentionally does not include or define a process. A
+process, as previously discussed, provides guidance for what engineering and
+support tasks should be done, when they should be performed, and how to ascertain the quality of the work you did. SysML v2 can be used with any reasonable
+process, and process definition is considered outside the scope of the language
+definition.
+
+A language alone does not deliver engineering outcomes; it provides a way to represent and communicate engineering data that a process produces. In practice,
+that data must live somewhere, be shared among tools and teams, and support
+engineering work. This is where the broader engineering context becomes important, one in which the language is used as part of a larger, integrated environment
+rather than in isolation.
+
+A language is one primary aspect of a digital engineering (DE) environment. DE
+is the practice of engineering in which the information and work products are
+rendered in digital form and stored in digital repositories serving as the authoritative source of truth for engineering data, manipulated and communicated using
+digital means. Figure 1.10 shows the primary components of a DE environment. In
+this book, you will be primarily concerned with the language, SysML v2, some of
+the tasks, and the creation of the work products.
+
+Figure 1.10 – DE environment
+
+This figure shows the key elements of a digital engineering environment and,
+more importantly, how they relate to one another as part of day-to-day engineering work.
+
+At the center is the notion of a task. A task represents a unit of engineering work,
+something that must be performed to move the system forward. Tasks are carried
+out by a worker role, which represents the responsibilities assigned to engineers
+or teams. The worker brings skills, which are developed through training, and
+uses those skills to perform the task.
+
+Each task operates on and produces work products. These are the artifacts of engineering, including models, requirements, analyses, and other forms of engineering data. The work products are expressed in a language, such as SysML v2, which
+provides the formal structure and semantics needed to represent the information.
+
+Tasks are often supported or automated by tools, which manipulate the work
+products and rely on an underlying infrastructure for execution and storage. The
+tools make it practical to create, analyze, and manage the engineering data in a
+digital form.
+
+At a higher level, tasks are organized into a workflow, which defines their sequencing and coordination. Workflows, in turn, are part of a broader process,
+which defines how engineering is conducted across the lifecycle.
+
+Finally, metrics are used to evaluate both tasks and work products. They provide
+feedback on progress, quality, and performance, allowing the organization to assess how well the engineering effort is meeting its objectives.
+
+The overall picture is that digital engineering is not just about tools or models. It
+is an integrated system in which people, processes, tools, languages, and data all
+work together, with the work product serving as the central artifact that connects
+them.
+
+As a language, SysML v2 has several topic areas, most of which will be at least
+touched upon in this book. Semantically, the critical aspects for MBSE include
+structure (including parts and part definitions and their structural properties),
+behavior (including actions and states), functionality (such as requirements and
+use cases), annotation (comments and descriptions), calculations, constraints,
+and cases (organized calculations with a specific set of objectives). SysML v2
+loosely identifies standard views for these semantic elements, including diagrams
+and textual views, but these are, at best, second-class citizens in the language. The
+language itself defines the means for users to create their own views to meet their
+needs.
+
+Adopting MBSE
+Adopting MBSE means adopting a DE environment for the purpose of performing
+systems engineering and capturing most engineering data in the form of models.
+This requires creating or updating each of the primary elements in the DE environment, including tools, processes, work culture, work products, and engineering skills. While it offers significant benefits, adoption of DE is not simple and can
+easily fail. I have guided a number of organizations through the minefield of DE
+adoption and have a number of recommendations.
+
+First, and most important, treat the adoption of MBSE and DE as a critical company-wide project. Plan it. Invest in it. Manage it. Enact it. Measure your success.
+Modify plans and enactment based on the outcomes. As I like to say, "Adopting
+without a plan is adopting failure."
+
+Second, adopt DE incrementally, focusing first on where adoption can provide the
+greatest benefit for your organization. Trying to change everything too quickly
+and without ensuring the adopted techniques are working well is a recipe for
+failure.
+
+Next, if you have aspects of systems engineering that are working extremely well,
+it might be best to leave them alone, at least at first. We do not adopt DE because
+it is "cool" (although it is extremely cool) but rather because it provides significant
+and measurable benefits to our engineering capabilities.
+
+Last, measure. Measure where your organization is now in terms of engineering
+capabilities. This can be done with metrics such as velocity (how much gets done
+per unit time), defect density (number of defects per unit size), escaped defects (defects identified after release), reuse (how much existing structures can be used in
+new developments), churn (the degree of change due to external forces), and risk
+(likelihood and severity of failure). Tools can help automate the capture of many
+metrics as well as present them in dashboards, which are summary views of metric data. Metrics can provide timely information critical to effective execution of
+any project, including the adoption of DE.
+
+     NOTE
+                Do I need to migrate existing models to SysML v2?
+
+                One practical question that often arises during adoption is whether exist-
+                ing SysML v1 models need to be migrated to SysML v2.
+
+                No, you do not need to migrate existing SysML v1 models to SysML v2.
+                However, depending on your long-term plans, you may decide that migra-
+                tion is worthwhile.
+
+                SysML v2 is not simply a revision of SysML v1. Although the two lan-
+                guages share some familiar terminology and a few surface similarities,
+                SysML v2 introduces significant new concepts, formalism, and semantic
+                structure. Because of this, migration from v1 is neither automatic nor
+                painless.
+
+                The SysML v2 standard includes a document called SysML v1 to SysML v2
+                Transformation [6] that outlines how various v1 constructs map to v2.
+                These guidelines are useful, but they are not a recipe for fully automated
+                transformation. Many v1 constructs have no clean one-to-one mapping,
+                and v1 models often embed workflow assumptions, stereotypes, informal
+                semantics, and tool-specific conventions that simply do not exist in v2. For
+                example, interfaces in SysML v1 are essentially a contract about how
+                blocks agree to interact, but in v2 they are a special kind of connection.
+                SysML v1 state machines have a number of special semantics indicated
+                with pseudostates, including junction, fork, join, history, entry points,
+                exit points, and choice points; none of these exist in v2, and creating
+                equivalent behaviors will be nontrivial.
+
+                As a result, any automated transformation will be lossy. Although por-
+                tions of an existing v1 model may translate cleanly, other parts may re-
+                quire substantial, often manual, rework.
+
+                Because of this, it is reasonable to expect SysML v1 and SysML v2 models
+                to coexist for many years. Organizations with large, stable v1 model
+                repositories may decide to continue using them productively without in-
+                curring the cost of migration. Whether migration is worthwhile depends
+                on a cost/benefit analysis:
+
+                If the model is long-lived, strategically important, or expected to evolve
+                for many years or decades, migrating to SysML v2 may be a smart invest-
+                ment because of v2's stronger rigor, clearer semantics, modern tooling,
+                and future-proof evolution path. It will not necessarily be cheap but is
+                likely to be worthwhile.
+
+                If the model is short-lived, small, or near the end of its useful life, or not
+                fundamental to the engineering workflows in the organization, then the
+                cost of migration may not be justified.
+
+                In summary, you do not need to migrate and may reasonably choose to
+                maintain your models in SysML v1. But if the model will continue to grow
+                or play a central role in future engineering work, migration might be
+                worth considering. Regardless, starting new work – new architectures,
+                new systems, and new model-based initiatives – in SysML v2 is recom-
+                mended, because that is where the language, tools, and ecosystem will
+                continue to evolve.
+
+Why is adopting hard?
+
+History and experience have clearly shown that adopting DE is hard. It is hard for
+many reasons:
+
+      Modeling languages (for example, SysML) are complex
+      Modeling tools (for example, Rhapsody and Cameo) are complex on their
+      own
+      Engineering silos can be difficult to break down
+      Existing processes may dictate older technologies and means of interacting
+      People are comfortable in their usual working styles
+      Change can be costly, including the costs of computing infrastructure, tools,
+      and training
+      Often, engineering organizations are too busy because they are always run-
+      ning in "crisis mode"
+      Change is scary
+
+This book will focus on the first two of these concerns. The others are social or
+business issues that fall outside the scope of this book. Upper management must
+support adoption as an investment in the engineering capability of the organization. Management will have to accept that current projects may be delayed and
+cost more in the short term to gain enhanced productivity in the future. The engineering staff must support adoption by being willing to go outside their comfort
+zone and do the same activities in new and (to them) untried ways. They must be
+willing to fail in small ways in the short term to realize benefits in the longer
+term.
+
+Keys to successful adoption of DE and MBSE
+
+      Define your process and workflows
+      Define your success objectives in measurable terms
+      Get training on the language (in this case, SysML v2)
+      Get training on the selected modeling tool (such as Cameo, Rhapsody, AFSIM,
+      and ACEIT) (We will use Cameo Systems Modeler for all examples in this
+      book)
+      Get mentoring on a project
+      Use metrics to measure ongoing success of adoption and to steer adoption
+      efforts
+      Use a pilot program to plan and try out new approaches in a controlled envi-
+      ronment before rolling them out across the entire company
+      Treat adoption as a critical company-wide project
+      Use agile to adopt DE; plan it, adopt a bit, measure success, replan, and re-
+      peat until done
+
+You must invest in your engineering success!
+
+Adopting incrementally
+
+The previous section discusses using agile to adopt DE. The basic steps to doing
+this are shown in Figure 1.11:
+
+Figure 1.11 – Incremental digital engineering adoption workflow
+
+Digital engineering adoption is most effective when approached incrementally
+rather than as a wholesale transformation. Instead of attempting to change everything at once, the organization focuses first on the highest-value improvements.
+For each change, the work proceeds through a deliberate cycle: assess the current
+state, define the new state, determine how to accomplish it, prepare the organization and environment, carry out the change, and then evaluate the results. The
+outcome of that evaluation informs what happens next; any gaps or issues are addressed in the following iteration, alongside the next most valuable improvement.
+Over time, this repeating cycle builds capability, reduces risk, and allows the organization to mature its use of digital engineering and modeling in a controlled,
+learn-as-you-go manner. With that in mind, let us now consider the workflow in a
+bit more depth.
+
+The workflow to adopt digital engineering begins with ASSESS, where the organization evaluates its current state. This includes identifying current capabilities,
+determining management acceptance, assessing team willingness, and finding areas where digital engineering can provide benefit. The goal is to understand both
+readiness and opportunity before moving forward.
+
+From there, the process moves to ARCHITECT. In this stage, the organization establishes where it wants to go. This involves identifying organizational objectives,
+defining the desired "to-be" state, and determining how success will be measured
+through appropriate metrics.
+
+With the target defined, the next step is PLAN. Here, the focus is on prioritization
+and execution strategy. The team prioritizes the capabilities needed to reach the
+target state, creates an incremental adoption strategy, and develops a dashboard
+to track progress.
+
+The process then proceeds to PREPARE. This stage equips the organization to execute the plan by training personnel on tools and processes and installing or configuring the necessary environment.
+
+Next is ENACT, where the plan is put into action. The organization develops the
+required work products, executes the planned activities, and measures success to
+determine how well the implementation is performing.
+
+Finally, the cycle concludes with VERIFY, which closes the loop and drives continuous improvement. In this stage, the team determines how actual results compare
+to the plan and goals, examines opportunities for improvement, and updates the
+plan accordingly.
+
+Because this is a cyclical process, the insights gained during VERIFY feed directly
+back into ASSESS, enabling ongoing refinement and iterative adoption of digital
+engineering practices.
+
+Summary
+MBSE is simply systems engineering done with models and is anchored in the interplay among language, work products, and process. Systems engineering is
+framed around the core conceptual domains of functionality, structure, behavior,
+and computation, and it is treated as intentionally technology-independent: the
+engineering task is to capture what the system must provide and under what constraints, while leaving the specific realization mechanisms to the appropriate
+downstream engineering specialties. Engineering workflows guide engineers in
+what work to do, when to do it, and how they know that they have done a good
+job. As this is a book about the SysML v2 language, detailed discussion of workflows is outside the scope of this book, and the reader is referred elsewhere for
+that information [1].
+
+It is crucial to understand what models are and what models are not. A model is a
+purposeful abstraction, defined by both scope and precision, and it contains both
+declarative truths (what must be the case) and imperative prescriptions (what actions occur and in what order). Diagrams are useful views for communication and
+review, but they are not the model; the model is the structured engineering information held as the authoritative source of truth. That distinction supports a practical discipline: drawing is not modeling, and a fit-for-purpose model must be falsifiable and verifiable, ideally through computation and execution rather than inspection alone.
+
+The Eightfold Way of Modeling describes a recommended set of habits that promote high-quality models, emphasizing right intention, clear documentation,
+sound representation, disciplined action, effective organization, and correctnessoriented effort, culminating in mindful focus and purposeful views. Foundational
+modeling concepts follow in sequence: explicit purpose, scope, and precision; the
+distinction among types, parts, and individuals; the element–view dichotomy;
+and the four-tier metamodel hierarchy ( M0–M3 ) that situates SysML v2 on the
+KerML foundation. Remember that SysML v2 is a fundamentally new, text-first
+language with diagrams serving for visualization, supported by metadata as a
+lightweight annotation mechanism. Adopting modeling in general and SysML in
+particular can be challenging; it is important to treat adoption as an intentional
+organizational change best approached incrementally with training, mentoring,
+pilot efforts, and measurable progress.
+
+A practical prerequisite for everything that follows is the ability to work effectively in the modeling environment. Chapter 2 introduces Cameo Systems
+Modeler with just enough depth for you to follow along with the tutorial examples and complete the exercises: creating and opening projects, navigating model
+content, working in the textual editor, rendering and inspecting views, and locating the key tool capabilities used throughout the book.
+
+References
+1.    Agile Systems Engineering with SysML v2 and AI, 2nd Edition by Bruce
+      Powel Douglass, Ph.D. (in press, https://www.amazon.com/dp/B0FF9JQ2KD)
+2.    Bruce Powel Douglass, Ph.D. Agile Model-Based Systems Engineering
+      Cookbook, second edition, Packt, 2022:
+3.    About Systems Engineering https://www.incose.org/about-systems-engineering/system-
+      and-se-definitions
+
+4.    The Laws of Douglass, available at https://www.bruce-douglass.com/geekosphere
+5.    The Treachery of Images painted by René Magritte (1929). Currently on dis-
+      play in the Los Angeles County Museum of Art (LACMA).
+6.    SysML v1 to SysML v2 Transformation, Object Management Group (OMG),
+      OMG Document Number: formal/2025‑09‑05 , September 2025.
+      https://www.omg.org/spec/SysML/2.0/Transformation/

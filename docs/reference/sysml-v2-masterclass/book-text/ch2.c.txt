@@ -1,0 +1,1628 @@
+2
+Introduction to Cameo Systems Modeler for
+SysML v2
+SysML v2 is learned by modeling, not by reading about models. Because the examples and exercises in this book are meant to be executed as real models, not reproduced as static sketches, you need a basic working fluency with the modeling
+environment. This chapter provides that on-ramp. It is intentionally tool-focused
+and language-light: the goal is not to explain what SysML v2 elements mean (that
+is the rest of the book), but to ensure you can create a SysML v2 project in an actual, commercially available tool, find and edit elements, and see the results in
+both text and diagrams so you can follow along, do the exercises, and experiment
+confidently.
+
+Cameo Systems Modeler is organized around three complementary work areas
+within the same underlying model: the containment tree (for navigation and organization), the textual editor (for precise SysML v2 declarations), and diagrams
+(as purposeful visualizations). A central idea is the separation between model elements and symbols: the model element is the authoritative engineering data
+stored in namespaces and packages, while a symbol is only a diagrammatic depiction of that element inside a view. The chapter also distinguishes semantic editing
+from presentation tweaking by introducing the Specification dialog (semantic
+properties) versus the Symbol Style dialog (diagram-only appearance), and it establishes a disciplined approach to diagramming by emphasizing that each diagram should have an explicit mission and should expose only what is relevant to
+that purpose.
+
+With those basics in place, the chapter walks through a compact "quick tutorial"
+in the textual editor by building a simple example. The intent is not domain
+depth; it is a demonstration of essential gestures you will use throughout the
+book: create and rename a project package, add imports, define and specialize
+part definitions, create part usages with concrete values, add connections, and
+then visualize the result diagrammatically by selectively exposing parts, attributes, and relationships. The chapter closes with exercises that reinforce the
+mechanics, moving back and forth between the containment tree and text, validating synchronization, and developing the tool muscle memory that makes the
+later SysML v2 chapters smoother and more productive.
+
+Why use a modeling tool?
+At first glance, it might seem that a systems model could be created with a drawing tool, a word processor, or perhaps a collection of spreadsheets. After all, engineers have been documenting systems that way for decades. While such tools can
+certainly be used to create diagrams and descriptions, they do not create a model
+in the MBSE sense of the term. They create representations of information, but
+the information itself remains scattered across disconnected artifacts.
+
+A modeling tool takes a fundamentally different approach. Rather than treating
+diagrams, tables, and textual descriptions as independent work products, it maintains a central model repository that serves as the authoritative source of truth for
+the engineering data. Requirements, interfaces, architectural elements, analyses,
+verification artifacts, and other engineering information are stored once within
+the model. The various diagrams, tables, matrices, and reports are visualizations
+of the information generated from that underlying repository.
+
+This distinction is important. In a drawing tool, changing an interface on one diagram requires manually updating every other diagram that references that interface. In a modeling tool, the interface is represented by a single model element.
+Any diagram that displays that element automatically reflects the change. The
+model remains internally consistent because every view is derived from the same
+underlying engineering data.
+
+The same principle applies to textual descriptions. Traditional document-based
+approaches often require engineers to maintain the same information in multiple
+places. A requirement may appear in a requirements specification, a design document, an interface control document, and a test procedure. Over time those descriptions inevitably drift apart. A modeling tool reduces this problem by storing
+the information once and allowing it to be presented in different forms depending on the needs of the stakeholder.
+
+This ability to create multiple synchronized views of the same engineering data is
+one of the most powerful advantages of MBSE. Architects may wish to view the
+system from a structural perspective. Analysts may be interested in information
+flows or performance characteristics. Verification engineers may focus on requirements satisfaction and test coverage. Managers may prefer summary dashboards and reports. Each stakeholder sees the information in a form appropriate
+to their concerns, yet all are working from the same underlying model.
+
+Modeling tools also provide capabilities that are difficult or impossible to achieve
+with drawing and documentation tools alone. Because model elements are represented formally, the tool can perform consistency checks and identify modeling
+errors automatically. It can detect broken references, invalid connections, missing
+information, and violations of modeling rules. These capabilities help engineers
+find problems early, when they are least expensive to correct.
+
+Many modern modeling tools also support execution and simulation. Structural
+models can be evaluated to verify completeness and consistency. Behavioral models can be executed to explore system responses. Constraint models can be evaluated mathematically. Parametric analyses can be performed directly against the
+engineering data stored in the model. Rather than simply documenting a design,
+the model becomes an environment in which the design can be explored, challenged, and refined.
+
+Another significant advantage is traceability. Systems engineering requires understanding relationships across many different engineering domains.
+Requirements drive architecture. Architecture allocates functionality to subsystems. Verification activities demonstrate satisfaction of requirements. In a document-based environment, these relationships are often maintained manually, if
+they are maintained at all. Modeling tools can represent these relationships explicitly and allow engineers to navigate them directly. This makes it much easier
+to assess the impact of changes and demonstrate that engineering decisions are
+properly justified.
+
+Model repositories also support collaboration. Large engineering programs frequently involve dozens or hundreds of contributors working simultaneously. A
+modeling environment provides mechanisms for sharing model content, managing changes, controlling versions, and maintaining configuration baselines.
+These capabilities are essential when the model becomes a primary engineering
+artifact rather than a collection of diagrams.
+
+Finally, modeling tools provide a foundation for digital engineering. Information
+stored in the model can be exchanged with requirements tools, simulation environments, software development tools, testing frameworks, and other engineering applications. The model becomes part of a larger engineering ecosystem
+rather than an isolated documentation effort.
+
+For all of these reasons, learning SysML using a true modeling tool is important.
+SysML is not merely a diagramming notation. It is a modeling language intended
+to capture engineering information in a form that can be analyzed, reused,
+traced, validated, and communicated. While drawings and documents remain important engineering products, they are most valuable when generated from an
+underlying model rather than maintained as independent sources of information.
+A modeling tool provides the environment that makes this possible.
+
+Cameo Systems Modeler overview
+This book is really about SysML v2 and not about Cameo Systems Modeler.
+However, the tool is used exclusively to create and manage models, so it behooves
+you to understand, at least at a basic level, how to create models and manipulate
+model elements with the tool. This is crucial to gaining skill. I strongly believe that
+you cannot learn SysML by drawing things in a drawing tool. To understand
+SysML in practice, you must create models in a modeling tool and use the modeling environment to manipulate model elements. Guidance and theoretical understanding are important for developing modeling skills, but so is hands-on practice
+with a modeling tool. As Confucius said:
+
+If I hear, I forget.
+
+If I see, I remember.
+
+If I do, I understand.
+
+While you can theoretically create the examples in a drawing or textual tool, you
+will not truly grasp how to use SysML that way. You absolutely must model using a
+modeling tool to gain skill as a modeler.
+
+To that end, this book will provide examples of the concepts in SysML and include
+exercises for you to perform. Modeling is a skill, like crafting or systems engineering, and it comes with practice and experience. The exercises in this book are
+here to help you gain those skills.
+
+Be aware that, for the most part, this chapter will not explain the syntax or semantics of model elements, what they mean, or how to use them. That discussion
+forms the basis of the rest of the book. Instead, this chapter will focus on creating
+or opening existing models, creating basic model organization, diagrams, and
+model elements. Their meaning and significance will be discussed in detail later
+in the book.
+
+Why CATIA Magic System Engineer?
+CATIA Magic System Engineer (formerly Cameo Systems Modeler) is a SysML modeling tool used for model-based systems engineering (MBSE). Other SysML modeling tools are available, including IBM Rhapsody, and tool selection depends on
+organizational needs and constraints. This book uses CATIA Magic System
+Engineer for its modeling examples and exercises.
+
+Creating projects
+When you first open CATIA Magic System Engineer, you will see the tool start
+page.
+
+Figure 2.1 – Cameo Systems Modeler start page
+
+From this start page, you can:
+
+        Create a new project
+        Open an existing project
+        Configure diagram layout options
+        Change user perspective
+        Set tool environment options
+        Create, organize, or run macros
+        Log into Cameo's configuration management environment (Teamwork
+        Cloud)
+        Access tool documentation and help files
+
+Of these, we will discuss only creating projects and will not discuss using
+Teamwork Cloud. As for user perspective, we will only use the System Engineer
+v2 perspective in this book.
+
+In general, Cameo provides several different means by which any task can be performed. This is valuable because it means that the tool supports different user
+work styles, but it does add a small amount of complexity to the tool. For example,
+you can create a new project on the start screen with any of the following
+gestures:
+
+        Click on Create New Project on the main display
+        Click on the New Project button in the toolbar menu
+        Click on File and select Local Repository from the main menu, then click on
+        New
+        Click on File and select New Project from the main menu
+
+However you select the option, the New Project dialog will open.
+
+Figure 2.2 – New Project dialog
+
+From here, click on File->Local Repository -> New to open up the New Project
+dialog.
+
+Figure 2.3 – New SysML v2 project dialog
+
+On the left, you see the kind of project to open. In this book, you will create only
+SysML v2 Projects. There is also the option of creating a project from a template.
+This is very useful if you have a standard model organization or settings that you
+want by default. We will not discuss that option here, useful as it can be, because
+it is not essential to understand the core concepts of using Cameo Systems
+Modeler.
+
+On the right side, you see two other fields. At the top is the name of the project.
+This name will be used for the name of the project in the local repository. New
+with SysML v2 is the addition of a local model repository rather than just creating models as files directly in your file system.
+
+Below the name of your new project is the repository category of the new model.
+This provides a way to organize your repository so it is not just a flat space with
+potentially thousands of models. In this book, we will not create or use categories.
+Provide the model name and click OK to create an empty SysML v2 project.
+
+Figure 2.4 – Empty SysML v2 project
+
+Cameo user interface basics
+The Cameo user interface has several primary parts, as shown in Figure 2.5.
+
+Figure 2.5 – Cameo user interface parts
+
+At the top, you see Cameo menus, including the standard window drop-down
+menus and the icons on the menu bar. Using the menu bar, you can create a new
+project, open an existing project, save the current project, print, print preview,
+and more (see Figure 2.6). Of particular interest is the last button, which allows
+you to quickly switch between currently open projects.
+
+Figure 2.6 – Menu bar
+
+The menu system is fairly standard, at least for the File, Edit, View, Window, and
+Help menus. The Layout options use standard layouts to redraw your diagram. I
+generally find that I prefer to manually lay out my diagrams to optimize clarity.
+The Options menu allows you to set project-specific options, which affect only the
+current project; environment options, which affect all projects; user perspectives,
+which can subset the elements and options you see in drop-down menus; and perspectives. The Tools menu supports using add-in tools or user-defined macros.
+The Collaborate menu is used to access models in a Teamwork Cloud server. The
+3DEXPERIENCE menu authenticates the desktop client directly with the
+3DEXPERIENCE platform. The Window menu has a useful Reset Windows
+Configuration option, which is useful if you've screwed up the tool window layout (which is surprisingly easy to do). The Help menu is extended to include access to the license manager and, with the Resource/Plugin Manager, allows you
+to add Dassault or user-provided libraries, profiles, and tool extensions. The Edit
+menu actions Undo (Ctrl+Z) and Redo (Ctrl+Y) are particularly useful.
+
+The containment tree (also known as the model browser) is a hierarchical tree
+structure that contains all model elements. At the outermost level in the tree
+structure are namespaces, and these can contain packages. These structures will
+contain model elements and views, such as diagrams, tables, and matrices, which
+are the substance of your model. Namespaces and packages are used to organize
+and structure your model. They are critical in large projects but are of lesser concern in small, simple projects.
+
+Elements in the containment tree have a right-click menu (see Figure 2.7) that allows you to add model elements and diagrams, open the text editor, or perform
+standard copy, paste, and delete actions, depending on the currently selected element. Each namespace has a single text file that represents the model elements in
+a textual form, including all packages within that namespace.
+
+Figure 2.7 – Creating an element from the Containment browser
+
+You can create an element within the browser by selecting the element that will
+own the new element (the SysML language has rules about what elements can
+own specific other elements) and select Create Element. This will pop up a list of
+all the model element types that the currently selected element can own. You can
+similarly create diagrams (known in SysML v2 as views) and navigate references,
+including opening the textual representation of the elements in the namespace.
+
+The containment tree has two buttons of particular interest. At the upper lefthand side of the containment tree, you see three icons; the third icon looks like a
+magnifying glass. This is the containment tree's Quick Find button. It is invaluable for locating elements in large models or in the large set of libraries defined in
+SysML v2 (see the Libraries section of Chapter 3). The Quick Find will do a partial-match search for model elements. Searching for a string will bring up a list of
+the matching elements, and selecting that will position your cursor at that element in the containment tree. The Apply Filter checkbox allows you to filter the
+search to user-defined elements or all elements, including libraries. This makes it
+easy to find library elements you might want to reference. For example, searching (with Apply Filter off) for foot brings up a list of elements in the libraries
+for the imperial length unit and where it is used.
+
+The other containment tree button of interest is the options button, shown as a
+gear-shaped icon at the right of the top of the containment tree. The first option,
+Show Essential Elements Only, determines whether you see only user-defined
+elements (checked) or all elements, including those from used projects and libraries (unchecked).
+
+The diagram area shown in Figure 2.5 is the largest section of the user interface
+and allows you to create and manipulate elements graphically or edit text in the
+text editor. As a modeler, you will spend almost all of your time here. You can add
+new elements from the diagram palette or drag them from the containment tree.
+You can edit the elements here, in the containment tree, or switch to the textual
+view. Different kinds of editing are easier in each of these three contexts.
+
+The diagram part of the user interface is also used to display the text editor (see
+Figure 2.8). As mentioned, each namespace has a single text file that represents
+the contents of the namespace. Cameo makes it very easy to open and edit elements in the text view or in diagram views. At the upper right is a text overview. You can click on it to see the area of the text currently shown and drag that
+area around to view other parts of the text. This is extremely useful because the
+text can easily become very long.
+
+Figure 2.8 – Text view area
+
+The text editor is syntax-aware and will offer options for completion as you type.
+You can select one of the completion options or just continue to type, as you
+prefer.
+
+Cameo can have many diagrams open and allows the modeler to switch between
+them by selecting the appropriate tab at the top. The Diagram tabs area shown in
+Figure 2.5 lists all the currently open diagrams and allows you to quickly switch
+between them. If you right-click on a tab, you can open the diagram in a new vertical or horizontal group or as a free-floating diagram. I find this very useful
+for complex models, especially when I have several display monitors connected to
+my computer. Double-clicking a tab will open the view in full-screen mode. From
+the tab right-click menu, you can close the tab, close all tabs, or close all tabs
+other than the current one. You can also enter presentation mode, which is
+useful when you want to present views to an audience.
+
+The diagram palette (see Figure 2.9) has the elements that you can add to the diagram type currently active. To use it, simply select the sub-palette that holds the
+model element of interest and then click on diagram whitespace or an element of
+interest on the diagram, depending on the kind of element to be added. Often, an
+entry in the palette leads to alternative choices; for example, the part element in
+the Items/Ports/Attributes area of the palette has a triangle at its right edge. If
+you click there, you will be presented with the option of adding either a part or a
+part definition.
+
+Figure 2.9 – General View diagram palette
+
+The diagram palette is divided into various categories, such as Common (where
+you find non-model element graphical things such as free text and notes, as well
+as widely used items such as comments, documentation, and images),
+Items/Parts/Attributes, Connectors, Specializations, Other Relationships,
+Actions, States, and so on. You can reveal or hide the elements of a category by
+clicking on the category.
+
+   NOTE
+                 Cameo supports drag-and-drop effectively from the containment tree. You
+                 can almost always select a model element in the containment tree and
+                 drag it to a diagram, provided that the diagram supports that element.
+                 This is the preferred way to add an existing element to the view.
+
+The Zoom window allows you to pan over diagrams that are larger than the part
+currently displayed. Not only can you pan over large diagrams by dragging the
+end of the selection, but you can also enlarge or shrink the view.
+
+Lastly, zoom tools along the bottom of the frame allow you to zoom in or out. I
+personally find the Fit to Window tool (just to the right of the zoom percentage)
+particularly useful. It sets the zoom level to show all the diagram elements as
+large as possible so that they all fit in the diagram space.
+
+Now that we have discussed the main elements of the Cameo Systems Modeler
+user interface, let's start using them to do some modeling.
+
+Creating namespaces and packages
+Namespaces and packages are required to hold model elements. In fact, if you
+select the project at the very top of the containment tree, the only thing you can
+add here is a namespace. When you create a namespace, it will create a package
+of the same name by default. A namespace can own multiple packages or other
+model elements, but I recommend that your namespaces only directly own packages and that all other model elements reside inside packages.
+
+When you create a new project, an initial namespace and package are created.
+Your projects can contain any number of namespaces; packages can hold an unlimited number of elements, including nested packages. However, namespaces
+cannot be nested, and all must exist at the project level.
+
+Adding and editing elements and diagrams
+in the containment tree
+Cameo makes a distinction between elements and views. Model elements are
+things such as packages, parts, part definitions, actions, and so on. These elements
+can be visualized in views such as diagrams or text. It is important to understand
+that a view of something (known as a symbol) is not the thing being represented.
+Every model element is unique and has a unique Globally Unique Identifier
+(GUID). It may be represented by any number of symbols on one or more diagrams. You can modify an element's properties by modifying the symbol or changing the property on the diagram, but then any symbol representing that model element will show that modification. There are other properties that are purely related to the symbol and not the element. These are called, obviously, symbol
+properties.
+
+Consider the Car Definition example shown in Figure 2.10.
+
+Figure 2.10 – Car Definition example
+
+If I select Car Definition in the diagram and then click on the small + at the upper right-hand corner, I can add a new attribute to the part definition. When I do
+that, you can see that the element in the containment tree shows the added
+speed attribute and is shown on the diagram (Figure 2.11).
+
+Figure 2.11 – Added speed attribute
+
+At this point, you can look at the textual representation of what you have done. To
+do that, right-click the namespace Model in the containment tree and select the
+Open option under Textual Editor.
+
+Figure 2.12 – Text editor view of Car Definition
+
+The first thing to note is that this is the textual representation of the diagram that
+is automatically created when you add elements to the diagram. The second thing
+to notice is that it is wrong, or at least not what you would have expected. The attribute is named 'speed: Real:' ; it is not an attribute named speed of type Real.
+However, it is easy enough to fix it in the text editor to be correct.
+
+Figure 2.13 – Corrected text editor view of Car Definition
+
+This is how the tool works in CATIA Magic release 2026x. Hopefully, this "feature"
+of being able to add attributes along with types will be fixed in an upcoming release. In the meantime, Figure 2.13 shows the textual equivalent of what we intended to create on the diagram. We will discuss parts, part definitions, attributes,
+and types in later chapters.
+
+If you now drag the part def Car Definition onto the diagram, you have two
+symbols representing the single model element Car Definition . By default, it
+may not show all the properties of the element, but by clicking on the just-added
+symbol and clicking on the ellipsis on the upper left-hand side of the symbol, you
+can select the attributes compartment to display the element's attribute properties. Now the two symbols look the same.
+
+Now, if you right-click on the new symbol and select Symbol Properties, you can
+change the appearance of that symbol independently of all other symbols representing the same element. In that dialog, you can change the fill color to black and
+the text color to white. Now you have two symbols representing the same element, but the symbols have different symbol properties (see Figure 2.14).
+
+Figure 2.14 – Different symbol properties
+
+Before we move on, let's briefly talk about the two most important dialogs in the
+Cameo Systems Modeler: the Specification dialog and the Symbol Style dialog.
+Both are available by right-clicking the symbol on the diagram:
+
+        Specification dialog: All model element properties are available via the
+        Specification dialog. This dialog can be accessed by right-clicking the ele-
+        ment either in the diagram or containment tree and selecting Specification.
+        This dialog opens on the right side of the screen by default and has controls
+        for selecting the element in the containment tree or seeing all properties in a
+        scrollable list.
+        Symbol Style dialog: The Symbol Style dialog is only available when select-
+        ing symbols on a diagrammatic view. In it, you can change the line width,
+        pen color, background color, font, and other visual characteristics of the se-
+        lected symbols.
+
+Editing elements in textual notation
+To work effectively with the text editor, it helps to have a basic understanding of
+what these textual elements mean. For this reason, this section briefly discusses
+the elements as it explains how to enter them into the text editor.
+
+Unlike earlier versions of SysML, SysML v2 has a textual representation that represents the semantic properties of all model elements. This text is a first-class, semantically rich, and complete representation of the elements within the namespace. Each namespace in your model has its own model elements and its own
+textual representation. This text representation is not "code" in the software sense
+of the term, but it is analogous. It is a detailed textual representation of all the
+model elements held within the namespace.
+
+In a very real sense, the textual view is the complete textual representation of the
+namespace, and so is invaluable as it provides the authoritative source of truth for
+the namespace. Diagrams expose only desired model elements, their properties,
+and relations, and so are better for creating views that emphasize specific concepts or answer specific questions. Want an "architectural view"? Draw a diagram. Want a "capability view"? Draw a diagram. Want to show all the details of
+all the model elements? Use the text representation.
+
+There are some modeling tasks that you must do in the text editor, such as adding
+library imports, but most tasks can be done either in the diagram or in the text editor. You can work completely in text if desired. In practice, text views allow for
+easy editing of some model aspects and complement the use of diagrams. The exact degree to which you use text views or diagrammatic views is up to you.
+
+In this section, the focus is on creating and modifying model elements in the text
+editor. We won't talk much about the meaning of those model elements or their
+implications – that's really the content of the rest of the book. Nevertheless, it will
+be helpful to learn how to use the text editor and its various gestures.
+
+In a basic sense, the text editor in Cameo is like any syntax-aware text editor you
+might use to write code. It is a rich editor with many features. We will just discuss
+some of the more useful features here; you are encouraged to explore the features
+and experiment.
+
+Within Cameo, the integrated text editor enables users to author and refine model
+elements using the SysML v2 textual syntax, allowing for rapid development, easier version control, and precise model structure definition.
+
+Naming model elements
+
+Model element names in SysML v2 should be meaningful and drawn from the domain of discourse; this means that they should reflect terminology used by stakeholders, engineers, and domain experts. Good names enhance model readability,
+traceability, and alignment with requirements and design intent.
+
+Names that are simple identifiers (for example, Engine , speedLimit , and
+Transmission ) and do not contain whitespace or special characters can be written directly. However, names that include whitespace, punctuation, or special
+characters must be enclosed in single quotes. Examples:
+
+    part def AircraftEngine { }
+    part def 'Aircraft Landing Gear' { }
+    attribute 'cost / unit': Real;
+
+This naming flexibility ensures that model authors can express concepts faithfully
+without resorting to cryptic abbreviations or lossy translations.
+
+In this book, the general convention is that types and definitions begin with an
+uppercase letter, while properties of types and definitions, and usages will begin
+with a lowercase letter.
+
+Basic syntax patterns
+In SysML v2, a crucial distinction exists between definitions and usages. A definition introduces a new type or reusable element in the model, for example, a part
+def , requirement def , constraint def , action def , or state def . A usage,
+on the other hand, refers to the role an instance of the definition will play in the
+specified context. For instance, declaring a specific engine, invoking an action, or
+applying a constraint is a usage.
+
+How do you choose whether to use a definition or a usage? Use a definition when
+you need to introduce a new kind of element, such as a new type of part, constraint, action, state, or requirement. If you already have a suitable definition, use
+a usage instead to instantiate or reference it. SysML v2 also allows usage-based
+modeling where you do not add a definition, but we'll talk about that later.
+
+For example, if your system includes a specific kind of propulsion unit, you might
+define a new type of part:
+
+    part def Engine {
+           attribute power: Real;
+    }
+
+You can then create a usage of that definition:
+
+    part engine1: Engine;
+
+In contrast to parts, most requirements in system models do not require defining
+a new type of requirement. Instead, you simply declare requirement usages that
+express necessary properties, as shown here:
+
+    public import ScalarValues::*; /* access Real type */
+    public import SI::*; /* access 'km/h' unit */
+    requirement speedLimit { // this is a requirement usage
+        doc /* The vehicle shall not exceed 120 km/h. */
+        attribute speedLimit: Real;
+        constraint speedLimitConstraint {
+            speed <= 120.0
+        }
+    }
+
+This distinction enables strong reuse and modularity. A model typically contains a
+small number of definitions and many usages. For example:
+
+        Most requirement statements in system models are usages of predefined re-
+        quirement definitions
+        A constraint usage applies a reusable constraint pattern
+        action def defines an action to be taken
+        action usage refers to the invocation of a defined action behavior in a
+        context
+        state usage refers to the inclusion of a predefined state within a state ma-
+        chine or region
+
+These usage constructs allow behavioral and structural logic to be composed from
+well-defined building blocks, enabling clearer abstraction and validation.
+
+Regardless of whether it is defined as a definition or a usage, a model element in
+SysML v2 is declared using a consistent keyword-based structure. Each element
+type has a defining keyword followed by its name and body. For example:
+
+    part def Engine {
+        attribute power: Real;
+    }
+    part engine1: Engine;
+
+This defines a reusable part definition Engine with an attribute power , and then
+declares an usage engine1 of type Engine .
+
+Other common element declarations include requirement , case , constraint ,
+and import .
+
+Usage syntax
+Usages in SysML v2 instantiate or apply elements defined elsewhere. The syntax
+for a basic usage is:
+
+    usageName: Type;
+
+This declares an element usageName as an usage of an instance of the type Type .
+Usages can appear inside parts, requirements, states, or other elements that reference reusable definitions.
+
+For example:
+
+    part engine1: Engine;
+
+This declares a part usage named engine1 based on the part definition Engine .
+
+Units for usages
+A quantity attribute is typed by an appropriate quantity kind definition; a concrete quantity value can then specify its unit in square brackets. For example:
+
+    private import ScalarValues::*; /* see Real type */
+    private import SI::*; /* see 'km/h' unit */
+    protected import USCustomaryUnits::*; /* see 'gal/min' type */
+    part def 'Car Definition' {
+        attribute speed: Real;
+        attribute fuelRate :>> volumeFlowRate = 2.5 ['gal/min'] ;
+        attribute 'cost / unit': Real = 50000;
+        constraint speedLimitConstraint {
+            speed <= 120.0['km/h']
+        }
+    }
+
+Here, fuelRate is a real-valued attribute measured in gal/min , and speed is a
+real-valued attribute measured in km/h . Unit annotations improve semantic clarity and allow modeling tools to check for unit consistency across constraints, interfaces, and operations. If you want to reference predefined types or units, you
+will need to include the relevant libraries with an import statement, as shown in
+the preceding snippet.
+
+Requirements
+Requirements (the topic of Chapter 4) are specified using the requirement keyword. Requirements are generally usages, although different kinds of requirements can be defined; see Chapter 4 for more detail. Requirements can have attributes, parameters, constraints, and documentation.
+
+Requirements can contain attributes and other properties as well:
+
+    requirement def MaxSpeedLimit {
+        attribute maxSpeed: Real;
+        doc /* The vehicle shall not exceed the maximum speed. */
+    }
+
+Cases
+The case keyword is used to declare activities performed on the system, such as
+use cases, analysis cases, or verification cases. A case can be defined and later referenced. Use cases are discussed in Chapter 5, while other kinds of cases are the
+topic of Chapter 14.
+
+Here is a basic example of defining a case:
+
+    case def EmergencyStopCase {
+        doc /* Defines behavior when the emergency stop is triggered. */
+    }
+
+Constraints
+A constraint is a relation among elements or values that either defines the relation, limits the values or elements in some way, or both. Constraints are defined
+using the constraint def keyword, and may include mathematical expressions
+or logical assertions. Constraints can be used to express invariant conditions, design rules, or requirements in logical or mathematical form. The following example defines a constraint on a Vehicle to ensure that its speed remains within a
+specified maximum value.
+
+    part def Vehicle {
+        attribute sp: Real;
+        attribute maxSp: Real;
+        constraint isValid : ValidSpeedConstraint {
+            in speed = (sp);
+            in maxSpeed = (maxSp);
+        }
+    }
+    constraint def ValidSpeedConstraint {
+        in speed: Real;
+        in maxSpeed: Real;
+        speed <= maxSpeed
+    }
+
+Constraints may appear inside parts, requirements, or constraint definitions.
+They are especially useful in modeling computations and behaviors, where constraints define mathematical relationships between values or control model validity. A constraint expression must be evaluable in the context where it is used and
+typically references other model properties. In the following example, the re‐
+quire constraint declares the formal meaning of the requirement that owns it.
+
+      requirement BatteryCurrentRequirement {
+           doc /*the battery shall have at least 1 ampere capacity*/
+           attribute batteryLimit: ISQ::ElectricCurrentValue = 10 [SI::A];
+           require constraint BatteryCapacityLimit {
+              batteryLimit > 1.0 [SI::A]
+           }
+        }
+
+Imports
+To reuse elements from other models or libraries, use the import statement:
+
+    private import SI::*; /* Imports all elements from the SI unit library */
+
+The visibility of imports must be explicitly stated in the import statement. This
+allows fine-grained control over which elements are exposed outside your model.
+
+To make imported elements available to downstream models, use public import
+or protected import :
+
+    public import SI::kg; /* just kg */
+    protected import myDiagnostics::*;   /* all diagnostics */
+    private import myLib::DebugUtils::*; /* all items in the DebugUtils package of myLib */
+
+Note the use of the scope dereference operator :: . It navigates ownership in the
+model by selecting a named member inside a namespace; for example,
+PackageA::PartB refers to PartB owned by PackageA .
+
+Visibility modifiers
+SysML v2 supports visibility modifiers to control the accessibility of model elements. These are:
+
+        public : The element is accessible to any other model that imports this
+        model.
+        protected : The element like private, except that imports into a definition or
+        usage are also visible to its specializations. If the imported scope is a pack-
+        age, then this is the same as private.
+        private : The element is only visible within the model that defines it and is
+        not exposed to importing models.
+
+Use of semicolons
+Semicolons are used in SysML v2 to terminate statements inside blocks. Each attribute, operation, part, reference, and so on must end with a semicolon inside a
+definition block. A declaration with a {...} body ends at the closing brace and is
+not followed by;. Certain final expressions, such as calculation results and constraint expressions, also omit a trailing semicolon. For example:
+
+    part def Car {
+        part engine: Engine;
+        attribute weight: Real;
+    }
+
+Here, semicolons are necessary after the declarations inside the Car part definition block. Semicolons are not allowed after a block termination ( } ). For readers
+familiar with languages such as Java and C++, it is common to make the mistake
+of adding semicolons after a closing brace. Fortunately, the Cameo syntax checker
+will flag this as an error for you.
+
+Comment syntax in textual representation
+SysML v2 supports two types of comments in its textual syntax:
+
+        Notes begin with // and extend to the end of the line. A note is not a model
+        element, unlike a comment. Notes are good for annotation that you do not
+        intend to retain in the model over time. Multiline notes begin with //* and
+        end with */ .
+        A comment is actually a model element. Textually, comments are enclosed
+        between /* and */ and can span multiple lines.
+
+Notes are not model elements and are disregarded during parsing. Comments are
+model elements used to annotate model elements. The keyword doc indicates a
+special kind of comment that documents its owner.
+
+Here are a few examples of notes and comments:
+
+    // This is a single-line note
+    part def Battery {
+         attribute capacity: Real; // in amp-hours
+    }
+    /*
+      This is a multi-line comment
+      that explains the purpose of the Motor part.
+    */
+    part def Motor {
+         doc /*The motor is a critical partof the assembly
+              * that enables the robot arm to move */
+         attribute torque: Real;
+    }
+
+Use comments to annotate your model for clarity, documentation, or to temporarily disable sections during development.
+
+    TIP
+                  As a general guideline, all important model elements should be docu-
+                  mented with meaningful descriptive comments.
+
+Syntax-driven editing
+Cameo's text editor is syntax-directed. That means that it will parse as you type
+and suggest things that match what you have typed so far. For example, as you
+type in an attribute engineTorque and begin typing its type, Cameo will provide
+many options to select, including the desired TorqueValue (see Figure 2.15).
+
+Figure 2.15 – Syntax-directed editor
+
+You may click on the desired option or just continue typing. If the drop-down
+menu does not appear, Ctrl + Spacebar will bring it up.
+
+If you type something that the editor thinks is incorrect, it will highlight where it
+discovers the error with a red mark. Figure 2.16 shows three errors. First, the
+semicolon after the constraint expression is incorrect (semicolons are not allowed
+after the final expression of a constraint). Second, the semicolon after the closing
+curly brace is incorrect (semicolons are not allowed after a closing curly brace).
+The third error is that the part keyword is not followed by a declaration. That error does not appear until the requirement keyword is seen, so that keyword is
+highlighted.
+
+Figure 2.16 – Error highlighting
+
+When you make changes to the text, you must confirm the changes by selecting
+the Save button at the top of the text view or using the shortcut Ctrl + S. If there
+are errors, you will not be able to save your changes.
+
+Text editor right-click menu
+The text editor has a right-click menu that changes depending on whether you
+have selected specific text or you have just right-clicked on white space in the text
+view. Consider the following text:
+
+               part def Engine {
+                   attribute torque: 'N˙m';
+               }
+               part def Vehicle {
+                    attribute speed: Real;
+                    attribute maxSpeed: Real;
+                    part motor: Engine;
+                    constraint validSpeed : ValidSpeedConstraint {
+                        in sp = speed;
+                           in maxSp = maxSpeed;
+                    }
+               }
+               constraint def ValidSpeedConstraint {
+                    in sp: Real;
+                    in maxSp: Real;
+                    sp <= maxSp
+               }
+               part def Fleet {
+                    vehicle: Vehicle[*];
+               }
+
+If you right-click on the word speed in the constraint input parameter statement
+in sp = speed , you will see the options shown in Figure 2.17.
+
+Figure 2.17 – Selected text right-click options
+
+Go to Definition positions the cursor at the definition of the speed attribute. Go
+to Symbol allows you to select related symbols to navigate to. Peek shows a
+popup window of the attribute definition but does not move the cursor there.
+Change All Occurrences allows you to change the name of all matches to the selected element in the entire text representation. Command Palette (or F1) pops
+up the available commands and shortcut keys, of which there are dozens.
+
+Keyboard shortcuts of interest
+
+The following tables group commonly used keyboard shortcuts to help users
+quickly learn and compare how shortcuts behave differently in the containment
+browser, text editor, and diagram views. These tables are structured for easy
+reading (note that these shortcuts are specific to the operating-system version of
+the tool and are subject to change).
+
+                                                          Action in           Action in
+  Shortcut               Action in browser
+                                                          text editor         diagram
+
+  Ctrl + Alt
+                         Quick Find                       same                same
+  +F
+
+                                                          Refresh             Refresh
+  F5                     Refresh tree
+                                                          editor              diagram
+
+                         Fit entire model browser         Fit entire          Fit diagram to
+  Ctrl + W
+                         to window                        text area           window
+
+                         Show recently opened
+  F12                                                     same                same
+                         tabs
+
+  Ctrl + Alt
+                         Close all tabs                   same                same
+  + F4
+
+  Ctrl + Shift           Close all tabs except
+                                                          same                same
+  + F4                   current
+
+  Ctrl + Shift           Reset window
+                                                          same                same
+  +W                     configuration
+
+                         Show Notification
+  Ctrl + M                                                same                same
+                         Window
+
+Table 2.1 – Navigation and window controls
+
+                                                   Action in text             Action in
+  Shortcut                 Action in browser
+                                                   editor                     diagram
+
+  Ctrl + S                 Save/Synchronize        same                       same
+
+  Ctrl + P                 Print                   same                       same
+
+                           Save as New
+  Ctrl + K                                         same                       same
+                           Project
+
+  Ctrl + Shift +
+                           New Project             same                       same
+  N
+
+  Ctrl + O                 Open Project            same                       same
+
+Table 2.2 – Project operations
+
+                                                 Action in text
+  Shortcut              Action in browser                                 Action in diagram
+                                                 editor
+
+                        Delete model             Delete text
+  Ctrl + D                                                                Not used
+                        element                  selection
+
+                        Delete model
+  Delete                                         Delete character         Delete symbol only
+                        element
+
+  Ctrl + A              Select all               Same                     same
+
+  Ctrl + X              Cut element              Cut text                 Cut symbol
+
+                        Copy name of
+  Ctrl + C                                       Copy text                Copy symbol
+                        element
+
+                        Copy model ele-                                   Copy model ele-
+  Ctrl + E                                       Not applicable
+                        ment (deep copy)                                  ment as symbol
+
+  Ctrl + Z              Undo change              Undo                     Undo
+
+  Ctrl + Y              Redo change              Redo                     Redo
+
+  Ctrl +                Copy element to          Copy text selec-         Duplicate symbol
+  Drag                  new location             tion to cursor           via drag
+
+Table 2.3 – Edit operations
+
+                           Action in             Action in text
+  Shortcut                                                                Action in diagram
+                           browser               editor
+
+                                                 Autocomplete
+  Ctrl + Space             Not used                                       Not used
+                                                 suggestions
+
+                                                                          Open
+                           Open
+                                                                          Specification win-
+  Enter                    Specification         Insert newline
+                                                                          dow for selected
+                           window
+                                                                          symbol
+
+                           Open Symbol                                    Open Symbol
+  Alt + Enter                                    Not used
+                           Styles (not used)                              Styles dialog
+
+  Ctrl + Shift             Restore last
+                                                 same                     same
+  +T                       closed tab
+
+Table 2.4 – Editing assistance
+
+                         Action in               Action in Text
+  Shortcut                                                              Action in Diagram
+                         Browser                 Editor
+
+                         Zoom In (tree
+  Ctrl +                                         No effect              Zoom diagram
+                         icons only)
+
+  Ctrl -                 Zoom Out                No effect              Zoom diagram
+
+  Ctrl +                                                                Reroute lines
+                         Not applicable          Not applicable
+  Shift + Q                                                             rectilinearly
+
+                                                                        Quick Layout / Auto-
+  Ctrl + Q               Not applicable          Not applicable
+                                                                        arrange
+
+Table 2.5 – Diagram layout and display
+
+Text overview
+
+The last property of the text editor discussed here is the text overview. It is
+shown as a grayed-out text box at the upper right-hand side of the editor (see
+Figure 2.18) and can be used to quickly navigate around a large text
+representation.
+
+Figure 2.18 – Text overview
+
+Working in the text editor: a quick tutorial
+In this tutorial, you will build a simple Greenhouse Monitoring System using the
+SysML v2 textual notation within Cameo's text editor. The example highlights
+many core concepts, including packages, imports, part definitions and usages,
+specialization, attributes, composite structure, and connections, while keeping
+the domain lightweight and easy to follow. By the end, you will have created a
+fully navigable model that can be visualized diagrammatically, which will demonstrate how the textual editor serves as a fast, expressive way to construct precise
+system structures.
+
+Step 1: Create a new project
+
+Create a new SysML v2 project in Cameo and accept the default model content.
+The Cameo tool creates an initial namespace and package named Model ; you will
+reshape that into your example model in the next step. At this point, you do not
+need to type anything yet; just confirm that the project is created and that you can
+see the initial package in the containment tree (browser).
+
+Step 2: Open the text editor and rename the package
+
+Open the text editor for the root package that Cameo created with the project. Do
+this by right-clicking the package in the containment tree and selecting Textual
+Editor > Open. Replace the default package name with GreenhouseExample ,
+and change the trailing semicolon after the package declaration into an opening
+curly brace. Make sure there is a matching closing brace at the end of the file
+(Cameo may insert this automatically).
+
+Code for this step:
+
+      package GreenhouseExample {
+      }
+
+This gives you a named package that will contain all the model elements in this
+tutorial.
+
+Step 3: Add the ScalarValues import
+
+With the cursor inside the package body, add an import for the ScalarValues library so that Real and related data types are available. Use explicit visibility on
+the import, as required by the current syntax.
+
+Code for this step (inside the package braces):
+
+      private import ScalarValues::*;
+
+Using private ensures that the imported members are available in this package
+without being re-exported, which aligns with the visibility rules in the textual notation slides.
+
+Step 4: Define the base Sensor part with attributes
+
+Now define a generic Sensor as a part definition with three attributes: an identifier, a numeric reading, and an operational status. This will give you your first
+taste of part definitions, attributes, and primitive types in the textual notation.
+
+Code for this step:
+
+           part def Sensor {
+             attribute id : String;
+               attribute reading : Real;
+               attribute isOperational : Boolean;
+           }
+
+Here, String , Real , and Boolean are primitive value types available because of
+the ScalarValues import.
+
+Step 5: Specialize the Sensor into temperature and humidity sensors
+
+Next, create two specialized sensor types. These show how specialization narrows
+the classification of the more general Sensor definition.
+
+Code for this step:
+
+           part def TemperatureSensor :> Sensor;
+           part def HumiditySensor :> Sensor;
+
+The :> syntax indicates that each of these is a specialization of Sensor , inheriting its attributes while giving them more specific roles in the model.
+
+Step 6: Define the EnvironmentController and the
+MonitoringLink connection
+
+Introduce a controller that will interact with sensors, and define a connection
+type capturing the relationship between a controller and a sensor. This is your
+first taste of connection definitions in the textual language.
+
+Code for this step:
+
+           part def EnvironmentController;
+           connection def MonitoringLink {
+               end part controllerEnd : EnvironmentController;
+               end part sensorEnd : Sensor;
+           }
+
+The MonitoringLink definition specifies two ends, one typed by
+EnvironmentController and one typed by Sensor . Connection definitions like
+this are the basis for the connect statements you will add in the next step.
+
+Step 7: Define the Greenhouse and connect its parts
+
+Now define the Greenhouse as a composite part that owns one controller and two
+sensors. Within that same definition, add connections from the controller to each
+sensor usage using the MonitoringLink you just defined.
+
+Code for this step:
+
+      part def Greenhouse {
+          part controller : EnvironmentController;
+               part tempSensor : TemperatureSensor;
+               part humiditySensor : HumiditySensor;
+               connection tempMonitor : MonitoringLink
+                    connect controllerEnd references controller
+                        to sensorEnd references tempSensor;
+               connection humidityMonitor : MonitoringLink
+                   connect controllerEnd references controller
+                           to sensorEnd references humiditySensor;
+      }
+
+This shows how composite structure and connections are expressed textually: the
+Greenhouse owns its parts, and the connect clauses bind each connection end to
+a specific feature in context using references.
+
+Step 8: Create a greenhouse usage with concrete sensor
+values
+
+To make the model feel more concrete, add a part usage that represents a specific
+greenhouse and refine its sensors with IDs, readings, and operational status flags.
+This demonstrates how part usages can redefine inherited features and set attribute values.
+
+Code for this step:
+
+      part sampleGreenhouse : Greenhouse {
+               part redefines tempSensor {
+                    attribute redefines id = "TS-01";
+                    attribute redefines reading = 21.5;
+                    attribute redefines isOperational = true;
+               }
+               part redefines humiditySensor {
+                   attribute redefines id = "HS-01";
+                    attribute redefines reading = 40.2;
+                    attribute redefines isOperational = true;
+               }
+      }
+
+Here you are refining the inherited tempSensor and humiditySensor parts and
+binding their attributes to specific literal values. This pattern is consistent with
+the v1-to-v2 mapping guidelines for moving from structural definitions to concrete usages.
+
+Step 9: Visualize the model as a diagram
+
+At this point, the textual model is complete enough to visualize diagrammatically.
+
+Step 9a: Create a new diagram
+
+In the containment tree, right-click on the package and select Create View >
+General View. This will create and open a new General View (with the same
+name as the package; you can change this if you'd like).
+
+Step 9b: Drag the appropriate elements to the diagram
+
+In the containment tree, multi-select the following elements (click with the Ctrl
+key held down):
+
+          part def Sensor
+          part def TemperatureSensor
+          part def HumiditySensor
+          part def EnvironmentController
+          part def Greenhouse
+          part sampleGreenhouse
+
+After selecting, drag these elements to the diagram.
+
+Step 9c: Expose nested parts
+
+Multi-select the Greenhouse and sampleGreenhouse symbols on the diagram,
+right-click, and select Display > Tree-View > Display Parts. This will expose the
+nested parts of those elements on the diagram. This may initially create a cluttered diagram, so type Ctrl+Q or select the Quick Layout button above the diagram to quickly reformat the diagram. The diagram should now look like Figure
+2.19.
+
+Figure 2.19 – Exposed parts
+
+Step 9d: Expose attributes
+
+Select the Sensor symbol and click on the small encircled ellipsis (…) adornment
+at the upper-left corner, then select attributes. This will show the attribute compartment for the Sensor part def .
+
+Step 9e: Expose the relations
+
+Click on whitespace in the diagram and type Ctrl+A to select all elements. Now
+right-click with the cursor over one of the selected elements and select Display >
+In-Between Relations > Display Connectors. Repeat the selection, and now select Display > In-Between Relations > Display Specializations. Now press Ctrl+Q
+again to reformat the display. The result should look like Figure 2.20.
+
+Figure 2.20 – Final visualization of textual example
+
+This diagram is complete, but you may wish to rearrange elements to improve
+readability.
+
+This tutorial walks you through the creation of a small Greenhouse Monitoring
+System model using the SysML v2 textual editor in Cameo. Step by step, you construct the model from the ground up: creating and renaming the project package,
+adding imports, defining a hierarchy of part definitions, specializing sensors, introducing a controller, and building a composite Greenhouse structure that owns
+these elements. You then define a connection type and use it to link the controller
+to its temperature and humidity sensors, before creating a sample greenhouse usage with concrete attribute values. The tutorial concludes by showing how to visualize the resulting structure diagrammatically, demonstrating how the textual
+notation naturally drives precise system representations.
+
+Working with diagrams
+I believe the primary advantage of diagrammatic over textual views is that the
+former can be easily tailored to answer specific questions. I have long taught that
+every diagram should answer a specific question, expose a specific aspect, or support a specific line of reasoning. The textual view shows all aspects of all model elements and cannot be tailored to expose only specific aspects in the same way
+that diagrams can.
+
+SysML v2 formalizes the concept of diagrams as view usages of view definitions,
+which are part of a broader modeling mechanism for addressing stakeholder concerns through structured visualizations. These views allow a modeler to expose
+specific portions of a model and render them using graphical, textual, or tabular
+representations. The SysML specification defines a normative set of standard
+view definitions that tools must support, while also allowing for user-defined
+extensions.
+
+Overview of diagrams as view usages
+
+In SysML v2, diagrams are not monolithic or hardcoded constructs. Instead, a diagram is a view usage derived from a view definition, optionally satisfying a viewpoint definition. Each view usage exposes elements using expose relationships,
+filters them using filter expressions, and renders them using render clauses.
+Renderings may be graphical, tabular, or textual depending on the type of view
+and its intended use.
+
+A diagram typically consists of a name compartment (the diagram header) and a
+rendered compartment, which contains the selected elements. Diagrams may also
+be nested, with views containing subviews recursively.
+
+Standard diagrams (views)
+
+In SysML v2, views are model elements and have both definitions – where you define the kind of view, and usages – where you create an actual view of that kind.
+The standard view definitions are defined in the StandardViewDefinitions
+package in Section 9.2.20 of the specification. These include generalized views
+such as the General View and specialized views such as the Action Flow View, Grid
+View, and others. The StandardViewDefinitions package defines normative
+standard views. SysML v2 is not limited to those views, however; users may define additional view definitions and usages for other purposes. In this sense,
+SysML v2 is more flexible than SysML v1. For example, there is no Requirements
+Diagram type as in SysML v1, but it is easy to create such a view, should it be desired. Below is a table summarizing the main types of standard views defined in
+SysML v2:
+
+  Diagram type                  Abbreviation      Owner             Description
+
+                                                                    The most flexible view
+                                                                    type. Displays arbitrary
+  General View                  gv                 package
+                                                                    model elements and
+                                                                    relationships.
+
+                                                                    Shows structural ele-
+  Interconnection                                  Part def         ments (e.g., parts) and
+                                iv
+  View                                             part             their connections (e.g.,
+                                                                    ports, connectors).
+
+                                                                    Represents flows be-
+  Action Flow                                      Action           tween actions, including
+                                afv
+  View                                            def               control nodes and struc-
+                                                                    tured activity patterns.
+
+                                                                    Depicts states, transi-
+  State Transition                                 State
+                                stv                                 tions, entry/do/exit ac-
+  View                                            def
+                                                                    tions, and triggers.
+
+                                                                    Shows lifelines of parts
+                                                   Part def
+  Sequence View                 sv                                  and the temporal order-
+                                                   part
+                                                                    ing of events/messages.
+
+                                                                    Presents spatial items in
+                                                   Package
+                                                                    2D or 3D with optional
+  Geometry View                 gev                Part def
+                                                                    metadata overlays (e.g.,
+                                                   part
+                                                                    color mapping).
+
+                                                                    A generalization for tab-
+  Grid View                     grv                package          ular, matrix, or data
+                                                                    value tabular views.
+
+                                                                    Renders hierarchical
+                                                                    membership as collapsi-
+                                                                    ble trees, often used for
+                                                                    structural navigation.
+                                                                    The preeminent exam-
+                                                                    ple of this is Cameo's
+  Browser View                  bv                                  containment tree, al-
+                                                                    though internally, this is
+                                                                    not modeled as usage of
+                                                                    a browser view but is in-
+                                                                    stead a proprietary navi-
+                                                                    gational interface
+                                                                    element
+
+Table 2.6 – SysML v2 diagram types
+
+To create a diagram view in the containment tree, right-click the desired owner of
+the diagram and select Create View. The owner is most commonly a package, but
+it can be any model element. Note that it does not always make sense for a model
+element to own a diagram of a specific type; for example, you would not want to
+have a comment own a state transition view; in fact, Cameo will not allow you to
+add any kind of diagram to a comment.
+
+General View (gv)
+The General View is the most flexible diagram type in SysML v2. It provides a
+generic way to display arbitrary model elements and relationships, using a variety of rendering types. General Views often act as catch-alls when no specialized
+view is appropriate. This is a very capable view, and many modelers may find
+that they only need to create General Views for all their needs, including showing
+interconnections, action flows, and state machines. SysML v1 equivalent:
+Essentially a combination of package, block definition, requirement, and use case
+diagrams.
+
+Interconnection View (iv)
+The Interconnection View displays structural elements such as parts, ports, and
+the connections between them. It is the SysML v2 analog of internal block diagrams in SysML v1. This view emphasizes system architecture and structural
+relationships.
+
+SysML v1 equivalent: Internal Block Diagram (IBD).
+
+Action Flow View (afv)
+The Action Flow View shows behavioral logic, including actions, control flows,
+data flows, and control nodes. It is used to model procedural behavior and workflow-like sequences. Structured activities, forks, joins, and loops can all be
+represented.
+
+SysML v1 equivalent: Activity Diagram.
+
+State Transition View (stv)
+The State Transition View depicts states, transitions, and state-related actions
+such as entry, do, and exit actions. Triggers and guards can also be shown. This
+view models stateful behavior of systems or parts.
+
+SysML v1 equivalent: State Machine Diagram.
+
+Sequence View (sv)
+The Sequence View represents temporal interactions among parts or roles, using
+lifelines and message-like interactions. It is used to model dynamic scenarios or
+behavioral interactions across structural elements. This view is not currently supported in Cameo or in other commercial tools I have seen. Support may be added
+in a future tool release.
+
+SysML v1 equivalent: Sequence Diagram.
+
+Geometry View (gev)
+The Geometry View presents spatial elements in 2D or 3D and is especially useful
+for physical or spatial modeling domains such as robotics, avionics, or mechanical
+systems. Metadata overlays (such as color maps) can be included. This view is not
+currently supported in Cameo or in any other tool I have seen.
+
+SysML v1 equivalent: No strict equivalent; relates loosely to external CAD
+drawings.
+
+Grid View (grv)
+The Grid View renders elements in a structured table or matrix format. It is suitable for model reviews, traceability analysis, or tabular reporting. It can show attributes, relationships, or cross-reference mappings. This tool is quite powerful,
+but creating tables and matrices will take some effort and use of explicit expose
+and filter statements. This will be explored more fully later in this book.
+
+SysML v1 equivalent: Table and matrix views such as the Requirements Table
+and Allocation Matrix defined by SysML.
+
+Browser View (bv)
+The Browser View shows model hierarchy using a tree structure. It is similar to
+the browser or containment tree in modeling tools and is useful for visualizing
+membership and containment relationships. Cameo provides a proprietary
+browser but does not allow the declaration of browser views in the model at this
+time.
+
+SysML v1 equivalent: Model Browser or containment tree in tools such as Cameo
+or Rhapsody.
+
+Working with a General View (gv)
+
+In this section, you will look at how to create and manipulate symbols on the diagram, use the diagram palette, understand what the adornments around elements mean, and use the right-click menu. Since the other views work similarly,
+we won't discuss all diagram types in detail here. More detail will be provided
+later in the book as you use the views in earnest. Note that the geometric views
+will not be discussed in this book, as tools do not widely support this view yet.
+
+To create a General View in the containment tree, right-click on the owning element and select Create View > General View. The General View has a rich set of
+tools available in different categories in the diagram palette to the left of the diagram. This was originally shown in Figure 2.9.
+
+More generally, there are a few ways to create views in Cameo Systems Modeler.
+The most common way is to declare view usages of the standard diagram types either in the text or using the browser right-click menu's Create View option. This
+creates an empty diagram that you open (double-click the view itself in the
+browser), and you can populate it using the tools from the diagram palette on the
+left or by dragging elements from the browser and dropping them on the diagram. They can also be populated by declaring their contents in the text, such as:
+
+      package SimpleModel {
+               view Model : DS_Views::SymbolicViews::gv {
+                    doc /* this is the diagram documentation */
+               }
+               part def Vehicle {
+                    attribute speed : ScalarValues::Real;
+               }
+               part def Car :> Vehicle;
+               part def Bike :> Vehicle;
+               part car : Car;
+               part bike : Bike;
+               view 'Systems Taxonomy View' : DS_Views::SymbolicViews::gv{
+                    doc /* Mission: Show the specialization taxonomy for system parts */
+                    public import Views::*;
+                    expose SimpleModel::*;
+                    filter      @SysML::PartUsage or @SysML::PartDefinition;
+                    render asTreeDiagram;
+               }
+      }
+
+This view usage defines a named view, 'Systems Taxonomy View' , typed by the
+standard symbolic General View definition ( DS_Views::SymbolicViews::gv ) -
+note that the DSViews library package is an extended library based until the
+views are defined in the standard. It imports the Views library, then exposes the
+elements in SimpleModel as candidates for display. The filter restricts what
+can appear to part usages and part definitions (as identified by the SysML metaclasses). The render asTreeDiagram; statement tells the tool to present the resulting specialization taxonomy as a tree diagram.
+
+If you now open the Systems Taxonomy View, it will open but be empty. You can
+populate it with the Display > Display Exposed Elements button at the top of the
+diagram, and the diagram will be populated with elements from the SimpleModel
+package that are either part usages or part definitions.
+
+Figure 2.21 – Rendered diagram
+
+The reason that view usages themselves are shown is because a view definition
+is a kind of part definition and a view usage is a kind of part usage. You can simply delete those view usages from the diagram if you do not want to see them.
+
+Rendering mechanisms and filters
+
+Each diagram type is governed by:
+
+          Filter expressions, determining what content appears in the view (such as
+          @PartUsage , not @ConnectionUsage )
+          Rendering types, defined in the Views model library (Section 9.2.19),
+          including:
+                   asInterconnectionDiagram
+                   asTextualNotation
+                   asTreeDiagram
+                   asElementTable
+
+These renderings correspond to graphical, textual, tree-based, or tabular formats.
+For example, a Part Structure View might filter on @PartUsage and use render
+asTreeDiagram; . At the time of writing, this appears to be only partially implemented in the current version of Cameo.
+
+Nesting and composition
+Views can be composed into higher-order composite views. This allows sections
+of a model (or document) to be built up hierarchically by composing view usages
+with nested views and ordering constraints. This concept supports documentation-like renderings with multi-level structure.
+
+Extensibility
+Although SysML v2 defines a baseline set of diagram types, users can define their
+own view def constructs with customized filters and renderings. These custom
+view definitions allow practitioners to tailor diagrams to specific domains, stakeholder concerns, or usage contexts.
+
+For instance, a user might define:
+
+               view def RequirementsDiagram;
+               view myReqsView : RequirementsDiagram {
+                    public import Views::*;
+                    expose SampleRequirements::*;
+                    filter @SysML::RequirementUsage;
+                    render asTreeDiagram;
+               }
+
+Figure 2.22 – Rendered diagram
+
+SysML also has a grid view that can be either a generic table (which you will have
+to detail with expose and filter statements) or a ready-to-go requirements table. To add a requirements table, just right-click the package and select Create
+View > Requirements Table. You will still need to add the scope of where to find
+the requirements with an expose statement, such as:
+
+      view 'Requirements Table' : DS_Views::TabularViews::rt{
+               expose SampleRequirements::*;
+      }
+
+The text above declares a usage of the requirements table view and then specifies
+where those elements should be drawn in the model to display them in the table.
+
+The result will be something like Figure 2.23. Note that the text in the Req Id column comprises the short names used in the requirements declarations.
+
+Figure 2.23 – Requirements table
+
+The two buttons at the top of the table refresh the table (on the left) and open the
+textual representation of the table (on the right).
+
+Quick toolbar, quick element create, and compartment
+selector
+
+When working with elements on a diagram, Cameo has many great shortcuts. You
+will use just a few of them here.
+
+When you select an element on a diagram, three primary adornments appear: the
+Quick Toolbar, the Quick Element Create, and the Compartment Selector.
+
+The Quick Toolbar
+This tool appears when you select an element on a diagram and hover your
+mouse cursor over it. Some commonly used tools, also available in the diagram
+palette, show up just to the right of the element. This allows you to reduce unnecessary mouse movement when performing common activities such as adding a
+port or adding a bind relation. The exact contents of this toolbar differ depending
+on what element you have selected.
+
+Figure 2.24 – Quick Toolbar
+
+Quick element create
+When you select a symbol on the diagram, a small encircled + symbol appears at
+the upper right of the symbol. Click this button to quickly add common properties
+to the element. This is an easy way to add a port or attribute to a part. The set of
+elements you can add in this quick list depends on the kind of element the symbol
+represents.
+
+Figure 2.25 – Quick element create
+
+Compartment Selector
+The compartment selector, available with the adornment at the upper left of the
+symbol, allows you to select which compartments will be shown. A compartment
+is an area within the symbol where properties are shown. The available compartments differ for symbols of different model elements.
+
+Figure 2.26 – Compartment selector
+
+The compartments appear as boxed sections of the symbol with a title, such as the
+attributes compartment in Figure 2.26. You can display or hide compartments by
+selecting the compartments in this list. Additionally, when a compartment is
+shown, two new adornments appear on either side of the compartment. Pressing
+the + on the right side of the compartment adds a new feature of that type, such as
+an attribute, to the model element. Clicking the - adornment on the left hides the
+compartment entirely.
+
+Working in the General View: a quick
+tutorial
+Let's spend some time working in the General View to get some basic skill in the
+Cameo diagram editor. The purpose is simply to give you some practice working
+in the diagram view, not to create a complete model.
+
+Step 1: Create a new project
+
+Run the Cameo tool and create a new project. This can be done in several different ways. However you do it, create a model and name it Tutorial Example
+Model . In the containment tree, select the initial package (named Model at this
+point) and select it again. This will allow you to change the name of the package.
+Change the name to DefaultPkg . Note that the name of the namespace changes
+as well. Cameo gives the namespace the same name as that of the first package it
+contains.
+
+Step 2: Add a general view
+
+Right-click the package DefaultPkg in the containment tree and select Create
+View > General View. Change the name of this view to Main Diagram . The diagram should now open as an empty view.
+
+In the Common tool category of the diagram tool palette, select doc and click on
+the diagram. Select that doc box in the diagram and type This diagram is to
+show the requirements and parts in the tutorial . Click on whitespace in the
+diagram to stop editing the diagram documentation. Your diagram should now
+look like Figure 2.27.
+
+Figure 2.27 – Diagram documentation added
+
+Step 3: Add requirements
+
+In the Requirements/Constraints category of the diagram palette, add three requirements to the diagram. Select each requirement in turn and change the name
+to Initial Mileage Req , Display Speed Req , and Max Torque Req . Then, using the Quick Element Create adornment on each diagram, add the following
+documentation:
+
+          Initial Mileage Req : The system shall have its mileage property initial-
+          ized to 0 at the factory.
+          Display Speed Req : The system shall display current speed in mph with an
+          accuracy of +/- 0.5 mph.
+          Max Torque Req : The engine shall have a maximum torque of at least 140
+          ft-lb.
+
+In the same fashion, add attributes:
+
+          Initial Mileage Req : mileage
+          Display Speed Req : currentSpeed and speedAccuracy
+          Max Torque Req : maxTorque
+
+Your diagram should now look like Figure 2.28.
+
+Figure 2.28 – Diagram with requirements
+
+Step 4: Add the parts and part definitions
+
+To add a part in the Items/Ports/Attribute category of the diagram palette, select
+Part then click the whitespace in the diagram to add it. To add a part definition
+(part def), click the downward-facing triangle to the right of the word Part in the
+diagram palette, and you will see Part Def there.
+
+For this exercise, add three part defs ( Vehicle , Engine , and Chassis ) and three
+parts ( engine , infotainmentDisplay , and chassis ).
+
+   NOTE
+                    It is a common practice to name definitions with uppercase letters and
+                    usages with lowercase letters. That practice is followed here for the parts
+                    and part defs.
+
+Add mileage and speed attributes to the Vehicle part def and maxTorque and
+torque to the Engine part def. At this point, the diagram should look like Figure
+2.29.
+
+Figure 2.29 – Tutorial parts and attributes
+
+Step 5: Relate the parts
+
+Now let's add some relations. In the Other Relationships category in the diagram
+tool palette, select feature membership. Once selected, click on the Vehicle part
+def first and then the engine part. This adds an ownership relation from
+Vehicle to the engine part. Repeat the procedure to add the infotainmentDis‐
+play and the chassis parts to the Vehicle using the feature membership
+relation.
+
+Next, let's add the relation that makes the engine part a usage of the Engine definition. In the Specializations category, select the feature typing relation; first
+click the engine part and then the Engine part def. Repeat for the chassis part
+and the Chassis part def. Your diagram should now look like Figure 2.30.
+
+Figure 2.30 – Tutorial with part relations
+
+Step 6: Satisfy the requirements
+
+The next step is to indicate which elements satisfy the requirements you have created. Here, you will drag the requirement from the containment tree and drop it
+on the part or part definition. When you do that, a menu will pop up with an option to Create a Satisfy Requirement. Select that option to add the relation between the structural element and the requirement. Drag the Initial Mileage
+Req requirement to the Vehicle definition, the Display Speed Req to the info‐
+tainmentDisplay , and the Max Torque Req requirement to the Engine definition. It may require a little bit of resizing, but your diagram should now look
+something like Figure 2.31.
+
+Figure 2.31 – Tutorial with satisfy requirements
+
+Step 7: Look at the textual view
+
+Right-click anywhere in the diagram and select Textual Editor > Open. You will
+be shown a note that says the textual representation is outdated and asks you to
+refresh. Always refresh when you see this comment. Note that failing to synchronize
+the text editor before continuing can result in a loss of work done on the model since
+the last synchronization.
+
+You will now see the textual representation of the elements you just created:
+
+      package DefaultPkg {
+          view DefaultPkg : DS_Views::SymbolicViews::gv;
+          doc /* This diagram is to show the requirements and parts in the tutorial. */
+          requirement 'Initial Mileage Req' {
+              doc /* The system shall have its mileage property initialized to 0 at the
+                  factory*/
+              attribute mileage;
+          }
+          requirement 'Display Speed Req' {
+              doc /* The system shall display current speed in mph with an accuracy of
+                  +/- 0.5 mph.*/
+              attributecurrentSpeed;
+              attribute speedAccuracy;
+          }
+          requirement 'Max Torque Req' {
+              doc /* The engine shall have a maximum torque of at least 140 ft-lb. */
+              attribute maxTorque;
+          }
+          part def Vehicle {
+              part infotainmentDisplay {
+                  satisfy 'Display Speed Req';
+              }
+              part engine : Engine;
+              part chassis : Chassis;
+              attribute mileage;
+              attribute speed;
+              satisfy 'Initial Mileage Req';
+          }
+          part def Engine {
+              attribute maxTorque;
+              attribute torque;
+              satisfy 'Max Torque Req';
+          }
+          part def Chassis;
+      }
+
+Step 8: Congratulate yourself!
+
+Congratulations, you have created your first model. Select File >Save to update
+the project in the repository with your changes (File > Save As creates a separate
+.mdszip file for sending to a colleague or saving as a back up).
+
+You may work primarily in the diagrams or in the text editor, depending on your
+preferences and the modeling task you are trying to perform.
+
+There are many more useful and subtle aspects of using the Cameo tool in both
+textual and graphical editing, but this should give you a solid starting point.
+
+Summary
+Cameo Systems Modeler provides the practical environment in which SysML v2
+models are created, manipulated, and maintained. Because SysML v2 is fundamentally a modeling language rather than a diagramming notation, effective
+learning and practice require hands-on practice with a true modeling tool. Cameo
+offers a robust platform for this purpose, giving modelers complete access to the
+language's structural and behavioral constructs, the underlying metamodel, and
+rich visualization capabilities that support rigorous MBSE.
+
+A central theme of SysML is the distinction between a model element and a symbol. A model element, stored as structured data within namespaces and packages,
+is the authoritative representation of the system, while a symbol is merely a diagrammatic depiction of that model element inside a view. Symbols have no semantic meaning of their own; they exist solely to visualize the underlying model.
+Creating a symbol on a diagram instantiates or references a model element in the
+model, and editing a model element in the browser or text view immediately affects every symbol that represents it. Cameo reinforces this separation by keeping
+the diagrammatic symbols and the textual model definitions synchronized, presenting two complementary views of the same underlying structure.
+
+The Cameo user interface is organized around the containment tree, the diagram
+area, and the text editor. The containment tree serves as the structural backbone
+of the model, organizing namespaces, packages, model elements, and views. It
+provides navigation, creation, and editing controls, along with powerful search
+and visibility-filtering mechanisms. The diagram area allows graphical construction and refinement of views using palettes tailored to each diagram type. The integrated text editor displays a complete textual representation of all elements
+within each namespace, offering a precise, syntax-aware environment for defining and refining model semantics.
+
+Working with the textual notation is fundamental in SysML v2. The text view expresses the complete structural and behavioral description of each namespace using a standardized grammar. The editor supports syntax-driven completion, semantic error highlighting, navigation shortcuts, and synchronization with all diagrammatic representations. This textual form is not secondary; it is the full semantic representation of the model and often the most efficient place to manage
+imports, complex declarations, constraints, and relationships.
+
+Cameo also formalizes diagram usage through SysML v2's view mechanism.
+Views are structured model elements that expose selected content using filters
+and renderers. Standard diagram types, including General, Interconnection,
+Action Flow, State Transition, Sequence (future support), Geometry (future
+support), and Grid views, derive from library-defined view definitions. Each view
+can include documentation, expose statements, and rendering rules that determine which elements appear and how they are displayed. This approach makes
+diagrams repeatable, shareable, and formally tied to stakeholder concerns rather
+than ad hoc illustrations.
+
+Creating and organizing models requires understanding namespaces, packages,
+and definitions versus usages. Namespaces contain packages; packages contain elements. Definitions introduce reusable concepts such as parts, actions, states, and
+requirements, while usages instantiate or reference these concepts in context.
+Cameo's text editor and palette tools support creating both forms, with instant
+cross-synchronization between views. The chapter emphasizes best practices for
+naming, documentation, imports, units, and syntax conventions, including visibility control ( public , protected , private ) and the consistent use of semicolons
+and comment forms.
+
+The tool also provides core mechanisms for editing models, such as the
+Specification Dialog, which exposes all semantic properties of a selected element, and the Symbol Style Dialog, which controls diagram-specific graphical appearance. These tools help distinguish between semantic properties that modify
+the underlying model and purely symbolic properties that affect only a diagram's
+presentation.
+
+Finally, the chapter reinforces an important principle of modern digital engineering: diagrams are purposeful visualizations crafted to answer specific questions.
+You are encouraged to articulate the mission of each diagram, showing only information relevant to its purpose. This approach keeps diagrams readable and
+aligned with engineering intent while leveraging the text representation for complete detail.
+
+Together, these practices form the foundation of efficient SysML v2 modeling in
+Cameo. They prepare the reader not only to build models but to reason effectively
+about them, to navigate between textual and visual representations, and to understand how the tool's capabilities support the precision and discipline central to
+MBSE.
+
+Now that you have a basic understanding of how to use the CATIA Cameo Systems
+Modeler, Chapter 3 will provide a more detailed overview of the major features
+of SysML v2. This chapter introduced the concepts with only enough depth to aid
+
+in learning how to use the tool to render and manage them. The real introduction
+to the SysML v2 language begins in the next chapter.
+
+References
+1.   Agile Systems Engineering 2nd Edition with SysML v2 and AI by Bruce Powel
+     Douglass, Ph.D. (in press, https://www.amazon.com/dp/B0FF9JQ2KD)
