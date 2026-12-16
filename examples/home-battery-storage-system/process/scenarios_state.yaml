@@ -1,0 +1,37 @@
+# Written by operational_scenarios.py from the use cases in the model. Re-run the tool after editing a scenario.
+methodology: product-development
+activity: define-operational-scenarios
+method: process-flow
+status: done
+scenarios:
+  - name: GridOutageBackup
+    steps: 10
+    performers:
+      - HomeBatteryStorageSystem
+      - UtilityGrid
+      - Homeowner
+  - name: DailySolarSelfConsumption
+    steps: 7
+    performers:
+      - RooftopPVArray
+      - HomeBatteryStorageSystem
+      - HomeElectricalPanel
+      - Homeowner
+  - name: DemandResponseEvent
+    steps: 7
+    performers:
+      - UtilityDemandResponseServer
+      - HomeBatteryStorageSystem
+      - Homeowner
+hints:
+  - "DemandResponseEvent: UtilityGrid is connected to this use case and does no step. Add a step for them, or remove them from the use case."
+exit:
+  - id: has-scenario
+    met: true
+    text: At least one use is described with one step or more.
+  - id: each-step-has-performer
+    met: true
+    text: Every step has someone or something that does it.
+  - id: steps-are-ordered
+    met: true
+    text: Every step is in the order of the use.

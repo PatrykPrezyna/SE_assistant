@@ -1,0 +1,11 @@
+# Written by project_description.py. The description itself is in the model.
+methodology: product-development
+activity: describe-the-project
+method: short-description
+status: done
+system: HomeBatteryStorageSystem
+description: The HomeBatteryStorageSystem stores 10 kWh of surplus solar energy in a wall-mounted battery for single-family homes. It powers the house at night, provides backup during outages, and enables demand-response participation, helping homeowners save on electricity bills and gain energy independence.
+exit:
+  - id: has-description
+    text: The project has a description of what it is about.
+    met: true

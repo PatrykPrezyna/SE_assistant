@@ -1,0 +1,149 @@
+# Written by system_requirements.py: where the activity stands. The requirements themselves are in the SysML model.
+methodology: product-development
+activity: define-system-requirements
+method: ears
+status: done
+system: HomeBatteryStorageSystem
+outputs:
+  - system_requirements.sysml
+  - views/system-requirements.json
+needs:
+  - id: NEED-1
+    name: CoverEveningConsumption
+    requirements:
+      - REQ-1
+      - REQ-2
+  - id: NEED-2
+    name: SeamlessOutageBackup
+    requirements:
+      - REQ-3
+      - REQ-4
+      - REQ-5
+  - id: NEED-3
+    name: MonitorEnergyOnPhone
+    requirements:
+      - REQ-6
+      - REQ-7
+  - id: NEED-4
+    name: SafeWithNoFireRisk
+    requirements:
+      - REQ-8
+  - id: NEED-5
+    name: LongServiceLife
+    requirements:
+      - REQ-9
+      - REQ-10
+  - id: NEED-6
+    name: QuickInstallation
+    requirements:
+      - REQ-11
+      - REQ-12
+  - id: NEED-7
+    name: ConfigureWithApp
+    requirements:
+      - REQ-13
+  - id: NEED-8
+    name: FollowGridCodesAndDR
+    requirements:
+      - REQ-14
+      - REQ-15
+  - id: NEED-9
+    name: RemoteDiagnosisAndModuleReplacement
+    requirements:
+      - REQ-16
+      - REQ-17
+  - id: NEED-10
+    name: ComplianceEvidence
+    requirements:
+      - REQ-18
+      - REQ-19
+  - id: NEED-11
+    name: EmergencyShutdownAndThermalContainment
+    requirements:
+      - REQ-20
+  - id: NEED-14
+    name: ModularSKUForInventoryEfficiency
+    requirements:
+      - REQ-22
+  - id: NEED-12
+    name: QuietOperation
+    requirements:
+      - REQ-21
+requirements:
+  - id: REQ-1
+    name: UsableEnergyCapacity
+    need: NEED-1
+  - id: REQ-2
+    name: ContinuousDischargepower
+    need: NEED-1
+  - id: REQ-3
+    name: GridLossTransferTime
+    need: NEED-2
+  - id: REQ-4
+    name: BackupContinuousPower
+    need: NEED-2
+  - id: REQ-5
+    name: BackupPeakPower
+    need: NEED-2
+  - id: REQ-6
+    name: AppPowerFlowDisplay
+    need: NEED-3
+  - id: REQ-7
+    name: AppBackupTimeEstimate
+    need: NEED-3
+  - id: REQ-8
+    name: ThermalRunawayContainment
+    need: NEED-4
+  - id: REQ-9
+    name: CycleLife
+    need: NEED-5
+  - id: REQ-10
+    name: CalendarLife
+    need: NEED-5
+  - id: REQ-11
+    name: InstallationWeight
+    need: NEED-6
+  - id: REQ-12
+    name: CommissioningTime
+    need: NEED-6
+  - id: REQ-13
+    name: AppCommissioningParameters
+    need: NEED-7
+  - id: REQ-14
+    name: GridCodeCompliance
+    need: NEED-8
+  - id: REQ-15
+    name: DemandResponseDispatchResponse
+    need: NEED-8
+  - id: REQ-16
+    name: RemoteDiagnostics
+    need: NEED-9
+  - id: REQ-17
+    name: ModuleReplacementTime
+    need: NEED-9
+  - id: REQ-18
+    name: UL9540Certification
+    need: NEED-10
+  - id: REQ-19
+    name: IEC62619Certification
+    need: NEED-10
+  - id: REQ-20
+    name: EmergencyShutdownSwitch
+    need: NEED-11
+  - id: REQ-21
+    name: NoiseLevel
+    need: NEED-12
+  - id: REQ-22
+    name: ModularCapacityExtension
+    need: NEED-14
+hints:
+  - "REQ-11: the text does not match an EARS pattern."
+  - "REQ-13: the text does not match an EARS pattern."
+  - "REQ-17: the text does not match an EARS pattern."
+exit:
+  - id: needs-present
+    met: true
+    text: Stakeholder needs from the previous activity are available.
+  - id: each-need-addressed
+    met: true
+    text: Every stakeholder need has at least one system requirement or an explicit deferred reason.

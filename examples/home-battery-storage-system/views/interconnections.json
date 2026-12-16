@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "name": "Interconnections",
+  "description": "The subsystems and components of the system and what they exchange.",
+  "elements": [
+    "Architecture::BatteryModuleStack",
+    "Architecture::BatteryManagementSystem",
+    "Architecture::HybridInverterPowerConversionUnit",
+    "Architecture::GridInterfaceAndBackupSwitch",
+    "Architecture::EnergyManagementController",
+    "Architecture::CommunicationGateway",
+    "Architecture::ThermalManagementSystem",
+    "Architecture::EnclosureAndMounting"
+  ],
+  "nodes": {
+    "Architecture::BatteryModuleStack": {
+      "x": 540,
+      "y": 72
+    },
+    "Architecture::BatteryManagementSystem": {
+      "x": 752,
+      "y": 160
+    },
+    "Architecture::HybridInverterPowerConversionUnit": {
+      "x": 840,
+      "y": 372
+    },
+    "Architecture::GridInterfaceAndBackupSwitch": {
+      "x": 752,
+      "y": 584
+    },
+    "Architecture::EnergyManagementController": {
+      "x": 540,
+      "y": 672
+    },
+    "Architecture::CommunicationGateway": {
+      "x": 328,
+      "y": 584
+    },
+    "Architecture::ThermalManagementSystem": {
+      "x": 240,
+      "y": 372
+    },
+    "Architecture::EnclosureAndMounting": {
+      "x": 328,
+      "y": 160
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

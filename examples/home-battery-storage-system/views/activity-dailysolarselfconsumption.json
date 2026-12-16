@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "Activity \u2014 DailySolarSelfConsumption",
+  "kind": "activity",
+  "activityOwner": "Project::DailySolarSelfConsumption",
+  "description": "Swimlane activity diagram.",
+  "elements": [],
+  "nodes": {},
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

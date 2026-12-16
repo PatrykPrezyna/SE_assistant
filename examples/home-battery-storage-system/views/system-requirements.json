@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "name": "System requirements",
+  "description": "Each stakeholder need, and the system requirements derived from it.",
+  "elements": [
+    "StakeholderNeeds::CoverEveningConsumption",
+    "SystemRequirements::UsableEnergyCapacity",
+    "SystemRequirements::ContinuousDischargepower",
+    "StakeholderNeeds::SeamlessOutageBackup",
+    "SystemRequirements::GridLossTransferTime",
+    "SystemRequirements::BackupContinuousPower",
+    "SystemRequirements::BackupPeakPower",
+    "StakeholderNeeds::MonitorEnergyOnPhone",
+    "SystemRequirements::AppPowerFlowDisplay",
+    "SystemRequirements::AppBackupTimeEstimate",
+    "StakeholderNeeds::SafeWithNoFireRisk",
+    "SystemRequirements::ThermalRunawayContainment",
+    "StakeholderNeeds::LongServiceLife",
+    "SystemRequirements::CycleLife",
+    "SystemRequirements::CalendarLife",
+    "StakeholderNeeds::QuickInstallation",
+    "SystemRequirements::InstallationWeight",
+    "SystemRequirements::CommissioningTime",
+    "StakeholderNeeds::ConfigureWithApp",
+    "SystemRequirements::AppCommissioningParameters",
+    "StakeholderNeeds::FollowGridCodesAndDR",
+    "SystemRequirements::GridCodeCompliance",
+    "SystemRequirements::DemandResponseDispatchResponse",
+    "StakeholderNeeds::RemoteDiagnosisAndModuleReplacement",
+    "SystemRequirements::RemoteDiagnostics",
+    "SystemRequirements::ModuleReplacementTime",
+    "StakeholderNeeds::ComplianceEvidence",
+    "SystemRequirements::UL9540Certification",
+    "SystemRequirements::IEC62619Certification",
+    "StakeholderNeeds::EmergencyShutdownAndThermalContainment",
+    "SystemRequirements::EmergencyShutdownSwitch",
+    "StakeholderNeeds::ModularSKUForInventoryEfficiency",
+    "SystemRequirements::ModularCapacityExtension",
+    "StakeholderNeeds::QuietOperation",
+    "SystemRequirements::NoiseLevel"
+  ],
+  "nodes": {
+    "StakeholderNeeds::CoverEveningConsumption": {
+      "x": 40,
+      "y": 40
+    },
+    "SystemRequirements::UsableEnergyCapacity": {
+      "x": 480,
+      "y": 40
+    },
+    "SystemRequirements::ContinuousDischargepower": {
+      "x": 480,
+      "y": 220
+    },
+    "StakeholderNeeds::SeamlessOutageBackup": {
+      "x": 40,
+      "y": 400
+    },
+    "SystemRequirements::GridLossTransferTime": {
+      "x": 480,
+      "y": 400
+    },
+    "SystemRequirements::BackupContinuousPower": {
+      "x": 480,
+      "y": 580
+    },
+    "SystemRequirements::BackupPeakPower": {
+      "x": 480,
+      "y": 760
+    },
+    "StakeholderNeeds::MonitorEnergyOnPhone": {
+      "x": 40,
+      "y": 940
+    },
+    "SystemRequirements::AppPowerFlowDisplay": {
+      "x": 480,
+      "y": 940
+    },
+    "SystemRequirements::AppBackupTimeEstimate": {
+      "x": 480,
+      "y": 1120
+    },
+    "StakeholderNeeds::SafeWithNoFireRisk": {
+      "x": 40,
+      "y": 1300
+    },
+    "SystemRequirements::ThermalRunawayContainment": {
+      "x": 480,
+      "y": 1300
+    },
+    "StakeholderNeeds::LongServiceLife": {
+      "x": 40,
+      "y": 1480
+    },
+    "SystemRequirements::CycleLife": {
+      "x": 480,
+      "y": 1480
+    },
+    "SystemRequirements::CalendarLife": {
+      "x": 480,
+      "y": 1660
+    },
+    "StakeholderNeeds::QuickInstallation": {
+      "x": 40,
+      "y": 1840
+    },
+    "SystemRequirements::InstallationWeight": {
+      "x": 480,
+      "y": 1840
+    },
+    "SystemRequirements::CommissioningTime": {
+      "x": 480,
+      "y": 2020
+    },
+    "StakeholderNeeds::ConfigureWithApp": {
+      "x": 40,
+      "y": 2200
+    },
+    "SystemRequirements::AppCommissioningParameters": {
+      "x": 480,
+      "y": 2200
+    },
+    "StakeholderNeeds::FollowGridCodesAndDR": {
+      "x": 40,
+      "y": 2380
+    },
+    "SystemRequirements::GridCodeCompliance": {
+      "x": 480,
+      "y": 2380
+    },
+    "SystemRequirements::DemandResponseDispatchResponse": {
+      "x": 480,
+      "y": 2560
+    },
+    "StakeholderNeeds::RemoteDiagnosisAndModuleReplacement": {
+      "x": 40,
+      "y": 2740
+    },
+    "SystemRequirements::RemoteDiagnostics": {
+      "x": 480,
+      "y": 2740
+    },
+    "SystemRequirements::ModuleReplacementTime": {
+      "x": 480,
+      "y": 2920
+    },
+    "StakeholderNeeds::ComplianceEvidence": {
+      "x": 40,
+      "y": 3100
+    },
+    "SystemRequirements::UL9540Certification": {
+      "x": 480,
+      "y": 3100
+    },
+    "SystemRequirements::IEC62619Certification": {
+      "x": 480,
+      "y": 3280
+    },
+    "StakeholderNeeds::EmergencyShutdownAndThermalContainment": {
+      "x": 40,
+      "y": 3460
+    },
+    "SystemRequirements::EmergencyShutdownSwitch": {
+      "x": 480,
+      "y": 3460
+    },
+    "StakeholderNeeds::ModularSKUForInventoryEfficiency": {
+      "x": 40,
+      "y": 3640
+    },
+    "SystemRequirements::ModularCapacityExtension": {
+      "x": 480,
+      "y": 3640
+    },
+    "StakeholderNeeds::QuietOperation": {
+      "x": 40,
+      "y": 3640
+    },
+    "SystemRequirements::NoiseLevel": {
+      "x": 480,
+      "y": 3640
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

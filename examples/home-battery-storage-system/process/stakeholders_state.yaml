@@ -1,0 +1,57 @@
+# Written by stakeholder_analysis.py: where the activity stands. The list itself is in the SysML model.
+methodology: product-development
+activity: identify-stakeholders
+method: guiding-questions
+status: done
+system: HomeBatteryStorageSystem
+outputs:
+  - stakeholders.sysml
+  - stakeholder_needs.sysml
+  - views/stakeholders.json
+stakeholders:
+  - name: Homeowner
+    category: customer
+    needs:
+      - NEED-1
+      - NEED-2
+      - NEED-3
+      - NEED-4
+      - NEED-5
+  - name: Installer
+    category: customer
+    needs:
+      - NEED-6
+      - NEED-7
+  - name: GridOperator
+    category: regulatory
+    needs:
+      - NEED-8
+  - name: ServiceTechnician
+    category: customer
+    needs:
+      - NEED-9
+  - name: ProductDevelopmentTeam
+    category: internal
+    needs: []
+  - name: CertificationBody
+    category: regulatory
+    needs:
+      - NEED-10
+  - name: FireDepartmentAndBuildingInspector
+    category: regulatory
+    needs:
+      - NEED-11
+  - name: ContractManufacturer
+    category: internal
+    needs: []
+  - name: SolarDistributorAndReseller
+    category: customer
+    needs: []
+  - name: Neighbors
+    category: customer
+    needs:
+      - NEED-12
+exit:
+  - id: has-stakeholder
+    met: true
+    text: The list contains at least one stakeholder.

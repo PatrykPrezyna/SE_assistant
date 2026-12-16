@@ -1,0 +1,25 @@
+# Written by competitive_benchmarking.py. The products are in benchmark.sysml.
+methodology: product-development
+activity: benchmark-competitive-products
+method: competitor-list
+status: done
+system: HomeBatteryStorageSystem
+outputs:
+  - benchmark.sysml
+  - views/benchmark.json
+products:
+  - name: TeslaPowerwall3
+  - name: EnphaseIQBattery5P
+  - name: LGRESUPrime10H
+  - name: SonnenBatterie10
+  - name: GasolineGenerator
+exit:
+  - id: has-product
+    met: true
+    text: At least one competing product is listed.
+  - id: each-product-described
+    met: true
+    text: Every product has a one-line description.
+  - id: each-product-has-lesson
+    met: true
+    text: Every product has a note on what the team takes from it.

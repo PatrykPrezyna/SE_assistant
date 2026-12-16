@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "Activity \u2014 GridOutageBackup",
+  "kind": "activity",
+  "activityOwner": "Project::GridOutageBackup",
+  "description": "Swimlane activity diagram.",
+  "elements": [],
+  "nodes": {},
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}
