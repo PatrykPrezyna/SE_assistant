@@ -56,6 +56,11 @@ release is in [docs/development.md](docs/development.md), *Versions*.
   only the context package), and **Add stakeholder** adds to the
   stakeholder list.
 - The warnings list opens above the Overview. It was hidden behind it.
+- A refused save answers with the reason. On Windows the connection was
+  sometimes dropped instead.
+- On Windows, a project with its own repository can be saved, baselined and
+  renamed again, and a project whose first push failed leaves no checkout
+  behind.
 
 ## [0.2.0] - 2026-12-15
 

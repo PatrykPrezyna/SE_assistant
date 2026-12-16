@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -397,6 +398,21 @@ def open_store(library, token, repo_dir):
     )
 
 
+def _remove_checkout(folder):
+    """Delete a checkout, also its read-only files.
+
+    Git marks its object files read-only, and Windows refuses to delete
+    such a file.
+    """
+    for path in Path(folder).rglob("*"):
+        try:
+            if path.is_file() and not path.is_symlink():
+                path.chmod(path.stat().st_mode | stat.S_IWRITE)
+        except OSError:
+            pass
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 class ProjectStore:
     """Projects that each have a git repository, plus the legacy folders
     the library already knows.
@@ -592,7 +608,7 @@ class ProjectStore:
 
     def _discard(self, project_id, folder, repo_name):
         self.library.detach(project_id)
-        shutil.rmtree(folder, ignore_errors=True)
+        _remove_checkout(folder)
         return self.github.delete_repo(self.owner, repo_name)
 
     def _ready(self):

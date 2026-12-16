@@ -2175,15 +2175,13 @@ class CliFolderTests(unittest.TestCase):
     os.environ.get("SYSML_OFFICIAL_CHECK_TEST"),
     "set SYSML_OFFICIAL_CHECK_TEST=1 to run the official-parser test "
     "(kernel startup can take many minutes)")
-@unittest.skipUnless(shutil.which("conda"), "conda not found; skipping official-parser test")
 class OfficialParserCheckTests(unittest.TestCase):
     """official_check.py drives the OMG pilot implementation (the reference
     SysML v2 parser) through its Jupyter kernel, expected in a conda env
     named "sysml" (see docs/validation.md, "Setting up the validation parsers").
     Opt-in via SYSML_OFFICIAL_CHECK_TEST=1 because kernel startup
     (standard-library loading, antivirus scanning) can take 10+ minutes —
-    too slow for the default suite; skips anyway when conda or the env is
-    missing."""
+    too slow for the default suite; skips anyway when the env is missing."""
 
     # run by file path: it imports nothing from the package, so the conda
     # env doesn't need system_explorer installed for this test
@@ -2191,20 +2189,22 @@ class OfficialParserCheckTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        # resolve the env's python via a short-lived `conda run` probe, then
-        # invoke it DIRECTLY for the real check: a long-running `conda run`
-        # never drains the kernel JVM's console output, the pipe fills, and
-        # the whole run deadlocks (observed twice, 30-minute hangs)
-        conda = shutil.which("conda")
-        probe = subprocess.run(
-            [conda, "run", "-n", "sysml", "python", "-c",
-             "import jupyter_client, sys; print(sys.executable)"],
-            capture_output=True, text=True, timeout=120,
-        )
-        if probe.returncode != 0 or not probe.stdout.strip():
+        # The env's python is run directly: a long-running `conda run` never
+        # drains the kernel JVM's console output, the pipe fills, and the
+        # whole run deadlocks (observed twice, 30-minute hangs). It is looked
+        # up as the explorer does, which also finds an env whose python.exe
+        # an antivirus removed.
+        from system_explorer import background_check
+        # this file turns the background check off for every other test
+        setting = os.environ.pop(background_check.ENV_PYTHON, None)
+        try:
+            cls.python = background_check.find_python()
+        finally:
+            if setting is not None:
+                os.environ[background_check.ENV_PYTHON] = setting
+        if not cls.python:
             raise unittest.SkipTest(
                 "conda env 'sysml' with the official kernel not found")
-        cls.python = probe.stdout.strip().splitlines()[-1]
 
     def test_reference_diagnostics_per_file_and_exit_code(self):
         with tempfile.TemporaryDirectory() as d:
@@ -3139,6 +3139,24 @@ class ViewApiTests(unittest.TestCase):
             self.srv.put("/api/views/UPPERCASE", {"name": "x"})
         self.assertEqual(ctx.exception.code, 400)
 
+    def test_a_refused_put_reads_the_body_before_it_answers(self):
+        # A server that closes with bytes unread sends a reset on Windows,
+        # and the client loses the answer.
+        import socket
+        host, port = self.srv.url.rsplit("//", 1)[1].split(":")
+        for path, status in (("/api/views/UPPERCASE", b"400"), ("/api/nothing", b"404")):
+            with self.subTest(path=path), \
+                    socket.create_connection((host, int(port)), timeout=10) as conn:
+                conn.sendall(f"PUT {path} HTTP/1.1\r\nHost: {host}:{port}\r\n"
+                             "Content-Type: application/json\r\n"
+                             "Content-Length: 13\r\n\r\n".encode())
+                conn.settimeout(0.3)
+                with self.assertRaises(socket.timeout):
+                    conn.recv(100)
+                conn.settimeout(10)
+                conn.sendall(b'{"name": "x"}')
+                self.assertIn(status, conn.recv(100).split(b"\r\n")[0])
+
     def test_delete_removes_view(self):
         created = json.loads(self.srv.post("/api/views", {"name": "Gone"}))
         self.srv.delete(f"/api/views/{created['id']}")
@@ -3826,8 +3844,10 @@ class ViewRenderingTests(unittest.TestCase):
             self.assertEqual([v["id"] for v in listed], ["traceability"])
             self.assertEqual(listed[0]["name"], "Traceability")
             self.assertEqual(listed[0]["kind"], "traceability")
-            self.assertEqual(listed[0]["elementCount"], 9)
-        self.assertEqual(dom.count('class="node'), 9)
+            # not Housing: it satisfies no requirement (spec 0062)
+            self.assertEqual(listed[0]["elementCount"], 8)
+        self.assertEqual(dom.count('class="node'), 8)
+        self.assertNotIn('data-id="Architecture::Housing"', dom)
         self.assertIn('data-id="Verification::StopTest"', dom)
         self.assertNotIn('data-id="Stakeholders::Pump"', dom)
 
@@ -5374,6 +5394,8 @@ class ExploratoryFixesTests(unittest.TestCase):
         "const TREE_WIDTH = 260;",
         "function treeVisible() { return true; }",
         "function chromeTop() { return 50; }",
+        "function canvasTop() { return 50; }",
+        "const mode = 'bdd';",
         "let view = { tx: 0, ty: 0, s: 1 };",
         "let fitted = 0, centred = null, remembered = 0;",
         "function applyView() {}",
@@ -5383,7 +5405,8 @@ class ExploratoryFixesTests(unittest.TestCase):
     ])
 
     def camera(self, nodes, cam, call):
-        js = viewer_js("function chatCover()", "function centerOn(id)")
+        js = (viewer_js("function diagramBounds()", "function fitView()")
+              + viewer_js("function chatCover()", "function centerOn(id)"))
         setup = "\n".join([
             self.CAMERA_STUBS,
             "let nodes = " + json.dumps(nodes) + ";",
@@ -18795,7 +18818,12 @@ class EndToEndFlowTests(unittest.TestCase):
             port = server.server_address[1]
             try:
                 with patch("assistant.provider.complete", _e2e_scripted):
-                    self._walk(port)
+                    project_id = self._walk(port)
+                # The browser has no session cookie, and a ?project= link
+                # asks for a name first (spec 0080): open the project as
+                # the one the explorer shows.
+                library.default_id = project_id
+                self._assert_drawn(port)
             finally:
                 server.shutdown()
                 server.server_close()
@@ -18891,25 +18919,27 @@ class EndToEndFlowTests(unittest.TestCase):
 
         status, _, body = _http(port, "GET", "/api/session", cookie=cookie)
         self.assertEqual(status, 200, body)
+        return created["id"]
 
+    def _assert_drawn(self, port):
         if EDGE:
-            base = f"http://127.0.0.1:{port}/?project={created['id']}"
-            context_dom = dump_dom(base + "&view=context")
+            base = f"http://127.0.0.1:{port}/"
+            context_dom = dump_dom(base + "?view=context")
             self.assertIn(">Greenhouse box</text>", context_dom)
             self.assertIn(">Gardener</text>", context_dom)
             self.assertIn(">Weather station</text>", context_dom)
             self.assertIn(">Potting bench</text>", context_dom)
             self.assertIn("sets the target temperature", context_dom)
-            needs_dom = dump_dom(base + "&view=stakeholders")
+            needs_dom = dump_dom(base + "?view=stakeholders")
             self.assertIn(">Gardener</text>", needs_dom)
             self.assertIn(">Facilities</text>", needs_dom)
             self.assertIn("WarmSeedlings", needs_dom)
             self.assertIn("UnattendedNight", needs_dom)
-            req_dom = dump_dom(base + "&view=system-requirements")
+            req_dom = dump_dom(base + "?view=system-requirements")
             self.assertIn("HoldSetTemperature", req_dom)
             self.assertIn("KeepWorkingOvernight", req_dom)
             self.assertIn("WarmSeedlings", req_dom)
-            parts_dom = dump_dom(base + "&view=interconnections")
+            parts_dom = dump_dom(base + "?view=interconnections")
             self.assertIn(">Heater</text>", parts_dom)
             self.assertIn(">Controller</text>", parts_dom)
             self.assertIn("Switching signal", parts_dom)

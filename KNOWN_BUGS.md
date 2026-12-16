@@ -205,6 +205,20 @@ variable; the value is never written into the repo.
 
 ## Fixed
 
+### BUG-064 — On Windows, a project repository refused every save
+
+- **Status:** fixed
+- **Description:** Where the explorer runs on Windows and a project has its own repository, a save, a baseline and a rename failed with "refusing to commit outside model/". The path was written `model\Project.sysml` and compared with `model/`. Paths in the repository now always use `/`. The hosted service runs on Linux and was not affected.
+- **Requirements:** REQ-HOST-020
+- **Source:** specs/0095; `cloud.py`; `ProjectRepoTests.test_a_save_leaves_files_outside_the_model_folder`, `ProjectRepoTests.test_baseline_and_named_save_push_the_project_repo`, `ProjectRepoTests.test_renaming_keeps_the_repository_and_the_id`
+
+### BUG-065 — On Windows, the checkout of a project that was not created stayed on disk
+
+- **Status:** fixed
+- **Description:** When the first push of a new project repository failed, the repository was deleted and its local checkout was not. Git marks its object files read-only, and Windows does not delete such a file. The checkout is now removed there too.
+- **Requirements:** REQ-HOST-021
+- **Source:** specs/0095; `project_store.py`; `ProjectRepoTests.test_a_failed_push_removes_the_new_repository`
+
 ### BUG-004 — Dialect the official parser rejects
 
 - **Status:** fixed

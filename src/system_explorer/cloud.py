@@ -188,7 +188,8 @@ class GitSync:
                       file=sys.stderr)
 
     def _rel(self, path):
-        return str(Path(path).resolve().relative_to(self.repo_dir.resolve()))
+        # with / on Windows too, as git writes paths and model_prefix does
+        return Path(path).resolve().relative_to(self.repo_dir.resolve()).as_posix()
 
     def _require_model(self, rel):
         """Refuse a path outside the model folder of a project repository."""
@@ -211,12 +212,8 @@ class GitSync:
         if not gone:
             return rel
         listed = self._git("ls-files", "-z", "--", *gone, check=False).stdout.split("\0")
-
-        def known(r):
-            name = r.replace("\\", "/")  # git writes / on Windows too
-            return any(item == name or item.startswith(f"{name}/") for item in listed)
-
-        return [r for r in rel if r not in gone or known(r)]
+        return [r for r in rel if r not in gone or r in listed
+                or any(name.startswith(f"{r}/") for name in listed)]
 
     def commit_and_push(self, paths, message, user=None, allow_empty=False,
                         push_now=False, outside=False):

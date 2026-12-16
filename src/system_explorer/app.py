@@ -3073,6 +3073,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 self._review_mail()
                 return
             if self._project_is_locked():
+                self._discard_body()
                 self._send_locked()
                 return
             if path == "/api/save-version":
@@ -3085,6 +3086,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 "/api/stakeholders", "/api/context", "/api/overview",
             )
             if chatting and not self._check_assistant_auth():
+                self._discard_body()
                 self.send_error(401, "Authentication required")
                 return
             body = None
@@ -3386,6 +3388,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     "snapshots": result.get("snapshots") or [],
                 })))
             else:
+                self._discard_body()
                 self.send_error(404)
 
         def do_PUT(self):
@@ -3394,14 +3397,17 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             self._bind_model()
             path = self.path.split("?")[0]
             if self._project_is_locked():
+                self._discard_body()
                 self._send_locked()
                 return
             if not path.startswith("/api/views/"):
+                self._discard_body()
                 self.send_error(404)
                 return
             # Checked before the write, and before an example is copied.
             view_id = path[len("/api/views/"):]
             if not RE_VIEW_ID.match(view_id):
+                self._discard_body()
                 self.send_error(400, "invalid view id")
                 return
             try:
