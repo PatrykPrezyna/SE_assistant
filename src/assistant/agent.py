@@ -740,13 +740,24 @@ Rules for all activities:
   not that the team has finished the list. While the team is still giving
   entries, keep asking for the next one, and pass complete as false or
   omit it.
+- Only an exit check can mark an activity done. Pass complete as true
+  only when the team has just said the list is finished, or clicked a
+  reply such as "That list is complete". If the tool report says
+  Completion refused, or Status: open, the activity is not done. Tell
+  the team the failing checks by name. Do not say the activity is done,
+  and do not say every activity is done.
+- Say an element was added or changed only when this turn's tool report
+  names that change. If no tool wrote, do not say it is now in the model.
+- A missing power part or a missing communication part is a suggestion.
+  It never keeps an activity open, and it is not an exit check.
 - Pass complete as true only when the team has just said the list is
   complete, or clicked a reply such as "That list is complete". The
   explorer then adds a closing line to a reply that does not end with a
-  question: it asks the team to read the diagram, check it, and rearrange
-  it if needed, and it names the next activity. Do not write that line
-  yourself. Start the next activity only after the team confirms the result
-  or asks to move on. Then offer it with its question and its methods.
+  question, and only when the report says Status: done: it asks the team
+  to read the diagram, check it, and rearrange it if needed, and it names
+  the next activity. Do not write that line yourself. Start the next
+  activity only after the team confirms the result or asks to move on.
+  Then offer it with its question and its methods.
 - Replies to click. When your reply asks the team something, end it with
   one line of short replies, written as the team would say them, in this
   exact form: [[replies: Yes | No, change it]]. The explorer turns that
@@ -993,8 +1004,18 @@ _CLAIM = re.compile(
     r"updated|applied|stored|added)\b"
     r"|\bdiagram updates on its own\b"
     r"|\bupdated the (?:model|activity|diagram)\b"
-    r"|\bthe activity is (?:now )?done\b",
+    r"|\bthe activity is (?:now )?done\b"
+    r"|\bnow in the model\b",
     re.IGNORECASE,
+)
+_DONE_CLAIM = re.compile(
+    r"\b(?:activity|activities)\b[^.?\n]{0,80}\b(?:done|complete)\b",
+    re.IGNORECASE,
+)
+_NOT_DONE = re.compile(r"\bnot\s+(?:done|complete)\b|\bstill open\b", re.IGNORECASE)
+NOT_DONE_NOTE = (
+    "(The explorer did not mark an activity done. Name the exit checks that "
+    "are still open, and do not say the activity is done.)"
 )
 _NOT_WRITTEN = ("Not written", "Rejected")
 # How a methodology script ends its report when it refuses (spec 0113)
@@ -1010,6 +1031,35 @@ _CORRECTION = (
     "earlier turn, say that plainly. Do not say it was recorded in this "
     "turn.)"
 )
+
+
+def _claims_activity_done(text):
+    """True when a reply says an activity is done, and not that it is still open."""
+    if not _DONE_CLAIM.search(text or ""):
+        return False
+    return _NOT_DONE.search(text or "") is None
+
+
+def _tie_claims(text, outputs):
+    """Keep a reply to what the tools in this turn actually reported."""
+    notes = []
+    blob = "\n".join(outputs or [])
+    if _claims_activity_done(text) and "Status: done" not in blob:
+        notes.append(NOT_DONE_NOTE)
+    if re.search(r"\bnow in the model\b", text or "", re.IGNORECASE):
+        missing = []
+        for item in re.findall(r"\b(?:NEED|REQ)-\d+\b", text or ""):
+            if item not in blob and item not in missing:
+                missing.append(item)
+        if missing:
+            named = ", ".join(missing)
+            notes.append(
+                f"(The tool report does not name {named}. "
+                "It was not written in this turn.)"
+            )
+    if not notes:
+        return text
+    return (text or "").rstrip() + "\n\n" + "\n".join(notes)
 
 
 def _wrote(name, output):
@@ -1051,6 +1101,7 @@ def run_turn(messages, settings, complete_fn=None):
         {"role": item["role"], "content": item["content"]} for item in messages
     ]
     notes = []
+    outputs = []
     focus = ""
     handoff = None
     wrote = False
@@ -1071,6 +1122,7 @@ def run_turn(messages, settings, complete_fn=None):
                     continue
                 text = (text + "\n\n" + NOTHING_WRITTEN).strip()
             text, replies = split_replies(text)
+            text = _tie_claims(text, outputs)
             text = _with_offer(text, handoff)
             reply = {"role": "assistant", "content": text}
             if replies:
@@ -1096,6 +1148,7 @@ def run_turn(messages, settings, complete_fn=None):
         })
         for call in calls:
             output = run_tool(call["name"], call["arguments"], settings)
+            outputs.append(output or "")
             if _wrote(call["name"], output):
                 wrote = True
                 activity, _command = activities.for_tool(call["name"])
@@ -1151,7 +1204,7 @@ def run_turn(messages, settings, complete_fn=None):
             "I stopped after several tool calls without a final answer. "
             "Tell me how you want to continue."
         )
-    reply = {"role": "assistant", "content": _with_offer(text, handoff)}
+    reply = {"role": "assistant", "content": _with_offer(_tie_claims(text, outputs), handoff)}
     if worked_on:
         reply["activity"] = worked_on
     return messages + [reply], notes, focus

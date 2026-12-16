@@ -271,6 +271,16 @@
   #zoombar #fitBtn, #zoombar #zoomLevel { font-size: 12px; font-weight: 650; }
   #zoombar #zoomLevel { color: var(--muted); font-variant-numeric: tabular-nums;
     height: 36px; min-height: 36px; }
+  #arrangeBtn[hidden] { display: none; }
+  #activityChecks { position: fixed; left: 16px; bottom: 16px; z-index: 17;
+    max-width: 440px; max-height: 36vh; overflow: auto;
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--r-lg); box-shadow: var(--shadow-2);
+    padding: 10px 14px; font-size: 13px; }
+  #activityChecks[hidden] { display: none; }
+  #activityChecks ul, .ov-open { margin: 6px 0 0; padding-left: 18px;
+    color: var(--muted); font-size: 13px; }
+  body.overview-open #activityChecks { display: none; }
   #canvas.panning { cursor: grabbing; }
   .node rect.body { fill: #fff; stroke: #1a6bbf; stroke-width: 1.5;
     transition: stroke-width .1s; }
@@ -902,6 +912,7 @@
   <h1 id="viewTitle">Explorer</h1>
   <button id="undoBtn" class="icon" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>&#8630;</button>
   <button id="redoBtn" class="icon" type="button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>&#8631;</button>
+  <button id="arrangeBtn" type="button" hidden title="Move overlapping boxes apart. Positions stay until you click this.">Auto-arrange</button>
   <span id="status" role="status"></span>
   <span class="sep expert-only"></span>
   <button id="treeBtn" class="expert-only" title="Show/hide the element tree">Tree</button>
@@ -1087,6 +1098,7 @@
   <button type="button" id="zoomLevel" aria-label="Zoom to 100%" title="Zoom to 100% (1)">100%</button>
   <button type="button" id="fitBtn" aria-label="Show whole diagram" title="Show the whole diagram (0)">Fit</button>
 </div>
+<div id="activityChecks" hidden></div>
 <aside id="sheet" aria-live="polite">
   <div class="grab"></div>
   <button type="button" id="editSheet" title="Edit the name and description">Edit</button>
@@ -5158,6 +5170,8 @@ function updateTitle() {
   document.title = name || "System Explorer";
   const h = document.getElementById("viewTitle");
   if (h) h.textContent = name || "Explorer";
+  syncArrangeButton();
+  showActivityChecks();
 }
 
 // ------------------------------------------------------- detail sheet
@@ -6873,6 +6887,7 @@ document.getElementById("fitBtn").addEventListener("click", () => {
   fitView();
   if (typeof rememberCamera === "function") rememberCamera();
 });
+document.getElementById("arrangeBtn").addEventListener("click", autoArrange);
 document.getElementById("zoomIn").addEventListener("click", () => zoomBy(1.25));
 document.getElementById("zoomOut").addEventListener("click", () => zoomBy(1 / 1.25));
 document.getElementById("zoomLevel").addEventListener("click", zoomToActual);
@@ -7109,6 +7124,9 @@ const OVERVIEW_WARNING_ROWS = 6;
 // is behind, then the gaps in the trace, then the model warnings.
 function overviewAttention(data, warnings, now) {
   const items = [];
+  if (data && data.placeholder)
+    items.push({ tone: "warn",
+      text: "The project description is still the placeholder. Say what the system is." });
   for (const card of (data && data.connections) || []) {
     if (!card.behind) continue;
     items.push({ tone: "warn", text: card.name
@@ -7645,8 +7663,93 @@ function methodRows(method) {
     const label = verb.charAt(0).toUpperCase() + verb.slice(1) + " in Chat";
     return { id: step.id, name: step.name, status: step.status, word,
              view: step.view || "", current: here, optional, label,
+             open: step.open || [],
              say: "Let's " + verb + " " + step.name + "." };
   });
+}
+
+// Stakeholders, Context and Competitive benchmark. Other views keep the
+// positions the activity or the team gave them.
+const ARRANGE_VIEWS = { stakeholders: true, context: true, benchmark: true };
+
+function syncArrangeButton() {
+  const btn = document.getElementById("arrangeBtn");
+  if (!btn) return;
+  const kind = (activeView && activeView.kind) || "bdd";
+  btn.hidden = overviewOpen || !activeView || kind === "activity"
+    || !ARRANGE_VIEWS[activeViewId];
+}
+
+function boxesOverlap(a, b) {
+  const gap = 8;
+  return a.x < b.x + b.w + gap && a.x + a.w + gap > b.x
+    && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y;
+}
+
+// Move boxes that overlap, down the column they are already in. A box
+// that overlaps nothing stays where the team put it.
+function autoArrange() {
+  if (!activeView || !ARRANGE_VIEWS[activeViewId]) return;
+  const ids = [...visibleIds()].filter(id => nodes[id]);
+  const cols = new Map();
+  for (const id of ids) {
+    const key = Math.round(nodes[id].x / 160);
+    if (!cols.has(key)) cols.set(key, []);
+    cols.get(key).push(id);
+  }
+  let moved = false;
+  for (const group of cols.values()) {
+    group.sort((a, b) => nodes[a].y - nodes[b].y || nodes[a].x - nodes[b].x);
+    const overlaps = group.some((id, index) =>
+      group.slice(0, index).some(other => boxesOverlap(nodes[id], nodes[other])));
+    if (!overlaps) continue;
+    let y = Math.min(...group.map(id => nodes[id].y));
+    for (const id of group) {
+      const n = nodes[id];
+      if (n.y !== y) {
+        n.y = y;
+        moved = true;
+      }
+      y += (n.h || 80) + 36;
+      posMap()[id] = { x: n.x, y: n.y };
+      n.el.setAttribute("transform", `translate(${n.x},${n.y})`);
+    }
+  }
+  if (!moved) {
+    flash("Nothing overlaps.");
+    return;
+  }
+  updateAllEdges();
+  save();
+}
+
+function showActivityChecks() {
+  const box = document.getElementById("activityChecks");
+  if (!box) return;
+  const rows = (overviewData && overviewData.method) || [];
+  const row = !overviewOpen && rows.find(item =>
+    item.view && item.view === activeViewId && item.status !== "done"
+    && (item.open || []).length);
+  if (!row) {
+    box.hidden = true;
+    box.replaceChildren();
+    return;
+  }
+  box.hidden = false;
+  box.replaceChildren();
+  box.appendChild(ovEl("strong", "", row.name + " is not done"));
+  const list = document.createElement("ul");
+  for (const rule of row.open) {
+    const item = document.createElement("li");
+    item.textContent = rule.text || "An exit check is still open.";
+    list.appendChild(item);
+    for (const line of (rule.detail || []).slice(0, 6)) {
+      const sub = document.createElement("li");
+      sub.textContent = line;
+      list.appendChild(sub);
+    }
+  }
+  box.appendChild(list);
 }
 
 // The Overview page itself.
@@ -7679,6 +7782,8 @@ function setOverviewOpen(on, opts) {
     renderOverview();
     loadOverview();
   }
+  if (typeof syncArrangeButton === "function") syncArrangeButton();
+  if (typeof showActivityChecks === "function") showActivityChecks();
   if (!opts.keepUrl) syncDeepLink(!!opts.push);
 }
 
@@ -7699,6 +7804,7 @@ async function loadOverview() {
   overviewData = data;
   noteVisit(data);
   if (overviewOpen) renderOverview();
+  if (typeof showActivityChecks === "function") showActivityChecks();
 }
 
 async function postOverview(op) {
@@ -7962,6 +8068,17 @@ function renderMethod(data) {
     line.appendChild(go);
     const folded = fold && !row.optional && row.status === "done";
     (folded ? fold : list).appendChild(line);
+    if (!folded && row.status !== "done" && (row.open || []).length) {
+      const checks = document.createElement("ul");
+      checks.className = "ov-open";
+      for (const rule of row.open) {
+        const item = document.createElement("li");
+        const lines = [rule.text].concat(rule.detail || []).filter(Boolean);
+        item.textContent = lines.join(" — ");
+        checks.appendChild(item);
+      }
+      list.appendChild(checks);
+    }
   }
   // a way into the chat that is not about an activity
   const free = ovEl("div", "ov-step ov-free");

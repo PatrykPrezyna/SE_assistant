@@ -514,7 +514,9 @@ def _merge_view(existing, existed, elements, positions):
     merged = {}
     for element in elements:
         kept = _requirements()._point(nodes.get(element))
-        merged[element] = kept if kept is not None else positions[element]
+        if kept is None:
+            kept = record.nudge_clear(positions[element], list(merged.values()))
+        merged[element] = kept
     name = current.get("name")
     if not isinstance(name, str) or not name.strip():
         name = VIEW_NAME

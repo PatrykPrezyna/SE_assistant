@@ -64,7 +64,8 @@ NO_ENTITIES = "NoExternalEntities"  # doc: the team says nothing is outside
 REQUIREMENTS_FILE = "system_requirements.sysml"
 
 IDENT = re.compile(r"^[A-Z][A-Za-z0-9]*$")
-DECOMPOSITION_EXIT_IDS = ("has-subsystems", "each-part-described")
+DECOMPOSITION_EXIT_IDS = (
+    "has-subsystems", "each-part-described", "each-requirement-satisfied")
 INTERFACES_EXIT_IDS = ("each-subsystem-connected", "each-context-interaction-assigned")
 KINDS = ("material", "energy", "signal", "mechanical")
 MIN_CHUNKS = 2
@@ -455,7 +456,9 @@ def _analyse(model_folder, methodology_id, activity, phase, command, register=No
     if errors:
         return Result(1, record.refused(activity["name"], errors), [])
     alone = _context_none(desired)
-    rules = _exit_rules(activity, chunks, interfaces, facts.entities, alone)
+    requirement_ids = list(facts.requirements) if facts.requirements else []
+    rules = _exit_rules(
+        activity, chunks, interfaces, facts.entities, alone, requirement_ids)
     status = "done" if all(rule["met"] for rule in rules) else "open"
     notes = _notes(phase, chunks, list(facts.requirements or ()))
     outputs = activity["outputs"]
@@ -1038,7 +1041,8 @@ def _context_none(register):
     return isinstance(note, str) and note.strip().lower() == "none"
 
 
-def _exit_rules(activity, chunks, interfaces, entities, context_none=False):
+def _exit_rules(activity, chunks, interfaces, entities, context_none=False,
+                requirement_ids=()):
     by_id = {rule["id"]: rule["text"] for rule in activity["method"]["exit"]}
     subsystems = [chunk for chunk in chunks if not chunk.get("parent")]
     by_name = {chunk["name"]: chunk for chunk in chunks}
@@ -1101,6 +1105,9 @@ def _exit_rules(activity, chunks, interfaces, entities, context_none=False):
             bool(chunks) and not unassigned and (not context_empty or context_none),
             context_detail or ([] if chunks else nothing),
         ),
+        # Every system requirement is carried by a subsystem or a component.
+        # A product-specific part (power, communication) is not a check.
+        "each-requirement-satisfied": _requirement_coverage(chunks, requirement_ids, nothing),
     }
     rules = []
     for rule in activity["method"]["exit"]:
@@ -1112,15 +1119,33 @@ def _exit_rules(activity, chunks, interfaces, entities, context_none=False):
     return rules
 
 
+def _requirement_coverage(chunks, requirement_ids, nothing):
+    """(met, detail) for each-requirement-satisfied.
+
+    Met when every system requirement is on at least one subsystem or
+    component. No requirements means there is nothing left unsatisfied.
+    A missing power part or communication part is not part of this check.
+    """
+    covered = {item for chunk in chunks for item in chunk.get("requirements") or []}
+    missing = [item for item in requirement_ids or [] if item not in covered]
+    if not chunks:
+        return False, list(nothing)
+    if not missing:
+        return True, []
+    return False, [
+        f"{item} is satisfied by no subsystem or component." for item in missing
+    ]
+
+
 def _notes(phase, chunks, requirement_ids):
-    """Requirement coverage, for the decomposition. It never keeps the activity open."""
+    """Notes for the decomposition. They never keep the activity open.
+
+    Uncovered requirements are an exit rule, not a note. A subsystem that
+    covers nothing is only a note. A product-specific part, such as power
+    or communication, is never a reason to keep the activity open.
+    """
     if phase != "decomposition" or not chunks or not requirement_ids:
         return []
-    covered = {item for chunk in chunks for item in chunk["requirements"]}
-    notes = [
-        f"{requirement} is covered by no subsystem or component."
-        for requirement in requirement_ids if requirement not in covered
-    ]
     # a subsystem covers what its components cover
     by_name = {chunk["name"]: chunk for chunk in chunks}
 
@@ -1128,10 +1153,10 @@ def _notes(phase, chunks, requirement_ids):
         return bool(chunk["requirements"]) or any(
             covers(by_name[child]) for child in chunk.get("children", []))
 
-    notes.extend(
+    notes = [
         f"{chunk['name']} covers no system requirement."
         for chunk in chunks if not chunk.get("parent") and not covers(chunk)
-    )
+    ]
     return notes
 
 

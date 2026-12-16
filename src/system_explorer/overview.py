@@ -1244,12 +1244,19 @@ def method_progress(folder):
             current_found = True
         else:
             step = "open" if state else "later"
+        open_rules = []
+        for rule in rules:
+            if rule.get("met") is True:
+                continue
+            detail = [str(item) for item in (rule.get("detail") or []) if item][:8]
+            open_rules.append({"text": str(rule.get("text") or ""), "detail": detail})
         rows.append({
             "id": activity.id,
             "name": activity.name,
             "status": step,
             "rules": {"total": len(rules),
                       "met": sum(1 for r in rules if r.get("met") is True)},
+            "open": open_rules,
             "view": activity.view_id or "",
             "optional": optional,
         })
@@ -1269,9 +1276,41 @@ GAPS = (
 )
 
 
+# Sentences that are not a description of the system. A project that still
+# has one of them has not said what it is.
+PLACEHOLDER_DOCS = (
+    "A new project. Say what the system is, in a sentence or two.",
+    "System of interest named in the stakeholder register. Later activities add its structure.",
+    "The system of interest. Later activities add its structure.",
+)
+def plain_description(text):
+    """The description, or "" when it is still a placeholder."""
+    body = " ".join(str(text or "").split())
+    for item in PLACEHOLDER_DOCS:
+        if body.rstrip(".") == item.rstrip("."):
+            return ""
+    return body
+
+
+def placeholder_remains(folder):
+    """True when a model file still carries a placeholder description."""
+    folder = Path(folder)
+    for path in folder.glob("*.sysml"):
+        try:
+            text = " ".join(path.read_text(encoding="utf-8").split())
+        except OSError:
+            continue
+        if any(item in text for item in PLACEHOLDER_DOCS):
+            return True
+    return False
+
+
 def attention(data, warnings):
     """The gaps in the trace, the models that are behind, and the warnings."""
     items = []
+    if data.get("placeholder"):
+        items.append(
+            "The project description is still the placeholder. Say what the system is.")
     for card in data.get("connections") or []:
         if card.get("behind"):
             items.append(f"{card['name']}: the model changed since the last synchronization")
@@ -1302,6 +1341,7 @@ def payload(folder, model, model_paths, local_folder=None, since=None):
     data["baselines"] = list_baselines(folder)
     data["changes"] = changes_since(folder, model, since)
     data["method"] = method_progress(folder)
+    data["placeholder"] = placeholder_remains(folder)
     system = system_info(folder, model)
     if system:
         # the description is the doc of the system part def (spec 0063)
@@ -1324,7 +1364,7 @@ def system_info(folder, model):
     doc = system_element.read_doc(model, name)
     if doc is None:
         return None
-    return {"name": name, "doc": doc,
+    return {"name": name, "doc": plain_description(doc),
             "editable": system_element.describable(folder, name)}
 
 
@@ -1348,7 +1388,7 @@ def project_description(folder, model=None):
         if info:
             return info["doc"] or ""
     try:
-        return _text(load(folder).get("summary"), SUMMARY_MAX)
+        return plain_description(_text(load(folder).get("summary"), SUMMARY_MAX))
     except Exception:  # an unreadable overview.json describes nothing
         return ""
 

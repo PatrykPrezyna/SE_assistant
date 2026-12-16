@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "name": "Use cases",
+  "description": "Each use of the product and who takes part in it. A stakeholder with no line is in no use case yet.",
+  "elements": [
+    "Context::ChargingStation",
+    "Stakeholders::CleaningPersonnel",
+    "Context::Toys",
+    "Context::Classroom",
+    "Stakeholders::Teacher",
+    "Stakeholders::FacilityTechnician",
+    "NewProject::CleanClassroom",
+    "NewProject::LearnEnvironment"
+  ],
+  "nodes": {
+    "Context::ChargingStation": {
+      "x": 40,
+      "y": 40
+    },
+    "Stakeholders::CleaningPersonnel": {
+      "x": 40,
+      "y": 200
+    },
+    "Context::Toys": {
+      "x": 40,
+      "y": 360
+    },
+    "Context::Classroom": {
+      "x": 40,
+      "y": 520
+    },
+    "Stakeholders::Teacher": {
+      "x": 40,
+      "y": 680
+    },
+    "Stakeholders::FacilityTechnician": {
+      "x": 40,
+      "y": 840
+    },
+    "NewProject::CleanClassroom": {
+      "x": 480,
+      "y": 40
+    },
+    "NewProject::LearnEnvironment": {
+      "x": 480,
+      "y": 200
+    }
+  },
+  "hiddenEdges": [],
+  "view": null,
+  "options": {}
+}

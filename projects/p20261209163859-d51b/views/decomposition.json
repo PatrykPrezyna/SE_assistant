@@ -20,87 +20,127 @@
     "Architecture::ControlSystem",
     "Architecture::DecisionEngine",
     "Architecture::MaintenanceInterface",
-    "Architecture::RemoteSupportModule"
+    "Architecture::RemoteSupportModule",
+    "Architecture::WirelessModule",
+    "Architecture::PowerSystem",
+    "Architecture::Battery",
+    "Architecture::ChargingContacts",
+    "Architecture::PowerManagement",
+    "Architecture::ToyHandling",
+    "Architecture::GripperArm",
+    "Architecture::ObjectTray"
   ],
   "nodes": {
     "Architecture::DayCareVacuumCleanerArchitecture": {
-      "x": 1620,
-      "y": 60
+      "x": 779,
+      "y": 40
     },
     "Architecture::CleaningMechanism": {
-      "x": 320,
-      "y": 380
+      "x": 40,
+      "y": 260
     },
     "Architecture::VacuumMotor": {
-      "x": 60,
-      "y": 700
+      "x": 80,
+      "y": 420
     },
     "Architecture::BrushAssembly": {
-      "x": 320,
-      "y": 700
+      "x": 80,
+      "y": 524
     },
     "Architecture::DustBin": {
-      "x": 580,
-      "y": 700
+      "x": 80,
+      "y": 628
     },
     "Architecture::DetectionSystem": {
-      "x": 1230,
-      "y": 380
+      "x": 340,
+      "y": 260
     },
     "Architecture::Camera": {
-      "x": 840,
-      "y": 700
+      "x": 380,
+      "y": 420
     },
     "Architecture::LidarSensor": {
-      "x": 1100,
-      "y": 700
+      "x": 380,
+      "y": 524
     },
     "Architecture::ProcessingUnit": {
-      "x": 1360,
-      "y": 700
+      "x": 380,
+      "y": 628
     },
     "Architecture::ImageDatabase": {
-      "x": 1620,
-      "y": 700
+      "x": 380,
+      "y": 732
     },
     "Architecture::NavigationSystem": {
-      "x": 2140,
-      "y": 380
+      "x": 640,
+      "y": 260
     },
     "Architecture::WheelMotors": {
-      "x": 1880,
-      "y": 700
+      "x": 680,
+      "y": 420
     },
     "Architecture::PositioningSystem": {
-      "x": 2140,
-      "y": 700
+      "x": 680,
+      "y": 508
     },
     "Architecture::MappingAlgorithm": {
-      "x": 2400,
-      "y": 700
+      "x": 680,
+      "y": 612
     },
     "Architecture::ControlSystem": {
-      "x": 2920,
-      "y": 380
+      "x": 940,
+      "y": 260
     },
     "Architecture::DecisionEngine": {
-      "x": 2660,
-      "y": 700
+      "x": 980,
+      "y": 420
     },
     "Architecture::MaintenanceInterface": {
-      "x": 2920,
-      "y": 700
+      "x": 980,
+      "y": 524
     },
     "Architecture::RemoteSupportModule": {
-      "x": 3180,
-      "y": 700
+      "x": 980,
+      "y": 628
+    },
+    "Architecture::WirelessModule": {
+      "x": 980,
+      "y": 732
+    },
+    "Architecture::PowerSystem": {
+      "x": 1240,
+      "y": 260
+    },
+    "Architecture::Battery": {
+      "x": 1280,
+      "y": 420
+    },
+    "Architecture::ChargingContacts": {
+      "x": 1280,
+      "y": 524
+    },
+    "Architecture::PowerManagement": {
+      "x": 1280,
+      "y": 628
+    },
+    "Architecture::ToyHandling": {
+      "x": 1540,
+      "y": 260
+    },
+    "Architecture::GripperArm": {
+      "x": 1580,
+      "y": 420
+    },
+    "Architecture::ObjectTray": {
+      "x": 1580,
+      "y": 508
     }
   },
   "hiddenEdges": [],
   "view": {
-    "tx": -454.88901301136207,
-    "ty": 162.9682638926925,
-    "s": 0.6649930791743284
+    "tx": 60.79955081414937,
+    "ty": 138.78882650196516,
+    "s": 1.0227961819202696
   },
   "options": {
     "attrs": true,

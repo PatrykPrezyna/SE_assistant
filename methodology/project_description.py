@@ -15,6 +15,8 @@ one is given, then records the state in process/description_state.yaml.
 
 import argparse
 import importlib.util
+import json
+import re
 import sys
 from pathlib import Path
 
@@ -93,10 +95,68 @@ def description(model_folder):
     return overview.project_description(model_folder)
 
 
+_SYSTEM_LINE = re.compile(r"(?m)^system:\s*([A-Za-z][A-Za-z0-9]*)\s*$")
+_PLACEHOLDER_DOC = re.compile(
+    r"[ \t]*doc\s*/\*\s*\n?\s*A new project\. Say what the system is,"
+    r" in a sentence or two\.\s*\n?\s*\*/\n?"
+)
+
+
+def _named_system(folder, system_element):
+    """The system part def: project.json, or a state file that names one."""
+    name = system_element.name_of(folder)
+    if name:
+        return name
+    process = folder / "process"
+    if not process.is_dir():
+        return ""
+    for path in sorted(process.glob("*_state.yaml")):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        found = _SYSTEM_LINE.search(text)
+        if found:
+            return found.group(1)
+    return ""
+
+
+def _remember_system(folder, name):
+    """Record the system in project.json when a state file was the only source."""
+    path = folder / "project.json"
+    try:
+        meta = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(meta, dict) or meta.get("system"):
+        return None
+    meta["system"] = name
+    path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def strip_placeholder(folder):
+    """Remove the new-project placeholder doc. Returns the files it changed."""
+    written = []
+    for path in Path(folder).glob("*.sysml"):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        new = _PLACEHOLDER_DOC.sub("", text)
+        if new != text:
+            path.write_text(new, encoding="utf-8")
+            written.append(path)
+    return written
+
+
 def write_description(model_folder, text):
     """Set the description where the Overview reads it. Returns the file.
 
-    A project with a system part def gets the doc of that def (spec 0063). Any other project keeps it in overview.json.
+    A project with a system part def gets the doc of that def (spec 0063).
+    A project whose state files name the system, and whose project.json
+    does not yet, is recorded the same way. Any other project keeps the
+    text in overview.json.
     """
     overview, system_element = _explorer()
     folder = Path(model_folder)
@@ -108,12 +168,14 @@ def write_description(model_folder, text):
             f"The description is longer than {MAX_LENGTH} characters. "
             "Say it in one or two sentences."
         )
-    name = system_element.name_of(folder)
+    name = _named_system(folder, system_element)
     if name and system_element.describable(folder, name):
         try:
-            return system_element.write_doc(folder, name, text)
+            written = system_element.write_doc(folder, name, text)
         except system_element.SystemError_ as exc:
             raise DescriptionError(str(exc)) from None
+        remembered = _remember_system(folder, name)
+        return written or remembered
     try:
         data = overview.apply(overview.load(folder),
                               {"op": "describe", "summary": text})
@@ -189,6 +251,8 @@ def execute(command, model_folder, methodology_path=None, method=None,
         if target is not None:
             wrote.append(Path(target).resolve().relative_to(
                 model_folder.resolve()).as_posix())
+        for path in strip_placeholder(model_folder):
+            wrote.append(path.resolve().relative_to(model_folder.resolve()).as_posix())
     state = _state(methodology_id, activity, model_folder,
                    description(model_folder))
     text_out = ("# Written by project_description.py. The description itself "

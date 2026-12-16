@@ -559,6 +559,35 @@ class Model:
         return ids[0] if ids else None
 
 
+def _same_sentence(left, right):
+    """True when two texts are the same sentence, ignoring space and a final stop."""
+    def norm(text):
+        return " ".join(str(text or "").split()).strip("\"'").rstrip(".").lower()
+    return bool(norm(left)) and norm(left) == norm(right)
+
+
+def _drop_repeated_doc(node):
+    """Hide an attribute that only repeats the element's doc.
+
+    A need written with both a doc and `statement` of the same text would
+    otherwise be drawn twice. A statement that differs (the stakeholder's
+    own words) stays.
+    """
+    doc = node.get("doc") or ""
+    if not str(doc).strip():
+        return
+    kept = []
+    for line in node.get("attributes") or []:
+        value = ""
+        match = re.search(r'=\s*"(.*)"\s*$', line) or re.search(r"=\s*'(.*)'\s*$", line)
+        if match:
+            value = match.group(1)
+        if value and _same_sentence(value, doc):
+            continue
+        kept.append(line)
+    node["attributes"] = kept
+
+
 def _attr_line(m):
     redef, name, typ, default, value = m.groups()
     line = name
@@ -1154,6 +1183,7 @@ def _interpret_def(block, model, pkg_path, warn):
                 seen_roles.add(role)
         behavior["lanes"] = lanes
         _emit_behavior(model, node["id"], behavior)
+    _drop_repeated_doc(node)
     return node, super_names
 
 
@@ -1199,6 +1229,7 @@ def _interpret_usage(header, children, model, pkg_path, warn):
         if am:
             node["attributes"].append(_attr_line(am))
             continue
+    _drop_repeated_doc(node)
     return node
 
 

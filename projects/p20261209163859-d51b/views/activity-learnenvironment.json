@@ -23,7 +23,7 @@
       "y": 291
     },
     "NewProject::LearnEnvironment::act::CreateEnvironmentModel": {
-      "x": 43,
+      "x": 33,
       "y": 366
     },
     "NewProject::LearnEnvironment::act::ReturnToStart": {
@@ -37,9 +37,9 @@
   },
   "hiddenEdges": [],
   "view": {
-    "tx": 55.1857382175142,
-    "ty": 106.1127872298249,
-    "s": 1.2658407160666136
+    "tx": 29.589107413010538,
+    "ty": 141.0131618759455,
+    "s": 1.3942511346444781
   },
   "options": {
     "attrs": true,

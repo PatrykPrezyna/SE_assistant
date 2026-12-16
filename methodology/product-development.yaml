@@ -114,6 +114,8 @@ activities:
             text: Write a list of stakeholders.
           - id: who-is-missing
             text: Go through the guiding questions and add anyone the list does not cover.
+          - id: category
+            text: Ask the category of each stakeholder. It is customer, internal (the team that develops the product), regulatory, or other. An internal stakeholder is not asked for a need.
         questions:
           - id: uses
             text: Who uses or operates the product?
@@ -168,7 +170,7 @@ activities:
           - id: order
             text: Put the list in order. The end user comes first, then the customer who makes the buying decision, then the customers inside the firm.
           - id: categorize
-            text: Optionally tag each stakeholder as customer, internal, regulatory, or other.
+            text: Tag each stakeholder as customer, internal, regulatory, or other. An internal stakeholder is the team itself and is not asked for a need.
           - id: notes
             text: Note conflicts between stakeholders in the description, and name an agent for a stakeholder who cannot be contacted.
         relations:
@@ -620,6 +622,8 @@ activities:
             text: The system has at least two subsystems.
           - id: each-part-described
             text: Every subsystem and component has a one-line description.
+          - id: each-requirement-satisfied
+            text: Every system requirement is satisfied by at least one subsystem or component.
     tool: methodology/system_architecture.py
     register: process/architecture.yaml
     outputs:

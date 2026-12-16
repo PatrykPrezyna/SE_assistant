@@ -501,6 +501,34 @@ Filed from use, then fixed in spec 0015. They are not open bugs.
 - **Requirements:** REQ-SYSREQ-007, REQ-VIEW-057
 - **Source:** specs/0098, specs/0099
 
+### BUG-078 — An activity could be called done while an exit check was open
+
+- **Status:** fixed
+- **Description:** Decompose the system could finish while a system requirement was satisfied by nothing, and a stakeholder with category unset was counted as needing a need. Completion now follows the exit checks only. The server refuses a completion request that the checks do not pass and names the open checks. A missing power or communication part is not a check.
+- **Requirements:** REQ-ACTV-040, REQ-ACTV-041
+- **Source:** specs/0114, specs/0115
+
+### BUG-079 — A need's text was shown twice
+
+- **Status:** fixed
+- **Description:** A need written with the same sentence as its doc and as `attribute statement` was drawn twice. The text is written once, and a statement that repeats the doc is hidden.
+- **Requirements:** REQ-ACTV-041
+- **Source:** specs/0115
+
+### BUG-080 — The new-project placeholder stayed as the description
+
+- **Status:** fixed
+- **Description:** "A new project. Say what the system is, in a sentence or two." was written into a project that had no system part and then counted as a description. New projects omit it. It does not count as a description, the Overview warns while it remains, and Describe the project replaces it.
+- **Requirements:** REQ-ACTV-042
+- **Source:** specs/0116
+
+### BUG-081 — New boxes were placed on top of boxes already there
+
+- **Status:** fixed
+- **Description:** A new stakeholder, context entity or benchmark product could be given the same position as a box already placed, and there was no way to separate them without dragging. Auto-arrange moves only the overlapping boxes. Saved positions stay until that click.
+- **Requirements:** REQ-ACTV-043
+- **Source:** specs/0117
+
 ## Checked, and not current
 
 These TODO.md notes are already addressed. They are not open bugs.

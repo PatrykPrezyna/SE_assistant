@@ -116,13 +116,9 @@ def _model_sources(package, system=None):
             "}\n"
         )
     else:
-        model = (
-            f"package {package} {{\n"
-            "    doc /*\n"
-            "    A new project. Say what the system is, in a sentence or two.\n"
-            "    */\n"
-            "}\n"
-        )
+        # No placeholder sentence. Describe the project asks what the
+        # system is, and the Overview warns while a placeholder remains.
+        model = f"package {package} {{\n}}\n"
     context = (
         f"package {package}Context {{\n"
         f"    private import {package}::*;\n"

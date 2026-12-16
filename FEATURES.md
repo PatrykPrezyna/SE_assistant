@@ -1719,7 +1719,15 @@ two sentences (at most 400 characters) as the project's description: the
 doc of the system part def, or the `overview.json` description of a
 project that names no system. It is done whenever the Overview shows a
 description, read from the model each time, so writing it in the
-Overview counts too. Chat tools `description_check` and
+Overview counts too. A new project does not start with the sentence
+"A new project. Say what the system is…". That sentence, and the older
+"The system of interest. Later activities add its structure.", are not a
+description: the activity stays open and the Overview says the
+placeholder is still there. Describe the project writes the doc of the
+system part def. When `project.json` does not name the system yet, the
+name is taken from a state file (`system: Name`), recorded in
+`project.json`, and the placeholder sentence is removed from the model
+files. Chat tools `description_check` and
 `description_apply`. It names no source activity: the mission statement
 and Business or Mission Analysis are excluded by EC1, and this activity
 only records what the team brings in.
@@ -1888,7 +1896,13 @@ at least one). Define stakeholder needs: `each-has-need` (every
 stakeholder outside the team has at least one need, and at least one
 stakeholder is not internal). The list is done before any need is
 written. A missing need leaves the needs activity open and still writes
-the model. A missing category or relation, or the tag `other`, does not.
+the model. A missing category or relation, or the tag `other`, does not
+keep either activity open. Guiding questions asks the category
+(customer, internal, regulatory, or other). A stakeholder with no
+category is not treated as internal: the needs report asks for the
+category and for a need. The need text is the doc. `statement` is
+written only when the stakeholder's own words differ from that text.
+An existing model that stored the same sentence in both is shown once.
 An unknown category or relation, a duplicate id or name, a bad
 identifier, `interacts` set to something other than `true` or `false`,
 or a file that cannot be read is an error: nothing is written.
@@ -1904,6 +1918,13 @@ already recorded is kept). The Stakeholders view leaves out the internal
 stakeholders, their needs, and the `InternalStakeholder` category; the
 Traceability view leaves them out as well (see Views), and so do the
 context and the assistant's scenario lanes unless the team asks.
+
+**Auto-arrange.** The Stakeholders, Context and Competitive benchmark
+views have an Auto-arrange button. It moves only the boxes in a column
+that overlap, downward, and leaves every other position where it is.
+A position the team saved stays until that click. A new element an
+activity places, when the view has no saved position for it, is moved
+off a box already placed.
 
 **Notes that do not block done.** They are printed when the list
 names at least one stakeholder, and are not stored in the process state.
@@ -2328,8 +2349,11 @@ A register from before spec 0069 (`chunks:`, each with `elements:`)
 is still converted: an element that is also a chunk is a part of the chunk
 that lists it (spec 0066). A register with both `subsystems` and `chunks` is refused.
 
-**Exit rules.** Decompose the system: `has-subsystems` (at least two)
-and `each-part-described` (every subsystem and component). Define the
+**Exit rules.** Decompose the system: `has-subsystems` (at least two),
+`each-part-described` (every subsystem and component), and
+`each-requirement-satisfied` (every system requirement is satisfied by
+at least one subsystem or component; a model with no system requirements
+meets this). Define the
 interfaces: `each-subsystem-connected` (every subsystem has at least one
 interface, its own or one of its components') and
 `each-context-interaction-assigned` (every entity of the context that
@@ -2349,9 +2373,11 @@ context, an interface with both ends outside the system, a part
 connected to itself, or a bad kind is an error: nothing is
 written.
 
-**Note that does not block** (Decompose the system). Requirements that
-nothing covers, and subsystems that cover none (counting their
-components).
+**Note that does not block** (Decompose the system). A subsystem that
+covers no system requirement (counting its components). A missing power
+part or communication part is the same kind of suggestion: it is never
+an exit check. A requirement nothing covers is the exit rule
+`each-requirement-satisfied`, not this note.
 
 **apply** writes:
 

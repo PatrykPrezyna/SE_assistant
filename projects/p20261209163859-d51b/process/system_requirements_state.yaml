@@ -1,9 +1,8 @@
-# Written by system_requirements.py. Re-run the tool after editing the register.
+# Written by system_requirements.py: where the activity stands. The requirements themselves are in the SysML model.
 methodology: product-development
 activity: define-system-requirements
 method: ears
 status: done
-register: process/system_requirements.yaml
 system: DayCareVacuumCleaner
 outputs:
   - system_requirements.sysml
@@ -13,31 +12,23 @@ needs:
     name: ReducedWorkload
     requirements:
       - REQ-2
+  - id: NEED-12
+    name: ToysPutAway
+    requirements:
+      - REQ-19
   - id: NEED-1
     name: QuickCleanup
     requirements:
       - REQ-1
       - REQ-3
-  - id: NEED-7a
-    name: ChildSafety
+  - id: NEED-10
+    name: QuietOperation
     requirements:
-      - REQ-4
-  - id: NEED-7b
-    name: ComplianceDocumentation
+      - REQ-17
+  - id: NEED-11
+    name: SafeAroundChildren
     requirements:
-      - REQ-5
-  - id: NEED-8a
-    name: CostEffectiveness
-    requirements:
-      - REQ-11
-  - id: NEED-8b
-    name: MaintenanceCostReduction
-    requirements:
-      - REQ-15
-  - id: NEED-9
-    name: TeacherSatisfaction
-    requirements:
-      - REQ-12
+      - REQ-18
   - id: NEED-3
     name: IntuitiveMaintenance
     requirements:
@@ -67,6 +58,26 @@ needs:
     name: RemoteMonitoring
     requirements:
       - REQ-14
+  - id: NEED-7a
+    name: ChildSafety
+    requirements:
+      - REQ-4
+  - id: NEED-7b
+    name: ComplianceDocumentation
+    requirements:
+      - REQ-5
+  - id: NEED-8a
+    name: CostEffectiveness
+    requirements:
+      - REQ-11
+  - id: NEED-8b
+    name: MaintenanceCostReduction
+    requirements:
+      - REQ-15
+  - id: NEED-9
+    name: TeacherSatisfaction
+    requirements:
+      - REQ-12
 requirements:
   - id: REQ-1
     name: AutonomousCleanup
@@ -116,9 +127,17 @@ requirements:
   - id: REQ-16
     name: ApplianceSafetyStandard
     need: NEED-13
+  - id: REQ-17
+    name: QuietOperationLevel
+    need: NEED-10
+  - id: REQ-18
+    name: ChildProximityStop
+    need: NEED-11
+  - id: REQ-19
+    name: ToyReturn
+    need: NEED-12
 hints:
   - "REQ-1: vague word 'typical'."
-  - "REQ-6: vague word 'easy'."
   - "REQ-9: vague word 'quick'."
 exit:
   - id: needs-present
