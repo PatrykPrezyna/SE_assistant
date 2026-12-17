@@ -342,6 +342,8 @@ activities:
     register: process/life_cycle_concepts.yaml
     outputs:
       life_cycle: life_cycle.sysml
+      # written when life_cycle.sysml exists (spec 0122)
+      life_cycle_view: views/life-cycle.json
       state: process/scenarios_state.yaml
       view: views/use-cases.json
   - id: define-stakeholder-needs
@@ -581,7 +583,7 @@ activities:
     outputs:
       requirements: system_requirements.sysml
       view: views/system-requirements.json
-      # the analysis, the open issues and the reviews: tracking, not the system
+      # the open issues only: the analysis and the reviews are in the model (spec 0122)
       review: process/system_requirements_review.yaml
       state: process/system_requirements_state.yaml
   - id: decompose-the-system

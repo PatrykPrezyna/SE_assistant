@@ -44,6 +44,8 @@ def entry_key(entry):
 
 
 def _label(entry):
+    if isinstance(entry, dict) and entry.get("stakeholder"):
+        return f"review of {entry['stakeholder']}"
     if isinstance(entry, dict) and entry.get("id") and entry.get("name"):
         return f"{entry['id']} {entry['name']}"
     return entry_key(entry)

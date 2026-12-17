@@ -32,6 +32,11 @@ configuration management is excluded (EC2).
 
 ## The register
 
+**Since specs 0113 and 0122** there is no register. The analysis, the resolved
+issues and the reviews are in `system_requirements.sysml`, and the System
+requirements view shows them. Only the open issues are in
+`process/system_requirements_review.yaml`.
+
 Three new parts of `process/system_requirements.yaml`:
 - `analysis`, a paragraph;
 - `issues`, each with `text`, the `requirements` it concerns (optional) and

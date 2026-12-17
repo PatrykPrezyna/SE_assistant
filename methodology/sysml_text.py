@@ -593,6 +593,9 @@ def nested(package):
 # ----------------------------------------------------------------- merging
 
 _BY_CONTENT = {"satisfy", "satisfy requirement", "dependency", "metadata", "connect"}
+# Metadata an element has once, so the element it is about identifies it. A
+# change goes into it in place, and what somebody added by hand stays.
+_ONE_PER_ELEMENT = {"StakeholderReview"}
 
 
 def key(statement):
@@ -604,6 +607,9 @@ def key(statement):
         return ("requirement", "<" + info.short + ">")
     if info.keyword == "comment" and info.name:
         return ("comment", info.name)
+    if info.what == "metadata" and len(info.about) == 1 and info.types \
+            and last(info.types[0]) in _ONE_PER_ELEMENT:
+        return ("metadata", last(info.types[0]), last(info.about[0]))
     name = info.said_name
     if not info.keyword and name:
         owner = statement.parent

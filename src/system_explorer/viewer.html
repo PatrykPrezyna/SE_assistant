@@ -733,6 +733,17 @@
   #reqTable .rt-none td, #reqTable .rt-dash { color: var(--muted); }
   #reqTable .rt-none td { font-style: italic; font-size: 13px; padding-left: 30px; }
   #reqTable .rt-empty { padding: 28px; text-align: center; color: var(--muted); }
+  /* the Review section and the Life cycle page (spec 0122) */
+  #reqTable h2 { font-size: 17px; font-weight: 650; margin: 30px 0 10px; }
+  #reqTable h3 { font-size: 14px; font-weight: 650; margin: 18px 0 8px; }
+  #reqTable .rt-wrap > h2:first-child, #reqTable h2 + h3 { margin-top: 0; }
+  #reqTable .rt-prose { background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--r-lg); box-shadow: var(--shadow-1); padding: 14px 16px;
+    margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+  #reqTable .rt-missing { color: var(--muted); font-style: italic; }
+  #reqTable .rt-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  #reqTable .rt-cols { table-layout: fixed; }
+  #reqTable .rt-cols td { line-height: 1.45; overflow-wrap: anywhere; }
   @media (max-width: 760px) {
     #reqTable { padding: 14px 10px 32px; }
     #reqTable .rt-idcell { padding-left: 14px; }
@@ -1347,7 +1358,7 @@ function isTraceView(v) {
 // "requirement" and is not a traceability view. It is drawn as a table:
 // the traceability view already shows the same elements as a diagram.
 function isRequirementsTableView(v) {
-  if (!v || v.kind === "activity" || isTraceView(v)) return false;
+  if (!v || v.kind === "activity" || v.kind === "life-cycle" || isTraceView(v)) return false;
   const text = ((v.name || "") + " " + (v.id || "")).toLowerCase();
   return text.includes("requirement");
 }
@@ -5304,8 +5315,9 @@ function sheetTitle(n) {
 
 function showSheet(id) {
   if (!model) return;
-  // the requirements table has no detail card (spec 0087)
-  if (typeof reqTableShown === "function" && reqTableShown()) { hideSheet(); return; }
+  // a page of tables has no detail card (specs 0087 and 0122)
+  if (typeof reqTableShown === "function" && (reqTableShown()
+      || (typeof lifeCycleShown === "function" && lifeCycleShown()))) { hideSheet(); return; }
   const n = model.nodes.find(x => x.id === id);
   if (!n) { hideSheet(); return; }
   document.body.classList.add("sheet");
@@ -5528,7 +5540,13 @@ function requirementTable(nodeList, edgeList, elementIds) {
 }
 
 function reqTableShown() {
-  return !!(model && mode === "bdd" && isRequirementsTableView(activeView));
+  return !!(model && mode === "bdd" && activeView
+    && isRequirementsTableView({ ...activeView, id: openViewId() }));
+}
+
+// The file of the open view. A loaded view does not carry its own id.
+function openViewId() {
+  return (typeof activeViewId !== "undefined" && activeViewId) || activeView.id || "";
 }
 
 // Folded groups show only their need row. The keys are need ids, and ""
@@ -5536,24 +5554,157 @@ function reqTableShown() {
 const reqFolded = new Set();
 const REQ_LOOSE = "";
 
+// Spec 0122: the Life cycle view shows life_cycle.sysml as a page. It is
+// known by its kind, so a diagram the team calls "Life cycle" stays one.
+function lifeCycleShown() {
+  return !!(model && mode === "bdd" && activeView && activeView.kind === "life-cycle");
+}
+
+// The stages of the method life-cycle-concepts (methodology/product-development.yaml)
+const LIFE_STAGES = [
+  ["transition", "Transition", "delivery, installation, putting into service"],
+  ["operation", "Operation", "use"],
+  ["maintenance", "Maintenance", "service, repair, cleaning"],
+  ["disposal", "Disposal", "taking out of service"],
+];
+
+function pageEl(tag, cls, text) {
+  const x = document.createElement(tag);
+  if (cls) x.className = cls;
+  if (text != null) x.textContent = text;
+  return x;
+}
+
+function pageName(name) {
+  return typeof shownName === "function" ? shownName(name) : name;
+}
+
+// A read-only table: the heads with their widths, and rows of cells. A cell
+// is a text, an element, or empty for "—".
+function pageTable(heads, rows) {
+  const table = pageEl("table", "rt-cols");
+  const head = pageEl("tr");
+  for (const [text, width] of heads) {
+    const th = pageEl("th", null, text);
+    th.style.width = width;
+    head.append(th);
+  }
+  const thead = pageEl("thead"), body = pageEl("tbody");
+  thead.append(head);
+  for (const row of rows) {
+    const tr = pageEl("tr");
+    for (const cell of row) {
+      const td = pageEl("td");
+      td.append(cell ? cell : pageEl("span", "rt-dash", "—"));
+      tr.append(td);
+    }
+    body.append(tr);
+  }
+  table.append(thead, body);
+  return table;
+}
+
+function pageChips(names) {
+  const box = pageEl("div", "rt-chips");
+  for (const [text, title] of names) {
+    const chip = pageEl("span", "rt-chip", text);
+    if (title) chip.title = title;
+    box.append(chip);
+  }
+  return box;
+}
+
+function renderLifeCycle(panel) {
+  const life = model.lifeCycle || {};
+  const missing = text => pageEl("p", "rt-prose rt-missing", text);
+  const wrap = pageEl("div", "rt-wrap rt-life");
+  wrap.append(pageEl("h2", null, "Operational concept"),
+    life.concept ? pageEl("p", "rt-prose", life.concept) : missing("Not written yet."));
+
+  const said = new Map((life.stages || []).map(row => [row.stage, row]));
+  const known = LIFE_STAGES.map(([id]) => id);
+  const stages = LIFE_STAGES.concat([...said.keys()].filter(id => !known.includes(id))
+    .map(id => [id, id || "No stage given", ""]));
+  wrap.append(pageEl("h2", null, "Life cycle stages"), pageTable(
+    [["Stage", "32%"], ["Scenarios", "68%"]],
+    stages.map(([id, label, about]) => {
+      const name = pageEl("div");
+      name.append(pageEl("div", "rt-name", label));
+      if (about) name.append(pageEl("div", "rt-sub", about));
+      const row = said.get(id), cell = pageEl("div");
+      const scenarios = (row && row.scenarios) || [];
+      if (scenarios.length) cell.append(pageChips(scenarios.map(n => [pageName(n)])));
+      if (row && row.notRelevant) {
+        cell.append(pageEl("div", "rt-name", "Not relevant"),
+          pageEl("div", "rt-text", row.notRelevant));
+      }
+      if (!cell.childNodes.length) cell.append(pageEl("span", "rt-missing", "Not considered yet."));
+      return [name, cell];
+    })));
+
+  const people = life.usability || [];
+  wrap.append(pageEl("h2", null, "People"), people.length ? pageTable(
+    [["Person", "24%"], ["Must know or be able to do", "38%"], ["Easy to get wrong", "38%"]],
+    people.map(p => [pageEl("div", "rt-name", pageName(p.performer)), p.skills, p.pitfalls]))
+    : missing("No note yet."));
+
+  const limits = life.constraints || [];
+  wrap.append(pageEl("h2", null, "Constraints on the solution"));
+  if (limits.length) {
+    wrap.append(pageTable([["Constraint", "62%"], ["Source", "38%"]],
+      limits.map(c => [c.text, c.source])));
+  } else {
+    wrap.append(life.noConstraints
+      ? pageEl("p", "rt-prose", "There are none. " + life.noConstraints)
+      : missing("Not listed yet."));
+  }
+  panel.replaceChildren(wrap);
+}
+
+// The result of the method "Reviewed and agreed requirements", under the
+// table of the System requirements view (spec 0122). Null without a review.
+function reviewSection() {
+  const review = model.requirementsReview;
+  if (!review || openViewId() !== "system-requirements") return null;
+  const box = pageEl("section", "rt-review");
+  box.append(pageEl("h2", null, "Review"));
+  if (review.analysis)
+    box.append(pageEl("h3", null, "Analysis"), pageEl("p", "rt-prose", review.analysis));
+  if (review.issues.length) {
+    const byId = new Map((model.nodes || []).map(n => [n.id, n]));
+    box.append(pageEl("h3", null, "Resolved issues"), pageTable(
+      [["Issue", "38%"], ["Resolution", "38%"], ["Requirements", "24%"]],
+      review.issues.map(issue => [issue.text, issue.resolution,
+        issue.requirements.length ? pageChips(issue.requirements.map(id => {
+          const n = byId.get(id);
+          return n ? [n.shortName || pageName(n.name), pageName(n.name)] : [pageName(id)];
+        })) : ""])));
+  }
+  if (review.reviews.length) {
+    box.append(pageEl("h3", null, "Agreement of the stakeholders"), pageTable(
+      [["Stakeholder", "24%"], ["Agreed", "14%"], ["Date", "18%"], ["Notes", "44%"]],
+      review.reviews.map(r => [pageEl("div", "rt-name", pageName(r.stakeholder)),
+        r.agreed ? "Yes" : "Not yet", r.date, r.notes])));
+  }
+  return box;
+}
+
 function renderReqTable() {
-  const nameText = n => (typeof shownName === "function" ? shownName(n.name) : n.name);
+  const nameText = n => pageName(n.name);
   const panel = document.getElementById("reqTable");
   if (!panel) return;
-  const shown = reqTableShown();
+  const life = lifeCycleShown();
+  const shown = life || reqTableShown();
   panel.hidden = !shown;
   document.body.classList.toggle("req-table", shown);
   if (!shown) { panel.replaceChildren(); return; }
-  // the table has no detail card (spec 0087)
+  panel.setAttribute("aria-label", life ? "Life cycle" : "Requirements table");
+  // a page has no detail card (spec 0087)
   if (typeof hideSheet === "function") hideSheet();
+  if (life) { renderLifeCycle(panel); return; }
   const t = requirementTable(model.nodes || [], model.edges || [],
     (activeView && activeView.elements) || []);
-  const el = (tag, cls, text) => {
-    const x = document.createElement(tag);
-    if (cls) x.className = cls;
-    if (text != null) x.textContent = text;
-    return x;
-  };
+  const el = pageEl;
   const idPill = (n, need) => n.shortName ? el("span", "rt-id" + (need ? " need" : ""), n.shortName) : null;
   const chips = list => {
     const td = el("td");
@@ -5678,6 +5829,8 @@ function renderReqTable() {
   } else {
     wrap.append(table);
   }
+  const review = reviewSection();
+  if (review) wrap.append(review);
   panel.replaceChildren(wrap);
   markReqTableRow();
 }
@@ -7220,6 +7373,7 @@ function projectInitials(name) {
 function viewKindLabel(kind) {
   if (kind === "activity") return "Activity";
   if (kind === "traceability") return "Traceability";
+  if (kind === "life-cycle") return "Table";
   return "Diagram";
 }
 

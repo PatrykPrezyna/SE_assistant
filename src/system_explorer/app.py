@@ -53,6 +53,7 @@ from .projects import (
 from .request_guard import BadRequestBody, local_refusal, read_json_body
 from . import local_git, overview, review, system_element, traceability
 from . import names as naming
+from . import team_records
 from .version import __version__
 
 # Assistant imports are done on-demand to avoid circular dependencies
@@ -315,18 +316,21 @@ def _snippet(header, n=60):
     return header if len(header) <= n else header[:n] + "…"
 
 
-# The enumerations and the metadata the Activity tools write (spec 0113). The
-# values in use are on the labels, and the metadata is the tools' own record,
-# so they do not count as left out (spec 0119). One a team writes does.
-_TOOL_RECORDS = frozenset("""
-    StakeRelation FlowDirection InterfaceKind
-    StageScenario StageNotRelevant Usability SolutionConstraint
-    DeferredStep DeferredConstraint ResolvedIssue
-""".split())
+# The enumerations and the metadata the Activity tools define (spec 0113).
+# The values in use are on the labels, and the metadata in use is on the Life
+# cycle view and under the requirements table (team_records.py, spec 0122),
+# so the definitions do not count as left out (spec 0119). One a team writes
+# does.
+_TOOL_DEFS = frozenset({
+    "StakeRelation", "FlowDirection", "InterfaceKind", "DeferredStep", "DeferredConstraint",
+    *team_records.FIELDS})
+# In use and on no view: the assistant reports them.
+_TOOL_RECORDS = frozenset({"DeferredStep", "DeferredConstraint"})
 _RE_NO_CONTENT = re.compile(
     r"^(?:(?:(?:private|public|protected)\s+)?import\b.*"
     r"|(?:doc|comment)\b.*§\d+§)$", re.S)
-_RE_TOOL_RECORD = re.compile(r"^(?:(?:enum|metadata)\s+def\s+|@\s*)(\w+)\b")
+_RE_TOOL_DEF = re.compile(r"^(?:enum|metadata)\s+def\s+(\w+)\b")
+_RE_TOOL_RECORD = re.compile(r"^@\s*(\w+)\b")
 
 
 def _leave_out(block, warn):
@@ -339,8 +343,9 @@ def _leave_out(block, warn):
     if block.get("stray"):
         return
     header = block["header"]
-    record = _RE_TOOL_RECORD.match(header)
-    if _RE_NO_CONTENT.match(header) or (record and record.group(1) in _TOOL_RECORDS):
+    defined, record = _RE_TOOL_DEF.match(header), _RE_TOOL_RECORD.match(header)
+    if (_RE_NO_CONTENT.match(header) or (defined and defined.group(1) in _TOOL_DEFS)
+            or (record and record.group(1) in _TOOL_RECORDS)):
         warn.unread.add(id(block))
         return
     warn.skip(block)
@@ -602,6 +607,7 @@ class Model:
         self.connections = []  # {owner_id, name, from, to}
         self.activities = []  # {owner, name, actions, decisions, flow, edges, lanes}
         self.docs = []
+        self.records = team_records.Records()  # results of two methods (spec 0122)
         self.about_bodies = []  # bodies of `comment Name about Target`
         self.about_comments = []  # (target name, index into about_bodies)
         self.warnings = []  # human-readable validation messages
@@ -1514,6 +1520,15 @@ def _walk(children, model, pkg_path, deferred_supers, warn):
                 int(about.group(4)),
             ))
             continue
+        named = RE_NAMED_DOC.match(flat)
+        if named and pkg_path:
+            model.records.read_doc(
+                pkg_path[-1], named.group(1).strip("'"), model.docs[int(named.group(2))])
+        unread = model.records.read_use(block)
+        if unread is not None:
+            for child in unread:
+                _leave_out(child, warn)
+            continue
         _leave_out(block, warn)
 
 
@@ -1718,7 +1733,9 @@ def parse_models(texts, names=None):
     package = " + ".join(model.packages) if model.packages else None
     return {"package": package, "nodes": model.nodes, "edges": collapsed,
             "connections": connections, "activities": model.activities,
-            "warnings": model.warnings, "skipped": model.skipped}
+            "warnings": model.warnings, "skipped": model.skipped,
+            "lifeCycle": model.records.life_cycle(),
+            "requirementsReview": model.records.requirements_review(model.resolve)}
 
 
 def parse_sysml(text):
@@ -1772,13 +1789,14 @@ def view_order(view_id, data):
 
 def view_sort_key(view_id, data):
     """Activity order first, then the list of use cases before the activity
-    views (spec 0111), then creation order (`created`, written when a view
-    is made from the explorer), then the name. A view without `created`
-    was written before the stamp existed, so it comes first."""
+    views (spec 0111) and the life cycle after them (spec 0122), then
+    creation order (`created`, written when a view is made from the
+    explorer), then the name. A view without `created` was written before
+    the stamp existed, so it comes first."""
     data = data if isinstance(data, dict) else {}
     created = data.get("created")
     return (view_order(view_id, data),
-            1 if data.get("kind") == "activity" else 0,
+            {"activity": 1, "life-cycle": 2}.get(str(data.get("kind")), 0),
             created if isinstance(created, str) else "",
             str(data.get("name") or view_id).lower())
 # Project folder ids, plus example / infusion / repository / model.
@@ -3367,7 +3385,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     # The views the activities own, and the activity views
                     # a scenario writes for a new use case. Other views are
                     # the team's own diagrams and are not part of this save.
-                    from assistant.activities import view_files
+                    from assistant.activities import view_files, view_kinds
                     owned = set(view_files())
                     views_dir = self.model_folder / "views"
                     for view_path in sorted(views_dir.glob("*.json")) if views_dir.is_dir() else []:
@@ -3378,7 +3396,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                             kind = json.loads(view_path.read_text(encoding="utf-8")).get("kind")
                         except (OSError, ValueError, AttributeError):
                             continue
-                        if kind == "activity":
+                        if str(kind) in view_kinds():
                             sysml_files.append(view_path)
                     # edit_system renamed the system (spec 0063): the
                     # project's name and every view that named it changed

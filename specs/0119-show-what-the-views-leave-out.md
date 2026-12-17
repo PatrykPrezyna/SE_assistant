@@ -44,9 +44,15 @@ drawn (BUG-063).
 | `objective` around a `verify` | the line to the requirement shows it |
 | attributes `direction`, `kind`, `incidental` of a connection | on the label of the connection |
 | `enum def StakeRelation`, `FlowDirection`, `InterfaceKind` | the value lists of the Activity tools; the values in use are shown |
-| metadata `StageScenario`, `StageNotRelevant`, `Usability`, `SolutionConstraint`, `DeferredStep`, `DeferredConstraint`, `ResolvedIssue`, as definition and as use | records of the Activity tools; the assistant and the requirements table report them |
+| metadata `StageScenario`, `StageNotRelevant`, `Usability`, `SolutionConstraint`, in use | the Life cycle view shows them (spec 0122) |
+| metadata `ResolvedIssue`, `StakeholderReview`, in use | the Review section of the System requirements view shows them (spec 0122) |
+| metadata `DeferredStep`, `DeferredConstraint`, in use | records of the Activity tools; the assistant reports them |
+| the `metadata def` of each of these | the definitions of the Activity tools; what they define is shown or reported as above |
 
-An enumeration or metadata that a team writes itself does count.
+An enumeration or metadata that a team writes itself does count. So does a
+record of the Activity tools that its page cannot show: one inside an
+element instead of in a package, or an attribute the page does not know
+(spec 0122).
 
 Item flows (`flow`, `in item`, `out item`) count: they are read and not
 drawn (spec 0031). A `ref part` with no step counts: it draws nothing.
@@ -59,4 +65,4 @@ drawn (spec 0031). A `ref part` with no step counts: it draws nothing.
 
 ## Tests
 
-`SkippedStatementTests`, `SkippedStatementDomTests`.
+`SkippedStatementTests`, `SkippedStatementDomTests`, `TeamRecordTests`.

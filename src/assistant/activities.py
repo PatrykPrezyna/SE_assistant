@@ -34,6 +34,7 @@ class Activity:
         view_id="",
         legacy_state_file=None,
         writes_activity_views=False,
+        page_kind="",
         optional=False,
     ):
         self.id = id
@@ -51,6 +52,8 @@ class Activity:
         self.view_id = view_id
         # True for the activity that writes one activity view per use case
         self.writes_activity_views = writes_activity_views
+        # The kind of a page it writes when the project has what it shows (spec 0122)
+        self.page_kind = page_kind
         # An optional addition (spec 0059): never the current activity, not
         # in the count, offered once the core activities are done
         self.optional = optional
@@ -406,6 +409,7 @@ ACTIVITIES = [
         # The list of use cases (spec 0111). The activity views are apart.
         view_id="use-cases",
         writes_activity_views=True,
+        page_kind="life-cycle",
         offer=(
             "what is the product used for, and who takes part in each use? "
             "List the uses first; then we take one and put its steps in order."
@@ -425,8 +429,8 @@ ACTIVITIES = [
             "life-cycle-concepts it also writes the life cycle concepts the "
             "team confirmed: the stages and their scenarios, a usability note "
             "per person, the constraints on the solution, and the operational "
-            "concept, into life_cycle.sysml. Each part you pass replaces that "
-            "part, so pass it whole; a part you omit "
+            "concept, into life_cycle.sysml. The Life cycle view shows them. "
+            "Each part you pass replaces that part, so pass it whole; a part you omit "
             "is kept. With no arguments it only records the state."
         ),
         apply_schema={
@@ -545,9 +549,9 @@ ACTIVITIES = [
   do; lists the constraints on the solution (or says there are none); and
   writes the operational concept last, as one paragraph. Draw a scenario
   with edit_activity before you name it in stages. Pass these with
-  scenarios_apply. Do not invent a stage reason, a skill, a constraint, or
-  a sentence of the operational concept the team did not state; offer a
-  draft and ask.
+  scenarios_apply; the Life cycle view shows them. Do not invent a stage
+  reason, a skill, a constraint, or a sentence of the operational concept the
+  team did not state; offer a draft and ask.
 - A constraint is a limit on the solution, not a need: it goes in this
   list, and the team turns it into a system requirement later. It is not a
   third set of statements.""",
@@ -862,8 +866,11 @@ ACTIVITIES = [
 - The method agreed (spec 0078) adds the analysis of the two sets, the
   issues with their resolutions, and a review per stakeholder who has a
   need, with agreed true or false. Record a review or an agreement only when
-  the team says it took place. Suggest setting a baseline on the Overview
-  once every stakeholder has agreed.
+  the team says it took place. The analysis, the resolved issues and the
+  reviews are in the model, and the System requirements view shows them
+  under its table. An open issue is work in progress and is not in the
+  model. Suggest setting a baseline on the Overview once every stakeholder
+  has agreed.
 - Do not invent a value, a criterion, a rationale, an issue, or a review.
   Propose a draft and ask.""",
     ),
@@ -1235,20 +1242,28 @@ def view_files():
     return names
 
 
+def view_kinds():
+    """The kinds of the views an activity writes besides its own one."""
+    kinds = {activity.page_kind for activity in ACTIVITIES if activity.page_kind}
+    if any(activity.writes_activity_views for activity in ACTIVITIES):
+        kinds.add("activity")
+    return kinds
+
+
 def view_rank(view_id, kind=None):
     """Position in ACTIVITIES of the activity that creates this view.
 
     A view an activity owns takes the first activity that owns it; an
-    activity view (one per use case) takes the activity that writes those.
-    Any other view is the team's own and ranks after every activity.
+    activity view (one per use case) or a page takes the activity that writes
+    those. Any other view is the team's own and ranks after every activity.
     """
     for index, activity in enumerate(ACTIVITIES):
         if activity.view_id and activity.view_id == view_id:
             return index
-    if kind == "activity":
-        for index, activity in enumerate(ACTIVITIES):
-            if activity.writes_activity_views:
-                return index
+    for index, activity in enumerate(ACTIVITIES):
+        if kind and kind == activity.page_kind or (
+                kind == "activity" and activity.writes_activity_views):
+            return index
     return len(ACTIVITIES)
 
 

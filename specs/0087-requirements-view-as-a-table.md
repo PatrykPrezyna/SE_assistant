@@ -1,7 +1,8 @@
 # Spec 0087: The requirements view is a table
 
 **Status:** Implemented
-**Date:** 2026-12-11
+**Date:** 2026-12-11. Spec 0122 added the section Review below the table of
+the System requirements view.
 
 Requirements: REQ-VIEW-053.
 

@@ -377,10 +377,16 @@ no content or is shown in another way:
 - the `subject` of a requirement, and the `objective` around a `verify`
 - the attributes `direction`, `kind` and `incidental` of a connection (they
   are its label)
-- the value lists and records of the guided activities: `StakeRelation`,
-  `FlowDirection`, `InterfaceKind`, `StageScenario`, `StageNotRelevant`,
-  `Usability`, `SolutionConstraint`, `DeferredStep`, `DeferredConstraint`,
-  `ResolvedIssue`
+- the definitions the guided activities write: the value lists
+  `StakeRelation`, `FlowDirection` and `InterfaceKind`, and the metadata
+  defs. The values in use are on the labels and on the pages
+- the deferred steps and constraints (`@DeferredStep`,
+  `@DeferredConstraint`), which the assistant reports
+- the life cycle concepts and the review of the requirements: the Life
+  cycle view and the Review section show them (spec 0122). One of these
+  records does count when the page cannot show it, because it is inside an
+  element instead of in a package, or has an attribute the page does not
+  know
 
 An element that the model has and the open view does not include is not in
 the list either; the element tree shows it.
@@ -1002,7 +1008,25 @@ not let you drop a member from a View, and the element tree is read-only
   every need, and then reads **Show requirements**. Folding is not saved;
   a requirement picked in the tree or a search unfolds its need. A click
   on a row selects and marks it. The table opens no detail card. The
-  view file keeps its members and positions.
+  view file keeps its members and positions. The System requirements view
+  stays a table when it is renamed.
+- **Review** (spec 0122, REQ-VIEW-068). Below the table of the System
+  requirements view, when the model has a review of the requirements: the
+  analysis, each resolved issue with its resolution and the requirements
+  it is about, and each stakeholder with whether they agreed, the date and
+  their notes. Without any of the three there is no section. Another
+  requirements view of the team does not have it, because the review is
+  about the whole set. Open issues are not in the model and not on the
+  page.
+- **Life cycle view** (spec 0122, REQ-VIEW-067). A view of the kind
+  `life-cycle` is a read-only page, labelled **Table** in the views panel.
+  It shows the operational concept, the four life cycle stages with their
+  scenarios or the reason a stage is not relevant, what each person must
+  know and what is easy to get wrong, and the constraints on the solution
+  with their source, or why there are none. A part that is missing says
+  so, for example "Not considered yet." A stage the method does not know
+  comes after the four. The page has no detail card. Everything on it comes
+  from the `.sysml` files. It is listed after the activity views.
 - An edge between two elements renders automatically once both are
   members. The activity that writes a View decides its members: the
   page has no **Show related** and no **Remove from view** (spec 0076).
@@ -1274,7 +1298,11 @@ is a file-format number and is separate.
   re-parsed on every request, so a file added, edited, or removed in the
   folder shows up on refresh/**Reload model** without restarting the server;
   the response includes the validation `warnings` array (see Validation)
-  and `explorerVersion`
+  and `explorerVersion`. `lifeCycle` (`concept`, `stages`, `usability`,
+  `constraints`, `noConstraints`) and `requirementsReview` (`analysis`,
+  `issues`, `reviews`) are what the Life cycle view and the Review section
+  show, read from the `.sysml` files (`team_records.py`, spec 0122); each
+  is `null` when the model has nothing of it
 - `GET /api/overview` — what the Overview page reads (spec 0048): the
   content of `overview.json`, the status counts worked out from the
   model, the model-file count and last change, each connected model's
@@ -1299,9 +1327,11 @@ is a file-format number and is separate.
   at `<folder>/layout.json`
 - `GET /api/views` — list of `{id, name, description, elementCount, kind,
   activityOwner, order}` for every View (`<folder>/views/*.json`). `kind` is
-  `"bdd"` unless the file says `"activity"`. `order` is the place of the
-  guided activity that makes the View (an activity View takes the
-  scenarios activity's place; any other View ranks after all activities).
+  `"bdd"` unless the file says another, such as `"activity"`,
+  `"traceability"` or `"life-cycle"`. `order` is the place of the
+  guided activity that makes the View (an activity View and the Life cycle
+  view take the scenarios activity's place; any other View ranks after all
+  activities).
   The list is sorted by `order`, then by the View's `created` stamp, then
   by name (spec 0030).
 - `GET /api/views/<id>` — one View's full content, plus `revision`, a
@@ -1837,10 +1867,9 @@ REQ-SSOT-007).** What the team confirms about the system is in the
 `.sysml` files and nowhere else. An activity reads its list from them and
 changes them in place (`methodology/sysml_text.py`,
 `methodology/model_record.py`). `process/` holds only what tracks the
-work: the state of each activity, and
-`process/system_requirements_review.yaml` (the analysis, the open issues
-and the stakeholders' reviews). Deleting it loses no fact about the
-system.
+work: the state of each activity, and the open issues of the requirements
+in `process/system_requirements_review.yaml`. Deleting it loses no fact
+about the system, and no analysis or agreement (spec 0122).
 
 - *Edits by hand stay.* Comments, the order, the spelling and statements
   the tool does not know are kept. An apply writes only what changed in
@@ -2239,6 +2268,14 @@ stakeholder or use case taken off the view comes back on the next apply;
 one that left the model is taken out. The chat opens this view while the
 uses are listed, and the activity once one has steps.
 
+**Life cycle view (spec 0122, REQ-ACTV-044).** `apply` writes
+`views/life-cycle.json` when the project has `life_cycle.sysml` and no view
+of the kind `life-cycle` yet. A project on the default method has no such
+file, so it gets no new view. The view is written once: a new name and
+everything else in it stay. When the team has a view file of that name
+already, the new one is `life-cycle-2.json`. When an apply changed the
+concepts, the chat opens this view. What it shows is under *Views*.
+
 **Notes that do not block.** A performer who is neither on the
 stakeholder list nor on the context is listed. The note is left out
 when the folder has neither list. Also listed (spec 0111,
@@ -2353,11 +2390,24 @@ concepts (spec 0076) is carried (`constraint`) or in
 
 After agreement the assistant suggests a baseline on the Overview.
 Together, the three methods carry out all 18 tasks the reference names
-(spec 0095). The attributes, the deferred steps and constraints and the
-resolved issues are in the model. The analysis, the open issues and the
-reviews are about the work and stay in
-`process/system_requirements_review.yaml`. `system_requirements_apply`
-keeps a part that the call omits.
+(spec 0095). `system_requirements_apply` keeps a part that the call omits.
+
+*Where it is (spec 0122, REQ-SSOT-009).* `system_requirements.sysml` has
+the attributes, the deferred steps and constraints, the resolved issues
+(`@ResolvedIssue`), the analysis (`doc RequirementsAnalysis`) and one
+review per stakeholder:
+`@StakeholderReview about Nurse { agreed = true; date = "..."; notes = "..."; }`.
+A review that changes is changed in place. Only the open issues are in
+`process/system_requirements_review.yaml`, which goes when there is none.
+The System requirements view shows the analysis, the resolved issues and
+the reviews in the section **Review** (see *Views*).
+
+*An older project.* The first `apply` moves the analysis and the reviews
+from the YAML file into the model. When the model already says something
+else, nothing is written and the differences are listed, until the team
+says with `keep` which one is right (`register` is the file). An entry no
+activity reads is named in the report, because it does not go into the
+model.
 
 **Hints.** Missing `shall`, a vague word, `and/or`, and a sentence that
 matches no EARS pattern are printed and do not change the exit code. The

@@ -29,6 +29,8 @@ FILES = {
     "benchmark.sysml": (
         "CompetitiveBenchmarking", ("benchmark-competitive-products",)),
 }
+# The open issues of the requirements. An older project has the stakeholders'
+# reviews here too, until the next apply moves them into the model (spec 0122).
 REVIEW_FILE = "process/system_requirements_review.yaml"
 GENERATED = "// Generated"
 

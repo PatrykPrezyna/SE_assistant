@@ -12,8 +12,8 @@ sessions. See `ROADMAP.md` for the backlog (`TODO.md` points there).
    requirement included, and the activities read and change it in place
    (spec 0113). How the model is shown (views, layouts, links to
    docs/pictures) and how far the work is (`process/`: the state of each
-   activity, the review of the requirements) live in sidecar files next to
-   the model.
+   activity, the open issues of the requirements) live in sidecar files
+   next to the model.
 2. **`system_explorer` shows the model and can edit it.** It simplifies
    the graphical notation — curated views, manual placement — so
    non-modelers can read the model. Interview quick-add and the activity
