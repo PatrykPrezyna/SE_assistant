@@ -707,10 +707,11 @@ switches back.
   off at 25 km/h". A short acronym stays (`Display HMI`, `USB port`)
   and a unit stays a unit (`km/h`). A name of one word, and a name that
   already has a space, is left as written. Expert mode shows the
-  identifier. The words are used on the diagram, in the requirements
-  table, on the detail card and its links, in What changed, and in the
-  one-sentence summary above that list. The
-  element tree and the edit dialog keep the identifier, and the file
+  identifier on the diagram, in the requirements table, on the detail
+  card and its links, in What changed, and in the one-sentence summary
+  above that list. The element tree and the edit dialog keep the
+  identifier. The views panel spells an activity in words in both modes,
+  so a long name wraps on spaces (spec 0124). The file
   stays UpperCamelCase (an element with a quoted name that contains a
   space is not drawn, and is listed under **not shown**; see BUG-059).
 
@@ -2054,10 +2055,11 @@ stakeholders, their needs, and the `InternalStakeholder` category; the
 Traceability view leaves them out as well (see Views), and so do the
 context and the assistant's scenario lanes unless the team asks.
 
-**Auto-arrange.** The Stakeholders, Context and Competitive benchmark
-views have an Auto-arrange button. It moves only a box that overlaps
-another, to the nearest free place, and leaves every other position where
-it is. It says that nothing overlaps only when no two boxes do (spec 0123).
+**Auto-arrange.** The Stakeholders, Context, Competitive benchmark and
+Decomposition views have an Auto-arrange button. It moves only a box that
+overlaps another, to the nearest free place, and leaves every other
+position where it is. It says that nothing overlaps only when no two
+boxes do (spec 0123, spec 0124).
 A position the team saved stays until that click. A new element an
 activity places, when the view has no saved position for it, is moved
 off a box already placed.
@@ -2873,10 +2875,11 @@ importance, statement).
 **Checking what the assistant says (spec 0029, REQ-ASSIST-021 to
 REQ-ASSIST-023).**
 
-- A reply that says something was recorded, saved, written, or updated,
-  in a turn where no tool wrote anything, is sent back to the model once
-  with "no tool wrote anything in this turn". If it claims it again, the
-  reply ends with a note from the explorer that nothing was written.
+- A reply that says something was recorded, saved, written, updated,
+  removed, reversed, or otherwise changed, in a turn where no tool wrote
+  anything, is sent back to the model once with "no tool wrote anything
+  in this turn". If it claims it again, the reply says that nothing was
+  changed. It does not quote the check (spec 0124).
 - In the same way, a reply may say that an activity is done only when the
   project records it as done, and that something was renamed only when a
   rename was made in that turn. The note names what is left (spec 0123).
@@ -2885,8 +2888,15 @@ REQ-ASSIST-023).**
 - A turn that wrote to the model is one Undo step. The reply buttons come
   back after a reload.
 - A line in a reply that copies a tool note, such as "(Updated the model:
-  Define system requirements.)", is removed. The panel folds the real
-  notes into the transcript, and the model can copy them.
+  Define system requirements.)", is removed. So is a line that quotes the
+  check ("Note from the explorer: …"). The panel folds the real notes into
+  the transcript, and the model can copy them.
+- A reply that is only that status line, after a tool wrote, is replaced
+  with one sentence from the tool report.
+- A yes-or-no question with no replies line gets the buttons Yes and
+  No, change it. Those are the buttons a reload brings back.
+- The prompt lists each requirement and need id with its name. A context
+  direction is from the system: out when the system sends something.
 - A turn has eight rounds of tool calls. When they run out, the model is
   asked for a short answer on what changed; a tool call in that answer
   is not run. With no answer, the reply lists the changes.

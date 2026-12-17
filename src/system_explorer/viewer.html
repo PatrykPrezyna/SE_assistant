@@ -5177,8 +5177,12 @@ function fillViewSel() {
 function navViewName(v) {
   const prefix = "Activity — ";
   const name = v.name || "";
-  return v.kind === "activity" && name.startsWith(prefix)
-    ? shownName(name.slice(prefix.length)) : name;
+  const raw = v.kind === "activity" && name.startsWith(prefix)
+    ? name.slice(prefix.length) : name;
+  // Navigation, in both modes. Expert mode keeps the identifier on the
+  // diagram and in the tree. Here the name is words, so it wraps on spaces
+  // (spec 0124).
+  return readableWords(raw);
 }
 
 // On a phone the panel is a drawer the header button slides in.
@@ -6427,9 +6431,12 @@ let ignoreLinkView = false;
 // the undo stack; the browser history is window.history.
 function linkQuery() {
   const q = new URLSearchParams(location.search);
+  let view = (q.get("view") || "").trim();
+  // The Overview is not a view file. ?view=overview opens it (spec 0124).
+  if (view.toLowerCase() === "overview") view = "";
   return {
     project: (q.get("project") || "").trim(),
-    view: (q.get("view") || "").trim(),
+    view,
   };
 }
 
@@ -7996,9 +8003,10 @@ function methodRows(method) {
   });
 }
 
-// Stakeholders, Context and Competitive benchmark. Other views keep the
-// positions the activity or the team gave them.
-const ARRANGE_VIEWS = { stakeholders: true, context: true, benchmark: true };
+// Stakeholders, Context, Competitive benchmark and Decomposition. Other
+// views keep the positions the activity or the team gave them.
+const ARRANGE_VIEWS = { stakeholders: true, context: true, benchmark: true,
+  decomposition: true };
 
 function syncArrangeButton() {
   const btn = document.getElementById("arrangeBtn");

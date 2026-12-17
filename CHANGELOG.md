@@ -81,6 +81,20 @@ release is in [docs/development.md](docs/development.md), *Versions*.
 
 ### Fixed
 
+- The assistant no longer says it changed the model when no tool wrote.
+  A second claim says that nothing was changed, and does not show the
+  check. Removing an activity arrow accepts the words of the step
+  ("Clean UV lamp" is `CleanUVLamp`).
+- The prompt lists each requirement and need id with its name. A context
+  direction is from the system.
+- Auto-arrange is on the Decomposition view and moves only overlapping
+  boxes.
+- `?view=overview` opens the Overview. The views panel spells an activity
+  in words in Expert mode.
+- A reply that was only "Updated the model: …" is one sentence from the
+  tool report. A yes-or-no question gets Yes and No, change it when the
+  replies line is missing.
+
 - An activity is done only when its exit checks pass. Asking to complete
   an open activity is refused, and the failing checks are named on the
   Overview and on the activity. Every system requirement must be satisfied
