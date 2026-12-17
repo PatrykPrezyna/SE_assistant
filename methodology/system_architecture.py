@@ -1187,7 +1187,9 @@ def _interface_text(interface):
 
 
 def _connection_name(item, used):
-    words = re.findall(r"[A-Za-z][A-Za-z0-9]*", item)
+    # the 's of "the carrier's battery" belongs to its word
+    words = re.findall(r"[A-Za-z][A-Za-z0-9]*",
+                       re.sub("(?<=[A-Za-z])['\u2019](?=[A-Za-z])", "", item))
     if not words:
         base = "interface"
     else:
@@ -1591,7 +1593,9 @@ def _report(activity, phase, status, chunks, interfaces, rules, notes, files, co
             lines.append(f"{indent}{chunk['name']} — {described} — {covers}")
         lines.append("")
     if interfaces:
-        lines.append(f"Interfaces: {len(interfaces)}")
+        outside = sum(bool(interface["external"]) for interface in interfaces)
+        lines.append(f"Interfaces: {len(interfaces)} "
+                     f"({len(interfaces) - outside} inside the system, {outside} to the outside)")
         for interface in interfaces:
             where = "outside" if interface["external"] else "inside"
             lines.append(

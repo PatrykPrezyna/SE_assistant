@@ -29,6 +29,8 @@ FILES = {
     "benchmark.sysml": (
         "CompetitiveBenchmarking", ("benchmark-competitive-products",)),
 }
+# The use cases and their order are in files with names the team gives.
+SCENARIOS = "define-operational-scenarios"
 # The open issues of the requirements. An older project has the stakeholders'
 # reviews here too, until the next apply moves them into the model (spec 0122).
 REVIEW_FILE = "process/system_requirements_review.yaml"
@@ -207,7 +209,12 @@ def convert(folder):
 def follow(folder, files):
     """Run, in the handbook's order, the Activities that read the changed files."""
     folder = Path(folder)
-    names = {a for name in files if name in FILES for a in FILES[name][1]}
+    names = set()
+    for name in files:
+        if name in FILES:
+            names.update(FILES[name][1])
+        elif name.endswith(".sysml"):
+            names.add(SCENARIOS)
     if not names:
         return
     for activity in activities():

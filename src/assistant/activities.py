@@ -807,7 +807,10 @@ ACTIVITIES = [
                 },
                 "deferred": {
                     "type": "array",
-                    "description": "Needs that are explicitly not system requirements yet.",
+                    "description": (
+                        "Needs the team said are not system requirements yet, each with "
+                        "the reason the team gave. Never defer a need on your own."
+                    ),
                     "items": {
                         "type": "object",
                         "properties": {
@@ -842,6 +845,9 @@ ACTIVITIES = [
   in one line that it cannot be verified yet, and why.
 - A need that is not a system requirement yet needs an explicit deferred
   reason. Do not leave it untraced, and do not invent the reason.
+- Only the team defers. When a need has no requirement, propose one or ask
+  whether it can wait and why. Pass deferred only for the needs the team
+  named, with the reason the team gave. The tool refuses any other.
 - A requirement traces to one need. When its text or its name changes,
   keep the same requirement id.
 - Apply writes a deferred reason into the model as a comment about that
@@ -1019,7 +1025,8 @@ ACTIVITIES = [
             "and update the Interconnections view. An interface is known by its "
             "from, to and item together: one you pass is added, or changed when "
             "it is there; one you leave out stays. To change the item of one, "
-            "pass the new one and the old one in remove. "
+            "pass the new one and the old one in remove. To reverse one, pass it "
+            "in reverse as it is now, and nothing in interfaces. "
             "The subsystems are kept as they are. Call this as soon as the team "
             "confirms an interface. "
             "Omit the arguments to check the model and update the view and the state."
@@ -1077,6 +1084,23 @@ ACTIVITIES = [
                         "required": ["from", "to", "item"],
                     },
                 },
+                "reverse": {
+                    "type": "array",
+                    "description": (
+                        "Interfaces whose direction the team turned round, each with "
+                        "its from, to and item as recorded now. The two ends change "
+                        "places; its kind stays."
+                    ),
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "from": {"type": "string"},
+                            "to": {"type": "string"},
+                            "item": {"type": "string"},
+                        },
+                        "required": ["from", "to", "item"],
+                    },
+                },
                 "context": {
                     "type": "string",
                     "enum": ["none"],
@@ -1104,7 +1128,9 @@ ACTIVITIES = [
 - Do not invent an interface, an item, or a kind the team did not state, and
   do not add or remove a subsystem or component here.
 - interfaces_apply changes the interfaces you pass. The others stay as they
-  are.
+  are. To turn one round, pass it in reverse. Do not add a second one.
+- The report says how many interfaces are inside the system and how many go
+  to the outside. Use those numbers when you count them for the team.
 - Use interfaces_check to see which exit rules are still open.
 - Call interfaces_apply as soon as the team confirms an interface.
 - An empty system context does not finish this activity. Define the system

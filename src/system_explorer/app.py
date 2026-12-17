@@ -988,6 +988,9 @@ def _read_behavior(name, children, model, warn, lanes=False):
     if not edges and len(flow) >= 2:
         for a, b in zip(flow, flow[1:]):
             edges.append({"from": a, "to": b, "label": ""})
+    # A step with no arrow is drawn too, or nobody could connect it
+    # (spec 0123).
+    flow.extend(a["name"] for a in actions if a["name"] not in flow)
 
     return {
         "name": name,
@@ -3036,6 +3039,10 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                     self._send_file(picture)
                 else:
                     self.send_error(404)
+            elif path == "/auth/me" and cloud is None:
+                # Nobody signs in to the local tool. The page still asks,
+                # and gets an answer, not an error (spec 0123).
+                self._send(json.dumps({"login": "", "name": ""}))
             elif path == "/api/projects":
                 self._send(json.dumps(self._projects_payload()))
             elif path == "/api/review":
@@ -3398,9 +3405,11 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                             continue
                         if str(kind) in view_kinds():
                             sysml_files.append(view_path)
-                    # edit_system renamed the system (spec 0063): the
-                    # project's name and every view that named it changed
+                    # edit_system renamed the system (spec 0063), or
+                    # rename_element an element (spec 0123): the project's
+                    # name and every view that named it changed
                     if any("Updated the system" in str(note)
+                           or "Renamed an element" in str(note)
                            for note in payload.get("notes") or []):
                         for extra in [self.model_folder / "project.json",
                                       self.model_folder / "layout.json",

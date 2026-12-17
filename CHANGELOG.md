@@ -36,6 +36,11 @@ release is in [docs/development.md](docs/development.md), *Versions*.
   register and model disagree.
 - The parser reads a named `doc`, a usage with several types, the word
   `specializes`, and connections between inherited parts.
+- The assistant can rename an element, turn an interface round, and take one
+  arrow out of an activity.
+- A note on the Traceability view names the parts that satisfy no
+  requirement.
+- Undo takes back what a chat turn wrote.
 
 ### Changed
 
@@ -108,6 +113,21 @@ release is in [docs/development.md](docs/development.md), *Versions*.
 - On Windows, a project with its own repository can be saved, baselined and
   renamed again, and a project whose first push failed leaves no checkout
   behind.
+- An edit of an activity diagram updates the progress on the Overview. It
+  stayed open after the last step was connected.
+- The assistant no longer breaks the order of a scenario when it sends an
+  edit again, adds a new element instead of a rename, or adds a second
+  interface instead of turning one round.
+- The assistant does not call an open activity done, and defers only the
+  needs the team named.
+- The chat shows each note once. The reply buttons come back after a reload.
+- A link to a view opens that view after the name screen and the project list
+  too.
+- **Auto-arrange** finds every overlap and moves only the boxes that overlap.
+- The end of an activity is no longer under a step, and a step with no arrow
+  is drawn.
+- Lane headers, long view names, connector labels and benchmark attributes
+  are easier to read.
 
 ## [0.2.0] - 2026-12-15
 

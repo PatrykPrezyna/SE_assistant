@@ -534,6 +534,97 @@ Filed from use, then fixed in spec 0015. They are not open bugs.
 - **Requirements:** REQ-ACTV-043
 - **Source:** specs/0117
 
+### BUG-083 — An edit of a scenario left the activity open
+
+- **Status:** fixed
+- **Description:** After every step was connected in the diagram, the check passed and the Overview stayed on "2 of 3 exit rules met". The assistant said that everything was done. An edit now records the status, and a reply cannot call an open activity done.
+- **Requirements:** REQ-ACT-013, REQ-ASSIST-032
+- **Source:** specs/0123
+
+### BUG-084 — The assistant broke the order of a scenario
+
+- **Status:** fixed
+- **Description:** A decision that was sent again was added a second time, with wrong arrows such as `merge2` then `start`, and each retry made it worse. In a new session Undo was disabled. The same edit now changes nothing, impossible arrows are refused, and a chat turn is one Undo step.
+- **Requirements:** REQ-ACT-014, REQ-ASSIST-037
+- **Source:** specs/0123
+
+### BUG-085 — A rename in the chat made a new element
+
+- **Status:** fixed
+- **Description:** The assistant had no rename tool. It added an empty element with the new name and said that the rename was done. The empty element was then a second box on the Traceability view.
+- **Requirements:** REQ-ASSIST-033
+- **Source:** specs/0123
+
+### BUG-086 — A reversed interface became two
+
+- **Status:** fixed
+- **Description:** The new direction was added beside the old one. A remove with the item in other words was refused, and the old one stayed.
+- **Requirements:** REQ-ASSIST-034
+- **Source:** specs/0123
+
+### BUG-087 — The linked view was lost
+
+- **Status:** fixed
+- **Description:** A link with `?view=` opened the Overview and lost the view when the name screen or the project list came first.
+- **Requirements:** REQ-VIEW-071
+- **Source:** specs/0123
+
+### BUG-088 — Auto-arrange missed overlapping boxes
+
+- **Status:** fixed
+- **Description:** It looked at one column at a time. It said that nothing overlaps while boxes did, and moved boxes that did not.
+- **Requirements:** REQ-ACTV-043
+- **Source:** specs/0123
+
+### BUG-089 — The end of an activity was under a step
+
+- **Status:** fixed
+- **Description:** The end was drawn in the row of the last step and could be covered. A step with no arrow was not drawn at all.
+- **Requirements:** REQ-ACT-015
+- **Source:** specs/0123
+
+### BUG-090 — The assistant deferred needs on its own
+
+- **Status:** fixed
+- **Description:** It deferred needs the team had not mentioned and made up the reasons.
+- **Requirements:** REQ-ASSIST-035
+- **Source:** specs/0123
+
+### BUG-091 — The Traceability view left parts out without a word
+
+- **Status:** fixed
+- **Description:** A part that satisfies no requirement is left out on purpose (spec 0062), but nothing said so. A note now names these parts.
+- **Requirements:** REQ-VIEW-070
+- **Source:** specs/0123
+
+### BUG-092 — The chat repeated notes and showed its instructions
+
+- **Status:** fixed
+- **Description:** The same note was shown once per tool call, and a reply could contain the text of the tool instructions.
+- **Requirements:** REQ-ASSIST-036
+- **Source:** specs/0123
+
+### BUG-093 — The chat was out of date after a rename or a reload
+
+- **Status:** fixed
+- **Description:** The header stayed on a finished activity after a rename, and the reply buttons were missing or old after a reload.
+- **Requirements:** REQ-ASSIST-037
+- **Source:** specs/0123
+
+### BUG-094 — Names, labels and attributes were hard to read
+
+- **Status:** fixed
+- **Description:** Lane headers were in CamelCase, a long name broke inside a word in the views panel, connector labels said the type twice and covered each other, and a benchmark box showed `lesson : String` and text outside its border.
+- **Requirements:** REQ-VIEW-069
+- **Source:** specs/0123
+
+### BUG-095 — Small errors in names, counts and requests
+
+- **Status:** fixed
+- **Description:** A connection was named `rechargesTheCarrierSBattery`, the assistant counted outside interfaces as internal, and the local tool answered `/auth/me` with 404.
+- **Requirements:** REQ-ACTV-045, REQ-HOST-026
+- **Source:** specs/0123
+
 ## Checked, and not current
 
 These TODO.md notes are already addressed. They are not open bugs.

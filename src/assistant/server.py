@@ -155,6 +155,7 @@ def chat_payload(body, settings, complete_fn=None):
     folder = settings.model_folder
     has_folder = bool(folder) and Path(folder).is_dir()
     before = current_activity(folder)[0] if has_folder else None
+    files = _snapshot(folder) if has_folder else None
     try:
         updated, notes, focus = run_turn(messages, settings, complete_fn)
     except ProviderError as exc:
@@ -173,14 +174,22 @@ def chat_payload(body, settings, complete_fn=None):
     # activity puts the step to the next one first.
     replies = []
     worked_on = ""
+    aside = False
     if updated and isinstance(updated[-1], dict):
         last = dict(updated[-1])
         replies = last.pop("replies", None) or []
         worked_on = last.pop("activity", "")
+        aside = last.pop("aside", False)
         updated = updated[:-1] + [last]
     offered = []
+    free = False
     if has_folder:
         after = current_activity(folder)[0]
+        if aside and not worked_on:
+            # A rename or a new element belongs to no activity: the line at
+            # the top of the chat goes back to the open one (spec 0123).
+            worked_on = after.name if after is not None else ""
+            free = after is None
         if after is not before:
             offered = [move_on_line(after)] if after is not None else suggestions(folder)
     for reply in replies:
@@ -192,7 +201,27 @@ def chat_payload(body, settings, complete_fn=None):
             # the turn says nothing about it (spec 0103). What the team asks
             # for comes first: a turn that moves on may still write the
             # activity it leaves.
-            "activity": activity_asked_for(messages[-1]["content"]) or worked_on}
+            "activity": activity_asked_for(messages[-1]["content"]) or worked_on,
+            "free": free,
+            # What the turn changed, so Undo can put it back (spec 0123).
+            "files": _changed_files(files)}
+
+
+def _snapshot(folder):
+    try:
+        from system_explorer.activity_files import Snapshot
+        return Snapshot(folder)
+    except (ImportError, OSError):
+        return None
+
+
+def _changed_files(snapshot):
+    """[{name, before, after}] as `restore_files` takes it back."""
+    try:
+        # The project's own name is not a file Undo restores.
+        return snapshot.changed(skip=("project.json",)) if snapshot else []
+    except OSError:
+        return []
 
 
 def _is_loopback(host):

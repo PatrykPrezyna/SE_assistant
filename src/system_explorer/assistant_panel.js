@@ -175,6 +175,8 @@
       }
       localStorage.setItem(key, JSON.stringify({
         version: 1, messages: stored, activity: talkActivity,
+        // the buttons under the last reply come back with it (spec 0123)
+        chips: turnSuggestions,
       }));
     } catch (err) {
       try {
@@ -182,6 +184,7 @@
           version: 1,
           messages: stored.slice(-20),
           activity: talkActivity,
+          chips: turnSuggestions,
         }));
       } catch (err2) { /* the browser refused the write */ }
     }
@@ -198,6 +201,9 @@
       // project's open activity, like the opening message.
       if (list.length)
         talkActivity = typeof data.activity === "string" ? data.activity : null;
+      const last = list[list.length - 1];
+      turnSuggestions = last && last.role !== "user"
+        ? stringsFrom({ suggestions: data.chips }) : [];
       return list;
     } catch (err) {
       return null;
@@ -206,6 +212,7 @@
 
   function showTranscript() {
     talkActivity = null;
+    turnSuggestions = [];
     const stored = readTranscript();
     messages = stored && stored.length ? stored : openingMessages.slice();
     renderMessages();
@@ -484,6 +491,13 @@
     let changed = false;
     let replied = false;
     let focusView = "";
+    let files = [];
+    // what is on screen now, for the one undo step of this turn
+    const before = typeof captureClient === "function"
+      && typeof activeView !== "undefined" && activeView ? captureClient() : null;
+    const recordEdit = () => {
+      if (typeof recordChatEdit === "function") recordChatEdit(before, files);
+    };
     try {
       const chatBody = {
         messages: transcriptForServer(),
@@ -523,9 +537,11 @@
         // The turn started, or wrote to, a guided activity.
         if (typeof data.activity === "string" && data.activity)
           talkActivity = data.activity;
+        else if (data.free) talkActivity = "";
+        files = Array.isArray(data.files) ? data.files : [];
         focusView = typeof data.view === "string" ? data.view : "";
         replied = true;
-        changed = !!focusView || notes.some(note => /model|sysml/i.test(note));
+        changed = !!focusView || files.length > 0 || notes.some(note => /model|sysml/i.test(note));
       }
     } catch (err) {
       messages.push({ role: "error", content: "Network error: " + (err.message || "request failed") });
@@ -542,6 +558,7 @@
     if (opts.sync && replied && typeof showSyncedConversation === "function") {
       try {
         await showSyncedConversation(focusView, opts.keepView || "");
+        recordEdit();
       } catch (err) {
         console.error("Diagram refresh failed:", err);
       }
@@ -550,6 +567,7 @@
     if (changed && typeof refreshAfterAssistantEdit === "function") {
       try {
         await refreshAfterAssistantEdit(focusView);
+        recordEdit();
       } catch (err) {
         console.error("Diagram refresh failed:", err);
       }

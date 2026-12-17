@@ -4966,6 +4966,7 @@ class LaneHeaderMenuTests(unittest.TestCase):
         setup = "\n".join([
             "let mode = 'activity';",
             "let activityOwner = 'P::Treat';",
+            "const shownName = name => name;",
             "const posted = [];",
             "const hint = { textContent: '', classList: { add() { hint.bad = true; } } };",
             "const byId = document.getElementById.bind(document);",
@@ -5536,7 +5537,7 @@ class ExploratoryFixesTests(unittest.TestCase):
 
     def test_edit_bars_and_banner_sit_right_of_the_tree(self):
         js = (viewer_js("const BANNERS", "function toggleBanner(")
-              + viewer_js("function layoutChrome()", "function setTreeOpen("))
+              + viewer_js("function placeActivityChecks()", "function setTreeOpen("))
         dom = ('<div id="legend" style="position:fixed"></div>'
                '<div id="activityBar" style="position:fixed;height:40px"></div>'
                '<div id="contextBar" style="display:none"></div>'
@@ -5969,6 +5970,7 @@ class ViewsPanelTests(unittest.TestCase):
             "function switchToView(id) { opened.push(id); }",
             "function viewKindLabel(kind) {"
             " return kind === 'activity' ? 'Activity' : 'Diagram'; }",
+            viewer_js("function breakableName(", "function readableWords("),
             viewer_js("function fillViewSel() {", "async function switchToView("),
             "function marks() {",
             "  return [...document.querySelectorAll('#navViews button')].map(",
@@ -13016,16 +13018,22 @@ class AssistantTests(unittest.TestCase):
         self.assertNotIn("sk-test-secret", content)
 
     def test_a_done_claim_is_tied_to_the_tool_report(self):
-        from assistant.agent import NOT_DONE_NOTE, _tie_claims
+        from assistant.agent import _open_claimed_done, _tie_claims
         tied = _tie_claims("NEED-14 is now in the model.", ["Nothing was changed."])
         self.assertIn("does not name NEED-14", tied)
         self.assertIn("was not written in this turn", tied)
         kept = _tie_claims("NEED-14 is now in the model.", ["Added NEED-14."])
         self.assertNotIn("was not written", kept)
-        open_claim = _tie_claims("Every activity is done.", ["Status: open"])
-        self.assertIn(NOT_DONE_NOTE, open_claim)
-        done_claim = _tie_claims("The activity is done.", ["Status: done"])
-        self.assertNotIn("did not mark", done_claim)
+        with tempfile.TemporaryDirectory() as tmp:
+            for said, outputs, wrong in (
+                    ("Every activity is done.", ["Status: open"], True),
+                    ("Every activity is done.", ["Status: done"], True),
+                    ("The activity is done.", ["Status: done"], False),
+                    ("The activity is not done.", [], False),
+                    ("When the needs are there, the activity is done.", [], False),
+                    ("Is the activity done?", [], False)):
+                found = _open_claimed_done(said, outputs, tmp)
+                self.assertEqual(found is not None, wrong, said)
 
     def test_session_and_chat_hide_the_key(self):
         from assistant.agent import GREETING
@@ -15371,7 +15379,7 @@ class ReadableNameTests(unittest.TestCase):
     def test_interacts_reads_yes_or_no_and_expert_keeps_the_sysml(self):
         # spec 0110
         names = viewer_js("function shownName(name)", "function sheetTitle(n)")
-        nodes = viewer_js("function buildNodeContent(d)", "function fontFor(item)")
+        nodes = viewer_js("function wrapText(", "function fontFor(item)")
         got = run_js(
             "function displayOpts() { return { attrs: true }; }\n"
             "let expertMode = false;\n" + names + nodes,
@@ -20634,7 +20642,8 @@ class LiveRunFindingTests(unittest.TestCase):
         closing = self.requests[-1][-1]
         self.assertIn("No more tool calls are possible", closing["content"])
         # The tool the closing answer asked for was not run.
-        self.assertEqual(len(notes), agent.MAX_TOOL_ROUNDS)
+        self.assertEqual(notes, [
+            f"Checked: Define operational scenarios ({agent.MAX_TOOL_ROUNDS} times)."])
 
     def test_out_of_rounds_without_a_summary_lists_the_changes(self):
         from assistant import agent
@@ -24647,6 +24656,562 @@ class RequirementsReviewTests(_BothMethods):
         dom = self._dom(self.folder)
         self.assertIn('class="rt-req"', dom)
         self.assertIn('class="rt-review"', dom)
+
+
+class StepOrderTests(unittest.TestCase):
+    """Spec 0123: an edit of a use case keeps the order of its steps valid."""
+
+    MODEL = """package Clinic {
+    part def Nurse;
+    part def Surgeon;
+    part def Pump;
+    use case def Treat {
+        subject pump : Pump;
+        actor nurse : Nurse { perform Prepare; perform Assess; }
+        actor surgeon : Surgeon { perform Operate; }
+        action Prepare;
+        action Assess;
+        action Operate;
+        first start then Prepare;
+        first Prepare then Assess;
+        first Assess then Operate;
+        first Operate then done;
+    }
+}
+"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        (self.folder / "clinic.sysml").write_text(self.MODEL, encoding="utf-8")
+
+    def edit(self, op, **command):
+        from system_explorer.activity_edit import apply_edit
+        return apply_edit(self.folder, {"op": op, "owner": "Treat", **command})
+
+    def refused(self, op, **command):
+        from system_explorer.activity_edit import ActivityEditError
+        before = (self.folder / "clinic.sysml").read_bytes()
+        with self.assertRaises(ActivityEditError) as caught:
+            self.edit(op, **command)
+        self.assertEqual((self.folder / "clinic.sysml").read_bytes(), before)
+        return str(caught.exception)
+
+    def decide(self, after, guard, yes, no, **more):
+        return self.edit("add-decision", after=after, guard=guard, yes=yes, no=no,
+                         lane="Nurse", **more)
+
+    def nodes(self):
+        model = parse_models([(self.folder / "clinic.sysml").read_text(encoding="utf-8")])
+        return model["activities"][0]
+
+    def test_the_same_decision_twice_is_one_decision(self):
+        first = self.decide("Assess", "stable", "Monitor", "Stabilise")
+        again = self.decide("Assess", "stable", "Monitor", "Stabilise")
+        self.assertEqual(again["message"], "No change.")
+        self.assertEqual(again["files"], [])
+        self.assertEqual(sorted(first["order"].split("; ")), sorted(again["order"].split("; ")))
+        self.decide("Assess", "wellRested", "Monitor", "Stabilise")  # the condition changed
+        act = self.nodes()
+        self.assertEqual((len(act["decisions"]), len(act["merges"])), (1, 1))
+        self.assertIn("wellRested", [e.get("label") for e in act["edges"]])
+        said = self.refused("add-decision", after="Assess", guard="stable", yes="Monitor",
+                            no="Discharge", lane="Nurse")
+        self.assertIn("already a decision", said)
+
+    def test_an_outcome_that_follows_the_step_keeps_its_place(self):
+        result = self.decide("Assess", "stable", "Operate", "Stabilise")
+        self.assertIn("Operate -> merge1", result["order"])
+        self.assertIn("merge1 -> done", result["order"])
+        self.assertEqual(result["loose"], [])
+
+    def test_a_path_back_goes_through_a_merge(self):
+        result = self.decide("Operate", "healed", "done", "Assess")
+        for link in ("Prepare -> merge1", "merge1 -> Assess",
+                     "decide1 -> done (if healed)", "decide1 -> merge1 (otherwise)"):
+            self.assertIn(link, result["order"])
+        self.assertEqual(
+            self.decide("Operate", "healed", "done", "Assess")["message"], "No change.")
+
+    def test_impossible_links_are_refused(self):
+        self.assertIn("before the start",
+                      self.refused("connect", source="Operate", target="start"))
+        self.assertIn("follows the end",
+                      self.refused("connect", source="done", target="Assess"))
+        self.assertIn("follow itself",
+                      self.refused("connect", source="Assess", target="Assess"))
+        self.assertIn("back to the start",
+                      self.refused("add-decision", after="Assess", guard="ok", yes="start",
+                                   no="Wait", lane="Nurse"))
+        self.decide("Assess", "stable", "Monitor", "Stabilise")
+        self.assertIn("needs its condition",
+                      self.refused("connect", source="decide1", target="done"))
+
+    def test_a_step_is_not_added_twice(self):
+        self.assertEqual(
+            self.edit("add-action", name="Assess", lane="Nurse", after="Prepare",
+                      splice=True)["message"], "No change.")
+        self.assertIn("already on the diagram", self.refused(
+            "add-action", name="Assess", lane="Nurse", after="Operate", splice=True))
+        self.assertIn("Surgeon does it", self.refused(
+            "add-action", name="Operate", lane="Nurse", after="Assess", splice=True))
+
+    def test_the_same_fork_twice_is_one_fork(self):
+        branches = [{"name": "Scan", "lane": "Nurse"}, {"name": "Plan", "lane": "Surgeon"}]
+        self.edit("add-fork", after="Assess", branches=branches)
+        self.assertEqual(self.edit("add-fork", after="Assess", branches=branches)["message"],
+                         "No change.")
+        self.assertEqual(len(self.nodes()["forks"]), 1)
+
+    def test_deleting_the_outcomes_takes_the_decision_out(self):
+        before = self.nodes()["edges"]
+        self.decide("Assess", "stable", "Monitor", "Stabilise")
+        one = self.edit("delete", name="Monitor")
+        self.assertIn("decide1 -> merge1 (if stable)", one["order"])
+        self.edit("delete", name="Stabilise")
+        act = self.nodes()
+        self.assertEqual((act["decisions"], act["merges"]), ([], []))
+        self.assertCountEqual([(e["from"], e["to"]) for e in act["edges"]],
+                              [(e["from"], e["to"]) for e in before])
+        self.assertIn("stay", self.refused("delete", name="start"))
+
+    def test_disconnect_names_the_loose_steps(self):
+        result = self.edit("disconnect", source="Assess", target="Operate")
+        self.assertEqual(sorted(result["loose"]), ["Assess", "Operate"])
+        self.assertIn("no arrow", self.refused("disconnect", source="Assess", target="Operate"))
+
+
+class ChatKeepsToTheRecordTests(unittest.TestCase):
+    """Spec 0123: what the chat says and does follows the project's record."""
+
+    settings = AssistantTests.settings
+    EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "home-battery-storage-system"
+    OWNER = "DailySolarSelfConsumption"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name) / "project"
+        shutil.copytree(self.EXAMPLE, self.folder)
+
+    def turn(self, user, *steps, history=()):
+        """One chat turn. A step is a reply, or a list of (tool, arguments)."""
+        from assistant.server import chat_payload
+        left = list(steps)
+        self.told = []
+
+        def model(messages, _tools):
+            self.told.append(messages[-1]["content"])
+            step = left.pop(0)
+            if isinstance(step, str):
+                return {"content": step, "tool_calls": []}
+            return {"content": "", "tool_calls": [
+                {"id": f"c{i}", "name": name, "arguments": arguments}
+                for i, (name, arguments) in enumerate(step)]}
+
+        payload = chat_payload(
+            {"messages": [*history, {"role": "user", "content": user}]},
+            self.settings(self.folder), model)
+        self.assertEqual(payload["error"], "")
+        self.assertEqual(left, [])
+        payload["reply"] = payload["messages"][-1]["content"]
+        return payload
+
+    def step(self, **arguments):
+        return "edit_activity", {"owner": self.OWNER, **arguments}
+
+    def test_an_edit_of_the_diagram_records_the_status(self):
+        with ServerFixture(views={}) as srv:
+            shutil.copytree(self.folder, srv.folder, dirs_exist_ok=True)
+            (srv.folder / "model.sysml").unlink()
+            state = srv.folder / "process" / "scenarios_state.yaml"
+            link = {"owner": self.OWNER, "source": "ImportFromGrid",
+                    "target": "ReviewSavingsInApp"}
+            result = json.loads(srv.post("/api/activity", {"op": "disconnect", **link}))
+            self.assertIn("status: open", state.read_text(encoding="utf-8"))
+            self.assertIn("process/scenarios_state.yaml",
+                          [row["name"] for row in result["snapshots"]])
+            srv.post("/api/activity", {"op": "connect", **link})
+            self.assertIn("status: done", state.read_text(encoding="utf-8"))
+            # Undo of the first edit puts the model and the status back
+            srv.post("/api/model/edit", {"action": "restore_files", "files": [
+                {"name": row["name"], "text": row["after"]} for row in result["snapshots"]]})
+            self.assertIn("status: open", state.read_text(encoding="utf-8"))
+
+    def test_an_open_activity_is_not_called_done(self):
+        cut = self.step(op="disconnect", source="ImportFromGrid", target="ReviewSavingsInApp")
+        reply = self.turn("cut it", [cut], "All eight core activities are now complete.",
+                          "Two steps are not connected yet.")
+        self.assertIn("records Define operational scenarios as open", self.told[-1])
+        self.assertIn("'ImportFromGrid' is not connected", self.told[-1])
+        self.assertEqual(reply["reply"], "Two steps are not connected yet.")
+        # a model that repeats the claim: the team reads what is open
+        reply = self.turn("so?", [("scenarios_check", {})], "All exit checks pass.",
+                          "All exit checks pass.")
+        self.assertIn("Define operational scenarios is still open", reply["reply"])
+        self.assertNotIn("do not say", reply["reply"])
+        # one that is done may be called done
+        reply = self.turn("stakeholders?", "Identify stakeholders is complete.")
+        self.assertEqual(reply["reply"], "Identify stakeholders is complete.")
+
+    def test_the_last_activity_does_not_close_an_open_one(self):
+        from assistant.activities import BY_ID
+        from assistant.agent import _handoff_for
+        self.turn("cut it", [self.step(op="disconnect", source="ImportFromGrid",
+                                       target="ReviewSavingsInApp")], "Cut.")
+        _marker, sentence, nxt = _handoff_for(
+            BY_ID["define-the-interfaces"], None, self.folder)
+        self.assertIsNone(nxt)
+        self.assertIn("is still open", sentence)
+        self.assertNotIn("are done", sentence)
+
+    def test_a_passing_check_says_that_it_is_not_recorded(self):
+        path = self.folder / "process" / "scenarios_state.yaml"
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "status: done", "status: open", 1), encoding="utf-8")
+        from assistant.tools import run_tool
+        report = run_tool("scenarios_check", {}, self.settings(self.folder))
+        self.assertIn("Status: done", report)
+        self.assertIn("still records this activity as open", report)
+
+    def test_rename_keeps_every_reference(self):
+        reply = self.turn("Rename Homeowner to HouseOwner",
+                          [("rename_element", {"name": "Homeowner", "newName": "HouseOwner"})],
+                          "Renamed Homeowner to HouseOwner.")
+        self.assertEqual(reply["reply"], "Renamed Homeowner to HouseOwner.")
+        text = "".join(p.read_text(encoding="utf-8") for p in self.folder.glob("*.sysml"))
+        self.assertEqual(text.count("part def HouseOwner"), 1)
+        self.assertIsNone(re.search(r"\bHomeowner\b", re.sub(r"/\*.*?\*/", "", text, flags=re.S)))
+        self.assertIn("views/stakeholders.json", [row["name"] for row in reply["files"]])
+
+    def test_adding_the_new_name_is_not_a_rename(self):
+        reply = self.turn("Rename Installer to FieldInstaller",
+                          [("add_model_element",
+                            {"element_type": "stakeholder", "name": "FieldInstaller"})],
+                          "Done. I renamed Installer to FieldInstaller.", "I renamed it.")
+        self.assertIn("no tool renamed anything", self.told[-1])
+        self.assertIn("nothing was renamed in this turn", reply["reply"])
+
+    def interfaces(self):
+        from assistant.tools import architecture_module
+        return [(i["from"], i["to"], i["item"])
+                for i in architecture_module().load(self.folder)["interfaces"]]
+
+    def test_an_interface_is_reversed_in_place(self):
+        from assistant.tools import run_tool
+        settings = self.settings(self.folder)
+        ends = ("EnergyManagementController", "CommunicationGateway")
+        item = "telemetry and commands"
+        before = self.interfaces()
+        refused = run_tool("interfaces_apply", {"interfaces": [
+            {"from": ends[1], "to": ends[0], "item": item}]}, settings)
+        self.assertIn("the other way round", refused)
+        self.assertEqual(self.interfaces(), before)
+        run_tool("interfaces_apply", {"reverse": [
+            {"from": ends[0], "to": ends[1], "item": item}]}, settings)
+        after = [(*ends[::-1], item) if row == (*ends, item) else row for row in before]
+        self.assertCountEqual(self.interfaces(), after)
+
+    def test_a_duplicate_is_removed_without_its_exact_words(self):
+        from assistant.tools import run_tool
+        settings = self.settings(self.folder)
+        ends = {"from": "EnergyManagementController", "to": "CommunicationGateway"}
+        count = len(self.interfaces())
+        run_tool("interfaces_apply", {"remove": [{**ends, "item": "Telemetry"}]}, settings)
+        self.assertEqual(len(self.interfaces()), count - 1)
+        again = run_tool("interfaces_apply", {"remove": [{**ends, "item": "x"}]}, settings)
+        self.assertIn("There is no interface", again)
+
+    def test_the_report_counts_inside_and_outside(self):
+        from assistant.tools import run_tool
+        report = run_tool("interfaces_check", {}, self.settings(self.folder))
+        self.assertRegex(report, r"Interfaces: \d+ \(\d+ inside the system, \d+ to the outside\)")
+
+    def test_only_the_team_defers_a_need(self):
+        wait = [("system_requirements_apply", {"deferred": [
+            {"need": "NEED-4", "reason": "Not in the first version."}]})]
+        path = self.folder / "system_requirements.sysml"
+        before = path.read_bytes()
+        self.turn("Write the requirements for all needs.", wait, "Can NEED-4 wait?")
+        self.assertIn("did not say that this can wait: NEED-4", self.told[-1])
+        self.assertEqual(path.read_bytes(), before)
+        asked = [{"role": "user", "content": "Go on."},
+                 {"role": "assistant", "content": "Shall I defer NEED-4 to a later version?"}]
+        self.turn("No, write one.", wait, "Which property?", history=asked)
+        self.assertIn("did not say", self.told[-1])
+        self.turn("Yes", wait, "It waits.", history=asked)
+        self.assertNotIn("did not say", self.told[-1])
+
+    def test_each_note_is_said_once(self):
+        payload = self.turn(
+            "Add two steps",
+            [self.step(op="add-action", name="Extra")],
+            [self.step(op="add-action", name="First", lane="Homeowner", after="start"),
+             self.step(op="add-action", name="Second", lane="Homeowner", after="First"),
+             self.step(op="add-action", name="Second", lane="Homeowner", after="First")],
+            "Both steps are there.")
+        self.assertEqual(payload["notes"],
+                         ["Updated the activity in the SysML model (2 times)."])
+
+    def test_instructions_do_not_reach_the_team(self):
+        from assistant.agent import _strip_forged_notes, _strip_instructions
+        said = ("Two requirements have no part. (The explorer did not mark an activity done. "
+                "Name the exit checks that are still open, and do not say the activity is done.) "
+                "Do not tell the team the activity is done.")
+        self.assertEqual(_strip_instructions(said), "Two requirements have no part.")
+        self.assertEqual(_strip_instructions("The battery is done."), "The battery is done.")
+        self.assertEqual(_strip_forged_notes(
+            "Done.\n(Updated the activity in the SysML model (3 times).)"), "Done.")
+
+    def test_a_turn_returns_what_undo_needs(self):
+        path = self.folder / "Project.sysml"
+        before = path.read_text(encoding="utf-8")
+        payload = self.turn("cut", [self.step(
+            op="disconnect", source="ImportFromGrid", target="ReviewSavingsInApp")], "Cut.")
+        self.assertIn("Project.sysml", [row["name"] for row in payload["files"]])
+        from system_explorer.model_edit import restore_files
+        self.assertTrue(restore_files(self.folder, [
+            {"name": row["name"], "text": row["before"]} for row in payload["files"]])["ok"])
+        self.assertEqual(path.read_text(encoding="utf-8"), before)
+
+    def test_a_rename_leaves_the_finished_activity(self):
+        payload = self.turn("Rename Installer to FieldInstaller", [
+            ("rename_element", {"name": "Installer", "newName": "FieldInstaller"})], "Renamed.")
+        from assistant.agent import current_activity
+        now = current_activity(self.folder)[0]
+        self.assertEqual(payload["activity"], now.name if now else "")
+        self.assertEqual(payload["free"], now is None)
+
+    def test_a_connection_name_has_no_piece_of_an_apostrophe(self):
+        from assistant.tools import architecture_module
+        self.assertEqual(
+            architecture_module()._connection_name("recharges the carrier's battery", set()),
+            "rechargesTheCarriersBattery")
+
+
+class LocalSignInTests(unittest.TestCase):
+    def test_the_local_tool_answers_who_is_signed_in(self):
+        with ServerFixture() as srv:
+            self.assertEqual(json.loads(srv.get("/auth/me")), {"login": "", "name": ""})
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ReportedViewerBugsDomTests(unittest.TestCase):
+    """Spec 0123: placement, names, labels and links in the page."""
+
+    def arrange(self, boxes):
+        return run_js("""
+const nodes = {}, moved = {}, said = [];
+for (const [id, x, y, w, h] of %s)
+  nodes[id] = { data: { id }, x, y, w, h, el: { setAttribute() {} } };
+let activeView = {}, activeViewId = "context";
+const ARRANGE_VIEWS = { context: true };
+const visibleIds = () => new Set(Object.keys(nodes));
+const posMap = () => moved;
+const flash = text => said.push(text);
+function updateAllEdges() {}
+function save() { said.push("saved"); }
+%s
+autoArrange();
+""" % (json.dumps(boxes), viewer_js("function boxesOverlap(", "// The trace shows a part once")),
+            "{ moved, said, boxes: Object.values(nodes).map(n => [n.x, n.y, n.w, n.h]) }")
+
+    def test_auto_arrange_moves_only_what_overlaps(self):
+        # b lies on a and starts in another column; c and d are close, and apart
+        result = self.arrange([["a", 0, 0, 200, 80], ["b", 170, 20, 200, 80],
+                               ["c", 600, 0, 200, 80], ["d", 600, 84, 200, 80]])
+        self.assertEqual(list(result["moved"]), ["b"])
+        boxes = result["boxes"]
+        for i, (x, y, w, h) in enumerate(boxes):
+            for x2, y2, w2, h2 in boxes[:i]:
+                self.assertFalse(x < x2 + w2 and x2 < x + w and y < y2 + h2 and y2 < y + h)
+        self.assertEqual(result["said"], ["saved"])
+        result = self.arrange([["c", 0, 0, 200, 80], ["d", 0, 84, 200, 80]])
+        self.assertEqual((result["moved"], result["said"]), ({}, ["Nothing overlaps."]))
+
+    def test_the_end_is_under_no_step(self):
+        # W is not connected, and the end is reached before the other steps
+        text = """package Clinic {
+    part def Nurse; part def Surgeon; part def Pump; part def Helper;
+    use case def Treat {
+        subject pump : Pump;
+        actor nurse : Nurse { perform A; }
+        actor surgeon : Surgeon { perform B; perform W; perform X; perform Y; }
+        actor helper : Helper { perform C; }
+        action A; action B; action C; action W; action X; action Y;
+        first start then A;
+        first A then done;
+        first X then Y;
+        first Y then B;
+    }
+}
+"""
+        view = {"name": "Activity — Treat", "kind": "activity",
+                "activityOwner": "Clinic::Treat", "elements": [], "nodes": {},
+                "hiddenEdges": [], "view": None, "options": {}}
+        with ServerFixture(text, views={"activity-treat": view}) as srv:
+            dom = dump_dom(srv.url + "/?view=activity-treat")
+        spots = {}
+        for tag in re.findall(r'<g class="node[^>]*>', dom):
+            name = re.search(r'data-id="[^"]*::act::([^"]+)"', tag)
+            place = re.search(r'translate\(([-\d.]+),([-\d.]+)\)', tag)
+            if name and place:
+                spots[name.group(1)] = float(place.group(2))
+        self.assertEqual(len(spots), 8)
+        steps = [y for name, y in spots.items() if name not in ("start", "done")]
+        self.assertGreater(spots["done"], max(steps))
+        self.assertLess(spots["start"], min(steps))
+
+    def test_names_labels_and_attributes(self):
+        names = viewer_js("function shownName(", "function sheetTitle(")
+        lines = viewer_js("const ATTR_CHARS", "const LINE_H")
+        label = viewer_js("function connectorLabel(", "function updateAllEdges(")
+        result = run_js("let expertMode = false;\n" + names + lines + label, """(() => {
+  const standard = {
+    same: typedStepName("Detect grid return", "DetectGridReturn"),
+    words: typedStepName("Detect the grid return", "DetectGridReturn"),
+    spaced: typedStepName("Assess the patient", "Assess patient"),
+    attrs: ["lesson : String", 'lesson = "Start small"', "mass : Real = 3",
+            "interacts : Boolean = true"].map(shownAttribute),
+    labels: ["electrical energy (energy)", "heat (energy)", "energy (energy, incidental)",
+             "vibration (mechanical)", "plain"].map(connectorLabel),
+  };
+  expertMode = true;
+  const el = document.createElement("span");
+  el.append(...breakableName("GridOutageBackup"));
+  return { ...standard, raw: shownAttribute("lesson : String"), broken: el.innerHTML };
+})()""")
+        self.assertEqual(result["same"], "DetectGridReturn")
+        self.assertEqual(result["words"], "DetectTheGridReturn")
+        self.assertEqual(result["spaced"], "Assess the patient")
+        self.assertEqual(result["attrs"],
+                         ["", "lesson: Start small", "mass : Real = 3", "interacts: yes"])
+        self.assertEqual(result["labels"], [
+            "electrical energy", "heat (energy)", "energy (incidental)",
+            "vibration (mechanical)", "plain"])
+        self.assertEqual(result["raw"], "lesson : String")
+        self.assertEqual(result["broken"], "Grid<wbr>Outage<wbr>Backup")
+
+    def test_the_trace_names_the_parts_it_leaves_out(self):
+        text = """package Architecture {
+    part def Carrier;
+    part def Cooling { satisfy 'REQ-1'; }
+    part def PowerSubsystem;
+    part def CarrierArchitecture :> Carrier {
+        part cooling : Cooling;
+        part powerSubsystem : PowerSubsystem;
+    }
+    requirement def <'REQ-1'> KeepCold { doc /* The carrier shall keep cold. */ }
+}
+"""
+        with ServerFixture(text, views={}) as srv:
+            view = json.loads(srv.post("/api/views",
+                                       {"name": "Traceability", "kind": "traceability"}))
+            dom = dump_dom(srv.url + "/?view=" + view["id"])
+        box = re.search(r'<div id="activityChecks".*?</div>', dom, re.S).group(0)
+        self.assertEqual(re.findall(r"<li[^>]*>(.*?)</li>", box), ["Power subsystem"])
+
+    def test_the_name_screen_keeps_the_linked_view(self):
+        got = run_js("\n".join([
+            "let currentProjectId = null, overviewOpen = false, activeViewId = null;",
+            "let ignoreLinkView = false, shown = '';",
+            "async function loadProjectChrome() {",
+            "  currentProjectId = 'p-bike';",
+            "  return { current: { id: 'p-bike', name: 'Bike' } };",
+            "}",
+            "for (const name of ['showLinkNotice', 'hideLinkNotice', 'setOverviewOpen',",
+            "    'hideProjectPicker', 'loadOfficialCheck'])",
+            "  window[name] = () => {};",
+            "const needsName = () => true;",
+            "const showNameScreen = project => { shown = project.name; };",
+            viewer_js("function linkQuery()", "function showLinkNotice"),
+            viewer_js("function noteOpenProject()", 'document.getElementById("overviewBtn")'),
+            "history.replaceState(null, '', location.pathname + '?view=context');",
+            "init().then(() => {",
+            "  document.getElementById('out').textContent =",
+            "    JSON.stringify({ shown, at: location.search });",
+            "});",
+        ]), "null")
+        self.assertEqual(got["shown"], "Bike")
+        self.assertIn("view=context", got["at"])
+        self.assertIn("project=p-bike", got["at"])
+
+    def test_a_project_from_the_picker_opens_the_linked_view(self):
+        setup = "\n".join([
+            "let currentProjectId = %s, left = '';",
+            "async function saveBeforeLeave() { return true; }",
+            "const closeMenus = () => {}, hideLinkNotice = () => {};",
+            "const postOpen = async id => ({ id });",
+            "async function leaveProject() { left = location.search; }",
+            viewer_js("function linkQuery()", "function showLinkNotice").replace("%", "%%"),
+            viewer_js("async function openProject(", "async function createProject(")
+            .replace("%", "%%"),
+            "history.replaceState(null, '', location.pathname + '?view=context');",
+            "openProject('p-bike').then(() => {",
+            "  document.getElementById('out').textContent = JSON.stringify(left);",
+            "});",
+        ])
+        self.assertIn("view=context", run_js(setup % "null", "null"))
+        # from an open project, its view is not a view of the next one
+        self.assertNotIn("view", run_js(setup % "'p-other'", "null"))
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ChatReloadDomTests(unittest.TestCase):
+    """Spec 0123: the reply buttons come back, and a turn is one undo step."""
+
+    def test_reply_buttons_come_back_and_the_turn_can_be_undone(self):
+        script = (SRC / "system_explorer" / "assistant_panel.js").read_text(encoding="utf-8")
+        stored = json.dumps({"version": 1, "chips": ["Yes", "No, change it"], "messages": [
+            {"role": "user", "content": "Cut it"},
+            {"role": "assistant", "content": "Shall I?"}]})
+        setup = """
+for (const [tag, id] of [["button", "assistantToggle"], ["div", "assistantPanel"],
+    ["div", "assistantMessages"], ["textarea", "assistantInputText"],
+    ["button", "assistantSync"], ["button", "assistantSend"], ["button", "assistantClose"],
+    ["button", "assistantNewChat"]]) {
+  const n = document.createElement(tag);
+  n.id = id;
+  document.body.appendChild(n);
+}
+localStorage.setItem("sx-chat::pump", JSON.stringify(%s));
+window.activeView = {};
+window.captureClient = () => "before";
+window.__undo = [];
+window.recordChatEdit = (before, files) => window.__undo.push([before, files]);
+window.refreshAfterAssistantEdit = async () => {};
+window.fetch = async (url, opts) => ({
+  ok: true, status: 200,
+  json: async () => ({ messages: [{ role: "assistant", content: "Hello" }],
+                       configured: true, user: "", suggestions: ["Opening"] }),
+  text: async () => JSON.stringify({
+    messages: JSON.parse(opts.body).messages.concat([{ role: "assistant", content: "Cut." }]),
+    notes: [], view: "", error: "", suggestions: ["Next one"],
+    files: [{ name: "a.sysml", before: "1", after: "2" }] }),
+});
+%s
+(async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const chips = () => [...document.querySelectorAll(".assistant-suggestion")]
+    .map(b => b.textContent);
+  await wait(20);
+  assistantSetProject("pump");
+  await wait(20);
+  const after = chips();
+  document.querySelector(".assistant-suggestion").click();
+  await wait(60);
+  const kept = JSON.parse(localStorage.getItem("sx-chat::pump")).chips;
+  localStorage.removeItem("sx-chat::pump");
+  document.getElementById("out").textContent =
+    JSON.stringify({ after, kept, undo: window.__undo });
+})();
+""" % (stored, script)
+        result = run_js(setup, "null")
+        self.assertEqual(result["after"], ["Yes", "No, change it"])
+        self.assertEqual(result["kept"], ["Next one"])
+        self.assertEqual(result["undo"], [
+            ["before", [{"name": "a.sysml", "before": "1", "after": "2"}]]])
 
 
 if __name__ == "__main__":

@@ -752,7 +752,8 @@ same product are.
 
 - **Opening and leaving.** The page shows when the address names no
   view. A link with `?view=` opens that view, so a shared link, a reload
-  and **Revert** keep their place. **Overview** at the top of the
+  and **Revert** keep their place. The name screen, the password screen and
+  the project list keep that view (spec 0123). **Overview** at the top of the
   panel on the left (`#overviewBtn`, `aria-pressed`) opens it, and
   picking a view in that panel leaves it (spec 0050). While it is open
   the address has no `view`, so the address is a link to the
@@ -980,7 +981,8 @@ not let you drop a member from a View, and the element tree is read-only
      out unless one satisfies a requirement, even when the saved view
      still lists them (spec 0062). Decompose the system writes a
      `satisfy` for every requirement a subsystem or component covers,
-     so those are traced (spec 0088);
+     so those are traced (spec 0088). A note on the view names the parts
+     of the architecture that satisfy no requirement (spec 0123);
   5. **Verification**: verification defs and cases, and whatever
      `verify`s a requirement.
   Requirement defs that only type other requirements (`StakeholderNeed`,
@@ -1187,7 +1189,8 @@ chat or in the SysML text.
   centered across the lanes. `decide` is a white diamond and `merge` a
   smaller grey diamond; the guard is the label on the yes arrow and
   `else` is labeled `no`. `fork` and `join` are black bars spanning the
-  lanes they touch. Item flows are not drawn (spec 0031). Layout is
+  lanes they touch. The start, the end and each bar have a row of their
+  own, so no step covers them (spec 0123). Item flows are not drawn (spec 0031). Layout is
   automatic: a new step takes the next free row in its lane, so the
   picture stays readable as it grows. Rows are 1.5 step heights apart
   and nodes are centred in their lane (spec 0055). No arrow crosses a
@@ -1209,7 +1212,8 @@ chat or in the SysML text.
   sub-activity**; opening that step shows its own start-to-end diagram.
   Every edit is `POST /api/activity` and is written into the `.sysml`
   file. The same edits are available to the embedded chat as the
-  `edit_activity` tool. If a person, a place in the flow, or one of a
+  `edit_activity` tool, which can also take one arrow out
+  (`disconnect`). If a person, a place in the flow, or one of a
   decision's outcomes is missing, the tool does not write and the chat
   asks. A successful edit reloads the model, shows the activity, and
   uses the same toolbar status as any other save (**Saving…**, then
@@ -1218,6 +1222,14 @@ chat or in the SysML text.
   or insert). The interview quick-add bar stays off this view, so
   **Add stakeholder**, **Add use case** and **Connect actor** are not a second copy of
   **Add stakeholder**, **New activity**, and **Connect**.
+  The same edit twice changes nothing. A step that already has a next step
+  gets a second one only through a decision or a fork, and a path back to an
+  earlier step goes through a merge. **Connect** from a decision asks for the
+  condition. Deleting a step joins the step before to the step after; a
+  decision, merge, fork or join left with one path goes too. A step with no
+  arrow stays on the diagram. Each edit records the status of Define
+  operational scenarios again, so the Overview follows the diagram, and
+  Undo puts the status back (spec 0123).
   Deleting the only step in a lane keeps the lane, as an actor with no
   step, in its place. A step in a lane for someone the model does not
   define adds one `part def` for them. A name in an activity edit loses
@@ -1720,7 +1732,8 @@ truth — the container holds only a disposable clone:
   users can sign in. The session is a stateless HMAC-signed cookie (`HttpOnly`,
   `SameSite=Lax`, `Secure` when `PUBLIC_URL` is https) that lasts 7 days;
   rotating `SESSION_SECRET` signs everyone out. `/auth/logout` signs out,
-  and `/auth/me` returns `{login, name}`, plus `guest: true` for a guest.
+  and `/auth/me` returns `{login, name}`, plus `guest: true` for a guest. The
+  local tool answers it with both empty.
 - **Guests** (spec 0054, REQ-HOST-014) — on by default. A guest types a
   name; control characters, `<`, `>` and `"` are dropped and it is cut to
   60 characters, and an empty name is refused. The session holds the name
@@ -2042,8 +2055,9 @@ Traceability view leaves them out as well (see Views), and so do the
 context and the assistant's scenario lanes unless the team asks.
 
 **Auto-arrange.** The Stakeholders, Context and Competitive benchmark
-views have an Auto-arrange button. It moves only the boxes in a column
-that overlap, downward, and leaves every other position where it is.
+views have an Auto-arrange button. It moves only a box that overlaps
+another, to the nearest free place, and leaves every other position where
+it is. It says that nothing overlaps only when no two boxes do (spec 0123).
 A position the team saved stays until that click. A new element an
 activity places, when the view has no saved position for it, is moved
 off a box already placed.
@@ -2787,8 +2801,9 @@ a frame to every part the frame holds.
 **Tools.** Each activity has a check tool and an apply tool:
 `stakeholder_check` and `stakeholder_apply`, `context_`, `scenarios_`,
 `needs_`, `system_requirements_`, `decomposition_`, and `interfaces_`.
-The assistant may also call `add_model_element`, `edit_activity`, and
-`edit_system` (spec 0063). After any of these, and after an `apply`, the
+The assistant may also call `add_model_element`, `edit_activity`,
+`edit_system` (spec 0063), and `rename_element`, which does what a rename in
+the Edit dialog does (spec 0123). After any of these, and after an `apply`, the
 explorer parses the model again: a warning that was not there before
 (two elements with one name, say) is listed at the end of the tool's
 result, with the instruction to tell the team and fix it (spec 0067).
@@ -2825,9 +2840,14 @@ for someone who is not on the list. In the same way
 `components` (and `unmodeled` words), and keeps the interfaces whose
 ends still exist; `chunks` is refused with a pointer to `subsystems`
 (spec 0069). `interfaces_apply` writes the interfaces and leaves the
-subsystems as they are. The diagram of a use case is changed with
-`edit_activity`; `scenarios_apply` records the state, and takes the life
-cycle concepts.
+subsystems as they are. `reverse` turns an interface round in place; one that
+exists in the other direction is not added a second time, and `remove` needs
+only the two ends when one interface fits (spec 0123). The report counts the
+interfaces inside the system and to the outside. The diagram of a use case is
+changed with `edit_activity`, which records the state and returns the order
+after the edit, the steps that are not connected, and the checks still open;
+`scenarios_apply` takes the life cycle concepts. `system_requirements_apply`
+defers only a need that the team named.
 
 The prompt lists the state of each activity in order, names the current
 one, and carries the rules of every activity. It tells the model to say
@@ -2857,6 +2877,13 @@ REQ-ASSIST-023).**
   in a turn where no tool wrote anything, is sent back to the model once
   with "no tool wrote anything in this turn". If it claims it again, the
   reply ends with a note from the explorer that nothing was written.
+- In the same way, a reply may say that an activity is done only when the
+  project records it as done, and that something was renamed only when a
+  rename was made in that turn. The note names what is left (spec 0123).
+- Each note is shown once, such as "Updated the activity in the
+  SysML model (3 times)." Text copied from the tool instructions is removed.
+- A turn that wrote to the model is one Undo step. The reply buttons come
+  back after a reload.
 - A line in a reply that copies a tool note, such as "(Updated the model:
   Define system requirements.)", is removed. The panel folds the real
   notes into the transcript, and the model can copy them.
