@@ -377,10 +377,16 @@ no content or is shown in another way:
 - the `subject` of a requirement, and the `objective` around a `verify`
 - the attributes `direction`, `kind` and `incidental` of a connection (they
   are its label)
-- the value lists and records of the guided activities: `StakeRelation`,
-  `FlowDirection`, `InterfaceKind`, `StageScenario`, `StageNotRelevant`,
-  `Usability`, `SolutionConstraint`, `DeferredStep`, `DeferredConstraint`,
-  `ResolvedIssue`
+- the definitions the guided activities write: the value lists
+  `StakeRelation`, `FlowDirection` and `InterfaceKind`, and the metadata
+  defs. The values in use are on the labels and on the pages
+- the deferred steps and constraints (`@DeferredStep`,
+  `@DeferredConstraint`), which the assistant reports
+- the life cycle concepts and the review of the requirements: the Life
+  cycle view and the Review section show them (spec 0122). One of these
+  records does count when the page cannot show it, because it is inside an
+  element instead of in a package, or has an attribute the page does not
+  know
 
 An element that the model has and the open view does not include is not in
 the list either; the element tree shows it.
@@ -746,7 +752,8 @@ same product are.
 
 - **Opening and leaving.** The page shows when the address names no
   view. A link with `?view=` opens that view, so a shared link, a reload
-  and **Revert** keep their place. **Overview** at the top of the
+  and **Revert** keep their place. The name screen, the password screen and
+  the project list keep that view (spec 0123). **Overview** at the top of the
   panel on the left (`#overviewBtn`, `aria-pressed`) opens it, and
   picking a view in that panel leaves it (spec 0050). While it is open
   the address has no `view`, so the address is a link to the
@@ -974,7 +981,8 @@ not let you drop a member from a View, and the element tree is read-only
      out unless one satisfies a requirement, even when the saved view
      still lists them (spec 0062). Decompose the system writes a
      `satisfy` for every requirement a subsystem or component covers,
-     so those are traced (spec 0088);
+     so those are traced (spec 0088). A note on the view names the parts
+     of the architecture that satisfy no requirement (spec 0123);
   5. **Verification**: verification defs and cases, and whatever
      `verify`s a requirement.
   Requirement defs that only type other requirements (`StakeholderNeed`,
@@ -1002,7 +1010,25 @@ not let you drop a member from a View, and the element tree is read-only
   every need, and then reads **Show requirements**. Folding is not saved;
   a requirement picked in the tree or a search unfolds its need. A click
   on a row selects and marks it. The table opens no detail card. The
-  view file keeps its members and positions.
+  view file keeps its members and positions. The System requirements view
+  stays a table when it is renamed.
+- **Review** (spec 0122, REQ-VIEW-068). Below the table of the System
+  requirements view, when the model has a review of the requirements: the
+  analysis, each resolved issue with its resolution and the requirements
+  it is about, and each stakeholder with whether they agreed, the date and
+  their notes. Without any of the three there is no section. Another
+  requirements view of the team does not have it, because the review is
+  about the whole set. Open issues are not in the model and not on the
+  page.
+- **Life cycle view** (spec 0122, REQ-VIEW-067). A view of the kind
+  `life-cycle` is a read-only page, labelled **Table** in the views panel.
+  It shows the operational concept, the four life cycle stages with their
+  scenarios or the reason a stage is not relevant, what each person must
+  know and what is easy to get wrong, and the constraints on the solution
+  with their source, or why there are none. A part that is missing says
+  so, for example "Not considered yet." A stage the method does not know
+  comes after the four. The page has no detail card. Everything on it comes
+  from the `.sysml` files. It is listed after the activity views.
 - An edge between two elements renders automatically once both are
   members. The activity that writes a View decides its members: the
   page has no **Show related** and no **Remove from view** (spec 0076).
@@ -1163,7 +1189,8 @@ chat or in the SysML text.
   centered across the lanes. `decide` is a white diamond and `merge` a
   smaller grey diamond; the guard is the label on the yes arrow and
   `else` is labeled `no`. `fork` and `join` are black bars spanning the
-  lanes they touch. Item flows are not drawn (spec 0031). Layout is
+  lanes they touch. The start, the end and each bar have a row of their
+  own, so no step covers them (spec 0123). Item flows are not drawn (spec 0031). Layout is
   automatic: a new step takes the next free row in its lane, so the
   picture stays readable as it grows. Rows are 1.5 step heights apart
   and nodes are centred in their lane (spec 0055). No arrow crosses a
@@ -1185,7 +1212,8 @@ chat or in the SysML text.
   sub-activity**; opening that step shows its own start-to-end diagram.
   Every edit is `POST /api/activity` and is written into the `.sysml`
   file. The same edits are available to the embedded chat as the
-  `edit_activity` tool. If a person, a place in the flow, or one of a
+  `edit_activity` tool, which can also take one arrow out
+  (`disconnect`). If a person, a place in the flow, or one of a
   decision's outcomes is missing, the tool does not write and the chat
   asks. A successful edit reloads the model, shows the activity, and
   uses the same toolbar status as any other save (**Saving…**, then
@@ -1194,6 +1222,14 @@ chat or in the SysML text.
   or insert). The interview quick-add bar stays off this view, so
   **Add stakeholder**, **Add use case** and **Connect actor** are not a second copy of
   **Add stakeholder**, **New activity**, and **Connect**.
+  The same edit twice changes nothing. A step that already has a next step
+  gets a second one only through a decision or a fork, and a path back to an
+  earlier step goes through a merge. **Connect** from a decision asks for the
+  condition. Deleting a step joins the step before to the step after; a
+  decision, merge, fork or join left with one path goes too. A step with no
+  arrow stays on the diagram. Each edit records the status of Define
+  operational scenarios again, so the Overview follows the diagram, and
+  Undo puts the status back (spec 0123).
   Deleting the only step in a lane keeps the lane, as an actor with no
   step, in its place. A step in a lane for someone the model does not
   define adds one `part def` for them. A name in an activity edit loses
@@ -1274,7 +1310,11 @@ is a file-format number and is separate.
   re-parsed on every request, so a file added, edited, or removed in the
   folder shows up on refresh/**Reload model** without restarting the server;
   the response includes the validation `warnings` array (see Validation)
-  and `explorerVersion`
+  and `explorerVersion`. `lifeCycle` (`concept`, `stages`, `usability`,
+  `constraints`, `noConstraints`) and `requirementsReview` (`analysis`,
+  `issues`, `reviews`) are what the Life cycle view and the Review section
+  show, read from the `.sysml` files (`team_records.py`, spec 0122); each
+  is `null` when the model has nothing of it
 - `GET /api/overview` — what the Overview page reads (spec 0048): the
   content of `overview.json`, the status counts worked out from the
   model, the model-file count and last change, each connected model's
@@ -1299,9 +1339,11 @@ is a file-format number and is separate.
   at `<folder>/layout.json`
 - `GET /api/views` — list of `{id, name, description, elementCount, kind,
   activityOwner, order}` for every View (`<folder>/views/*.json`). `kind` is
-  `"bdd"` unless the file says `"activity"`. `order` is the place of the
-  guided activity that makes the View (an activity View takes the
-  scenarios activity's place; any other View ranks after all activities).
+  `"bdd"` unless the file says another, such as `"activity"`,
+  `"traceability"` or `"life-cycle"`. `order` is the place of the
+  guided activity that makes the View (an activity View and the Life cycle
+  view take the scenarios activity's place; any other View ranks after all
+  activities).
   The list is sorted by `order`, then by the View's `created` stamp, then
   by name (spec 0030).
 - `GET /api/views/<id>` — one View's full content, plus `revision`, a
@@ -1690,7 +1732,8 @@ truth — the container holds only a disposable clone:
   users can sign in. The session is a stateless HMAC-signed cookie (`HttpOnly`,
   `SameSite=Lax`, `Secure` when `PUBLIC_URL` is https) that lasts 7 days;
   rotating `SESSION_SECRET` signs everyone out. `/auth/logout` signs out,
-  and `/auth/me` returns `{login, name}`, plus `guest: true` for a guest.
+  and `/auth/me` returns `{login, name}`, plus `guest: true` for a guest. The
+  local tool answers it with both empty.
 - **Guests** (spec 0054, REQ-HOST-014) — on by default. A guest types a
   name; control characters, `<`, `>` and `"` are dropped and it is cut to
   60 characters, and an empty name is refused. The session holds the name
@@ -1837,10 +1880,9 @@ REQ-SSOT-007).** What the team confirms about the system is in the
 `.sysml` files and nowhere else. An activity reads its list from them and
 changes them in place (`methodology/sysml_text.py`,
 `methodology/model_record.py`). `process/` holds only what tracks the
-work: the state of each activity, and
-`process/system_requirements_review.yaml` (the analysis, the open issues
-and the stakeholders' reviews). Deleting it loses no fact about the
-system.
+work: the state of each activity, and the open issues of the requirements
+in `process/system_requirements_review.yaml`. Deleting it loses no fact
+about the system, and no analysis or agreement (spec 0122).
 
 - *Edits by hand stay.* Comments, the order, the spelling and statements
   the tool does not know are kept. An apply writes only what changed in
@@ -2013,8 +2055,9 @@ Traceability view leaves them out as well (see Views), and so do the
 context and the assistant's scenario lanes unless the team asks.
 
 **Auto-arrange.** The Stakeholders, Context and Competitive benchmark
-views have an Auto-arrange button. It moves only the boxes in a column
-that overlap, downward, and leaves every other position where it is.
+views have an Auto-arrange button. It moves only a box that overlaps
+another, to the nearest free place, and leaves every other position where
+it is. It says that nothing overlaps only when no two boxes do (spec 0123).
 A position the team saved stays until that click. A new element an
 activity places, when the view has no saved position for it, is moved
 off a box already placed.
@@ -2239,6 +2282,14 @@ stakeholder or use case taken off the view comes back on the next apply;
 one that left the model is taken out. The chat opens this view while the
 uses are listed, and the activity once one has steps.
 
+**Life cycle view (spec 0122, REQ-ACTV-044).** `apply` writes
+`views/life-cycle.json` when the project has `life_cycle.sysml` and no view
+of the kind `life-cycle` yet. A project on the default method has no such
+file, so it gets no new view. The view is written once: a new name and
+everything else in it stay. When the team has a view file of that name
+already, the new one is `life-cycle-2.json`. When an apply changed the
+concepts, the chat opens this view. What it shows is under *Views*.
+
 **Notes that do not block.** A performer who is neither on the
 stakeholder list nor on the context is listed. The note is left out
 when the folder has neither list. Also listed (spec 0111,
@@ -2353,11 +2404,24 @@ concepts (spec 0076) is carried (`constraint`) or in
 
 After agreement the assistant suggests a baseline on the Overview.
 Together, the three methods carry out all 18 tasks the reference names
-(spec 0095). The attributes, the deferred steps and constraints and the
-resolved issues are in the model. The analysis, the open issues and the
-reviews are about the work and stay in
-`process/system_requirements_review.yaml`. `system_requirements_apply`
-keeps a part that the call omits.
+(spec 0095). `system_requirements_apply` keeps a part that the call omits.
+
+*Where it is (spec 0122, REQ-SSOT-009).* `system_requirements.sysml` has
+the attributes, the deferred steps and constraints, the resolved issues
+(`@ResolvedIssue`), the analysis (`doc RequirementsAnalysis`) and one
+review per stakeholder:
+`@StakeholderReview about Nurse { agreed = true; date = "..."; notes = "..."; }`.
+A review that changes is changed in place. Only the open issues are in
+`process/system_requirements_review.yaml`, which goes when there is none.
+The System requirements view shows the analysis, the resolved issues and
+the reviews in the section **Review** (see *Views*).
+
+*An older project.* The first `apply` moves the analysis and the reviews
+from the YAML file into the model. When the model already says something
+else, nothing is written and the differences are listed, until the team
+says with `keep` which one is right (`register` is the file). An entry no
+activity reads is named in the report, because it does not go into the
+model.
 
 **Hints.** Missing `shall`, a vague word, `and/or`, and a sentence that
 matches no EARS pattern are printed and do not change the exit code. The
@@ -2737,8 +2801,9 @@ a frame to every part the frame holds.
 **Tools.** Each activity has a check tool and an apply tool:
 `stakeholder_check` and `stakeholder_apply`, `context_`, `scenarios_`,
 `needs_`, `system_requirements_`, `decomposition_`, and `interfaces_`.
-The assistant may also call `add_model_element`, `edit_activity`, and
-`edit_system` (spec 0063). After any of these, and after an `apply`, the
+The assistant may also call `add_model_element`, `edit_activity`,
+`edit_system` (spec 0063), and `rename_element`, which does what a rename in
+the Edit dialog does (spec 0123). After any of these, and after an `apply`, the
 explorer parses the model again: a warning that was not there before
 (two elements with one name, say) is listed at the end of the tool's
 result, with the instruction to tell the team and fix it (spec 0067).
@@ -2775,9 +2840,14 @@ for someone who is not on the list. In the same way
 `components` (and `unmodeled` words), and keeps the interfaces whose
 ends still exist; `chunks` is refused with a pointer to `subsystems`
 (spec 0069). `interfaces_apply` writes the interfaces and leaves the
-subsystems as they are. The diagram of a use case is changed with
-`edit_activity`; `scenarios_apply` records the state, and takes the life
-cycle concepts.
+subsystems as they are. `reverse` turns an interface round in place; one that
+exists in the other direction is not added a second time, and `remove` needs
+only the two ends when one interface fits (spec 0123). The report counts the
+interfaces inside the system and to the outside. The diagram of a use case is
+changed with `edit_activity`, which records the state and returns the order
+after the edit, the steps that are not connected, and the checks still open;
+`scenarios_apply` takes the life cycle concepts. `system_requirements_apply`
+defers only a need that the team named.
 
 The prompt lists the state of each activity in order, names the current
 one, and carries the rules of every activity. It tells the model to say
@@ -2807,6 +2877,13 @@ REQ-ASSIST-023).**
   in a turn where no tool wrote anything, is sent back to the model once
   with "no tool wrote anything in this turn". If it claims it again, the
   reply ends with a note from the explorer that nothing was written.
+- In the same way, a reply may say that an activity is done only when the
+  project records it as done, and that something was renamed only when a
+  rename was made in that turn. The note names what is left (spec 0123).
+- Each note is shown once, such as "Updated the activity in the
+  SysML model (3 times)." Text copied from the tool instructions is removed.
+- A turn that wrote to the model is one Undo step. The reply buttons come
+  back after a reload.
 - A line in a reply that copies a tool note, such as "(Updated the model:
   Define system requirements.)", is removed. The panel folds the real
   notes into the transcript, and the model can copy them.

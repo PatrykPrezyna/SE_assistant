@@ -7,7 +7,9 @@ end-to-end rendering of the viewer with the compartment filters.
 """
 
 import base64
+import contextlib
 import copy
+import html
 import importlib.util
 import io
 import json
@@ -4964,6 +4966,7 @@ class LaneHeaderMenuTests(unittest.TestCase):
         setup = "\n".join([
             "let mode = 'activity';",
             "let activityOwner = 'P::Treat';",
+            "const shownName = name => name;",
             "const posted = [];",
             "const hint = { textContent: '', classList: { add() { hint.bad = true; } } };",
             "const byId = document.getElementById.bind(document);",
@@ -5534,7 +5537,7 @@ class ExploratoryFixesTests(unittest.TestCase):
 
     def test_edit_bars_and_banner_sit_right_of_the_tree(self):
         js = (viewer_js("const BANNERS", "function toggleBanner(")
-              + viewer_js("function layoutChrome()", "function setTreeOpen("))
+              + viewer_js("function placeActivityChecks()", "function setTreeOpen("))
         dom = ('<div id="legend" style="position:fixed"></div>'
                '<div id="activityBar" style="position:fixed;height:40px"></div>'
                '<div id="contextBar" style="display:none"></div>'
@@ -5967,6 +5970,7 @@ class ViewsPanelTests(unittest.TestCase):
             "function switchToView(id) { opened.push(id); }",
             "function viewKindLabel(kind) {"
             " return kind === 'activity' ? 'Activity' : 'Diagram'; }",
+            viewer_js("function breakableName(", "function readableWords("),
             viewer_js("function fillViewSel() {", "async function switchToView("),
             "function marks() {",
             "  return [...document.querySelectorAll('#navViews button')].map(",
@@ -12789,7 +12793,8 @@ class AssistantTests(unittest.TestCase):
             for name in ("stakeholders.sysml", "stakeholder_needs.sysml",
                          "system_requirements.sysml"):
                 shutil.copy(example / name, folder / name)
-            before = (folder / "system_requirements.sysml").read_bytes()
+            before = (folder / "system_requirements.sysml").read_text(
+                encoding="utf-8").splitlines()
             settings = self.settings(folder)
             refused = run_tool("system_requirements_apply", {
                 "reviews": [{"stakeholder": "Stranger", "agreed": True}],
@@ -12800,11 +12805,14 @@ class AssistantTests(unittest.TestCase):
                 "reviews": [{"stakeholder": "Surgeon", "agreed": True}],
             }, settings)
             self.assertIn("Surgeon: agreed.", output)
-            # The agreement is about the work: it is not in the model.
-            self.assertEqual((folder / "system_requirements.sysml").read_bytes(), before)
-            saved = (folder / "process" / "system_requirements_review.yaml").read_text(
-                encoding="utf-8")
-            self.assertIn("stakeholder: Surgeon", saved)
+            # The agreement is in the model, beside the saved requirements
+            # (spec 0122).
+            after = (folder / "system_requirements.sysml").read_text(encoding="utf-8")
+            self.assertIn("@StakeholderReview about Surgeon {\n        agreed = true;", after)
+            lines = iter(after.splitlines())  # every line is still there, in order
+            self.assertEqual([line for line in before if line not in lines], [])
+            self.assertFalse(
+                (folder / "process" / "system_requirements_review.yaml").exists())
 
     def test_the_assistant_writes_the_life_cycle_concepts_part_by_part(self):
         # Spec 0076: each part passed replaces the saved one, the rest is kept.
@@ -13010,16 +13018,22 @@ class AssistantTests(unittest.TestCase):
         self.assertNotIn("sk-test-secret", content)
 
     def test_a_done_claim_is_tied_to_the_tool_report(self):
-        from assistant.agent import NOT_DONE_NOTE, _tie_claims
+        from assistant.agent import _open_claimed_done, _tie_claims
         tied = _tie_claims("NEED-14 is now in the model.", ["Nothing was changed."])
         self.assertIn("does not name NEED-14", tied)
         self.assertIn("was not written in this turn", tied)
         kept = _tie_claims("NEED-14 is now in the model.", ["Added NEED-14."])
         self.assertNotIn("was not written", kept)
-        open_claim = _tie_claims("Every activity is done.", ["Status: open"])
-        self.assertIn(NOT_DONE_NOTE, open_claim)
-        done_claim = _tie_claims("The activity is done.", ["Status: done"])
-        self.assertNotIn("did not mark", done_claim)
+        with tempfile.TemporaryDirectory() as tmp:
+            for said, outputs, wrong in (
+                    ("Every activity is done.", ["Status: open"], True),
+                    ("Every activity is done.", ["Status: done"], True),
+                    ("The activity is done.", ["Status: done"], False),
+                    ("The activity is not done.", [], False),
+                    ("When the needs are there, the activity is done.", [], False),
+                    ("Is the activity done?", [], False)):
+                found = _open_claimed_done(said, outputs, tmp)
+                self.assertEqual(found is not None, wrong, said)
 
     def test_session_and_chat_hide_the_key(self):
         from assistant.agent import GREETING
@@ -15365,7 +15379,7 @@ class ReadableNameTests(unittest.TestCase):
     def test_interacts_reads_yes_or_no_and_expert_keeps_the_sysml(self):
         # spec 0110
         names = viewer_js("function shownName(name)", "function sheetTitle(n)")
-        nodes = viewer_js("function buildNodeContent(d)", "function fontFor(item)")
+        nodes = viewer_js("function wrapText(", "function fontFor(item)")
         got = run_js(
             "function displayOpts() { return { attrs: true }; }\n"
             "let expertMode = false;\n" + names + nodes,
@@ -20628,7 +20642,8 @@ class LiveRunFindingTests(unittest.TestCase):
         closing = self.requests[-1][-1]
         self.assertIn("No more tool calls are possible", closing["content"])
         # The tool the closing answer asked for was not run.
-        self.assertEqual(len(notes), agent.MAX_TOOL_ROUNDS)
+        self.assertEqual(notes, [
+            f"Checked: Define operational scenarios ({agent.MAX_TOOL_ROUNDS} times)."])
 
     def test_out_of_rounds_without_a_summary_lists_the_changes(self):
         from assistant import agent
@@ -22612,14 +22627,13 @@ class SingleSourceTests(unittest.TestCase):
             self.assertFalse((self.folder / "process" / name).exists(), name)
             got = self.tools[script].load(self.folder, self.methodology)
             self.assertEqual(self.rec.differences(registers[name], got), [], name)
-        # Without any YAML the system is the same: only the tracking is gone.
-        review = {"analysis", "issues", "reviews"}
+        # Without any YAML the same is there: only the open issue is gone.
         shutil.rmtree(self.folder / "process")
         for script, _activity, name in self.RUNS:
             got = self.tools[script].load(self.folder, self.methodology)
-            lost = [where for where, *_ in self.rec.differences(registers[name], got)
-                    if where.split(", ")[0] not in review and where != "Too many?"]
-            self.assertEqual(lost, [], name)
+            lost = [entry for _where, entry, _got in self.rec.differences(registers[name], got)]
+            self.assertEqual(lost, [{"text": "Too many?", "requirements": ["REQ-3"]}]
+                             if name == "system_requirements.yaml" else [], name)
 
     def test_a_second_apply_changes_no_byte(self):
         for source in (REGISTERS, self.example):
@@ -24083,6 +24097,1121 @@ class NameWarningDomTests(unittest.TestCase):
         self.assertIn("⚠ 1", dom)
         self.assertIn("model.sysml: line 2: the name 'hub_motor' breaks a naming rule", dom)
         self.assertIn("A name that follows it: HubMotor.", dom)
+
+
+@contextlib.contextmanager
+def _served_folder(folder):
+    """Serve a whole model folder. Yields its address."""
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), make_handler(Path(folder), Path(folder) / "layout.json"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+class _BothMethods(unittest.TestCase):
+    """A copy of the worked example in which the methods life-cycle-concepts
+    and agreed are done (spec 0122)."""
+
+    CONCEPT = ("The surgeon sets the temperature and the nurse runs the infusion. "
+               "The maker takes the pump back.")
+    LIFE = {
+        "stages": [
+            {"stage": "operation", "scenarios": ["DeliverInfusion"]},
+            {"stage": "transition", "not_relevant": "Delivered ready to use."},
+            {"stage": "maintenance", "not_relevant": "The maker's service does it."},
+            {"stage": "disposal", "not_relevant": "Returned to the maker."}],
+        "usability": [
+            {"performer": "Surgeon", "skills": "Knows the target temperature."},
+            {"performer": "Nurse", "skills": "Knows the infusion protocol.",
+             "pitfalls": 'Stopping late, after the "low" alarm.'}],
+        "constraints": [
+            {"text": "Runs on the 230 V hospital supply.", "source": "Hospital"}],
+        "operational_concept": CONCEPT,
+    }
+    ANALYSIS = 'Both sets are complete; REQ-2 and REQ-5 overlap "by design".'
+    ISSUE = {"text": "Two requirements on one temperature.", "requirements": ["REQ-2", "REQ-5"],
+             "resolution": "REQ-5 stays; it is about the tissue."}
+    OPEN = {"text": "Is the alarm loud enough?", "requirements": ["REQ-6"]}
+    REVIEWS = [{"stakeholder": who, "agreed": True, "date": "2026-12-10"}
+               for who in ("Surgeon", "Nurse", "Patient", "SystemsEngineer", "NotifiedBody",
+                           "ServiceTechnician")]
+    REVIEWS[1] = {**REVIEWS[1], "notes": 'Nurse: agreed once "the alarm" was explained.'}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(__file__).resolve().parents[1]
+        cls.example = cls.root / "methodology" / "example"
+        cls.methodology = cls.root / "methodology" / "product-development.yaml"
+        cls.scenarios = _load_methodology_tool("operational_scenarios.py")
+        cls.requirements = _load_methodology_tool("system_requirements.py")
+        cls.rec = _methodology_module("model_record")
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.done = Path(tmp.name) / "done"
+        shutil.copytree(cls.example, cls.done)
+        cls.life_result = cls.scenarios.execute(
+            "apply", cls.done, cls.methodology, "life-cycle-concepts",
+            register=copy.deepcopy(cls.LIFE))
+        register = cls.requirements.load(cls.done)
+        for item in register["requirements"]:
+            item.update(kind="function", critical="none", verification="test",
+                        criterion="The step happens in a bench test.")
+        register["requirements"][1].update(
+            kind="performance", metric="Deviation", unit="K", marginal="1", ideal="0.2",
+            critical="safety", rationale="Tissue is harmed above the set value.",
+            scenario_steps=["DeliverInfusion: Hold Temperature"])
+        register["requirements"].append({
+            "id": "REQ-7", "name": "UseHospitalSupply", "need": "NEED-2",
+            "text": "The InfusionPump shall run on the 230 V hospital supply.",
+            "kind": "constraint", "critical": "none", "verification": "inspection",
+            "criterion": "The rating plate says 230 V.",
+            "rationale": "The operating room has no other supply.",
+            "constraint": "Runs on the 230 V hospital supply."})
+        register.update(analysis=cls.ANALYSIS, issues=[copy.deepcopy(cls.ISSUE)],
+                        reviews=copy.deepcopy(cls.REVIEWS))
+        cls.register = copy.deepcopy(register)
+        cls.review_result = cls.requirements.execute(
+            "apply", cls.done, cls.methodology, "agreed", register=register)
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name) / "model"
+        shutil.copytree(self.done, self.folder)
+        self.sysml = self.folder / "system_requirements.sysml"
+        self.yaml = self.folder / "process" / "system_requirements_review.yaml"
+
+    def _files(self):
+        return {path.relative_to(self.folder).as_posix(): path.read_bytes()
+                for path in self.folder.rglob("*") if path.is_file()}
+
+    def _apply(self, **more):
+        return self.requirements.execute("apply", self.folder, self.methodology, **more)
+
+    def _older(self, **review):
+        """Make the copy a project from before spec 0122: the analysis and the
+        reviews are only in the YAML file."""
+        register = copy.deepcopy(self.register)
+        register.pop("analysis")
+        register.pop("reviews")
+        self.assertEqual(self._apply(register=register).code, 2)
+        text = self.sysml.read_text(encoding="utf-8")
+        self.assertNotIn("StakeholderReview", text)
+        self.assertNotIn("RequirementsAnalysis", text)
+        self.yaml.write_text("# tracked\n" + self.requirements.dump_yaml(review),
+                             encoding="utf-8")
+
+    def _example_copy(self):
+        folder = self.folder.parent / "example"
+        shutil.copytree(self.example, folder)
+        return folder
+
+
+class MethodOutputTests(_BothMethods):
+    """Spec 0122: what the two methods give is in the model."""
+
+    def test_both_methods_are_done(self):
+        self.assertEqual(self.life_result.code, 0, self.life_result.report)
+        self.assertEqual(self.review_result.code, 0, self.review_result.report)
+        for name in ("scenarios", "system_requirements"):
+            state = self.requirements.load_yaml_file(
+                self.folder / "process" / f"{name}_state.yaml")
+            self.assertEqual(state["status"], "done", name)
+        # Nothing is open, so there is no review file.
+        self.assertFalse(self.yaml.exists())
+
+    def test_every_field_reads_back_without_the_process_folder(self):
+        shutil.rmtree(self.folder / "process")
+        self.assertEqual(
+            self.rec.differences(self.LIFE, self.scenarios.load(self.folder)), [])
+        got = self.requirements.load(self.folder)
+        self.assertEqual(self.rec.differences(self.register, got), [])
+        self.assertEqual(got["analysis"], self.ANALYSIS)
+        self.assertEqual(self.rec.clean(got["reviews"]), self.REVIEWS)
+        self.assertEqual(got["issues"], [self.ISSUE])
+
+    def test_the_parser_gives_the_page_every_field(self):
+        shutil.rmtree(self.folder / "process")
+        model = app_mod.load_folder(self.folder)[0]
+        self.assertEqual((model["warnings"], model["skipped"]), ([], []))
+        life = model["lifeCycle"]
+        self.assertEqual(life["concept"], self.CONCEPT)
+        self.assertEqual(
+            {s["stage"]: s["scenarios"] or s["notRelevant"] for s in life["stages"]},
+            {s["stage"]: s.get("scenarios") or s["not_relevant"] for s in self.LIFE["stages"]})
+        self.assertEqual(self.rec.clean(life["usability"]), self.LIFE["usability"])
+        self.assertEqual(life["constraints"], self.LIFE["constraints"])
+        review = model["requirementsReview"]
+        self.assertEqual(review["analysis"], self.ANALYSIS)
+        self.assertEqual(self.rec.clean(review["reviews"]), self.REVIEWS)
+        self.assertEqual(review["issues"], [{
+            "text": self.ISSUE["text"], "resolution": self.ISSUE["resolution"],
+            "requirements": ["SystemRequirements::HoldSetTemperature",
+                             "SystemRequirements::KeepTissueTemperatureSafe"]}])
+
+    def test_a_second_apply_changes_no_byte(self):
+        before = self._files()
+        self.assertEqual(self._apply().code, 0)
+        self.assertEqual(self._apply(register=copy.deepcopy(self.register)).code, 0)
+        for register in (None, copy.deepcopy(self.LIFE)):
+            result = self.scenarios.execute(
+                "apply", self.folder, self.methodology, register=register)
+            self.assertEqual(result.code, 0, result.report)
+        self.assertEqual(self._files(), before)
+
+    def test_what_somebody_wrote_by_hand_stays(self):
+        text = self.sysml.read_text(encoding="utf-8")
+        for old, new in (
+                ("    doc RequirementsAnalysis",
+                 "    // read this first\n    doc RequirementsAnalysis"),
+                ("    @StakeholderReview about Nurse {",
+                 "    // by phone\n    @StakeholderReview about Nurse { // the night shift"),
+                ("        attribute notes : String;",
+                 "        attribute notes : String;\n        attribute place : String;"),
+                ('explained.";', 'explained.";\n        place = "Ward 3";')):
+            self.assertEqual(text.count(old), 1, old)
+            text = text.replace(old, new)
+        self.sysml.write_text(text, encoding="utf-8")
+        self.assertEqual(self._apply().code, 0)
+        self.assertEqual(self.sysml.read_text(encoding="utf-8"), text)
+        register = self.requirements.load(self.folder)
+        register["reviews"][1]["agreed"] = False
+        register["analysis"] = "Read again: complete."
+        result = self._apply(register=register)
+        self.assertEqual(result.code, 2, result.report)
+        self.assertIn("Nurse has reviewed and not agreed yet.", result.report)
+        self.assertIn("review of Nurse (agreed)", result.report)
+        after = self.sysml.read_text(encoding="utf-8")
+        self.assertEqual(after, text.replace(self.ANALYSIS, "Read again: complete.").replace(
+            "// the night shift\n        agreed = true;",
+            "// the night shift\n        agreed = false;"))
+
+    def test_only_the_open_issues_stay_in_the_yaml_file(self):
+        register = copy.deepcopy(self.register)
+        register["issues"].append(copy.deepcopy(self.OPEN))
+        result = self._apply(register=register)
+        self.assertEqual(result.code, 2)
+        self.assertIn("Open issue: Is the alarm loud enough?", result.report)
+        self.assertEqual(self.requirements.load_yaml_file(self.yaml), {"issues": [self.OPEN]})
+        self.assertNotIn("alarm loud", self.sysml.read_text(encoding="utf-8"))
+        self.assertEqual(self.requirements.load(self.folder)["issues"], [self.ISSUE, self.OPEN])
+
+    def test_an_older_project_moves_its_review_into_the_model(self):
+        reviews = copy.deepcopy(self.REVIEWS)
+        reviews[2]["agreed"] = False
+        self._older(analysis=self.ANALYSIS, issues=[self.OPEN], reviews=reviews)
+        result = self._apply()
+        self.assertEqual(result.code, 2, result.report)
+        self.assertEqual(self.requirements.load_yaml_file(self.yaml), {"issues": [self.OPEN]})
+        self.yaml.unlink()
+        got = self.requirements.load(self.folder)
+        self.assertEqual((got["analysis"], self.rec.clean(got["reviews"]), got["issues"]),
+                         (self.ANALYSIS, reviews, [self.ISSUE]))
+
+    def test_the_yaml_file_goes_when_nothing_is_open(self):
+        self._older(analysis=self.ANALYSIS, reviews=self.REVIEWS)
+        check = self.requirements.execute("check", self.folder, self.methodology)
+        self.assertIn("apply would remove process/system_requirements_review.yaml", check.report)
+        self.assertTrue(self.yaml.exists())
+        result = self._apply()
+        self.assertEqual(result.code, 0, result.report)
+        self.assertFalse(self.yaml.exists())
+        got = self.requirements.load(self.folder)
+        self.assertEqual(self.rec.differences(self.register, got), [])
+        before = self._files()
+        self._apply()
+        self.assertEqual(self._files(), before)
+
+    def test_a_number_moves_and_an_unknown_entry_is_named(self):
+        self._older()
+        self.yaml.write_text(
+            "reviews:\n  - stakeholder: Nurse\n    agreed: true\n    date: 2026\n"
+            "    room: Ward 3\n", encoding="utf-8")
+        result = self._apply()
+        self.assertIn("room", result.report)
+        self.assertIn("so it does not go to the model", result.report)
+        self.assertEqual(self.rec.clean(self.requirements.load(self.folder)["reviews"]),
+                         [{"stakeholder": "Nurse", "agreed": True, "date": "2026"}])
+
+    def test_a_file_that_says_the_same_as_the_model_is_no_conflict(self):
+        self.yaml.write_text(self.requirements.dump_yaml(
+            {"analysis": self.ANALYSIS, "reviews": self.REVIEWS}), encoding="utf-8")
+        before = self.sysml.read_bytes()
+        result = self._apply()
+        self.assertEqual(result.code, 0, result.report)
+        self.assertEqual(self.sysml.read_bytes(), before)
+        self.assertFalse(self.yaml.exists())
+
+    def test_a_file_that_disagrees_waits_for_the_team(self):
+        filed = {"analysis": "Not complete.", "reviews": copy.deepcopy(self.REVIEWS)}
+        filed["reviews"][0]["date"] = "2026-11-30"
+        filed["reviews"].pop()
+        self.yaml.write_text(self.requirements.dump_yaml(filed), encoding="utf-8")
+        before = self._files()
+        for command in ("check", "apply"):
+            result = self.requirements.execute(command, self.folder, self.methodology)
+            for line in ("analysis: the register says 'Not complete.', the model says",
+                         "review of Surgeon, date: the register says '2026-11-30'",
+                         "review of ServiceTechnician (reviews) is only in the model.",
+                         "process/system_requirements_review.yaml", "keep"):
+                self.assertIn(line, result.report)
+            self.assertEqual(self._files(), before)
+        self.assertEqual(result.code, 1)
+        other = self.folder.parent / "other"
+        shutil.copytree(self.folder, other)
+        self.assertEqual(self._apply(keep="model").code, 0)
+        got = self.requirements.load(self.folder)
+        self.assertEqual((got["analysis"], self.rec.clean(got["reviews"])),
+                         (self.ANALYSIS, self.REVIEWS))
+        self.assertFalse(self.yaml.exists())
+        self.requirements.execute("apply", other, self.methodology, keep="register")
+        got = self.requirements.load(other)
+        self.assertEqual((got["analysis"], self.rec.clean(got["reviews"])),
+                         (filed["analysis"], filed["reviews"]))
+
+    def test_a_rename_reaches_the_review_and_the_life_cycle(self):
+        from system_explorer.element_edit import apply_edit
+        result = apply_edit(self.folder, {"id": "Stakeholders::Nurse", "name": "ScrubNurse"})
+        self.assertTrue(result["ok"], result)
+        reviews = self.rec.clean(self.requirements.load(self.folder)["reviews"])
+        self.assertEqual(reviews[1], {**self.REVIEWS[1], "stakeholder": "ScrubNurse"})
+        self.assertEqual(self.scenarios.load(self.folder)["usability"][1]["performer"],
+                         "ScrubNurse")
+        self.assertEqual(self._apply().code, 0)
+        model = app_mod.load_folder(self.folder)[0]
+        self.assertEqual(model["warnings"], [])
+        self.assertEqual(model["requirementsReview"]["reviews"][1]["stakeholder"], "ScrubNurse")
+
+    def test_a_rename_reaches_the_reviews_of_an_older_project(self):
+        from system_explorer.element_edit import apply_edit
+        self._older(analysis=self.ANALYSIS, reviews=self.REVIEWS, issues=[self.OPEN])
+        result = apply_edit(self.folder, {"id": "Stakeholders::Nurse", "name": "ScrubNurse"})
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(self._apply().code, 2)  # the open issue
+        text = self.sysml.read_text(encoding="utf-8")
+        self.assertIn("@StakeholderReview about ScrubNurse {", text)
+        self.assertNotIn("about Nurse", text)
+
+    def test_what_the_model_cannot_hold_is_refused(self):
+        before = self._files()
+        register = copy.deepcopy(self.register)
+        register["requirements"][0]["name"] = "StakeholderReview"
+        for wanted, message in (
+                ({**self.register, "analysis": "See /* here */."},
+                 "analysis cannot contain a comment delimiter"),
+                ({**self.register, "reviews": [
+                    {"stakeholder": "Nurse", "agreed": True, "notes": ["a"]}]},
+                 "notes must be text"),
+                (register, "is used by the generated model")):
+            result = self._apply(register=copy.deepcopy(wanted))
+            self.assertEqual(result.code, 1)
+            self.assertIn(message, result.report)
+        self.assertEqual(self._files(), before)
+
+    def test_a_review_of_several_people_by_hand_is_not_doubled(self):
+        text = self.sysml.read_text(encoding="utf-8")
+        text = text[:text.index("    @StakeholderReview about Surgeon")] + (
+            "    @StakeholderReview about Surgeon, Nurse { agreed = false; }\n}\n")
+        self.sysml.write_text(text, encoding="utf-8")
+        register = self.requirements.load(self.folder)
+        self.assertEqual([r["stakeholder"] for r in register["reviews"]], ["Surgeon", "Nurse"])
+        self.assertEqual(self._apply().code, 2)
+        self.assertEqual(self.sysml.read_text(encoding="utf-8"), text)
+        register["reviews"][0]["agreed"] = True
+        result = self._apply(register=register)
+        self.assertEqual(result.code, 1, result.report)
+        self.assertIn("Nothing was changed.", result.report)
+        self.assertEqual(self.sysml.read_text(encoding="utf-8"), text)
+
+    def test_a_project_on_the_default_methods_stays_as_it_was(self):
+        shutil.rmtree(self.folder)
+        shutil.copytree(self.example, self.folder)
+        for tool in (self.scenarios, self.requirements):
+            self.assertEqual(tool.execute("apply", self.folder, self.methodology).code, 0)
+        self.assertEqual(sorted(p.name for p in (self.folder / "views").iterdir()),
+                         sorted(p.name for p in (self.example / "views").iterdir()))
+        self.assertEqual(self.sysml.read_bytes(),
+                         (self.example / self.sysml.name).read_bytes())
+        self.assertFalse(self.yaml.exists())
+        model = app_mod.load_folder(self.folder)[0]
+        self.assertIsNone(model["lifeCycle"])
+        self.assertIsNone(model["requirementsReview"])
+
+    def test_the_life_cycle_view_is_written_once_and_kept(self):
+        path = self.folder / "views" / "life-cycle.json"
+        view = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual((view["name"], view["kind"]), ("Life cycle", "life-cycle"))
+        # A diagram of the team with that file name is not touched.
+        team = '{"name": "Life cycle", "elements": ["Stakeholders::Nurse"]}\n'
+        path.write_text(team, encoding="utf-8")
+        result = self.scenarios.execute("apply", self.folder, self.methodology)
+        self.assertIn("views/life-cycle-2.json", result.report)
+        self.assertEqual(path.read_text(encoding="utf-8"), team)
+        page = path.with_name("life-cycle-2.json")
+        renamed = page.read_text(encoding="utf-8").replace('"Life cycle"', '"Our use"')
+        page.write_text(renamed, encoding="utf-8")
+        self.scenarios.execute("apply", self.folder, self.methodology)
+        self.assertEqual(page.read_text(encoding="utf-8"), renamed)
+        self.assertEqual(len(list((self.folder / "views").glob("life-cycle*"))), 2)
+
+    def test_the_life_cycle_view_belongs_to_the_scenarios(self):
+        from assistant import activities
+        self.assertEqual(activities.view_kinds(), {"activity", "life-cycle"})
+        rank = activities.view_rank("life-cycle", "life-cycle")
+        self.assertEqual(activities.ACTIVITIES[rank].id, "define-operational-scenarios")
+        order = sorted((("life-cycle", {"kind": "life-cycle"}), ("a", {"kind": "activity"}),
+                        ("system-requirements", {}), ("use-cases", {})),
+                       key=lambda item: app_mod.view_sort_key(*item))
+        self.assertEqual([name for name, _data in order],
+                         ["use-cases", "a", "life-cycle", "system-requirements"])
+
+    def test_the_chat_opens_the_life_cycle_view(self):
+        from types import SimpleNamespace
+        from assistant.agent import _focus_and_handoff
+        focus, _handoff = _focus_and_handoff(
+            "scenarios_apply", self.life_result.report,
+            SimpleNamespace(model_folder=self.folder, methodology=self.methodology))
+        self.assertEqual(focus, "life-cycle")
+
+    @unittest.skipUnless(os.environ.get("SYSML_OFFICIAL_CHECK_TEST") == "1",
+                         "set SYSML_OFFICIAL_CHECK_TEST=1 to run the official parser")
+    def test_the_official_parser_accepts_both_outputs(self):
+        from system_explorer import background_check
+        setting = os.environ.pop(background_check.ENV_PYTHON, None)
+        try:
+            python = background_check.find_python()
+        finally:
+            if setting is not None:
+                os.environ[background_check.ENV_PYTHON] = setting
+        if not python:
+            self.skipTest("the official parser is not installed")
+        out = subprocess.run(
+            [python, "-u", str(SRC / "system_explorer" / "official_check.py"), str(self.folder)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+        self.assertEqual(out.returncode, 0, out.stdout[-3000:] + out.stderr[-1000:])
+        self.assertIn("no problems in 8 file(s)", out.stdout)
+
+
+class TeamRecordTests(unittest.TestCase):
+    """Spec 0122: what the parser reads for the two pages."""
+
+    def _parse(self, text):
+        return app_mod.parse_models([text], ["M.sysml"])
+
+    def test_the_spellings_of_a_record(self):
+        for use in ('@Usability about Nurse { skills = "a \\"b\\""; }',
+                    'metadata Usability about P::Nurse { :>> skills = "a \\"b\\""; }',
+                    '@note : LifeCycle::Usability about Nurse '
+                    '{ attribute redefines skills = "a \\"b\\""; }'):
+            model = self._parse("package P { part def Nurse; " + use + " }")
+            self.assertEqual(model["lifeCycle"]["usability"],
+                             [{"performer": "Nurse", "skills": 'a "b"', "pitfalls": ""}], use)
+            self.assertEqual(model["skipped"], [], use)
+
+    def test_what_a_page_cannot_show_is_reported(self):
+        model = self._parse(
+            "package P {\n    part def Nurse {\n        @Usability { skills = \"x\"; }\n    }\n"
+            "    @StakeholderReview about Nurse {\n        agreed = true;\n"
+            "        place = \"Ward 3\";\n    }\n}\n")
+        self.assertEqual([(s["line"], s["text"]) for s in model["skipped"]],
+                         [(3, "@Usability"), (7, 'place = "Ward 3"')])
+        self.assertIsNone(model["lifeCycle"])
+        self.assertTrue(model["requirementsReview"]["reviews"][0]["agreed"])
+
+    def test_a_doc_of_another_package_is_not_a_result(self):
+        model = self._parse("package P { doc RequirementsAnalysis /* x */ }")
+        self.assertIsNone(model["requirementsReview"])
+        self.assertIsNone(self._parse(SAMPLE)["lifeCycle"])
+
+    def test_the_names_agree_with_the_tools(self):
+        from system_explorer import team_records
+        scenarios = _load_methodology_tool("operational_scenarios.py")
+        requirements = _load_methodology_tool("system_requirements.py")
+        self.assertEqual(set(team_records.FIELDS), {
+            scenarios.STAGE_DEF, scenarios.NOT_RELEVANT_DEF, scenarios.USABILITY_DEF,
+            scenarios.CONSTRAINT_DEF, requirements.ISSUE_DEF, requirements.REVIEW_DEF})
+        self.assertEqual(team_records.DOCS, {
+            scenarios.PACKAGE: (scenarios.CONCEPT_DOC, scenarios.NO_CONSTRAINTS_DOC),
+            requirements.PACKAGE: (requirements.ANALYSIS_DOC,)})
+        for name in {*team_records.FIELDS, requirements.ANALYSIS_DOC}:
+            self.assertIn(name, app_mod.system_element.GENERATED_NAMES)
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class LifeCycleViewTests(_BothMethods):
+    """Spec 0122 (REQ-VIEW-067): life_cycle.sysml as a page."""
+
+    def _page(self, life, kind="life-cycle"):
+        """[hidden, the text of the page] for a model with these concepts."""
+        setup = "\n".join([
+            'document.body.insertAdjacentHTML("beforeend", \'<div id="reqTable"></div>\');',
+            f"let model = {json.dumps({'nodes': [], 'edges': [], 'lifeCycle': life})};",
+            "let mode = 'bdd', selection = null;",
+            f"let activeView = {json.dumps({'name': 'Life cycle', 'kind': kind, 'elements': []})};",
+            "function isRequirementsTableView() { return false; }",
+            "function hideSheet() {}",
+            viewer_js("function reqSortKey(n)", "// validation warnings from the parser"),
+            "renderReqTable();"])
+        return run_js(setup, "[document.getElementById('reqTable').hidden,"
+                             " document.getElementById('reqTable').textContent]")
+
+    def test_the_page_shows_every_concept(self):
+        shutil.rmtree(self.folder / "process")
+        with _served_folder(self.folder) as url:
+            dom = html.unescape(dump_dom(url + "/?view=life-cycle"))
+        self.assertRegex(dom, r"<body[^>]*req-table")
+        page = re.search(r'(?s)<div id="reqTable"[^>]*>.*?Constraints on the solution.*?</table>',
+                         dom).group(0)
+        self.assertNotIn("hidden", page.split(">", 1)[0])
+        person = self.LIFE["usability"][1]
+        for text in (self.CONCEPT, "Transition", "Operation", "Maintenance", "Disposal",
+                     "Deliver infusion", "Not relevant", "Delivered ready to use.",
+                     "The maker's service does it.", "Returned to the maker.",
+                     "Surgeon", "Knows the target temperature.", person["skills"],
+                     person["pitfalls"], "Runs on the 230 V hospital supply.", "Hospital"):
+            self.assertIn(text, page)
+        row = re.search(r'(?s)<button[^>]*data-view="life-cycle"[^>]*>.*?</button>', dom).group(0)
+        self.assertIn(">Life cycle<", row)
+        self.assertIn(">Table<", row)
+
+    def test_what_is_missing_is_said(self):
+        _hidden, text = self._page(None)
+        self.assertEqual(text.count("Not considered yet."), 4)
+        for said in ("Not written yet.", "No note yet.", "Not listed yet."):
+            self.assertIn(said, text)
+
+    def test_no_constraints_and_a_stage_of_the_team(self):
+        _hidden, text = self._page({
+            "concept": "", "usability": [], "constraints": [],
+            "noConstraints": "The team set none.",
+            "stages": [{"stage": "production", "scenarios": [], "notRelevant": "Another team."}]})
+        self.assertIn("There are none. The team set none.", text)
+        self.assertIn("production", text)
+        self.assertIn("Another team.", text)
+
+    def test_a_diagram_of_that_name_stays_a_diagram(self):
+        self.assertEqual(self._page({"concept": "x"}, kind="bdd"), [True, ""])
+
+    def test_the_stages_are_those_of_the_method(self):
+        _id, activity = self.scenarios.load_methodology(self.methodology)
+        stages = activity["methods"][1]["stages"]
+        got = run_js(viewer_js("const LIFE_STAGES", "function pageEl"), "LIFE_STAGES")
+        self.assertEqual([[s["id"], s["label"]] for s in stages],
+                         [[i, f"{label} ({about})"] for i, label, about in got])
+
+    def test_a_project_on_the_default_method_has_no_such_view(self):
+        with _served_folder(self._example_copy()) as url:
+            dom = dump_dom(url + "/?view=use-cases")
+        self.assertIn('data-view="use-cases"', dom)
+        self.assertNotIn('data-view="life-cycle"', dom)
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class RequirementsReviewTests(_BothMethods):
+    """Spec 0122 (REQ-VIEW-068): the Review section under the requirements."""
+
+    def _dom(self, folder, view="system-requirements"):
+        with _served_folder(folder) as url:
+            return html.unescape(dump_dom(url + f"/?view={view}"))
+
+    def test_the_section_shows_the_review(self):
+        register = copy.deepcopy(self.register)
+        register["reviews"][2].update(agreed=False)
+        register["issues"].append(copy.deepcopy(self.OPEN))
+        self.assertEqual(self._apply(register=register).code, 2)
+        shutil.rmtree(self.folder / "process")
+        table, section = self._dom(self.folder).split('<section class="rt-review">', 1)
+        section = section.split("</section>", 1)[0]
+        self.assertIn('data-id="SystemRequirements::HoldSetTemperature"', table)
+        for text in (">Review<", self.ANALYSIS, self.ISSUE["text"], self.ISSUE["resolution"],
+                     ">REQ-2<", ">REQ-5<", self.REVIEWS[1]["notes"]):
+            self.assertIn(text, section)
+        self.assertIn("Nurse</div></td><td>Yes</td><td>2026-12-10</td>", section)
+        self.assertIn("Patient</div></td><td>Not yet</td>", section)
+        self.assertNotIn(self.OPEN["text"], section)
+
+    def test_no_section_without_a_review(self):
+        dom = self._dom(self._example_copy())
+        self.assertIn('class="rt-req"', dom)
+        self.assertNotIn('class="rt-review"', dom)
+
+    def test_the_section_is_on_the_system_requirements_view_only(self):
+        views = self.folder / "views"
+        data = json.loads((views / "system-requirements.json").read_text(encoding="utf-8"))
+        data["name"] = "Safety requirements"
+        (views / "safety.json").write_text(json.dumps(data), encoding="utf-8")
+        dom = self._dom(self.folder, "safety")
+        self.assertIn('class="rt-req"', dom)
+        self.assertNotIn('class="rt-review"', dom)
+
+    def test_a_renamed_view_stays_the_table_with_the_review(self):
+        path = self.folder / "views" / "system-requirements.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["name"] = "What it shall do"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        dom = self._dom(self.folder)
+        self.assertIn('class="rt-req"', dom)
+        self.assertIn('class="rt-review"', dom)
+
+
+class StepOrderTests(unittest.TestCase):
+    """Spec 0123: an edit of a use case keeps the order of its steps valid."""
+
+    MODEL = """package Clinic {
+    part def Nurse;
+    part def Surgeon;
+    part def Pump;
+    use case def Treat {
+        subject pump : Pump;
+        actor nurse : Nurse { perform Prepare; perform Assess; }
+        actor surgeon : Surgeon { perform Operate; }
+        action Prepare;
+        action Assess;
+        action Operate;
+        first start then Prepare;
+        first Prepare then Assess;
+        first Assess then Operate;
+        first Operate then done;
+    }
+}
+"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        (self.folder / "clinic.sysml").write_text(self.MODEL, encoding="utf-8")
+
+    def edit(self, op, **command):
+        from system_explorer.activity_edit import apply_edit
+        return apply_edit(self.folder, {"op": op, "owner": "Treat", **command})
+
+    def refused(self, op, **command):
+        from system_explorer.activity_edit import ActivityEditError
+        before = (self.folder / "clinic.sysml").read_bytes()
+        with self.assertRaises(ActivityEditError) as caught:
+            self.edit(op, **command)
+        self.assertEqual((self.folder / "clinic.sysml").read_bytes(), before)
+        return str(caught.exception)
+
+    def decide(self, after, guard, yes, no, **more):
+        return self.edit("add-decision", after=after, guard=guard, yes=yes, no=no,
+                         lane="Nurse", **more)
+
+    def nodes(self):
+        model = parse_models([(self.folder / "clinic.sysml").read_text(encoding="utf-8")])
+        return model["activities"][0]
+
+    def test_the_same_decision_twice_is_one_decision(self):
+        first = self.decide("Assess", "stable", "Monitor", "Stabilise")
+        again = self.decide("Assess", "stable", "Monitor", "Stabilise")
+        self.assertEqual(again["message"], "No change.")
+        self.assertEqual(again["files"], [])
+        self.assertEqual(sorted(first["order"].split("; ")), sorted(again["order"].split("; ")))
+        self.decide("Assess", "wellRested", "Monitor", "Stabilise")  # the condition changed
+        act = self.nodes()
+        self.assertEqual((len(act["decisions"]), len(act["merges"])), (1, 1))
+        self.assertIn("wellRested", [e.get("label") for e in act["edges"]])
+        said = self.refused("add-decision", after="Assess", guard="stable", yes="Monitor",
+                            no="Discharge", lane="Nurse")
+        self.assertIn("already a decision", said)
+
+    def test_an_outcome_that_follows_the_step_keeps_its_place(self):
+        result = self.decide("Assess", "stable", "Operate", "Stabilise")
+        self.assertIn("Operate -> merge1", result["order"])
+        self.assertIn("merge1 -> done", result["order"])
+        self.assertEqual(result["loose"], [])
+
+    def test_a_path_back_goes_through_a_merge(self):
+        result = self.decide("Operate", "healed", "done", "Assess")
+        for link in ("Prepare -> merge1", "merge1 -> Assess",
+                     "decide1 -> done (if healed)", "decide1 -> merge1 (otherwise)"):
+            self.assertIn(link, result["order"])
+        self.assertEqual(
+            self.decide("Operate", "healed", "done", "Assess")["message"], "No change.")
+
+    def test_impossible_links_are_refused(self):
+        self.assertIn("before the start",
+                      self.refused("connect", source="Operate", target="start"))
+        self.assertIn("follows the end",
+                      self.refused("connect", source="done", target="Assess"))
+        self.assertIn("follow itself",
+                      self.refused("connect", source="Assess", target="Assess"))
+        self.assertIn("back to the start",
+                      self.refused("add-decision", after="Assess", guard="ok", yes="start",
+                                   no="Wait", lane="Nurse"))
+        self.decide("Assess", "stable", "Monitor", "Stabilise")
+        self.assertIn("needs its condition",
+                      self.refused("connect", source="decide1", target="done"))
+
+    def test_a_step_is_not_added_twice(self):
+        self.assertEqual(
+            self.edit("add-action", name="Assess", lane="Nurse", after="Prepare",
+                      splice=True)["message"], "No change.")
+        self.assertIn("already on the diagram", self.refused(
+            "add-action", name="Assess", lane="Nurse", after="Operate", splice=True))
+        self.assertIn("Surgeon does it", self.refused(
+            "add-action", name="Operate", lane="Nurse", after="Assess", splice=True))
+
+    def test_the_same_fork_twice_is_one_fork(self):
+        branches = [{"name": "Scan", "lane": "Nurse"}, {"name": "Plan", "lane": "Surgeon"}]
+        self.edit("add-fork", after="Assess", branches=branches)
+        self.assertEqual(self.edit("add-fork", after="Assess", branches=branches)["message"],
+                         "No change.")
+        self.assertEqual(len(self.nodes()["forks"]), 1)
+
+    def test_deleting_the_outcomes_takes_the_decision_out(self):
+        before = self.nodes()["edges"]
+        self.decide("Assess", "stable", "Monitor", "Stabilise")
+        one = self.edit("delete", name="Monitor")
+        self.assertIn("decide1 -> merge1 (if stable)", one["order"])
+        self.edit("delete", name="Stabilise")
+        act = self.nodes()
+        self.assertEqual((act["decisions"], act["merges"]), ([], []))
+        self.assertCountEqual([(e["from"], e["to"]) for e in act["edges"]],
+                              [(e["from"], e["to"]) for e in before])
+        self.assertIn("stay", self.refused("delete", name="start"))
+
+    def test_disconnect_names_the_loose_steps(self):
+        result = self.edit("disconnect", source="Assess", target="Operate")
+        self.assertEqual(sorted(result["loose"]), ["Assess", "Operate"])
+        self.assertIn("no arrow", self.refused("disconnect", source="Assess", target="Operate"))
+
+
+class ChatKeepsToTheRecordTests(unittest.TestCase):
+    """Spec 0123: what the chat says and does follows the project's record."""
+
+    settings = AssistantTests.settings
+    EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "home-battery-storage-system"
+    OWNER = "DailySolarSelfConsumption"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name) / "project"
+        shutil.copytree(self.EXAMPLE, self.folder)
+
+    def turn(self, user, *steps, history=()):
+        """One chat turn. A step is a reply, or a list of (tool, arguments)."""
+        from assistant.server import chat_payload
+        left = list(steps)
+        self.told = []
+
+        def model(messages, _tools):
+            self.told.append(messages[-1]["content"])
+            step = left.pop(0)
+            if isinstance(step, str):
+                return {"content": step, "tool_calls": []}
+            return {"content": "", "tool_calls": [
+                {"id": f"c{i}", "name": name, "arguments": arguments}
+                for i, (name, arguments) in enumerate(step)]}
+
+        payload = chat_payload(
+            {"messages": [*history, {"role": "user", "content": user}]},
+            self.settings(self.folder), model)
+        self.assertEqual(payload["error"], "")
+        self.assertEqual(left, [])
+        payload["reply"] = payload["messages"][-1]["content"]
+        return payload
+
+    def step(self, **arguments):
+        return "edit_activity", {"owner": self.OWNER, **arguments}
+
+    def test_an_edit_of_the_diagram_records_the_status(self):
+        with ServerFixture(views={}) as srv:
+            shutil.copytree(self.folder, srv.folder, dirs_exist_ok=True)
+            (srv.folder / "model.sysml").unlink()
+            state = srv.folder / "process" / "scenarios_state.yaml"
+            link = {"owner": self.OWNER, "source": "ImportFromGrid",
+                    "target": "ReviewSavingsInApp"}
+            result = json.loads(srv.post("/api/activity", {"op": "disconnect", **link}))
+            self.assertIn("status: open", state.read_text(encoding="utf-8"))
+            self.assertIn("process/scenarios_state.yaml",
+                          [row["name"] for row in result["snapshots"]])
+            srv.post("/api/activity", {"op": "connect", **link})
+            self.assertIn("status: done", state.read_text(encoding="utf-8"))
+            # Undo of the first edit puts the model and the status back
+            srv.post("/api/model/edit", {"action": "restore_files", "files": [
+                {"name": row["name"], "text": row["after"]} for row in result["snapshots"]]})
+            self.assertIn("status: open", state.read_text(encoding="utf-8"))
+
+    def test_an_open_activity_is_not_called_done(self):
+        cut = self.step(op="disconnect", source="ImportFromGrid", target="ReviewSavingsInApp")
+        reply = self.turn("cut it", [cut], "All eight core activities are now complete.",
+                          "Two steps are not connected yet.")
+        self.assertIn("records Define operational scenarios as open", self.told[-1])
+        self.assertIn("'ImportFromGrid' is not connected", self.told[-1])
+        self.assertEqual(reply["reply"], "Two steps are not connected yet.")
+        # a model that repeats the claim: the team reads what is open
+        reply = self.turn("so?", [("scenarios_check", {})], "All exit checks pass.",
+                          "All exit checks pass.")
+        self.assertIn("Define operational scenarios is still open", reply["reply"])
+        self.assertNotIn("do not say", reply["reply"])
+        # one that is done may be called done
+        reply = self.turn("stakeholders?", "Identify stakeholders is complete.")
+        self.assertEqual(reply["reply"], "Identify stakeholders is complete.")
+
+    def test_the_last_activity_does_not_close_an_open_one(self):
+        from assistant.activities import BY_ID
+        from assistant.agent import _handoff_for
+        self.turn("cut it", [self.step(op="disconnect", source="ImportFromGrid",
+                                       target="ReviewSavingsInApp")], "Cut.")
+        _marker, sentence, nxt = _handoff_for(
+            BY_ID["define-the-interfaces"], None, self.folder)
+        self.assertIsNone(nxt)
+        self.assertIn("is still open", sentence)
+        self.assertNotIn("are done", sentence)
+
+    def test_a_passing_check_says_that_it_is_not_recorded(self):
+        path = self.folder / "process" / "scenarios_state.yaml"
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "status: done", "status: open", 1), encoding="utf-8")
+        from assistant.tools import run_tool
+        report = run_tool("scenarios_check", {}, self.settings(self.folder))
+        self.assertIn("Status: done", report)
+        self.assertIn("still records this activity as open", report)
+
+    def test_rename_keeps_every_reference(self):
+        reply = self.turn("Rename Homeowner to HouseOwner",
+                          [("rename_element", {"name": "Homeowner", "newName": "HouseOwner"})],
+                          "Renamed Homeowner to HouseOwner.")
+        self.assertEqual(reply["reply"], "Renamed Homeowner to HouseOwner.")
+        text = "".join(p.read_text(encoding="utf-8") for p in self.folder.glob("*.sysml"))
+        self.assertEqual(text.count("part def HouseOwner"), 1)
+        self.assertIsNone(re.search(r"\bHomeowner\b", re.sub(r"/\*.*?\*/", "", text, flags=re.S)))
+        self.assertIn("views/stakeholders.json", [row["name"] for row in reply["files"]])
+
+    def test_adding_the_new_name_is_not_a_rename(self):
+        reply = self.turn("Rename Installer to FieldInstaller",
+                          [("add_model_element",
+                            {"element_type": "stakeholder", "name": "FieldInstaller"})],
+                          "Done. I renamed Installer to FieldInstaller.", "I renamed it.")
+        self.assertIn("no tool renamed anything", self.told[-1])
+        self.assertIn("nothing was renamed in this turn", reply["reply"])
+
+    def interfaces(self):
+        from assistant.tools import architecture_module
+        return [(i["from"], i["to"], i["item"])
+                for i in architecture_module().load(self.folder)["interfaces"]]
+
+    def test_an_interface_is_reversed_in_place(self):
+        from assistant.tools import run_tool
+        settings = self.settings(self.folder)
+        ends = ("EnergyManagementController", "CommunicationGateway")
+        item = "telemetry and commands"
+        before = self.interfaces()
+        refused = run_tool("interfaces_apply", {"interfaces": [
+            {"from": ends[1], "to": ends[0], "item": item}]}, settings)
+        self.assertIn("the other way round", refused)
+        self.assertEqual(self.interfaces(), before)
+        run_tool("interfaces_apply", {"reverse": [
+            {"from": ends[0], "to": ends[1], "item": item}]}, settings)
+        after = [(*ends[::-1], item) if row == (*ends, item) else row for row in before]
+        self.assertCountEqual(self.interfaces(), after)
+
+    def test_a_duplicate_is_removed_without_its_exact_words(self):
+        from assistant.tools import run_tool
+        settings = self.settings(self.folder)
+        ends = {"from": "EnergyManagementController", "to": "CommunicationGateway"}
+        count = len(self.interfaces())
+        run_tool("interfaces_apply", {"remove": [{**ends, "item": "Telemetry"}]}, settings)
+        self.assertEqual(len(self.interfaces()), count - 1)
+        again = run_tool("interfaces_apply", {"remove": [{**ends, "item": "x"}]}, settings)
+        self.assertIn("There is no interface", again)
+
+    def test_the_report_counts_inside_and_outside(self):
+        from assistant.tools import run_tool
+        report = run_tool("interfaces_check", {}, self.settings(self.folder))
+        self.assertRegex(report, r"Interfaces: \d+ \(\d+ inside the system, \d+ to the outside\)")
+
+    def test_only_the_team_defers_a_need(self):
+        wait = [("system_requirements_apply", {"deferred": [
+            {"need": "NEED-4", "reason": "Not in the first version."}]})]
+        path = self.folder / "system_requirements.sysml"
+        before = path.read_bytes()
+        self.turn("Write the requirements for all needs.", wait, "Can NEED-4 wait?")
+        self.assertIn("did not say that this can wait: NEED-4", self.told[-1])
+        self.assertEqual(path.read_bytes(), before)
+        asked = [{"role": "user", "content": "Go on."},
+                 {"role": "assistant", "content": "Shall I defer NEED-4 to a later version?"}]
+        self.turn("No, write one.", wait, "Which property?", history=asked)
+        self.assertIn("did not say", self.told[-1])
+        self.turn("Yes", wait, "It waits.", history=asked)
+        self.assertNotIn("did not say", self.told[-1])
+
+    def test_each_note_is_said_once(self):
+        payload = self.turn(
+            "Add two steps",
+            [self.step(op="add-action", name="Extra")],
+            [self.step(op="add-action", name="First", lane="Homeowner", after="start"),
+             self.step(op="add-action", name="Second", lane="Homeowner", after="First"),
+             self.step(op="add-action", name="Second", lane="Homeowner", after="First")],
+            "Both steps are there.")
+        self.assertEqual(payload["notes"],
+                         ["Updated the activity in the SysML model (2 times)."])
+
+    def test_instructions_do_not_reach_the_team(self):
+        from assistant.agent import _strip_forged_notes, _strip_instructions
+        said = ("Two requirements have no part. (The explorer did not mark an activity done. "
+                "Name the exit checks that are still open, and do not say the activity is done.) "
+                "Do not tell the team the activity is done.")
+        self.assertEqual(_strip_instructions(said), "Two requirements have no part.")
+        self.assertEqual(_strip_instructions("The battery is done."), "The battery is done.")
+        self.assertEqual(_strip_forged_notes(
+            "Done.\n(Updated the activity in the SysML model (3 times).)"), "Done.")
+
+    def test_a_turn_returns_what_undo_needs(self):
+        path = self.folder / "Project.sysml"
+        before = path.read_text(encoding="utf-8")
+        payload = self.turn("cut", [self.step(
+            op="disconnect", source="ImportFromGrid", target="ReviewSavingsInApp")], "Cut.")
+        self.assertIn("Project.sysml", [row["name"] for row in payload["files"]])
+        from system_explorer.model_edit import restore_files
+        self.assertTrue(restore_files(self.folder, [
+            {"name": row["name"], "text": row["before"]} for row in payload["files"]])["ok"])
+        self.assertEqual(path.read_text(encoding="utf-8"), before)
+
+    def test_a_rename_leaves_the_finished_activity(self):
+        payload = self.turn("Rename Installer to FieldInstaller", [
+            ("rename_element", {"name": "Installer", "newName": "FieldInstaller"})], "Renamed.")
+        from assistant.agent import current_activity
+        now = current_activity(self.folder)[0]
+        self.assertEqual(payload["activity"], now.name if now else "")
+        self.assertEqual(payload["free"], now is None)
+
+    def test_a_connection_name_has_no_piece_of_an_apostrophe(self):
+        from assistant.tools import architecture_module
+        self.assertEqual(
+            architecture_module()._connection_name("recharges the carrier's battery", set()),
+            "rechargesTheCarriersBattery")
+
+
+class LocalSignInTests(unittest.TestCase):
+    def test_the_local_tool_answers_who_is_signed_in(self):
+        with ServerFixture() as srv:
+            self.assertEqual(json.loads(srv.get("/auth/me")), {"login": "", "name": ""})
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ReportedViewerBugsDomTests(unittest.TestCase):
+    """Spec 0123: placement, names, labels and links in the page."""
+
+    def arrange(self, boxes):
+        return run_js("""
+const nodes = {}, moved = {}, said = [];
+for (const [id, x, y, w, h] of %s)
+  nodes[id] = { data: { id }, x, y, w, h, el: { setAttribute() {} } };
+let activeView = {}, activeViewId = "context";
+const ARRANGE_VIEWS = { context: true };
+const visibleIds = () => new Set(Object.keys(nodes));
+const posMap = () => moved;
+const flash = text => said.push(text);
+function updateAllEdges() {}
+function save() { said.push("saved"); }
+%s
+autoArrange();
+""" % (json.dumps(boxes), viewer_js("function boxesOverlap(", "// The trace shows a part once")),
+            "{ moved, said, boxes: Object.values(nodes).map(n => [n.x, n.y, n.w, n.h]) }")
+
+    def test_auto_arrange_moves_only_what_overlaps(self):
+        # b lies on a and starts in another column; c and d are close, and apart
+        result = self.arrange([["a", 0, 0, 200, 80], ["b", 170, 20, 200, 80],
+                               ["c", 600, 0, 200, 80], ["d", 600, 84, 200, 80]])
+        self.assertEqual(list(result["moved"]), ["b"])
+        boxes = result["boxes"]
+        for i, (x, y, w, h) in enumerate(boxes):
+            for x2, y2, w2, h2 in boxes[:i]:
+                self.assertFalse(x < x2 + w2 and x2 < x + w and y < y2 + h2 and y2 < y + h)
+        self.assertEqual(result["said"], ["saved"])
+        result = self.arrange([["c", 0, 0, 200, 80], ["d", 0, 84, 200, 80]])
+        self.assertEqual((result["moved"], result["said"]), ({}, ["Nothing overlaps."]))
+
+    def test_the_end_is_under_no_step(self):
+        # W is not connected, and the end is reached before the other steps
+        text = """package Clinic {
+    part def Nurse; part def Surgeon; part def Pump; part def Helper;
+    use case def Treat {
+        subject pump : Pump;
+        actor nurse : Nurse { perform A; }
+        actor surgeon : Surgeon { perform B; perform W; perform X; perform Y; }
+        actor helper : Helper { perform C; }
+        action A; action B; action C; action W; action X; action Y;
+        first start then A;
+        first A then done;
+        first X then Y;
+        first Y then B;
+    }
+}
+"""
+        view = {"name": "Activity — Treat", "kind": "activity",
+                "activityOwner": "Clinic::Treat", "elements": [], "nodes": {},
+                "hiddenEdges": [], "view": None, "options": {}}
+        with ServerFixture(text, views={"activity-treat": view}) as srv:
+            dom = dump_dom(srv.url + "/?view=activity-treat")
+        spots = {}
+        for tag in re.findall(r'<g class="node[^>]*>', dom):
+            name = re.search(r'data-id="[^"]*::act::([^"]+)"', tag)
+            place = re.search(r'translate\(([-\d.]+),([-\d.]+)\)', tag)
+            if name and place:
+                spots[name.group(1)] = float(place.group(2))
+        self.assertEqual(len(spots), 8)
+        steps = [y for name, y in spots.items() if name not in ("start", "done")]
+        self.assertGreater(spots["done"], max(steps))
+        self.assertLess(spots["start"], min(steps))
+
+    def test_names_labels_and_attributes(self):
+        names = viewer_js("function shownName(", "function sheetTitle(")
+        lines = viewer_js("const ATTR_CHARS", "const LINE_H")
+        label = viewer_js("function connectorLabel(", "function updateAllEdges(")
+        result = run_js("let expertMode = false;\n" + names + lines + label, """(() => {
+  const standard = {
+    same: typedStepName("Detect grid return", "DetectGridReturn"),
+    words: typedStepName("Detect the grid return", "DetectGridReturn"),
+    spaced: typedStepName("Assess the patient", "Assess patient"),
+    attrs: ["lesson : String", 'lesson = "Start small"', "mass : Real = 3",
+            "interacts : Boolean = true"].map(shownAttribute),
+    labels: ["electrical energy (energy)", "heat (energy)", "energy (energy, incidental)",
+             "vibration (mechanical)", "plain"].map(connectorLabel),
+  };
+  expertMode = true;
+  const el = document.createElement("span");
+  el.append(...breakableName("GridOutageBackup"));
+  return { ...standard, raw: shownAttribute("lesson : String"), broken: el.innerHTML };
+})()""")
+        self.assertEqual(result["same"], "DetectGridReturn")
+        self.assertEqual(result["words"], "DetectTheGridReturn")
+        self.assertEqual(result["spaced"], "Assess the patient")
+        self.assertEqual(result["attrs"],
+                         ["", "lesson: Start small", "mass : Real = 3", "interacts: yes"])
+        self.assertEqual(result["labels"], [
+            "electrical energy", "heat (energy)", "energy (incidental)",
+            "vibration (mechanical)", "plain"])
+        self.assertEqual(result["raw"], "lesson : String")
+        self.assertEqual(result["broken"], "Grid<wbr>Outage<wbr>Backup")
+
+    def test_the_trace_names_the_parts_it_leaves_out(self):
+        text = """package Architecture {
+    part def Carrier;
+    part def Cooling { satisfy 'REQ-1'; }
+    part def PowerSubsystem;
+    part def CarrierArchitecture :> Carrier {
+        part cooling : Cooling;
+        part powerSubsystem : PowerSubsystem;
+    }
+    requirement def <'REQ-1'> KeepCold { doc /* The carrier shall keep cold. */ }
+}
+"""
+        with ServerFixture(text, views={}) as srv:
+            view = json.loads(srv.post("/api/views",
+                                       {"name": "Traceability", "kind": "traceability"}))
+            dom = dump_dom(srv.url + "/?view=" + view["id"])
+        box = re.search(r'<div id="activityChecks".*?</div>', dom, re.S).group(0)
+        self.assertEqual(re.findall(r"<li[^>]*>(.*?)</li>", box), ["Power subsystem"])
+
+    def test_the_name_screen_keeps_the_linked_view(self):
+        got = run_js("\n".join([
+            "let currentProjectId = null, overviewOpen = false, activeViewId = null;",
+            "let ignoreLinkView = false, shown = '';",
+            "async function loadProjectChrome() {",
+            "  currentProjectId = 'p-bike';",
+            "  return { current: { id: 'p-bike', name: 'Bike' } };",
+            "}",
+            "for (const name of ['showLinkNotice', 'hideLinkNotice', 'setOverviewOpen',",
+            "    'hideProjectPicker', 'loadOfficialCheck'])",
+            "  window[name] = () => {};",
+            "const needsName = () => true;",
+            "const showNameScreen = project => { shown = project.name; };",
+            viewer_js("function linkQuery()", "function showLinkNotice"),
+            viewer_js("function noteOpenProject()", 'document.getElementById("overviewBtn")'),
+            "history.replaceState(null, '', location.pathname + '?view=context');",
+            "init().then(() => {",
+            "  document.getElementById('out').textContent =",
+            "    JSON.stringify({ shown, at: location.search });",
+            "});",
+        ]), "null")
+        self.assertEqual(got["shown"], "Bike")
+        self.assertIn("view=context", got["at"])
+        self.assertIn("project=p-bike", got["at"])
+
+    def test_a_project_from_the_picker_opens_the_linked_view(self):
+        setup = "\n".join([
+            "let currentProjectId = %s, left = '';",
+            "async function saveBeforeLeave() { return true; }",
+            "const closeMenus = () => {}, hideLinkNotice = () => {};",
+            "const postOpen = async id => ({ id });",
+            "async function leaveProject() { left = location.search; }",
+            viewer_js("function linkQuery()", "function showLinkNotice").replace("%", "%%"),
+            viewer_js("async function openProject(", "async function createProject(")
+            .replace("%", "%%"),
+            "history.replaceState(null, '', location.pathname + '?view=context');",
+            "openProject('p-bike').then(() => {",
+            "  document.getElementById('out').textContent = JSON.stringify(left);",
+            "});",
+        ])
+        self.assertIn("view=context", run_js(setup % "null", "null"))
+        # from an open project, its view is not a view of the next one
+        self.assertNotIn("view", run_js(setup % "'p-other'", "null"))
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class ChatReloadDomTests(unittest.TestCase):
+    """Spec 0123: the reply buttons come back, and a turn is one undo step."""
+
+    def test_reply_buttons_come_back_and_the_turn_can_be_undone(self):
+        script = (SRC / "system_explorer" / "assistant_panel.js").read_text(encoding="utf-8")
+        stored = json.dumps({"version": 1, "chips": ["Yes", "No, change it"], "messages": [
+            {"role": "user", "content": "Cut it"},
+            {"role": "assistant", "content": "Shall I?"}]})
+        setup = """
+for (const [tag, id] of [["button", "assistantToggle"], ["div", "assistantPanel"],
+    ["div", "assistantMessages"], ["textarea", "assistantInputText"],
+    ["button", "assistantSync"], ["button", "assistantSend"], ["button", "assistantClose"],
+    ["button", "assistantNewChat"]]) {
+  const n = document.createElement(tag);
+  n.id = id;
+  document.body.appendChild(n);
+}
+localStorage.setItem("sx-chat::pump", JSON.stringify(%s));
+window.activeView = {};
+window.captureClient = () => "before";
+window.__undo = [];
+window.recordChatEdit = (before, files) => window.__undo.push([before, files]);
+window.refreshAfterAssistantEdit = async () => {};
+window.fetch = async (url, opts) => ({
+  ok: true, status: 200,
+  json: async () => ({ messages: [{ role: "assistant", content: "Hello" }],
+                       configured: true, user: "", suggestions: ["Opening"] }),
+  text: async () => JSON.stringify({
+    messages: JSON.parse(opts.body).messages.concat([{ role: "assistant", content: "Cut." }]),
+    notes: [], view: "", error: "", suggestions: ["Next one"],
+    files: [{ name: "a.sysml", before: "1", after: "2" }] }),
+});
+%s
+(async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const chips = () => [...document.querySelectorAll(".assistant-suggestion")]
+    .map(b => b.textContent);
+  await wait(20);
+  assistantSetProject("pump");
+  await wait(20);
+  const after = chips();
+  document.querySelector(".assistant-suggestion").click();
+  await wait(60);
+  const kept = JSON.parse(localStorage.getItem("sx-chat::pump")).chips;
+  localStorage.removeItem("sx-chat::pump");
+  document.getElementById("out").textContent =
+    JSON.stringify({ after, kept, undo: window.__undo });
+})();
+""" % (stored, script)
+        result = run_js(setup, "null")
+        self.assertEqual(result["after"], ["Yes", "No, change it"])
+        self.assertEqual(result["kept"], ["Next one"])
+        self.assertEqual(result["undo"], [
+            ["before", [{"name": "a.sysml", "before": "1", "after": "2"}]]])
 
 
 if __name__ == "__main__":

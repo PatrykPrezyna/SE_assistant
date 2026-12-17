@@ -10,15 +10,17 @@ place and keeps everything else in it. It does not invent a requirement.
     python methodology/system_requirements.py check <model-folder>
     python methodology/system_requirements.py apply <model-folder>
 
-What the team still works on is not about the system and is not in the
-model: the analysis of the sets, the open issues and the reviews are in
-process/system_requirements_review.yaml. An issue that is resolved, and
-its resolution, is in the model.
+The analysis of the needs and the requirements, the resolved issues and the
+stakeholders' reviews are in the model too (spec 0122). Only the open issues
+are in process/system_requirements_review.yaml: they are work in progress.
+The first `apply` in an older project moves the analysis and the reviews
+from that file into the model.
 
 A project from before spec 0113 has the requirements in
 process/system_requirements.yaml as well. The first `apply` moves what only
 that file has into the model and deletes it. When the two disagree, nothing
 is written until the team picks one: `--keep register` or `--keep model`.
+The same goes for the review file.
 
 Exit codes: 0 when every exit rule is met, 2 when the activity is still
 open, 1 when the list, the model or the methodology file cannot be used.
@@ -53,6 +55,9 @@ REVIEW_FILE = "process/system_requirements_review.yaml"
 STEP_DEF = "DeferredStep"
 CONSTRAINT_DEF = "DeferredConstraint"
 ISSUE_DEF = "ResolvedIssue"
+# What the team found, and who agreed (spec 0122)
+ANALYSIS_DOC = "RequirementsAnalysis"
+REVIEW_DEF = "StakeholderReview"
 
 IDENT = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 REQ_ID = re.compile(r"^[A-Za-z][A-Za-z0-9-]*$")
@@ -315,12 +320,14 @@ def load(model_folder, methodology_path=None, keep=None):
     return current
 
 
+# The parts that were only in the review file before spec 0122
+_REVIEW_PARTS = ("analysis", "reviews")
 _MODEL_PARTS = ("system", "requirements", "deferred", "deferred_steps",
-                "deferred_constraints", "issues")
+                "deferred_constraints", "issues") + _REVIEW_PARTS
 
 
 def _model_part(register):
-    """The part of a list that is about the system, so it belongs in the model."""
+    """The part of a list that is in the model: everything but the open issues."""
     part = {key: register[key] for key in _MODEL_PARTS if register.get(key)}
     resolved = [issue for issue in part.get("issues") or []
                 if isinstance(issue, dict) and _text(issue.get("resolution"))]
@@ -329,17 +336,10 @@ def _model_part(register):
 
 
 def _review_part(register):
-    """The part that tracks the work: it stays in process/."""
-    part = {}
-    if _text(register.get("analysis")):
-        part["analysis"] = _text(register["analysis"])
+    """The part that is work in progress: the open issues stay in process/."""
     open_issues = [issue for issue in register.get("issues") or []
                    if not (isinstance(issue, dict) and _text(issue.get("resolution")))]
-    if open_issues:
-        part["issues"] = open_issues
-    if register.get("reviews"):
-        part["reviews"] = register["reviews"]
-    return part
+    return {"issues": open_issues} if open_issues else {}
 
 
 def _load_review(model_folder):
@@ -347,11 +347,19 @@ def _load_review(model_folder):
     if not path.is_file():
         return {}
     data = load_yaml_file(path)
-    return data if isinstance(data, dict) else {}
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{REVIEW_FILE}: the file must be a mapping")
+    return data
 
 
 def _current(model_folder, activity, needs, keep=None):
-    """(the list to go on with, conflict lines, what the model says, register path)."""
+    """(the list to go on with, conflicts, what the model says, register path).
+
+    The conflicts are {file: lines}, with a file for each one that does not
+    say the same as the model.
+    """
     model = st.Model(model_folder)
     found = read_model(model, needs)
     fallback = _system_fallback(model_folder)
@@ -363,7 +371,11 @@ def _current(model_folder, activity, needs, keep=None):
             return None
         text = _text_of(model, system, requirements, needs, deferred, extras,
                         prose=st.is_generated(model.texts[REQUIREMENTS_FILE]))
-        return read_model(st.Model(model_folder, {REQUIREMENTS_FILE: text}), needs).register
+        written = read_model(st.Model(model_folder, {REQUIREMENTS_FILE: text}), needs).register
+        for key in _REVIEW_PARTS:  # not in the model before spec 0122: no conflict
+            if not found.register.get(key):
+                written.pop(key, None)
+        return written
 
     relative = _relative_path(activity["register"], "register")
     path = model_folder / relative
@@ -371,22 +383,31 @@ def _current(model_folder, activity, needs, keep=None):
     register = load_yaml_file(path) if path.is_file() else None
     if isinstance(register, dict):
         tracked = {**_review_part(register), **tracked}
-    current, conflicts, legacy = record.resolve(
+    current, lines, legacy = record.resolve(
         model_folder, relative, lambda _path: _model_part(register)
         if isinstance(register, dict) else register, found, expected, keep)
+    conflicts = {legacy.as_posix(): lines} if lines else {}
     if current is None and not tracked:
         return None, conflicts, found, legacy
     current = dict(current or {})
     current["issues"] = (current.get("issues") or []) + (tracked.get("issues") or [])
-    for key in ("analysis", "reviews"):
-        if tracked.get(key):
-            current[key] = tracked[key]
+    # An older project has the analysis and the reviews in the review file
+    # (spec 0122). What the model does not say yet moves there. Where both
+    # say something, they have to say the same.
+    filed = {key: tracked[key] for key in _REVIEW_PARTS if tracked.get(key)}
+    model_says = {key: found.register[key] for key in filed
+                  if found is not None and found.register.get(key)}
+    settled, lines = record.settle(
+        filed, {key: filed[key] for key in model_says}, model_says, keep)
+    if lines:
+        conflicts[REVIEW_FILE] = lines
+    current.update(settled)
     return current, conflicts, found, legacy
 
 
 # Every field a list before spec 0113 could have
 REGISTER_FIELDS = _MODEL_PARTS + TEXT_ATTRIBUTES + VALUE_ATTRIBUTES + (
-    "analysis", "reviews", "id", "name", "need", "text", "kind", "critical", "verification",
+    "id", "name", "need", "text", "kind", "critical", "verification",
     "scenario_steps", "reason", "step", "stakeholder", "agreed", "date", "notes", "resolution")
 
 
@@ -398,7 +419,7 @@ def _analyse(model_folder, methodology_path, methodology_id, activity, command,
         return Result(1, f"{exc}\nNothing was changed.\n", [])
     current, conflicts, found, register_rel = _current(model_folder, activity, needs, keep)
     if conflicts and keep is None and command == "apply":
-        return Result(1, record.Conflict(register_rel.as_posix(), conflicts)
+        return Result(1, record.Conflict(" and ".join(conflicts), sum(conflicts.values(), []))
                       .report(activity["name"]), [])
     desired = current if register is None else register
     started = desired is not None
@@ -419,7 +440,9 @@ def _analyse(model_folder, methodology_path, methodology_id, activity, command,
     files, changes = [], []
     removed = [register_rel] if register_rel is not None else []
     seen = list(found.notes) if found else []
-    seen += record.unknown_fields(model_folder, register_rel, load_yaml_file, REGISTER_FIELDS)
+    review_rel = Path(REVIEW_FILE) if (model_folder / REVIEW_FILE).is_file() else None
+    for relative in (register_rel, review_rel):
+        seen += record.unknown_fields(model_folder, relative, load_yaml_file, REGISTER_FIELDS)
     if started:
         model = st.Model(model_folder)
         wanted = to_register(requirements, deferred, system, extras)
@@ -428,14 +451,15 @@ def _analyse(model_folder, methodology_path, methodology_id, activity, command,
         after = read_model(st.Model(model_folder, {REQUIREMENTS_FILE: text}), needs)
         record.check_read_back(_model_part(wanted), after.register if after else None,
                                "The requirements")
+        _check_one_review_each(after.register)
         if text != model.texts.get(REQUIREMENTS_FILE):
             files.append((_relative_path(outputs["requirements"], "outputs.requirements"), text))
         files.append((view_rel, _view_text(model_folder / view_rel, needs, requirements)))
         review = _review_part(wanted)
         if review:
             files.append((Path(REVIEW_FILE), _REVIEW_HEADER + dump_yaml(review)))
-        elif (model_folder / REVIEW_FILE).is_file():
-            removed.append(Path(REVIEW_FILE))
+        elif review_rel is not None:
+            removed.append(review_rel)
         changes = record.change_lines(found.register if found else None, _model_part(wanted))
     files.append((state_rel, _state_text(_state(
         methodology_id, activity, status, system, needs,
@@ -445,7 +469,8 @@ def _analyse(model_folder, methodology_path, methodology_id, activity, command,
     report = _report(
         activity, status, needs, requirements, deferred, rules, hints, files, command,
         extras=extras, about=record.report_lines(
-            changes, seen, conflicts if command == "check" else [], removed),
+            changes, seen, sum(conflicts.values(), []) if command == "check" else [],
+            [Path(name) for name in conflicts]),
         removed=removed,
     )
     code = 0 if status == "done" else 2
@@ -453,9 +478,19 @@ def _analyse(model_folder, methodology_path, methodology_id, activity, command,
 
 
 _REVIEW_HEADER = (
-    "# What the team still works on in Define system requirements: the analysis,\n"
-    "# the open issues and the reviews. The requirements are in the SysML model.\n"
+    "# What the team still works on in Define system requirements: the open issues.\n"
+    "# Everything else, the reviews included, is in the SysML model.\n"
 )
+
+
+def _check_one_review_each(register):
+    """Refuse a file with two reviews of one stakeholder."""
+    names = [review["stakeholder"] for review in register.get("reviews") or []]
+    for name in names:
+        if names.count(name) > 1:
+            raise st.SysmlTextError(
+                f"{REQUIREMENTS_FILE} would have two reviews of {name}. One of them was "
+                "written by hand in a form this tool cannot change. Change that one by hand.")
 
 
 def to_register(requirements, deferred, system, extras):
@@ -564,6 +599,17 @@ def read_model(model, needs):
             register.setdefault("issues", []).append({
                 "text": said.get("issue"), "resolution": said.get("resolution"),
                 "requirements": [ids[st.last(t)] for t in info.about if st.last(t) in ids]})
+        elif kind == REVIEW_DEF:
+            if not info.about:
+                notes.append(f"{REQUIREMENTS_FILE} line {statement.line}: the review names no "
+                             "stakeholder, so it is not on the list.")
+            for who in info.about:
+                register.setdefault("reviews", []).append({
+                    "stakeholder": st.last(who), "agreed": said.get("agreed") == "true",
+                    "date": said.get("date"), "notes": said.get("notes")})
+    analysis = st.docs(package).get(ANALYSIS_DOC)
+    if analysis:
+        register["analysis"] = analysis
     register["deferred"] = sorted(register.get("deferred") or [], key=lambda row: row["need"])
     for file, problem in model.unreadable.items():
         notes.append(f"{file} was not read: {problem}")
@@ -583,8 +629,9 @@ def _text_of(model, system, requirements, needs, deferred, extras, prose=False):
     names = {need["id"]: need["name"] for need in needs}
     package = needs[0]["package"] if needs else NEEDS_PACKAGE_DEFAULT
     owner = record.package_defining(model, system or SYSTEM_DEFAULT, skip=(REQUIREMENTS_FILE,))
+    people = [record.package_defining(model, who) for who in (extras or {}).get("reviews") or ()]
     return _requirements_sysml(system, requirements, names, package, deferred, owner,
-                               extras, prose)
+                               extras, prose, people)
 
 
 def _merged(model, activity, needs, found, requirements, deferred, system, extras):
@@ -720,6 +767,10 @@ def _read_extras(register, requirements, context):
     if register.get("analysis") is not None and not isinstance(register.get("analysis"), str):
         errors.append("analysis must be text")
     extras["analysis"] = _text(register.get("analysis"))
+    try:
+        _reject_doc(extras["analysis"], "analysis")
+    except _stakeholder().MethodologyError as exc:
+        errors.append(str(exc))
     ids = {item["id"] for item in requirements}
     raw = register.get("issues") or []
     if not isinstance(raw, list):
@@ -763,9 +814,15 @@ def _read_extras(register, requirements, context):
         if not isinstance(agreed, bool):
             errors.append(f"{where}.agreed must be true or false")
             continue
-        extras["reviews"][who] = {
-            "agreed": agreed, "date": _text(item.get("date")), "notes": _text(item.get("notes")),
-        }
+        review = {"agreed": agreed}
+        for key in ("date", "notes"):
+            value = item.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                value = str(value)  # `date: 2026` in a YAML file
+            if value is not None and not isinstance(value, str):
+                errors.append(f"{where}.{key} must be text")
+            review[key] = _text(value)
+        extras["reviews"][who] = review
     return extras, errors
 
 
@@ -833,7 +890,8 @@ def _read_requirements(raw, by_id, need_names, system, activity=None, context=No
     errors = []
     seen_ids = set()
     seen_names = set()
-    reserved = {REQ_DEF, *need_names}
+    reserved = {REQ_DEF, STEP_DEF, CONSTRAINT_DEF, ISSUE_DEF, REVIEW_DEF, ANALYSIS_DOC,
+                *need_names}
     if system:
         reserved.add(system)
     for index, item in enumerate(raw):
@@ -1154,14 +1212,17 @@ def _attribute_lines(item, prose=False):
 
 
 def _requirements_sysml(system, requirements, need_names, needs_package=NEEDS_PACKAGE_DEFAULT,
-                        deferred=None, system_package="", extras=None, prose=False):
+                        deferred=None, system_package="", extras=None, prose=False,
+                        people_packages=()):
     """The text of system_requirements.sysml.
 
     `#derivation` and the subject's type resolve in the official parser
     only through their own imports: an import in the Stakeholders file is
     private to it (spec 0105). ``prose`` gives the text the tool wrote
-    before spec 0113, without the deferred steps and constraints and the
-    resolved issues. It is what a converted file is compared with.
+    before spec 0113, without the deferred steps and constraints, the
+    resolved issues, the analysis and the reviews. It is what a converted
+    file is compared with. ``people_packages`` have the stakeholders a review
+    is about.
     """
     extras = _empty_extras() if prose or extras is None else extras
     resolved = [issue for issue in extras["issues"] if issue["resolution"]]
@@ -1170,16 +1231,22 @@ def _requirements_sysml(system, requirements, need_names, needs_package=NEEDS_PA
         (st.GENERATED if prose else HEADER).rstrip("\n"),
         f"package {PACKAGE} {{",
     ]
-    if extras["deferred_steps"] or extras["deferred_constraints"] or resolved:
+    reviews = extras["reviews"]
+    if extras["deferred_steps"] or extras["deferred_constraints"] or resolved or reviews:
         lines.append("    private import ScalarValues::*;")
     if requirements:
         lines.append("    private import RequirementDerivation::*;")
-    if system_package not in ("", PACKAGE, "Stakeholders", needs_package):
-        lines.append(f"    private import {system_package}::*;")
+    for used in dict.fromkeys([system_package, *(people_packages if reviews else ())]):
+        if used not in ("", PACKAGE, "Stakeholders", needs_package):
+            lines.append(f"    private import {used}::*;")
     lines += [
         "    private import Stakeholders::*;",
         f"    private import {needs_package}::*;",
         "",
+    ]
+    if extras["analysis"]:
+        lines += [f"    doc {ANALYSIS_DOC} /* {extras['analysis']} */", ""]
+    lines += [
         f"    requirement def {REQ_DEF} {{",
         "        doc /* An observable property of the system of interest, derived from a stakeholder need. */",
         f"        subject system : {subject};",
@@ -1194,11 +1261,14 @@ def _requirements_sysml(system, requirements, need_names, needs_package=NEEDS_PA
          ("solutionConstraint", "reason")),
         (resolved, ISSUE_DEF, "An issue the team found in the requirements, and how it was settled.",
          ("issue", "resolution")),
+        (reviews, REVIEW_DEF, "A stakeholder's review of the requirements, and whether they "
+         "agree to them.", ("agreed", "date", "notes")),
     ):
         if used:
             lines.append(f"    metadata def {name} {{")
             lines.append(f"        doc /* {doc} */")
-            lines += [f"        attribute {field} : String;" for field in fields]
+            lines += [f"        attribute {field} : {'Boolean' if field == 'agreed' else 'String'};"
+                      for field in fields]
             lines += ["    }", ""]
     for item in requirements:
         lines.append(
@@ -1236,6 +1306,12 @@ def _requirements_sysml(system, requirements, need_names, needs_package=NEEDS_PA
         target = f" about {', '.join(about)}" if about else ""
         lines.append(f"    @{kind}{target} {{")
         lines += [f"        {field} = {st.quote(value)};" for field, value in fields]
+        lines += ["    }", ""]
+    for who, review in reviews.items():
+        lines.append(f"    @{REVIEW_DEF} about {st.spell(who)} {{")
+        lines.append(f"        agreed = {'true' if review['agreed'] else 'false'};")
+        lines += [f"        {field} = {st.quote(review[field])};"
+                  for field in ("date", "notes") if review[field]]
         lines += ["    }", ""]
     if lines[-1] == "":
         lines.pop()

@@ -35,6 +35,7 @@ GENERATED_NAMES = frozenset({
     "OtherStakeholder", "StakeRelation", "FlowDirection", "InterfaceKind",
     "LifeCycle", "StageScenario", "StageNotRelevant", "Usability",
     "SolutionConstraint", "DeferredStep", "DeferredConstraint", "ResolvedIssue",
+    "StakeholderReview", "RequirementsAnalysis",
 })
 META = "project.json"
 

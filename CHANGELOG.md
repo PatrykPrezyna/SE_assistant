@@ -26,10 +26,21 @@ release is in [docs/development.md](docs/development.md), *Versions*.
   `#refinement` or `#trace` reference, a reserved word as a name, and the
   others in FEATURES.md, *Dialect notes*. `--check` now fails on them.
 
+- A **Life cycle** view, written by Define operational scenarios when the
+  team uses the method with the life cycle concepts. One page shows the
+  operational concept, the four stages with their scenarios, what each
+  person must know, and the constraints on the solution.
+- A section **Review** below the table of the System requirements view: the
+  analysis, the resolved issues, and who agreed and when.
 - `--keep register|model` on every activity script, for a project whose
   register and model disagree.
 - The parser reads a named `doc`, a usage with several types, the word
   `specializes`, and connections between inherited parts.
+- The assistant can rename an element, turn an interface round, and take one
+  arrow out of an activity.
+- A note on the Traceability view names the parts that satisfy no
+  requirement.
+- Undo takes back what a chat turn wrote.
 
 ### Changed
 
@@ -47,8 +58,10 @@ release is in [docs/development.md](docs/development.md), *Versions*.
   only when `remove` names it.
 - The life cycle concepts are in `life_cycle.sysml`, and an interface to
   something outside the system is a connection in the model.
-- The analysis, the open issues and the reviews of the requirements are in
-  `process/system_requirements_review.yaml`.
+- The analysis and the stakeholders' reviews of the requirements are in
+  `system_requirements.sysml`, like the resolved issues. Only the open
+  issues are in `process/system_requirements_review.yaml`. The first apply
+  in an older project moves the analysis and the reviews into the model.
 - A rename in the explorer goes to every file, view and review that names
   the element.
 - Define operational scenarios starts with the list of uses and who takes
@@ -84,6 +97,8 @@ release is in [docs/development.md](docs/development.md), *Versions*.
 - A reply that says an element is now in the model, or that an activity is
   done, is kept to what the tool report of that turn actually says.
 
+- The System requirements view stays a table after it is renamed. It was
+  drawn as a diagram when the new name had no "requirement" in it.
 - On a use-case view, **Connect actor** offers the stakeholders (it listed
   only the context package), and **Add stakeholder** adds to the
   stakeholder list.
@@ -98,6 +113,21 @@ release is in [docs/development.md](docs/development.md), *Versions*.
 - On Windows, a project with its own repository can be saved, baselined and
   renamed again, and a project whose first push failed leaves no checkout
   behind.
+- An edit of an activity diagram updates the progress on the Overview. It
+  stayed open after the last step was connected.
+- The assistant no longer breaks the order of a scenario when it sends an
+  edit again, adds a new element instead of a rename, or adds a second
+  interface instead of turning one round.
+- The assistant does not call an open activity done, and defers only the
+  needs the team named.
+- The chat shows each note once. The reply buttons come back after a reload.
+- A link to a view opens that view after the name screen and the project list
+  too.
+- **Auto-arrange** finds every overlap and moves only the boxes that overlap.
+- The end of an activity is no longer under a step, and a step with no arrow
+  is drawn.
+- Lane headers, long view names, connector labels and benchmark attributes
+  are easier to read.
 
 ## [0.2.0] - 2026-12-15
 

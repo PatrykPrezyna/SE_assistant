@@ -21,7 +21,8 @@ written until the team picks one: `--keep register` or `--keep model`.
 
 `apply` also writes the views the team looks at: one activity view per use
 case (spec 0029), and views/use-cases.json, every use case with who takes
-part in it (spec 0111).
+part in it (spec 0111). A project that has life_cycle.sysml also gets
+views/life-cycle.json, the page that shows it (spec 0122).
 
     python methodology/operational_scenarios.py check <model-folder>
     python methodology/operational_scenarios.py apply <model-folder>
@@ -75,6 +76,15 @@ USE_CASES_NAME = "Use cases"
 USE_CASES_DESCRIPTION = (
     "Each use of the product and who takes part in it. A stakeholder with no "
     "line is in no use case yet."
+)
+# The page that shows life_cycle.sysml (spec 0122). The explorer knows it by
+# its kind, so the team can have a diagram of the same name.
+LIFE_CYCLE_KIND = "life-cycle"
+LIFE_CYCLE_NAME = "Life cycle"
+LIFE_CYCLE_DESCRIPTION = (
+    "How the product is used across its life: the operational concept, the "
+    "stages and their scenarios, what each person must know, and the "
+    "constraints on the solution."
 )
 # Two columns: who takes part, and the use cases
 PEOPLE_X, CASES_X, VIEW_TOP, VIEW_ROW = 40, 480, 40, 160
@@ -780,6 +790,8 @@ def _analyse(model_folder, methodology_id, activity, command, register=None, kee
                 ["The life cycle concepts are not valid:", *(f"- {error}" for error in errors),
                  "Nothing was changed."]) + "\n", [])
     files, changes = [], []
+    has_file = (model_folder / LIFE_CYCLE_FILE).is_file()
+    changed = False
     removed = [register_rel] if register_rel is not None else []
     seen = list(found.notes) if found else []
     seen += record.unknown_fields(model_folder, register_rel, load_yaml_file, REGISTER_FIELDS)
@@ -792,6 +804,7 @@ def _analyse(model_folder, methodology_id, activity, command, register=None, kee
                                "The life cycle concepts")
         if text != text_model.texts.get(LIFE_CYCLE_FILE):
             files.append((Path(LIFE_CYCLE_FILE), text))
+            has_file = changed = True
         changes = record.change_lines(found.register if found else None, desired)
     rules = _exit_rules(activity, scenarios, desired, model_folder)
     status = "done" if all(rule["met"] for rule in rules) else "open"
@@ -804,13 +817,19 @@ def _analyse(model_folder, methodology_id, activity, command, register=None, kee
     ))))
     new_views = _missing_views(model_folder, scenarios)
     overview = _use_cases_view(model_folder, model)
-    # The chat opens the first view named here. While the team lists the
-    # uses that is the list; once a new one has steps, its activity.
+    page, is_new = _life_cycle_view(model_folder, new_views) if has_file else (None, False)
+    # The chat opens the first view named here: the life cycle when this
+    # apply changed it. While the team lists the uses that is the list; once
+    # a new one has steps, its activity.
+    if changed:
+        files.append(page)
     drawn = {item["owner"] for item in scenarios if item["steps"]}
     if any(json.loads(text)["activityOwner"] in drawn for _path, text in new_views):
         files.extend(new_views + overview)
     else:
         files.extend(overview + new_views)
+    if is_new and not changed:
+        files.append(page)
     seen += record.dangling(model_folder, files, removed)
     report = _report(activity, status, scenarios, rules, notes, files, command,
                      desired, part_notes, about=record.report_lines(
@@ -876,6 +895,38 @@ def _missing_views(model_folder, scenarios):
         text = json.dumps(document, indent=2) + "\n"
         files.append((Path("views") / f"{slug}.json", text))
     return files
+
+
+def _life_cycle_view(model_folder, new_views):
+    """((path, text) of the life cycle page, whether it is new) (spec 0122).
+
+    A page that is there keeps its name and everything else. A view of the
+    team with the same file name is not touched.
+    """
+    existing = {path.stem for path, _text in new_views}
+    views_dir = model_folder / "views"
+    for path in sorted(views_dir.glob("*.json")) if views_dir.is_dir() else []:
+        existing.add(path.stem)
+        try:
+            text = path.read_text(encoding="utf-8")
+            data = json.loads(text)
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("kind") == LIFE_CYCLE_KIND:
+            return (Path("views") / path.name, text), False
+    document = {
+        "version": 1,
+        "name": LIFE_CYCLE_NAME,
+        "kind": LIFE_CYCLE_KIND,
+        "description": LIFE_CYCLE_DESCRIPTION,
+        "elements": [],
+        "nodes": {},
+        "hiddenEdges": [],
+        "view": None,
+        "options": {},
+    }
+    name = f"{_view_slug(LIFE_CYCLE_NAME, existing)}.json"
+    return (Path("views") / name, json.dumps(document, indent=2) + "\n"), True
 
 
 def _use_cases_view(model_folder, model):

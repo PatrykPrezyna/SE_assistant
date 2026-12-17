@@ -10,7 +10,7 @@ so an edit does not drop them. See specs/0002-activity-diagram.md.
 import re
 from pathlib import Path
 
-from . import names, spelling, system_element, use_case
+from . import activity_files, names, spelling, system_element, use_case
 from .activity_files import is_activity_file
 from .app import parse_models
 from .use_case import (
@@ -21,44 +21,43 @@ from .use_case import (
 _IDENT = re.compile(r"[A-Za-z_]\w*")
 
 
-def _texts(folder):
-    """Bare filename to current text, for the undo snapshot."""
-    folder = Path(folder)
-    if not folder.is_dir():
-        return {}
-    return {
-        p.name: p.read_text(encoding="utf-8")
-        for p in folder.glob("*.sysml") if p.is_file()
-    }
+def _finish(folder, before, result):
+    """``result`` with the status that follows the edit, and the undo snapshot.
 
-
-def _snapshots(folder, before):
-    after = _texts(folder)
-    names = sorted(set(before) | set(after))
-    return [
-        {"name": name, "before": before.get(name, ""), "after": after.get(name, "")}
-        for name in names
-        if before.get(name, "") != after.get(name, "")
-    ]
+    Define operational scenarios reads the use cases. When the project has
+    started it, it runs again, so its exit checks and the Use cases view
+    say what the diagram says (spec 0123).
+    """
+    try:
+        activity_files.follow(folder, result["files"])
+    except activity_files.ActivityFileError:
+        pass  # the diagram is right; the team settles the rest in the chat
+    changed = before.changed()
+    result["snapshots"] = changed
+    result["files"] = list(dict.fromkeys(
+        result["files"] + [row["name"] for row in changed]))
+    return result
 
 
 def apply_edit(folder, command):
     """Apply one activity command to the model folder. Returns a result dict."""
     folder = Path(folder)
-    before = _texts(folder)
+    before = activity_files.Snapshot(folder)
     if not isinstance(command, dict):
         raise ActivityEditError("The edit was not understood.")
     command = _normalize_names(command)
     op = (command.get("op") or "").strip()
     if op == "add-activity":
-        result = _add_activity(folder, command)
-        result["snapshots"] = _snapshots(folder, before)
-        return result
+        return _finish(folder, before, _add_activity(folder, command))
     owner = _resolve_owner(folder, command.get("owner"))
     text, path = _read_owner_file(folder, owner)
     behavior = _behavior_for(folder, owner)
     _know_people(folder, behavior)
+    broken = _broken_links(behavior)
     changed = _mutate(behavior, command, op)
+    for problem in _broken_links(behavior):
+        if problem not in broken:
+            raise ActivityEditError(problem)
     # A no-op (same name, same lane, drop on the current arrow) must not
     # rewrite the file, or Undo would record a formatting-only step.
     if changed is False:
@@ -69,6 +68,7 @@ def apply_edit(folder, command):
             "files": [],
             "snapshots": [],
             "message": "No change.",
+            **_state_of(behavior),
         }
     if owner.get("nested"):
         text = _rewrite_nested(text, owner, behavior)
@@ -83,14 +83,65 @@ def apply_edit(folder, command):
     text = _with_type_imports(folder, path, text, case["name"], case["kind"])
     path.write_text(text, encoding="utf-8", newline="\n")
     written = [path, *extras]
-    return {
+    return _finish(folder, before, {
         "ok": True,
         "owner": owner["id"],
         "file": path.name,
         "files": [p.name for p in written],
-        "snapshots": _snapshots(folder, before),
         "message": _message(op, command, owner),
-    }
+        **_state_of(behavior),
+    })
+
+
+def order_text(activity):
+    """The order of the steps in one line, with the names an edit takes."""
+    edges, order, queue = activity.get("edges") or [], [], ["start"]
+    while queue:
+        node = queue.pop(0)
+        if node not in order:
+            order.append(node)
+            queue = [e["to"] for e in edges if e["from"] == node] + queue
+    parts = []
+    for edge in sorted(edges, key=lambda e: order.index(e["from"])
+                       if e["from"] in order else len(order)):
+        label = edge.get("label") or ""
+        when = "" if not label else (
+            " (otherwise)" if label in ("no", "else") else f" (if {label})")
+        parts.append(f"{edge['from']} -> {edge['to']}{when}")
+    return "; ".join(parts)
+
+
+def _state_of(behavior):
+    """The order after an edit, and what is not connected in it yet."""
+    arrives = {e["to"] for e in behavior["edges"]}
+    leaves = {e["from"] for e in behavior["edges"]}
+    nodes = [a["name"] for a in behavior["actions"]]
+    for key in _CONTROL_KEYS.values():
+        nodes.extend(behavior[key])
+    return {"order": order_text(behavior),
+            "loose": [n for n in nodes if n not in arrives or n not in leaves]}
+
+
+def _broken_links(behavior):
+    """What no order can have, whoever asked for it (spec 0123)."""
+    found, seen = [], set()
+    for edge in behavior["edges"]:
+        source, target = edge["from"], edge["to"]
+        if target == "start":
+            found.append(f"Nothing comes before the start, so '{source}' cannot lead to it.")
+        if source == "done":
+            found.append(f"Nothing follows the end, so it cannot lead to '{target}'.")
+        if source == target:
+            found.append(f"'{source}' cannot follow itself.")
+        if source in behavior["decisions"] and not edge.get("label"):
+            found.append(
+                f"The arrow from the decision '{source}' to '{target}' needs its condition. "
+                "Ask when the path is taken.")
+        key = (source, target, edge.get("label") or "")
+        if key in seen:
+            found.append(f"'{source}' already leads to '{target}'.")
+        seen.add(key)
+    return found
 
 
 def _know_people(folder, behavior):
@@ -131,13 +182,15 @@ def _mutate(behavior, command, op):
     elif op == "remove-lane":
         _remove_lane(behavior, command)
     elif op == "add-action":
-        _add_action(behavior, command)
+        return _add_action(behavior, command)
     elif op == "connect":
-        _connect(behavior, command)
+        return _connect(behavior, command)
+    elif op == "disconnect":
+        _disconnect(behavior, command)
     elif op == "add-decision":
-        _add_decision(behavior, command)
+        return _add_decision(behavior, command)
     elif op == "add-fork":
-        _add_fork(behavior, command)
+        return _add_fork(behavior, command)
     elif op == "add-merge":
         _add_merge(behavior, command)
     elif op == "add-join":
@@ -205,6 +258,14 @@ def _message(op, command, owner):
         return "Added a decision to the activity in the SysML model."
     if op == "add-fork":
         return "Added a fork and a join to the activity in the SysML model."
+    if op == "connect":
+        return (f"Connected '{command.get('source')}' to '{command.get('target')}' "
+                "in the SysML model.")
+    if op == "disconnect":
+        return (f"Took out the arrow from '{command.get('source')}' to "
+                f"'{command.get('target')}' in the SysML model.")
+    if op == "delete" and name:
+        return f"Deleted '{name}' from the activity in the SysML model."
     if op == "add-lane":
         return f"Added the {name} lane to the activity in the SysML model."
     if op == "remove-lane":
@@ -459,6 +520,8 @@ def _lane_of(behavior, action):
 def _ensure_action(behavior, name, lane_name):
     if not any(a["name"] == name for a in behavior["actions"]):
         behavior["actions"].append({"name": name, "doc": None, "sub": None})
+    elif _lane_of(behavior, name):
+        return  # somebody does it already; move-lane changes who
     if not lane_name:
         return
     lane = _add_lane(behavior, lane_name)
@@ -483,6 +546,30 @@ def _drop_edges_from(behavior, source, unguarded_only=True):
     ]
 
 
+def _placed(behavior, name):
+    """True when an arrow touches the step."""
+    return any(name in (e["from"], e["to"]) for e in behavior["edges"])
+
+
+def _follows(behavior, name):
+    """'after "A"' for a message: what leads to the step now."""
+    sources = [e["from"] for e in behavior["edges"] if e["to"] == name]
+    return "after " + " and ".join(f"'{s}'" for s in sources) if sources else "not connected"
+
+
+def _check_after(behavior, after, what):
+    """Refuse a place where nothing can follow."""
+    if after == "done":
+        raise ActivityEditError(
+            f"Nothing follows the end. Ask which step {what} comes after.")
+    if after in behavior["decisions"]:
+        outcomes = " or ".join(
+            f"'{e['to']}'" for e in behavior["edges"] if e["from"] == after)
+        raise ActivityEditError(
+            f"'{after}' is a decision. Ask which outcome {what} comes after"
+            + (f": {outcomes}." if outcomes else "."))
+
+
 def _add_action(behavior, command):
     name = _need(command, "name", "What should the step be called?")
     lane = command.get("lane") or command.get("who") or ""
@@ -492,14 +579,31 @@ def _add_action(behavior, command):
         raise ActivityEditError(
             f"Who does '{name}'? Ask which stakeholder's lane it belongs in."
         )
-    _ensure_action(behavior, name, lane)
     after = (command.get("after") or "").strip()
+    if _known(behavior, name):
+        # The same request twice must not draw the step twice (spec 0123).
+        if _kind_of(behavior, name) != "action":
+            raise ActivityEditError(f"'{name}' is already on the diagram. Use another name.")
+        holder, wanted = _lane_of(behavior, name), _find_lane(behavior, lane)
+        if holder and (wanted is None or wanted.get("type") != holder):
+            raise ActivityEditError(
+                f"'{name}' is already on the diagram, and {holder} does it. "
+                "Move it to the other lane instead of adding it again.")
+        if _placed(behavior, name):
+            if not after or any(
+                    e["from"] == after and e["to"] == name for e in behavior["edges"]):
+                return False
+            raise ActivityEditError(
+                f"'{name}' is already on the diagram, {_follows(behavior, name)}. "
+                "Move it instead of adding it again.")
+    _ensure_action(behavior, name, lane)
     if not after:
-        return
-    if not _known(behavior, after):
+        return True
+    if after == name or not _known(behavior, after):
         raise ActivityEditError(
             f"There is no step '{after}' to place this after. Ask where it goes."
         )
+    _check_after(behavior, after, f"'{name}'")
     succs = _successors(behavior, after)
     splice = bool(command.get("splice"))
     if splice and len(succs) == 1 and succs[0]["to"] != name:
@@ -507,7 +611,7 @@ def _add_action(behavior, command):
         _drop_edges_from(behavior, after)
         behavior["edges"].append({"from": after, "to": name, "label": ""})
         behavior["edges"].append({"from": name, "to": nxt, "label": ""})
-        return
+        return True
     if (after == "start" and len(behavior["actions"]) == 1
             and any(e["from"] == "start" and e["to"] == "done"
                     for e in behavior["edges"])):
@@ -517,9 +621,10 @@ def _add_action(behavior, command):
         ]
         behavior["edges"].append({"from": "start", "to": name, "label": ""})
         behavior["edges"].append({"from": name, "to": "done", "label": ""})
-        return
+        return True
     if not any(e["from"] == after and e["to"] == name for e in behavior["edges"]):
         behavior["edges"].append({"from": after, "to": name, "label": ""})
+    return True
 
 
 def _known(behavior, name):
@@ -540,9 +645,127 @@ def _connect(behavior, command):
         raise ActivityEditError(
             "One of those steps is not on the diagram. Ask which steps to connect."
         )
-    if not any(e["from"] == source and e["to"] == target and not e.get("label")
-               for e in behavior["edges"]):
-        behavior["edges"].append({"from": source, "to": target, "label": ""})
+    guard = (command.get("guard") or "").strip()
+    if guard and source not in behavior["decisions"]:
+        raise ActivityEditError(
+            f"'{source}' is not a decision, so its arrow has no condition. "
+            "Add a decision after it instead.")
+    if any(e["from"] == source and e["to"] == target for e in behavior["edges"]):
+        return False
+    edge = {"from": source, "to": target, "label": guard}
+    if guard:
+        # the otherwise path stays last, where it is written as `else`
+        rest = [i for i, e in enumerate(behavior["edges"])
+                if e["from"] == source and e.get("label") in ("no", "else")]
+        if rest and guard not in ("no", "else"):
+            behavior["edges"].insert(rest[0], edge)
+            return True
+    behavior["edges"].append(edge)
+    return True
+
+
+def _disconnect(behavior, command):
+    source = _need(command, "source", "Which step does the arrow leave?")
+    target = _need(command, "target", "Which step does the arrow go to?")
+    left = [e for e in behavior["edges"]
+            if not (e["from"] == source and e["to"] == target)]
+    if len(left) == len(behavior["edges"]):
+        raise ActivityEditError(f"There is no arrow from '{source}' to '{target}'.")
+    behavior["edges"] = left
+
+
+def _take_chain(behavior, after, members):
+    """(what follows ``after`` past the steps in ``members``, the members passed).
+
+    The arrows out of ``after`` and out of each member that stands right
+    behind it are taken out: the caller draws the split there, and what came
+    after the members comes after the split.
+    """
+    onward, passed, seen = [], [], set()
+    queue = [e["to"] for e in _successors(behavior, after)]
+    _drop_edges_from(behavior, after)
+    while queue:
+        target = queue.pop(0)
+        if target in seen:
+            continue
+        seen.add(target)
+        if (target in members and target != after
+                and _kind_of(behavior, target) == "action"):
+            passed.append(target)
+            queue = [e["to"] for e in _successors(behavior, target)] + queue
+            _drop_edges_from(behavior, target)
+        else:
+            onward.append(target)
+    return onward, passed
+
+
+def _enter(behavior, source, target, label):
+    """An arrow into a step that something already leads to.
+
+    The paths meet in a merge before the step: without one the step would
+    wait for all of them.
+    """
+    if target != "done" and _kind_of(behavior, target) != "merge":
+        arrows = [e for e in behavior["edges"] if e["to"] == target]
+        if len(arrows) == 1 and _kind_of(behavior, arrows[0]["from"]) == "merge":
+            target = arrows[0]["from"]
+        elif arrows:
+            merge = _fresh(behavior, "merge")
+            for arrow in arrows:
+                arrow["to"] = merge
+            behavior["edges"].append({"from": merge, "to": target, "label": ""})
+            target = merge
+    behavior["edges"].append({"from": source, "to": target, "label": label})
+
+
+def _past_merges(behavior, name):
+    """The step a path goes to, past the merge it enters first."""
+    seen = set()
+    while _kind_of(behavior, name) == "merge" and name not in seen:
+        seen.add(name)
+        onward = _successors(behavior, name)
+        if len(onward) != 1:
+            break
+        name = onward[0]["to"]
+    return name
+
+
+def _outcomes(behavior, decide):
+    return [e for e in behavior["edges"] if e["from"] == decide and e.get("label")]
+
+
+def _same_decision(behavior, after, guard, yes, no):
+    """None when this decision is new, else whether the edit changes anything.
+
+    The chat sends a request again when the reply before it looked
+    unfinished. The decision that is there is then changed, and a second one
+    is never drawn behind the same step (spec 0123).
+    """
+    for decide in behavior["decisions"]:
+        outs = [(e, _past_merges(behavior, e["to"]))
+                for e in _outcomes(behavior, decide)]
+        targets = [target for _, target in outs]
+        shared = {yes, no} & set(targets) - {"done"}
+        here = any(e["from"] == after and e["to"] == decide for e in behavior["edges"])
+        if here and len(outs) == 2 and set(targets) == {yes, no}:
+            labels = {yes: guard, no: "no"}
+            if all(_guard(e["label"]) == _guard(labels[target])
+                   or {e["label"], labels[target]} <= {"no", "else"}
+                   for e, target in outs):
+                return False
+            for edge, target in outs:
+                edge["label"] = labels[target]
+            # the otherwise path goes last, where it is written as `else`
+            last = next(e for e, target in outs if target == no)
+            _drop_edge(behavior, last)
+            behavior["edges"].append(last)
+            return True
+        if shared and (here or len(shared) == 2):
+            listed = " or ".join(f"'{name}'" for name in targets)
+            raise ActivityEditError(
+                f"There is already a decision '{decide}' {_follows(behavior, decide)}, "
+                f"with the outcomes {listed}. Change that one instead of adding another.")
+    return None
 
 
 def _add_decision(behavior, command):
@@ -554,35 +777,65 @@ def _add_decision(behavior, command):
         raise ActivityEditError(
             f"There is no step '{after}'. Ask which step the decision follows."
         )
+    _check_after(behavior, after, "the decision")
+    if yes == no:
+        raise ActivityEditError(
+            "Both outcomes are the same step. Ask what happens otherwise.")
+    if "start" in (yes, no):
+        raise ActivityEditError(
+            "A path cannot go back to the start. Ask which step it goes back to.")
+    same = _same_decision(behavior, after, guard, yes, no)
+    if same is not None:
+        return same
     yes_lane = command.get("yesLane") or command.get("lane") or _lane_of(behavior, after)
     no_lane = command.get("noLane") or command.get("lane") or _lane_of(behavior, after)
-    if not yes_lane or not no_lane:
+    lanes = {yes: yes_lane, no: no_lane}
+    new = [name for name in (yes, no) if not _known(behavior, name)]
+    if any(not lanes[name] for name in new):
         raise ActivityEditError(
             "Who does each outcome? Ask which lane the two steps belong in."
         )
-    _ensure_action(behavior, yes, yes_lane)
-    _ensure_action(behavior, no, no_lane)
-    decide = _fresh(behavior, "decide")
-    merge = _fresh(behavior, "merge")
+    loose = [name for name in (yes, no)
+             if _kind_of(behavior, name) == "action"
+             and not any(e["to"] == name for e in behavior["edges"])]
+    for name in (yes, no):
+        if name in new or _kind_of(behavior, name) == "action":
+            _ensure_action(behavior, name, lanes[name])
     # What used to follow `after` should follow the merge, so both outcomes
     # rejoin. If that next step is itself an outcome, follow whatever came
     # after the outcome instead.
-    continuation = []
-    for edge in _successors(behavior, after):
-        if edge["to"] in (yes, no):
-            continuation.extend(e["to"] for e in _successors(behavior, edge["to"]))
-            _drop_edges_from(behavior, edge["to"])
-        else:
-            continuation.append(edge["to"])
-    _drop_edges_from(behavior, after)
+    onward, passed = _take_chain(behavior, after, (yes, no))
+    decide = _fresh(behavior, "decide")
     behavior["edges"].append({"from": after, "to": decide, "label": ""})
-    behavior["edges"].append({"from": decide, "to": yes, "label": guard})
-    behavior["edges"].append({"from": decide, "to": no, "label": "no"})
-    behavior["edges"].append({"from": yes, "to": merge, "label": ""})
-    behavior["edges"].append({"from": no, "to": merge, "label": ""})
-    for target in continuation:
-        if target not in (yes, no, decide, merge):
-            behavior["edges"].append({"from": merge, "to": target, "label": ""})
+    branches = [name for name in (yes, no) if name in new + loose + passed]
+    for name, label in ((yes, guard), (no, "no")):
+        if name in branches:
+            behavior["edges"].append({"from": decide, "to": name, "label": label})
+        else:
+            # An outcome that stands elsewhere on the diagram: the path goes
+            # on from there, so it does not come back to the merge here.
+            _enter(behavior, decide, name, label)
+    ends = [name for name in branches if not _successors(behavior, name)]
+    if not onward and len(ends) == 1 and len(branches) == 2:
+        # the other outcome already leads to a merge: this one joins it there
+        other = next(name for name in branches if name not in ends)
+        onward = [e["to"] for e in _successors(behavior, other)
+                  if _kind_of(behavior, e["to"]) == "merge"]
+    if len(ends) == 2:
+        merge = _fresh(behavior, "merge")
+        for name in ends:
+            behavior["edges"].append({"from": name, "to": merge, "label": ""})
+        ends = [merge]
+    if ends:
+        for target in onward or ["done"]:
+            behavior["edges"].append({"from": ends[0], "to": target, "label": ""})
+        return True
+    for target in onward:
+        if target != "done" and not any(e["to"] == target for e in behavior["edges"]):
+            raise ActivityEditError(
+                f"Neither outcome leads to '{target}', which follows '{after}' now. "
+                f"Ask which outcome goes on to '{target}'.")
+    return True
 
 
 def _branch_list(command):
@@ -618,25 +871,33 @@ def _add_fork(behavior, command):
         raise ActivityEditError(
             f"There is no step '{after}'. Ask which step splits into parallel work."
         )
+    _check_after(behavior, after, "the parallel work")
     branches = _branch_list(command)
+    members = [b["name"] for b in branches]
+    if len(set(members)) != len(members):
+        raise ActivityEditError("Two of the parallel steps have the same name.")
+    for edge in _successors(behavior, after):
+        if edge["to"] in behavior["forks"] and set(members) <= {
+                e["to"] for e in behavior["edges"] if e["from"] == edge["to"]}:
+            return False  # the same request twice (spec 0123)
+    loose = [name for name in members if not _placed(behavior, name)]
+    onward, passed = _take_chain(behavior, after, members)
+    for name in members:
+        if name in loose + passed:
+            continue
+        raise ActivityEditError(
+            f"'{name}' is already on the diagram, {_follows(behavior, name)}. "
+            "Use another name, or move it first.")
     fork = _fresh(behavior, "fork")
     join = _fresh(behavior, "join")
-    names = {b["name"] for b in branches}
-    succs = _successors(behavior, after)
-    _drop_edges_from(behavior, after)
     behavior["edges"].append({"from": after, "to": fork, "label": ""})
     for branch in branches:
         _ensure_action(behavior, branch["name"], branch["lane"])
         behavior["edges"].append({"from": fork, "to": branch["name"], "label": ""})
-        if not _successors(behavior, branch["name"]):
-            behavior["edges"].append(
-                {"from": branch["name"], "to": join, "label": ""}
-            )
-    for edge in succs:
-        if edge["to"] not in names:
-            behavior["edges"].append({"from": join, "to": edge["to"], "label": ""})
-    if not any(e["from"] == join for e in behavior["edges"]):
-        behavior["edges"].append({"from": join, "to": "done", "label": ""})
+        behavior["edges"].append({"from": branch["name"], "to": join, "label": ""})
+    for target in onward or ["done"]:
+        behavior["edges"].append({"from": join, "to": target, "label": ""})
+    return True
 
 
 def _add_merge(behavior, command):
@@ -720,8 +981,13 @@ def _rename(behavior, command):
 
 def _delete(behavior, command):
     name = _need(command, "name", "Which step should be deleted?")
-    incoming = [e for e in behavior["edges"] if e["to"] == name and not e.get("label")]
-    outgoing = [e for e in behavior["edges"] if e["from"] == name and not e.get("label")]
+    if _kind_of(behavior, name) in ("", "start", "done"):
+        raise ActivityEditError(
+            f"There is no step '{name}' to delete." if not _known(behavior, name)
+            else "The start and the end of an activity stay.")
+    idle = _idle_nodes(behavior)
+    incoming = [e for e in behavior["edges"] if e["to"] == name]
+    outgoing = [e for e in behavior["edges"] if e["from"] == name]
     behavior["actions"] = [a for a in behavior["actions"] if a["name"] != name]
     # Drop the perform, but keep the stakeholder's column (as an empty
     # actor) when this was its only step. Without it the old `actor { perform
@@ -744,16 +1010,62 @@ def _delete(behavior, command):
     behavior["lanes"] = kept_lanes
     for key in ("decisions", "forks", "joins", "merges"):
         behavior[key] = [n for n in behavior[key] if n != name]
-    behavior["edges"] = [
-        e for e in behavior["edges"] if e["from"] != name and e["to"] != name
-    ]
     behavior["flows"] = [
         f for f in behavior["flows"] if f["from"] != name and f["to"] != name
     ]
-    if len(incoming) == 1 and len(outgoing) == 1:
-        src, dst = incoming[0]["from"], outgoing[0]["to"]
-        if not any(e["from"] == src and e["to"] == dst for e in behavior["edges"]):
-            behavior["edges"].append({"from": src, "to": dst, "label": ""})
+    if len(outgoing) == 1 or (
+            len(incoming) == 1 and not incoming[0].get("label")
+            and not any(e.get("label") for e in outgoing)):
+        _bridge(behavior, name)
+    else:
+        behavior["edges"] = [
+            e for e in behavior["edges"] if name not in (e["from"], e["to"])]
+    _drop_idle(behavior, idle)
+
+
+def _bridge(behavior, name):
+    """Take a node out: what led to it leads to what came after it.
+
+    The condition of a decision stays on its arrow and in its place, so a
+    deleted outcome is an empty path and `else` stays last.
+    """
+    targets = list(dict.fromkeys(
+        e["to"] for e in behavior["edges"] if e["from"] == name))
+    edges = []
+    for edge in behavior["edges"]:
+        if edge["from"] == name:
+            continue
+        ends = targets if edge["to"] == name else [edge["to"]]
+        for target in ends:
+            new = {**edge, "to": target}
+            if target != edge["from"] and _edge_key(new) not in map(_edge_key, edges):
+                edges.append(new)
+    behavior["edges"] = edges
+
+
+def _idle_nodes(behavior):
+    """Control nodes that split or bring together nothing."""
+    idle = set()
+    for key in ("decisions", "forks"):
+        for name in behavior[key]:
+            if len({e["to"] for e in behavior["edges"] if e["from"] == name}) < 2:
+                idle.add(name)
+    for key in ("merges", "joins"):
+        for name in behavior[key]:
+            if sum(e["to"] == name for e in behavior["edges"]) < 2:
+                idle.add(name)
+    return idle
+
+
+def _drop_idle(behavior, before):
+    """Take out the control nodes the deletion left with nothing to do."""
+    while True:
+        name = next(iter(sorted(_idle_nodes(behavior) - before)), None)
+        if name is None:
+            return
+        for key in _CONTROL_KEYS.values():
+            behavior[key] = [n for n in behavior[key] if n != name]
+        _bridge(behavior, name)
 
 
 _BRANCH_REFUSAL = "That move would break the branch structure."
@@ -1070,7 +1382,7 @@ def _add_subactivity(behavior, command):
         if action["name"] == name:
             action["sub"] = name
     after = (command.get("after") or "").strip()
-    if after and _known(behavior, after):
+    if after and _known(behavior, after) and not _placed(behavior, name):
         command = {"name": name, "lane": lane, "after": after, "splice": True}
         # The action already exists; add_action will only connect.
         _add_action(behavior, command)

@@ -292,7 +292,11 @@ def _rename_steps(text, old, new):
 
 
 def _rename_reviews(folder, old, new):
-    """A review of the requirements names the stakeholder who gave it."""
+    """Rename the stakeholder in the reviews an older project has in YAML.
+
+    In the model a review is a statement about the stakeholder, so it is
+    renamed with every other one (spec 0122).
+    """
     path = folder / af.REVIEW_FILE
     if not path.is_file():
         return

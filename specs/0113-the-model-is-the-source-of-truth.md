@@ -1,7 +1,8 @@
 # Spec 0113: The model is the only record of the system
 
 **Status:** Implemented
-**Date:** 2026-12-15
+**Date:** 2026-12-15. Choice 1 below was reversed by spec 0122 on
+2026-12-16: the analysis and the reviews of the requirements are in the model.
 
 Exploration: [docs/sysml-single-source-exploration.md](../docs/sysml-single-source-exploration.md),
 option C.
@@ -83,6 +84,7 @@ records already disagree in three of four folders.
 | Context: kind of a person on the stakeholder list | `part surgeon : Surgeon, Person;` |
 | Requirement: kind, metric, values, verification, rationale, steps, constraint | string attributes on the requirement; the constraint is `solutionConstraint`, because `constraint` is a keyword |
 | Deferred step, deferred constraint, resolved issue | `@DeferredStep { ... }`, `@DeferredConstraint { ... }`, `@ResolvedIssue about REQ { ... }` |
+| Requirements: analysis, a stakeholder's review (since spec 0122) | `doc RequirementsAnalysis`, `@StakeholderReview about Nurse { agreed = true; ... }` |
 | Life cycle concepts | `life_cycle.sysml`: `doc OperationalConcept`, `doc NoConstraints`, and the metadata `@StageScenario`, `@StageNotRelevant`, `@Usability`, `@SolutionConstraint` |
 | Interface: kind, incidental | `attribute kind : InterfaceKind = InterfaceKind::signal;`, `attribute incidental : Boolean = true;` on the connection |
 | Component given only as words | `doc NotModeledYet1 /* Display */` in the subsystem |
@@ -91,8 +93,8 @@ records already disagree in three of four folders.
 | Product: lesson | `attribute :>> lesson = "...";` |
 
 Kept in YAML, because it tracks the work: each activity's `*_state.yaml`,
-and `process/system_requirements_review.yaml` with the analysis, the open
-issues and the reviews.
+and `process/system_requirements_review.yaml` with the open issues. (The
+analysis and the reviews were there too until spec 0122.)
 
 ### Differences from the exploration
 
@@ -112,6 +114,8 @@ The exploration left these to the team. Either can be changed later.
 
 1. The stakeholders' agreement to the requirements stays out of the model,
    in the review file. It is about the work, not about the system.
+   **Reversed by spec 0122:** it is a result of the method, so it is in the
+   model, with the analysis.
 2. The life cycle concepts go into the model. This reverses spec 0076, which
    kept them in a register as a working record.
 

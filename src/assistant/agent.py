@@ -13,6 +13,7 @@ from .tools import (
     activity_view,
     folder_context,
     methods_of,
+    new_deferrals,
     run_tool,
     stakeholder_module,
 )
@@ -44,7 +45,9 @@ _MODEL_TOOLS = [
                 "which creates a 'part def' (not 'actor def') - this follows the model's pattern where "
                 "stakeholders are part definitions that get used as actors/subjects in use cases. "
                 "Ask clarifying questions first if details are missing (e.g., what role does this person play? "
-                "which use cases involve them?). Only call this after you have enough information."
+                "which use cases involve them?). Only call this after you have enough information. "
+                "Never call it to rename something: that leaves the old element and everything "
+                "that names it. Use rename_element."
             ),
             "parameters": {
                 "type": "object",
@@ -97,7 +100,9 @@ _MODEL_TOOLS = [
                     "op": {
                         "type": "string",
                         "enum": [
-                            "add-lane", "add-action", "connect", "add-decision",
+                            "add-lane", "remove-lane", "add-action",
+                            "insert-action", "reorder", "move-lane",
+                            "connect", "disconnect", "add-decision",
                             "add-fork", "rename", "delete",
                             "add-subactivity", "add-activity",
                         ],
@@ -118,13 +123,31 @@ _MODEL_TOOLS = [
                     },
                     "splice": {
                         "type": "boolean",
-                        "description": "Insert between that step and whatever follows it.",
+                        "description": (
+                            "Insert between that step and whatever follows it. The "
+                            "default. False only for work in parallel."
+                        ),
                     },
-                    "source": {"type": "string"},
-                    "target": {"type": "string"},
+                    "source": {
+                        "type": "string",
+                        "description": (
+                            "The step an arrow leaves. For reorder and insert-action, "
+                            "the step before the new place."
+                        ),
+                    },
+                    "target": {
+                        "type": "string",
+                        "description": (
+                            "The step an arrow goes to. For reorder and insert-action, "
+                            "the step after the new place."
+                        ),
+                    },
                     "guard": {
                         "type": "string",
-                        "description": "Condition on the yes path, one word such as stable.",
+                        "description": (
+                            "Condition on the yes path, one word such as stable. For "
+                            "connect, only when source is a decision."
+                        ),
                     },
                     "yes": {"type": "string", "description": "Step when the guard is true."},
                     "no": {"type": "string", "description": "Step otherwise."},
@@ -168,6 +191,32 @@ _MODEL_TOOLS = [
         },
     },
 ]
+
+_MODEL_TOOLS.append({
+    "type": "function",
+    "function": {
+        "name": "rename_element",
+        "description": (
+            "Rename one element that is in the model: a stakeholder, a "
+            "subsystem, a component, a requirement, a use case, a product. "
+            "Every file, view, scenario, and interface that names it follows. "
+            "The only way to rename one. Never add an element with the new name "
+            "instead. For the system use edit_system; for a step of a use case "
+            "use edit_activity with op rename."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "The name it has now."},
+                "newName": {
+                    "type": "string",
+                    "description": "The new UpperCamelCase name.",
+                },
+            },
+            "required": ["name", "newName"],
+        },
+    },
+})
 
 _MODEL_TOOLS.append({
     "type": "function",
@@ -220,7 +269,9 @@ _NOTES = {
     "add_model_element": "Added a new element to the model.",
     "edit_activity": "Updated the activity in the SysML model.",
     "edit_system": "Updated the system in the SysML model.",
+    "rename_element": "Renamed an element in the SysML model.",
 }
+_DETAIL_NOTE = "Need a detail before changing the diagram."
 for _activity in ACTIVITIES:
     _NOTES[_activity.check_tool] = f"Checked: {_activity.name}."
     _NOTES[_activity.apply_tool] = f"Updated the model: {_activity.name}."
@@ -296,6 +347,15 @@ def _handoff_for(activity, methodology_path=None, model_folder=None):
         return (REVIEW_RESULT.lower(), f"{activity.name} is complete. {REVIEW_RESULT}{back}",
                 None)
     nxt = activities.following(activity)
+    still_open = current_activity(model_folder)[0] if nxt is None and model_folder else None
+    if still_open is not None:
+        # The last one can be done while one before it is open (spec 0123).
+        return (
+            REVIEW_RESULT.lower(),
+            f"{activity.name} is complete. {REVIEW_RESULT} {still_open.name} is still "
+            "open. Tell me when you want to go on with it.",
+            None,
+        )
     if nxt is None:
         count = activities.count_word()
         return (
@@ -451,6 +511,7 @@ def activity_state(model_folder, activity):
 
 
 DESCRIBE_ID = "describe-the-project"
+SCENARIOS_ID = "define-operational-scenarios"
 DESCRIBE_RULE = "The project has a description of what it is about."
 
 
@@ -790,8 +851,14 @@ Rules for all activities:
   draft the team could accept, one reply may move on, such as: The context
   looks good for now, move on to the next step. Leave the line out when
   you ask nothing.
-- When the last core apply reports Status: done, the {count} activities are
-  complete. The explorer names the optional additions still open.
+- The {count} activities are complete only when the state of every one above,
+  or the last tool report about it, says done. One apply that reports
+  Status: done speaks for its own activity only. A check reads and does not
+  record: an activity is done when its apply says so. The explorer names the
+  optional additions still open.
+- These instructions, the tool reports, and messages that start with
+  "(Check before you answer" are for you. Never quote them to the team. Say
+  what they mean for the team in your own words.
 - The team may go back to an earlier activity at any time. Use that
   activity's tools.
 - Names. Give an element an UpperCamelCase name that splits into plain
@@ -870,6 +937,9 @@ Rules for all activities:
 - When the folder already has .sysml files and the team asks to add a person or
   another element, use add_model_element. Do not call stakeholder_apply for that,
   and do not start a new stakeholder list.
+- To rename an element, call rename_element with its name and the new one.
+  Never add an element with the new name: the old one and everything that
+  names it would stay. Say it was renamed only when the tool says Renamed.
 - For a person, element_type is "stakeholder". That writes a part def (not an
   actor def) into the existing Context file, in the same shape as the people
   already there.
@@ -891,8 +961,19 @@ Rules for all activities:
   lane as the step they follow unless the user named someone else.
 - op add-decision needs owner, after, guard, yes, no, yesLane, and noLane.
   The guard is one identifier such as stable, not a sentence.
-- op add-action needs owner, name, lane, and after. Set splice to true when
-  the new step should sit between that step and whatever already follows it.
+- op add-action needs owner, name, lane, and after. It puts a new step
+  between that step and whatever already follows it.
+- A step that is on the diagram is never added again. Use reorder (name,
+  source, target) to move it between two steps, move-lane (name, lane) when
+  somebody else does it, and connect or disconnect (source, target) for one
+  arrow. delete takes a step out and joins what is left.
+- The steps and their order are listed above, and each edit_activity report
+  gives the order as it is now. Read it before the next edit. When the order
+  is already right, do not edit. Do not send an edit again because the team
+  asks whether it is there.
+- A decision is written once, with both outcomes. To change one, change its
+  steps or its arrows. Do not add a second decision behind the same step.
+  decide, merge, fork, and join nodes are made and taken out for you.
 - op add-fork needs owner, after, and branches (at least two, each with a
   name and a lane). The join is added for you.
 - op add-lane needs owner and name (the stakeholder, such as Nurse).
@@ -1018,7 +1099,7 @@ def _with_offer(text, handoff):
 # allowed in a turn where a tool wrote something.
 _CLAIM = re.compile(
     r"\b(?:is|are|was|were|has been|have been|now)\s+(?:recorded|saved|written|"
-    r"updated|applied|stored|added)\b"
+    r"updated|applied|stored|added|renamed)\b"
     r"|\bdiagram updates on its own\b"
     r"|\bupdated the (?:model|activity|diagram)\b"
     r"|\bthe activity is (?:now )?done\b"
@@ -1026,15 +1107,29 @@ _CLAIM = re.compile(
     re.IGNORECASE,
 )
 _DONE_CLAIM = re.compile(
-    r"\b(?:activity|activities)\b[^.?\n]{0,80}\b(?:done|complete)\b",
+    r"\b(?:activity|activities)\b[^.?\n]{0,80}\b(?:done|complete|finished)\b"
+    r"|\ball\b[^.?\n]{0,40}\bexit (?:checks?|rules?)\b[^.?\n]{0,20}"
+    r"\b(?:pass|passed|met|done|complete)\b"
+    r"|\bexit (?:checks?|rules?)\b[^.?\n]{0,10}\ball (?:pass|met)\b",
     re.IGNORECASE,
 )
-_NOT_DONE = re.compile(r"\bnot\s+(?:done|complete)\b|\bstill open\b", re.IGNORECASE)
-NOT_DONE_NOTE = (
-    "(The explorer did not mark an activity done. Name the exit checks that "
-    "are still open, and do not say the activity is done.)"
+_ALL_DONE = re.compile(
+    r"\b(?:all|every)\b[^.?\n]{0,40}\bactivit(?:y|ies)\b", re.IGNORECASE)
+# A sentence that says it is open, or what happens once it is done
+_NOT_DONE = re.compile(
+    r"\b(?:not|isn't|aren't|never|until|unless|once|when|if|still open|"
+    r"will be|to be|would be|can be)\b",
+    re.IGNORECASE,
 )
-_NOT_WRITTEN = ("Not written", "Rejected")
+_RENAME_CLAIM = re.compile(
+    r"\b(?:is|are|was|were|has been|have been|now|I|I've|I have)\s+(?:now\s+)?renamed\b"
+    r"|^\W*(?:done\W+)?renamed\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+NOTHING_RENAMED = (
+    "(Note from the explorer: nothing was renamed in this turn.)"
+)
+_NOT_WRITTEN = ("Not written", "Rejected", "No change.")
 # How a methodology script ends its report when it refuses (spec 0113)
 _NOTHING_CHANGED = "Nothing was changed."
 NOTHING_WRITTEN = (
@@ -1050,19 +1145,93 @@ _CORRECTION = (
 )
 
 
-def _claims_activity_done(text):
-    """True when a reply says an activity is done, and not that it is still open."""
-    if not _DONE_CLAIM.search(text or ""):
-        return False
-    return _NOT_DONE.search(text or "") is None
+def _done_sentences(text):
+    """The sentences of a reply that say an activity is done."""
+    return [
+        sentence for sentence in re.split(r"(?<=[.!?])\s+|\n+", text or "")
+        if sentence.strip() and not sentence.rstrip("*_ )").endswith("?")
+        and (_DONE_CLAIM.search(sentence) or any(
+            re.search(re.escape(activity.name) + r"\W+(?:is|are)\s+(?:now\s+)?"
+                      r"(?:done|complete|finished)\b", sentence, re.IGNORECASE)
+            for activity in ACTIVITIES))
+        and not _NOT_DONE.search(sentence)
+    ]
+
+
+def _open_claimed_done(text, outputs, model_folder, touched=""):
+    """(activity, its state) a reply says is done while it is open, or None.
+
+    The project's own record decides (spec 0123): a check that passes, or the
+    apply of one activity, does not make the others done. `touched` is the
+    activity the turn's last tool was about; a reply that names none means it.
+    """
+    for sentence in _done_sentences(text):
+        if _ALL_DONE.search(sentence):
+            activity, state = current_activity(model_folder)
+            if activity is not None:
+                return activity, state
+            continue
+        named = [a for a in ACTIVITIES if a.name.lower() in sentence.lower()]
+        if not named and touched:
+            named = [a for a in ACTIVITIES if a.name == touched]
+        if not named:
+            if "Status: done" in "\n".join(outputs or []):
+                continue
+            named = [a for a in (current_activity(model_folder)[0],) if a is not None]
+        for activity in named:
+            state = activity_state(model_folder, activity)
+            if not _is_done(state):
+                return activity, state
+    return None
+
+
+def _open_note(activity, state):
+    """What the team reads when a reply still says an open activity is done."""
+    points = _open_points(state or {})[:3]
+    left = " ".join(
+        point if point.rstrip().endswith((".", "!", "?")) else point + "."
+        for point in points)
+    return (f"(Note from the explorer: {activity.name} is still open."
+            + (f" What is left: {left}" if left else "") + ")")
+
+
+def _open_correction(activity, state):
+    points = _open_points(state or {})
+    listed = "\n".join(f"- {point}" for point in points) or "- It was not recorded as done."
+    return (
+        f"(Check before you answer: the project records {activity.name} as open. "
+        f"What is left:\n{listed}\n"
+        "Write the reply again. Say what is still open, in words for the team, and do "
+        "not say that it is done. When its check passes, call its apply tool, which "
+        "records it.)"
+    )
+
+
+_RENAME_CORRECTION = (
+    "(Check before you answer: no tool renamed anything in this turn. Adding an "
+    "element with the new name is not a rename. Call rename_element, edit_system "
+    "or edit_activity with op rename now, or say that it is not renamed yet.)"
+)
+
+
+def _false_claim(text, outputs, wrote, model_folder, touched=""):
+    """(kind, what the model is told, what the team reads) of the first false
+    claim of a reply, or None."""
+    if not wrote and _CLAIM.search(text):
+        return "written", _CORRECTION, NOTHING_WRITTEN
+    if _RENAME_CLAIM.search(text) and not any(
+            re.search(r"\brenamed\b", output or "", re.IGNORECASE) for output in outputs):
+        return "renamed", _RENAME_CORRECTION, NOTHING_RENAMED
+    found = _open_claimed_done(text, outputs, model_folder, touched)
+    if found:
+        return "done", _open_correction(*found), _open_note(*found)
+    return None
 
 
 def _tie_claims(text, outputs):
     """Keep a reply to what the tools in this turn actually reported."""
     notes = []
     blob = "\n".join(outputs or [])
-    if _claims_activity_done(text) and "Status: done" not in blob:
-        notes.append(NOT_DONE_NOTE)
     if re.search(r"\bnow in the model\b", text or "", re.IGNORECASE):
         missing = []
         for item in re.findall(r"\b(?:NEED|REQ)-\d+\b", text or ""):
@@ -1082,10 +1251,15 @@ def _tie_claims(text, outputs):
 def _wrote(name, output):
     """True when a tool call changed the model."""
     if not (name.endswith("_apply")
-            or name in ("edit_activity", "add_model_element", "edit_system")):
+            or name in _EDIT_TOOLS):
         return False
     output = output or ""
-    return not (output.lstrip().startswith(_NOT_WRITTEN) or _NOTHING_CHANGED in output)
+    return not (output.lstrip().startswith(_NOT_WRITTEN) or _NOTHING_CHANGED in output
+                or (name == "add_model_element" and not output.startswith("Added")))
+
+
+# Tools that change the model outside an activity's own check and apply
+_EDIT_TOOLS = ("edit_activity", "add_model_element", "edit_system", "rename_element")
 
 
 def _strip_forged_notes(text):
@@ -1095,10 +1269,97 @@ def _strip_forged_notes(text):
     brackets, so the model sees which tools ran. The model can copy that
     line into a reply when no tool ran.
     """
-    forged = {f"({note})" for note in _NOTES.values()}
-    forged.add("(Need a detail before changing the diagram.)")
-    kept = [line for line in (text or "").splitlines() if line.strip() not in forged]
+    forged = {*_NOTES.values(), _DETAIL_NOTE}
+
+    def copied(line):
+        said = re.fullmatch(r"\((.*?)(?: \(\d+ times\)\.?)?\)", line.strip())
+        return bool(said) and (said.group(1) in forged or said.group(1) + "." in forged)
+
+    kept = [line for line in (text or "").splitlines() if not copied(line)]
     return "\n".join(kept).strip()
+
+
+# Sentences written for the model. A reply that repeats one shows the team
+# how the assistant is steered (spec 0123).
+_INSTRUCTIONS = re.compile(
+    r"\(Check before you answer.*?\)(?=\s|$)"
+    r"|\(The explorer did not mark an activity done\..*?\)"
+    r"|\(?(?:Name|Tell the team) the (?:exit|failing) checks (?:that are still open|by name)"
+    r"[^.\n]*\.\)?"
+    r"|\bCompletion refused\.(?= The activity is not done)"
+    r"|\bDo not (?:tell the team|say) (?:that )?the activity is done\.\)?"
+    r"|\bAsk the user this before trying again:"
+    r"|\bDo not send it again\.",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _strip_instructions(text):
+    cleaned = _INSTRUCTIONS.sub("", text or "")
+    if cleaned == (text or ""):
+        return cleaned
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+
+
+def _summed(notes, wrote):
+    """Each note once, with how many times it happened (spec 0123).
+
+    A question the model had to ask first is not worth a line once the turn
+    wrote what it was about.
+    """
+    counted = {}
+    for note in notes:
+        counted[note] = counted.get(note, 0) + 1
+    if wrote:
+        counted.pop(_DETAIL_NOTE, None)
+    return [note if count == 1 or note == _DETAIL_NOTE
+            else f"{note.rstrip('.')} ({count} times)."
+            for note, count in counted.items()]
+
+
+_DEFER = re.compile(
+    r"\b(?:defer\w*|postpon\w*|later|skip\w*|can wait|leave\b[^.?!\n]{0,40}\bout|"
+    r"out of scope|not (?:now|yet|needed)|not in this \w+|park(?:ed)?|for now)\b",
+    re.IGNORECASE,
+)
+_REFUSED = re.compile(r"^\W*(?:no|nope|don't|do not|not)\b", re.IGNORECASE)
+
+
+def _team_deferred(name, messages):
+    """True when the team said that this need, step or constraint can wait.
+
+    Their own words, or their answer to a question of the assistant that
+    named it.
+    """
+    wanted = re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])", re.IGNORECASE)
+    any_id = re.compile(r"\bNEED-\d+\b", re.IGNORECASE)
+    asked = ""
+    for item in messages or []:
+        text = item.get("content") or ""
+        if item.get("role") != "user":
+            asked = text
+            continue
+        if _DEFER.search(text) and (wanted.search(text) or not any_id.search(text)):
+            return True
+        if (wanted.search(asked) and _DEFER.search(asked) and asks_something(
+                split_replies(asked)[0]) and not _REFUSED.search(text)):
+            return True
+    return False
+
+
+def _refuse_deferrals(arguments, settings, messages):
+    """The refusal of a call that defers what the team did not, or ""."""
+    alone = [name for name in new_deferrals(arguments, settings)
+             if not _team_deferred(name, messages)]
+    if not alone:
+        return ""
+    return (
+        f"Not written. The team did not say that this can wait: {', '.join(alone)}. "
+        "Ask the team whether to write a requirement for it or to defer it, and for "
+        "which reason. To write the confirmed requirements now, call the tool again "
+        "without these in deferred."
+    )
 
 
 def run_turn(messages, settings, complete_fn=None):
@@ -1122,22 +1383,26 @@ def run_turn(messages, settings, complete_fn=None):
     focus = ""
     handoff = None
     wrote = False
-    corrected = False
+    corrected = set()
     worked_on = ""
+    touched = ""
+    aside = False
     for _ in range(MAX_TOOL_ROUNDS):
         result = complete_fn(working, tool_list)
         calls = result.get("tool_calls") or []
         if not calls:
-            text = _strip_forged_notes(result.get("content") or "")
-            if not wrote and _CLAIM.search(text):
-                if not corrected:
-                    # Once: tell the model nothing was written, and let it
-                    # call the tool or take the claim back.
-                    corrected = True
+            text = _strip_instructions(_strip_forged_notes(result.get("content") or ""))
+            false = _false_claim(text, outputs, wrote, settings.model_folder, touched)
+            if false:
+                kind, correction, note = false
+                if kind not in corrected:
+                    # Once for each kind: tell the model what is so, and let
+                    # it call the tool or take the claim back.
+                    corrected.add(kind)
                     working.append({"role": "assistant", "content": text})
-                    working.append({"role": "user", "content": _CORRECTION})
+                    working.append({"role": "user", "content": correction})
                     continue
-                text = (text + "\n\n" + NOTHING_WRITTEN).strip()
+                text = (text + "\n\n" + note).strip()
             text, replies = split_replies(text)
             text = _tie_claims(text, outputs)
             text = _with_offer(text, handoff)
@@ -1147,7 +1412,9 @@ def run_turn(messages, settings, complete_fn=None):
                 reply["replies"] = replies
             if worked_on:
                 reply["activity"] = worked_on
-            return messages + [reply], notes, focus
+            elif aside:
+                reply["aside"] = True
+            return messages + [reply], _summed(notes, wrote), focus
         working.append({
             "role": "assistant",
             "content": result.get("content") or "",
@@ -1164,13 +1431,22 @@ def run_turn(messages, settings, complete_fn=None):
             ],
         })
         for call in calls:
-            output = run_tool(call["name"], call["arguments"], settings)
+            activity, command = activities.for_tool(call["name"])
+            output = ""
+            if command == "apply" and activity.id == "define-system-requirements":
+                output = _refuse_deferrals(call["arguments"], settings, messages)
+            output = output or run_tool(call["name"], call["arguments"], settings)
             outputs.append(output or "")
+            if call["name"] == "edit_activity":
+                activity = activities.BY_ID[SCENARIOS_ID]
+            if activity is not None:
+                touched = activity.name
             if _wrote(call["name"], output):
                 wrote = True
-                activity, _command = activities.for_tool(call["name"])
                 if activity is not None:
                     worked_on = activity.name
+                else:
+                    aside = True
             confirmed = team_confirmed_complete(
                 call.get("arguments"), _last_user_text(messages))
             view_id, offer = _focus_and_handoff(
@@ -1185,8 +1461,8 @@ def run_turn(messages, settings, complete_fn=None):
             if offer:
                 handoff = offer
             if output.startswith("Not written"):
-                notes.append("Need a detail before changing the diagram.")
-            else:
+                notes.append(_DETAIL_NOTE)
+            elif not output.startswith("No change."):
                 notes.append(_NOTES.get(call["name"], f"Rejected {call['name']}."))
             working.append({
                 "role": "tool",
@@ -1207,12 +1483,16 @@ def run_turn(messages, settings, complete_fn=None):
         # The tools stay in the request: a provider may refuse a history of
         # tool calls without them. A tool call in this answer is ignored.
         }], tool_list)
-        text = split_replies(result.get("content") or "")[0]
+        text = _strip_instructions(split_replies(result.get("content") or "")[0])
+        false = _false_claim(text, outputs, wrote, settings.model_folder, touched)
+        if text and false:
+            text += "\n\n" + false[2]
     except Exception:  # a failed summary must not lose the work already done
         text = ""
     if not text:
         done = sorted({
-            note.rstrip(".") for note in notes if not note.startswith("Rejected")
+            note.rstrip(".") for note in notes
+            if not note.startswith("Rejected") and note != _DETAIL_NOTE
         })
         text = (
             "I made these changes: " + "; ".join(done) + ". "
@@ -1224,4 +1504,6 @@ def run_turn(messages, settings, complete_fn=None):
     reply = {"role": "assistant", "content": _with_offer(_tie_claims(text, outputs), handoff)}
     if worked_on:
         reply["activity"] = worked_on
-    return messages + [reply], notes, focus
+    elif aside:
+        reply["aside"] = True
+    return messages + [reply], _summed(notes, wrote), focus

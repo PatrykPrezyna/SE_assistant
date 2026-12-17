@@ -43,7 +43,7 @@ def benchmark_module():
     return methodology_module("competitive_benchmarking.py")
 
 
-_WRITING_TOOLS = ("add_model_element", "edit_activity", "edit_system")
+_WRITING_TOOLS = ("add_model_element", "edit_activity", "edit_system", "rename_element")
 
 
 def run_tool(name, arguments, settings):
@@ -167,6 +167,8 @@ def _run_tool(name, arguments, settings):
         report = _report(_execute(activity, command, settings, method, keep=keep))
         if wanted_complete and command == "apply" and "Status: open" in report:
             report = _completion_refused(report)
+        if command == "check":
+            report += _not_recorded(activity, report, settings)
         return report
     if name == "add_model_element":
         return _add_model_element(arguments, settings)
@@ -174,7 +176,28 @@ def _run_tool(name, arguments, settings):
         return _edit_activity(arguments, settings)
     if name == "edit_system":
         return _edit_system(arguments, settings)
+    if name == "rename_element":
+        return _rename_element(arguments, settings)
     return f"Rejected unknown tool '{name}'."
+
+
+def _not_recorded(activity, report, settings):
+    """A line when a check passes and the project still has the activity open.
+
+    Only an apply records the status (spec 0123). Without the line the reply
+    says it is done, and the Overview says it is not.
+    """
+    if "Status: done" not in report:
+        return ""
+    module = stakeholder_module()
+    try:
+        state = module.load_yaml_file(Path(settings.model_folder) / activity.state_file)
+    except (OSError, module.YamlError):
+        return ""
+    if not isinstance(state, dict) or state.get("status") == "done":
+        return ""
+    return (f"\nThe project still records this activity as open. Call {activity.apply_tool} "
+            "without arguments to record the result.\n")
 
 
 def _execute(activity, command, settings, method=None, register=None, keep=None):
@@ -655,15 +678,22 @@ def _write_interfaces(arguments, settings, keep=None):
         interfaces = list(existing.get("interfaces") or [])
         errors = []
         for gone in arguments.get("remove") or []:
-            named = {key: gone.get(key) for key in ("from", "to", "item")
-                     if gone.get(key)} if isinstance(gone, dict) else {}
-            left = [i for i in interfaces
-                    if not named or any(i.get(key) != value for key, value in named.items())]
-            if "from" not in named or "to" not in named or len(left) == len(interfaces):
-                errors.append(f"There is no interface {gone!r} to remove. Give its from, to and "
-                              "item.")
-            else:
-                interfaces = left
+            found = _interfaces_named(interfaces, gone)
+            if not found:
+                errors.append(_no_interface(interfaces, gone, "remove"))
+            interfaces = [i for i in interfaces if i not in found]
+        for turned in arguments.get("reverse") or []:
+            found = _interfaces_named(interfaces, turned)
+            if len(found) != 1:
+                errors.append(_no_interface(interfaces, turned, "reverse"))
+                continue
+            new = {**found[0], "from": found[0]["to"], "to": found[0]["from"]}
+            # A copy the other way is what a reversal left behind before
+            # (spec 0123): one of the two stays.
+            there = any(_interface_key(i) == _interface_key(new) for i in interfaces)
+            interfaces = [new if i is found[0] else i for i in interfaces
+                          if not (there and i is found[0])]
+        errors += _turned_round(interfaces, raw)
         if errors:
             return None, _refusal(errors)
         sent, places = [], {}
@@ -700,6 +730,61 @@ def _write_interfaces(arguments, settings, keep=None):
     if _context_note(arguments):
         register["context"] = "none"
     return _checked_architecture(module, register, settings)
+
+
+def _interface_key(interface):
+    """What an interface is known by: its ends and its item, as plain text."""
+    return tuple(" ".join(str(interface.get(name) or "").split()).casefold()
+                 for name in ("from", "to", "item"))
+
+
+def _interfaces_named(interfaces, wanted):
+    """The interfaces a call means with its from, to and item.
+
+    The item is a sentence, and a call does not always repeat it word for
+    word: when one interface joins the two ends, that is the one.
+    """
+    if not isinstance(wanted, dict):
+        return []
+    source, target, item = _interface_key(wanted)
+    if not source or not target:
+        return []
+    between = [i for i in interfaces if _interface_key(i)[:2] == (source, target)]
+    exact = [i for i in between if _interface_key(i)[2] == item]
+    return exact or (between if not item or len(between) == 1 else [])
+
+
+def _no_interface(interfaces, wanted, verb):
+    """Why an interface cannot be taken out or reversed, with the ones there are."""
+    ends = set(_interface_key(wanted)[:2]) if isinstance(wanted, dict) else set()
+    near = [f"{i['from']} -> {i['to']} '{i.get('item') or ''}'" for i in interfaces
+            if ends and set(_interface_key(i)[:2]) == ends]
+    return (f"There is no interface {wanted!r} to {verb}. "
+            + (f"Between these two the model has: {'; '.join(near)}."
+               if near else "Give its from, to and item as they are in the model."))
+
+
+def _turned_round(interfaces, sent):
+    """Refuse an interface that is there with its ends the other way (spec 0123).
+
+    Adding it would leave both directions in the model when the team asked
+    to reverse one.
+    """
+    there = {_interface_key(i): i for i in interfaces}
+    rows = [i for i in sent if isinstance(i, dict)]
+    keys = {_interface_key(i) for i in rows}
+    errors = []
+    for row in rows:
+        source, target, item = _interface_key(row)
+        other = (target, source, item)
+        if (source, target, item) in there or other not in there or other in keys:
+            continue
+        old = there[other]
+        errors.append(
+            f"The model has this interface the other way round: {old['from']} -> {old['to']} "
+            f"'{old['item']}'. To reverse it, pass it in reverse. When both directions are "
+            "wanted, pass both in interfaces.")
+    return errors
 
 
 def _context_note(arguments):
@@ -753,6 +838,28 @@ def _write_requirements_register(arguments, settings, keep=None):
             break
     return _checked(register, lambda r: module.validate_register(
         r, settings.model_folder, settings.methodology))
+
+
+def new_deferrals(arguments, settings):
+    """What a requirements call would defer that the model does not defer yet.
+
+    The ids of the needs, and the steps and constraints in the team's words.
+    """
+    parts = {"deferred": "need", "deferred_steps": "step",
+             "deferred_constraints": "constraint"}
+    if not isinstance(arguments, dict) or not any(arguments.get(p) for p in parts):
+        return []
+    saved, _refused = _load(requirements_module(), settings)
+    new = []
+    for part, key in parts.items():
+        def named(rows):
+            return [str(row.get(key) or "").strip() for row in rows or []
+                    if isinstance(row, dict)]
+        known = named((saved or {}).get(part))
+        sent = arguments.get(part)
+        new += [name for name in named(sent if isinstance(sent, list) else [])
+                if name and name not in known and name not in new]
+    return new
 
 
 _REQUIREMENT_PARTS = ("deferred_steps", "deferred_constraints", "analysis", "issues", "reviews")
@@ -989,6 +1096,7 @@ def activity_brief(folder):
         )
     except (OSError, ValueError):
         return "(the model could not be read)"
+    from system_explorer.activity_edit import order_text
     lines = []
     for act in model.get("activities") or []:
         owner = act.get("owner") or ""
@@ -1002,7 +1110,8 @@ def activity_brief(folder):
         lines.append(
             f"- {label} (owner {owner}); "
             f"lanes: {', '.join(lanes) or 'none'}; "
-            f"steps: {', '.join(steps) or 'none'}"
+            f"steps: {', '.join(steps) or 'none'}; "
+            f"order: {order_text(act) or 'none'}"
         )
     return "\n".join(lines[:12]) if lines else "(none yet)"
 
@@ -1095,6 +1204,10 @@ def _new_people(arguments, folder):
 
 def _edit_activity(arguments, settings):
     from system_explorer.activity_edit import ActivityEditError, SystemUnknown, apply_edit
+    if arguments.get("op") == "add-action":
+        # A new step goes between the step it follows and the next one.
+        # Two arrows out of one step would be two things at once.
+        arguments = {"splice": True, **arguments}
     if arguments.get("newPerson") is not True:
         new, people = _new_people(arguments, settings.model_folder)
         if new:
@@ -1111,7 +1224,63 @@ def _edit_activity(arguments, settings):
         return _ask_system(exc)
     except ActivityEditError as exc:
         return "Not written. Ask the user this before trying again: " + str(exc)
-    return result.get("message") or "Updated the activity in the SysML model."
+    lines = [result.get("message") or "Updated the activity in the SysML model."]
+    if not result.get("files"):
+        lines = ["No change. The diagram already says this. Do not send it again."]
+    if result.get("order"):
+        lines.append(f"The order is now: {result['order']}")
+    if result.get("loose"):
+        lines.append(f"Not connected on both sides yet: {', '.join(result['loose'])}. "
+                     "Connect them when the team has said the order, or ask.")
+    open_checks = _open_scenario_checks(settings.model_folder)
+    if open_checks:
+        lines.append("Exit checks of Define operational scenarios that are still open:")
+        lines += [f"- {check}" for check in open_checks]
+    return "\n".join(lines)
+
+
+def _open_scenario_checks(folder):
+    """The open exit rules as the project records them after the edit."""
+    module = stakeholder_module()
+    try:
+        state = module.load_yaml_file(Path(folder) / "process" / "scenarios_state.yaml")
+    except (OSError, module.YamlError):
+        return []
+    rules = state.get("exit") if isinstance(state, dict) else None
+    return [str(rule.get("text") or rule.get("id")) for rule in rules or []
+            if isinstance(rule, dict) and not rule.get("met")]
+
+
+def _rename_element(arguments, settings):
+    """Rename one element everywhere in the project (spec 0123).
+
+    The same edit as Rename on the diagram: every file, view and review
+    that names the element follows.
+    """
+    from system_explorer import element_edit
+    from system_explorer.app import load_folder
+    old, new = arguments.get("name"), arguments.get("newName")
+    if not isinstance(old, str) or not old.strip() or not isinstance(new, str) or not new.strip():
+        return "Not written. Ask the user this before trying again: What is renamed, and to what?"
+    old, new = old.strip().split("::")[-1], new.strip()
+    model, _paths = load_folder(Path(settings.model_folder))
+    nodes = (model or {}).get("nodes") or []
+    found = [n for n in nodes if n.get("name") == old]
+    found = [n for n in found if not n.get("usageOwner")] or found
+    if not found:
+        close = sorted({n["name"] for n in nodes if str(n.get("name")).lower() == old.lower()})
+        return (f"Not written. The model has no element named {old}."
+                + (f" It has {', '.join(close)}." if close else "")
+                + " A step of a use case is renamed with edit_activity.")
+    if len(found) > 1:
+        return (f"Not written. More than one element is named {old}: "
+                f"{', '.join(n['id'] for n in found)}. Tell the team; one of them is "
+                "renamed on the diagram.")
+    result = element_edit.apply_edit(settings.model_folder, {"id": found[0]["id"], "name": new})
+    if not result.get("ok"):
+        return "Not written. " + (result.get("error") or "It cannot be renamed.")
+    return (f"{result['message']} Every file and view that names it follows "
+            f"({', '.join(result['changed'])}).")
 
 
 def _ask_system(exc):

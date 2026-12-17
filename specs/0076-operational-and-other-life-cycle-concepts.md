@@ -51,6 +51,9 @@ context says it is the system, an external system or an environment.
 
 ## The register
 
+**Since spec 0113** these concepts are in the model, in `life_cycle.sysml`, and
+there is no register. **Since spec 0122** the Life cycle view shows them.
+
 `process/life_cycle_concepts.yaml` (the activity's `register`). The default
 method does not read it, and a switch to the default method keeps it
 (spec 0027).

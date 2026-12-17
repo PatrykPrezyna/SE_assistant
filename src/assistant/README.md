@@ -50,7 +50,7 @@ python -m assistant say "We are at the beginning. The product is a portable infu
 | `agent.py` | Greeting, prompt, and tool loop |
 | `provider.py` | Chat request to the configured model |
 | `activities.py` | The seven guided activities in order: script, tools, files, view, prompt rules, and the sentence that offers each |
-| `tools.py` | A check tool and an apply tool per activity (`stakeholder_`, `context_`, `scenarios_`, `needs_`, `system_requirements_`, `decomposition_`, `interfaces_`), `add_model_element`, `edit_activity` |
+| `tools.py` | A check tool and an apply tool per activity (`stakeholder_`, `context_`, `scenarios_`, `needs_`, `system_requirements_`, `decomposition_`, `interfaces_`), `add_model_element`, `edit_activity`, `edit_system`, `rename_element` |
 | `chat.html` | The page the team uses |
 | `architecture.png` | The picture above |
 | `architecture.svg` | The same drawing, for editing |

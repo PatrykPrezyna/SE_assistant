@@ -639,7 +639,7 @@
     color: var(--muted); white-space: nowrap; }
   /* everything on the canvas starts to the right of the panel */
   #canvas { margin-left: var(--nav); width: calc(100% - var(--nav)); }
-  #tree, #legend, #warnings, #officialList, #skippedList, #error,
+  #tree, #legend, #activityChecks, #warnings, #officialList, #skippedList, #error,
   #linkNotice, #leaseBanner { margin-left: var(--nav); }
   #activityBar, #contextBar, #stakeholderBar, #quickAdd, #emptyHint { margin-left: calc(var(--nav) / 2); }
   body.has-nav .editbar {
@@ -733,6 +733,17 @@
   #reqTable .rt-none td, #reqTable .rt-dash { color: var(--muted); }
   #reqTable .rt-none td { font-style: italic; font-size: 13px; padding-left: 30px; }
   #reqTable .rt-empty { padding: 28px; text-align: center; color: var(--muted); }
+  /* the Review section and the Life cycle page (spec 0122) */
+  #reqTable h2 { font-size: 17px; font-weight: 650; margin: 30px 0 10px; }
+  #reqTable h3 { font-size: 14px; font-weight: 650; margin: 18px 0 8px; }
+  #reqTable .rt-wrap > h2:first-child, #reqTable h2 + h3 { margin-top: 0; }
+  #reqTable .rt-prose { background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--r-lg); box-shadow: var(--shadow-1); padding: 14px 16px;
+    margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+  #reqTable .rt-missing { color: var(--muted); font-style: italic; }
+  #reqTable .rt-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  #reqTable .rt-cols { table-layout: fixed; }
+  #reqTable .rt-cols td { line-height: 1.45; overflow-wrap: anywhere; }
   @media (max-width: 760px) {
     #reqTable { padding: 14px 10px 32px; }
     #reqTable .rt-idcell { padding-left: 14px; }
@@ -1347,7 +1358,7 @@ function isTraceView(v) {
 // "requirement" and is not a traceability view. It is drawn as a table:
 // the traceability view already shows the same elements as a diagram.
 function isRequirementsTableView(v) {
-  if (!v || v.kind === "activity" || isTraceView(v)) return false;
+  if (!v || v.kind === "activity" || v.kind === "life-cycle" || isTraceView(v)) return false;
   const text = ((v.name || "") + " " + (v.id || "")).toLowerCase();
   return text.includes("requirement");
 }
@@ -1627,8 +1638,10 @@ function buildNodeContent(d) {
                 cls: "name", italic: d.abstract });
   if (opts.packages && d.package) header.push({ text: d.package, cls: "pkg" });
   const compartments = [];
-  if (opts.attrs && d.attributes.length)
-    compartments.push(d.attributes.map(t => ({ text: shownAttribute(t), cls: "" })));
+  const attributes = opts.attrs ? d.attributes.map(shownAttribute).filter(Boolean) : [];
+  if (attributes.length)
+    compartments.push(attributes.flatMap(t => wrapText(t, ATTR_CHARS).map(
+      (line, i) => ({ text: (i ? "  " : "") + line, cls: "" }))));
   if (opts.parts && d.parts.length) {
     const lines = [];
     for (const p of d.parts) {
@@ -1643,15 +1656,22 @@ function buildNodeContent(d) {
   return { header, compartments };
 }
 
+const ATTR_CHARS = 44;  // a longer value continues on the next line
+
 // Spec 0110. Standard mode shows a stakeholder's `interacts` attribute as
 // "interacts: yes" or "interacts: no". Expert mode keeps the SysML line.
+// Text is shown without its quotes, and a declaration with no value
+// (`lesson : String`) says nothing to a reader: "" (spec 0123).
 function shownAttribute(line) {
   // in two steps, as in shownName
   let expert = false;
   if (typeof expertMode !== "undefined") expert = !!expertMode;
   if (expert) return line;
   const m = /^interacts : Boolean = (true|false)$/.exec(line);
-  return m ? "interacts: " + (m[1] === "true" ? "yes" : "no") : line;
+  if (m) return "interacts: " + (m[1] === "true" ? "yes" : "no");
+  if (/^\w+ : String$/.test(line)) return "";
+  const said = /^(\w+)(?: : String)? = "((?:[^"\\]|\\.)*)"$/.exec(line);
+  return said ? said[1] + ": " + said[2].replace(/\\(.)/g, "$1") : line;
 }
 
 const LINE_H = 16, PAD = 8;
@@ -2156,6 +2176,7 @@ function createEdgeEl(data) {
     : data.kind === "stakeholder"
     ? stakeholderEdgeLabel(data, model && model.nodes)
     : data.kind === "connector" && isContextView(activeView) ? ""
+    : data.kind === "connector" ? connectorLabel(data.label)
     : data.label;
   if (labelText && (displayOpts().edgeLabels || data.kind === "connector"
       || data.kind === "flow"
@@ -2178,9 +2199,45 @@ function stakeholderEdgeLabel(data, nodes) {
     ? "«stakeholder» " + role : "«stakeholder»";
 }
 
+// "electrical energy (energy)" says its kind twice (spec 0123).
+function connectorLabel(text) {
+  const m = /^(.*\S) \((material|energy|signal|mechanical)((?:, incidental)?)\)$/.exec(text || "");
+  if (!m || !new RegExp("\\b" + m[2] + "s?\\b", "i").test(m[1])) return text || "";
+  return m[1] + (m[3] ? " (incidental)" : "");
+}
+
 function updateAllEdges() {
   const routes = mode === "activity" ? planActivityRoutes() : null;
   for (const e of edges) updateEdge(e, routes);
+  if (mode !== "activity") spreadConnectorLabels();
+}
+
+// A connector's label stands in the middle of its line. Where that is on a
+// box or on another label, it goes along the line to the first free place
+// (spec 0123).
+function spreadConnectorLabels() {
+  const taken = Object.values(nodes).map(n => ({ x: n.x, y: n.y, w: n.w, h: n.h }));
+  const steps = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9];
+  for (const e of edges) {
+    if (e.data.kind !== "connector" || !e.label || e.data.from === e.data.to) continue;
+    const at = name => parseFloat(e.line.getAttribute(name)) || 0;
+    const x1 = at("x1"), y1 = at("y1"), x2 = at("x2"), y2 = at("y2");
+    const w = textWidth(e.label.textContent, fontFor({ cls: "stereo" }));
+    let best = null;
+    for (const t of steps) {
+      for (const [dx, dy] of [[5, -5], [-w - 5, -5], [5, 13], [-w - 5, 13]]) {
+        const spot = { x: x1 + (x2 - x1) * t + dx, y: y1 + (y2 - y1) * t + dy };
+        const box = { x: spot.x, y: spot.y - 10, w, h: 13 };
+        const hit = taken.filter(b => boxesOverlap(box, b, 0)).length;
+        if (!best || hit < best.hit) best = { hit, spot, box };
+        if (!hit) break;
+      }
+      if (!best.hit) break;
+    }
+    e.label.setAttribute("x", best.spot.x);
+    e.label.setAttribute("y", best.spot.y);
+    taken.push(best.box);
+  }
 }
 
 // ---------------------------------------------------------------- legend
@@ -2744,14 +2801,22 @@ function autoPlaceActivity() {
     return controlCol;
   };
 
-  const occupied = {};
+  // What stands in each row: the columns taken, and whether a bar does.
+  // A fork and a join are drawn across the lanes, so each has a row of its
+  // own, as the start and the end have: neither may be under a step
+  // (spec 0123).
+  const rows = {};
+  const rowAt = depth => rows[depth] || (rows[depth] = { cols: [], whole: false });
   const placedDepth = {};
   let maxDepth = 0;
-  const ordered = [...(act.flow || [])].sort((a, b) =>
-    (depths[a] || 0) - (depths[b] || 0) || String(a).localeCompare(String(b)));
+  const hasStart = (act.flow || []).includes("start");
+  const ordered = [...(act.flow || [])].filter(name => name !== "done").sort((a, b) =>
+    (b === "start") - (a === "start")
+    || (depths[a] || 0) - (depths[b] || 0) || String(a).localeCompare(String(b)));
   for (const name of ordered) {
     const kind = activityNodeKind(name, act);
     let depth = depths[name] || 0;
+    if (hasStart && name !== "start") depth = Math.max(depth, 1);
     // below every step that leads into it, including one pushed down
     // because its cell was taken (a back edge of a loop does not count)
     for (const p of preds[name] || []) {
@@ -2760,11 +2825,19 @@ function autoPlaceActivity() {
     }
     if (kind === "action" || kind === "decision" || kind === "merge") {
       const col = colFor(name);
-      while (occupied[col + ":" + depth]) depth += 1;
-      occupied[col + ":" + depth] = name;
+      while (rowAt(depth).whole || rowAt(depth).cols.some(c => Math.abs(c - col) < 1))
+        depth += 1;
+      rowAt(depth).cols.push(col);
+    } else {
+      while (rowAt(depth).whole || rowAt(depth).cols.length) depth += 1;
+      rowAt(depth).whole = true;
     }
     placedDepth[name] = depth;
     maxDepth = Math.max(maxDepth, depth);
+  }
+  if ((act.flow || []).includes("done")) {
+    maxDepth += ordered.length ? 1 : 0;
+    placedDepth.done = maxDepth;
   }
 
   // row heights, then row tops: each row is as tall as its tallest node
@@ -2864,7 +2937,7 @@ function autoPlaceActivity() {
     const label = document.createElementNS(svg.namespaceURI, "text");
     label.setAttribute("x", x + ACT_COL_W / 2);
     label.setAttribute("y", y + 11);
-    label.textContent = labelOf[role] || "(unassigned)";
+    label.textContent = shownName(labelOf[role]) || "(unassigned)";
     g.appendChild(label);
     laneLayer.appendChild(g);
     laneBoxes.push({
@@ -2895,7 +2968,7 @@ const LANE_NOT_EMPTY = "Can remove a stakeholder only when no activity is assign
 function laneMenuItems(box) {
   const name = box.label || box.role;
   return [{
-    label: `Remove stakeholder "${name}"`,
+    label: `Remove stakeholder "${shownName(name)}"`,
     action: () => {
       if (laneHasSteps(box.role)) {
         const hint = document.getElementById("activityHint");
@@ -3077,6 +3150,8 @@ async function activityEdit(body) {
   }
   setSaveStatus("saved");
   syncActivityBar();
+  // the edit may have closed, or opened, an exit check (spec 0123)
+  if (typeof loadOverview === "function") loadOverview();
 }
 
 // A small form dialog (spec 0041). A field may carry `required` (the
@@ -3288,10 +3363,9 @@ function commitInline() {
   const oldName = input.dataset.oldName;
   closeInline();
   if (mode === "rename") {
-    if (!name || name === oldName || !activityOwner) return;
-    activityEdit({
-      op: "rename", owner: activityOwner, name: oldName, newName: name,
-    });
+    const newName = name && typedStepName(name, oldName);
+    if (!newName || newName === oldName || !activityOwner) return;
+    activityEdit({ op: "rename", owner: activityOwner, name: oldName, newName });
     return;
   }
   if (mode === "insert-action") {
@@ -3309,6 +3383,18 @@ function commitInline() {
     after: follow || afterForNewStep(role),
     splice: true,
   });
+}
+
+// An arrow out of a decision needs its condition (spec 0123).
+function connectSteps(source, target) {
+  const edit = { op: "connect", owner: activityOwner, source, target };
+  if (activityNodeKind(source, activityFor(activityOwner) || {}) !== "decision") {
+    activityEdit(edit);
+    return;
+  }
+  formModal("Path to " + (target === "done" ? "the end" : shownName(target)), [
+    { id: "guard", label: "When is this path taken?", required: "Write the condition." },
+  ], values => activityEdit({ ...edit, guard: values.guard }));
 }
 
 function typedNames(text) {
@@ -3367,12 +3453,11 @@ function wireActivityEditing() {
     const step = selectedStep();
     if (!step) return;
     formModal("Rename step", [
-      { id: "name", label: "New name", value: step, required: "Type a name." },
+      { id: "name", label: "New name", value: shownName(step), required: "Type a name." },
     ], values => {
-      if (values.name === step) return;
-      activityEdit({
-        op: "rename", owner: activityOwner, name: step, newName: values.name,
-      });
+      const newName = typedStepName(values.name, step);
+      if (newName === step) return;
+      activityEdit({ op: "rename", owner: activityOwner, name: step, newName });
     });
   });
   document.getElementById("actDeleteBtn").addEventListener("click", () => {
@@ -3387,7 +3472,7 @@ function wireActivityEditing() {
     if (!step) return;
     const lane = laneOfStep(step);
     const lanes = laneNames();
-    formModal("Decision after " + step, [
+    formModal("Decision after " + shownName(step), [
       { id: "guard", label: "If this is true…", required: "Write the condition." },
       { id: "yes", label: "…do this", required: "Name the step for when it is true." },
       { id: "yesLane", label: "Who does that", value: lane, suggestions: lanes },
@@ -3396,7 +3481,7 @@ function wireActivityEditing() {
     ], values => {
       activityEdit({
         op: "add-decision", owner: activityOwner, after: step,
-        guard: values.guard, yes: values.yes, no: values.no,
+        guard: values.guard, yes: stepInActivity(values.yes), no: stepInActivity(values.no),
         yesLane: personInModel(values.yesLane || lane),
         noLane: personInModel(values.noLane || lane),
       });
@@ -3407,7 +3492,7 @@ function wireActivityEditing() {
     if (!step) return;
     const lane = laneOfStep(step);
     const lanes = laneNames();
-    formModal("Parallel steps after " + step, [
+    formModal("Parallel steps after " + shownName(step), [
       { id: "a", label: "First step", required: "Name the first step." },
       { id: "aLane", label: "Who does it", value: lane, suggestions: lanes,
         required: "Say who does the first step." },
@@ -3418,8 +3503,8 @@ function wireActivityEditing() {
       activityEdit({
         op: "add-fork", owner: activityOwner, after: step,
         branches: [
-          { name: values.a, lane: personInModel(values.aLane) },
-          { name: values.b, lane: personInModel(values.bLane) },
+          { name: stepInActivity(values.a), lane: personInModel(values.aLane) },
+          { name: stepInActivity(values.b), lane: personInModel(values.bLane) },
         ],
       });
     }, values => unknownLane(values, ["aLane", "bLane"]));
@@ -3688,6 +3773,14 @@ function toggleBanner(id) {
 
 // The tree panel, the legend, the quick-add forms and the warnings banner
 // share the left edge (spec 0041). Keep them all right of the tree.
+// The open exit checks stand above the legend, not on it (spec 0123).
+function placeActivityChecks() {
+  const box = document.getElementById("activityChecks");
+  const legend = document.getElementById("legend");
+  if (box && legend)
+    box.style.bottom = (legend.offsetHeight ? legend.offsetHeight + 20 : 16) + "px";
+}
+
 function layoutChrome() {
   const left = (treeVisible() ? TREE_WIDTH : 0) + 12;
   const legend = document.getElementById("legend");
@@ -3697,6 +3790,7 @@ function layoutChrome() {
     legend.style.left = left + "px";
     legend.style.bottom = "10px";
   }
+  placeActivityChecks();
   for (const id of BANNERS) {
     const banner = document.getElementById(id);
     if (banner) banner.style.left = (left - 12) + "px";
@@ -4000,7 +4094,7 @@ function clearActivityPreview(state) {
 function beginActionRename(n) {
   const rect = n.el.getBoundingClientRect();
   beginInline("rename", rect.left + 8, rect.top + Math.max(4, (rect.height - 28) / 2), {
-    value: n.data.name || "",
+    value: shownName(n.data.name),
     oldName: n.data.name || "",
     width: Math.max(120, Math.round(rect.width - 16)),
   });
@@ -4126,9 +4220,7 @@ svg.addEventListener("pointerdown", evt => {
       const source = connectFrom;
       connectFrom = null;
       syncActivityBar();
-      if (target && target !== source) {
-        activityEdit({ op: "connect", owner: activityOwner, source, target });
-      }
+      if (target && target !== source) connectSteps(source, target);
       return;
     }
     // A press selects the element and opens its detail card (spec 0086);
@@ -5065,7 +5157,7 @@ function fillViewSel() {
     if (here) b.setAttribute("aria-current", "page");
     const name = document.createElement("span");
     name.className = "ov-name";
-    name.textContent = navViewName(v);
+    name.append(...breakableName(navViewName(v)));
     const kind = document.createElement("span");
     kind.className = "ov-kind";
     kind.textContent = typeof isRequirementsTableView === "function"
@@ -5261,6 +5353,30 @@ function shownName(name) {
   return readableWords(name);
 }
 
+// What somebody typed as the name of a step. The field shows the words of
+// the name (spec 0123); the model keeps the name written as one word.
+function typedStepName(typed, old) {
+  if (!old || typed === old || typed === shownName(old)) return old || typed;
+  if (!/^[A-Za-z][A-Za-z0-9]*$/.test(old) || old === shownName(old)) return typed;
+  if (!/^[A-Za-z][A-Za-z0-9]*( +[A-Za-z0-9]+)+$/.test(typed)) return typed;
+  return typed.split(/ +/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join("");
+}
+
+// The step of the open activity that `typed` names ("Supply critical loads"
+// is SupplyCriticalLoads), or `typed` for a new one.
+function stepInActivity(typed) {
+  const act = activityFor(activityOwner);
+  const plain = s => String(s).replace(/[\s'_-]+/g, "").toLowerCase();
+  const found = ((act && act.actions) || []).find(a => plain(a.name) === plain(typed));
+  return found ? found.name : typed;
+}
+
+// Expert mode keeps the identifier. It may break between its words only.
+function breakableName(text) {
+  const parts = String(text || "").split(/(?<=[a-z0-9])(?=[A-Z])/);
+  return parts.flatMap((part, i) => i ? [document.createElement("wbr"), part] : [part]);
+}
+
 function readableWords(name) {
   const text = String(name || "");
   if (!text || /\s/.test(text) || !/^[A-Za-z][A-Za-z0-9]*$/.test(text)) return text;
@@ -5304,8 +5420,9 @@ function sheetTitle(n) {
 
 function showSheet(id) {
   if (!model) return;
-  // the requirements table has no detail card (spec 0087)
-  if (typeof reqTableShown === "function" && reqTableShown()) { hideSheet(); return; }
+  // a page of tables has no detail card (specs 0087 and 0122)
+  if (typeof reqTableShown === "function" && (reqTableShown()
+      || (typeof lifeCycleShown === "function" && lifeCycleShown()))) { hideSheet(); return; }
   const n = model.nodes.find(x => x.id === id);
   if (!n) { hideSheet(); return; }
   document.body.classList.add("sheet");
@@ -5528,7 +5645,13 @@ function requirementTable(nodeList, edgeList, elementIds) {
 }
 
 function reqTableShown() {
-  return !!(model && mode === "bdd" && isRequirementsTableView(activeView));
+  return !!(model && mode === "bdd" && activeView
+    && isRequirementsTableView({ ...activeView, id: openViewId() }));
+}
+
+// The file of the open view. A loaded view does not carry its own id.
+function openViewId() {
+  return (typeof activeViewId !== "undefined" && activeViewId) || activeView.id || "";
 }
 
 // Folded groups show only their need row. The keys are need ids, and ""
@@ -5536,24 +5659,157 @@ function reqTableShown() {
 const reqFolded = new Set();
 const REQ_LOOSE = "";
 
+// Spec 0122: the Life cycle view shows life_cycle.sysml as a page. It is
+// known by its kind, so a diagram the team calls "Life cycle" stays one.
+function lifeCycleShown() {
+  return !!(model && mode === "bdd" && activeView && activeView.kind === "life-cycle");
+}
+
+// The stages of the method life-cycle-concepts (methodology/product-development.yaml)
+const LIFE_STAGES = [
+  ["transition", "Transition", "delivery, installation, putting into service"],
+  ["operation", "Operation", "use"],
+  ["maintenance", "Maintenance", "service, repair, cleaning"],
+  ["disposal", "Disposal", "taking out of service"],
+];
+
+function pageEl(tag, cls, text) {
+  const x = document.createElement(tag);
+  if (cls) x.className = cls;
+  if (text != null) x.textContent = text;
+  return x;
+}
+
+function pageName(name) {
+  return typeof shownName === "function" ? shownName(name) : name;
+}
+
+// A read-only table: the heads with their widths, and rows of cells. A cell
+// is a text, an element, or empty for "—".
+function pageTable(heads, rows) {
+  const table = pageEl("table", "rt-cols");
+  const head = pageEl("tr");
+  for (const [text, width] of heads) {
+    const th = pageEl("th", null, text);
+    th.style.width = width;
+    head.append(th);
+  }
+  const thead = pageEl("thead"), body = pageEl("tbody");
+  thead.append(head);
+  for (const row of rows) {
+    const tr = pageEl("tr");
+    for (const cell of row) {
+      const td = pageEl("td");
+      td.append(cell ? cell : pageEl("span", "rt-dash", "—"));
+      tr.append(td);
+    }
+    body.append(tr);
+  }
+  table.append(thead, body);
+  return table;
+}
+
+function pageChips(names) {
+  const box = pageEl("div", "rt-chips");
+  for (const [text, title] of names) {
+    const chip = pageEl("span", "rt-chip", text);
+    if (title) chip.title = title;
+    box.append(chip);
+  }
+  return box;
+}
+
+function renderLifeCycle(panel) {
+  const life = model.lifeCycle || {};
+  const missing = text => pageEl("p", "rt-prose rt-missing", text);
+  const wrap = pageEl("div", "rt-wrap rt-life");
+  wrap.append(pageEl("h2", null, "Operational concept"),
+    life.concept ? pageEl("p", "rt-prose", life.concept) : missing("Not written yet."));
+
+  const said = new Map((life.stages || []).map(row => [row.stage, row]));
+  const known = LIFE_STAGES.map(([id]) => id);
+  const stages = LIFE_STAGES.concat([...said.keys()].filter(id => !known.includes(id))
+    .map(id => [id, id || "No stage given", ""]));
+  wrap.append(pageEl("h2", null, "Life cycle stages"), pageTable(
+    [["Stage", "32%"], ["Scenarios", "68%"]],
+    stages.map(([id, label, about]) => {
+      const name = pageEl("div");
+      name.append(pageEl("div", "rt-name", label));
+      if (about) name.append(pageEl("div", "rt-sub", about));
+      const row = said.get(id), cell = pageEl("div");
+      const scenarios = (row && row.scenarios) || [];
+      if (scenarios.length) cell.append(pageChips(scenarios.map(n => [pageName(n)])));
+      if (row && row.notRelevant) {
+        cell.append(pageEl("div", "rt-name", "Not relevant"),
+          pageEl("div", "rt-text", row.notRelevant));
+      }
+      if (!cell.childNodes.length) cell.append(pageEl("span", "rt-missing", "Not considered yet."));
+      return [name, cell];
+    })));
+
+  const people = life.usability || [];
+  wrap.append(pageEl("h2", null, "People"), people.length ? pageTable(
+    [["Person", "24%"], ["Must know or be able to do", "38%"], ["Easy to get wrong", "38%"]],
+    people.map(p => [pageEl("div", "rt-name", pageName(p.performer)), p.skills, p.pitfalls]))
+    : missing("No note yet."));
+
+  const limits = life.constraints || [];
+  wrap.append(pageEl("h2", null, "Constraints on the solution"));
+  if (limits.length) {
+    wrap.append(pageTable([["Constraint", "62%"], ["Source", "38%"]],
+      limits.map(c => [c.text, c.source])));
+  } else {
+    wrap.append(life.noConstraints
+      ? pageEl("p", "rt-prose", "There are none. " + life.noConstraints)
+      : missing("Not listed yet."));
+  }
+  panel.replaceChildren(wrap);
+}
+
+// The result of the method "Reviewed and agreed requirements", under the
+// table of the System requirements view (spec 0122). Null without a review.
+function reviewSection() {
+  const review = model.requirementsReview;
+  if (!review || openViewId() !== "system-requirements") return null;
+  const box = pageEl("section", "rt-review");
+  box.append(pageEl("h2", null, "Review"));
+  if (review.analysis)
+    box.append(pageEl("h3", null, "Analysis"), pageEl("p", "rt-prose", review.analysis));
+  if (review.issues.length) {
+    const byId = new Map((model.nodes || []).map(n => [n.id, n]));
+    box.append(pageEl("h3", null, "Resolved issues"), pageTable(
+      [["Issue", "38%"], ["Resolution", "38%"], ["Requirements", "24%"]],
+      review.issues.map(issue => [issue.text, issue.resolution,
+        issue.requirements.length ? pageChips(issue.requirements.map(id => {
+          const n = byId.get(id);
+          return n ? [n.shortName || pageName(n.name), pageName(n.name)] : [pageName(id)];
+        })) : ""])));
+  }
+  if (review.reviews.length) {
+    box.append(pageEl("h3", null, "Agreement of the stakeholders"), pageTable(
+      [["Stakeholder", "24%"], ["Agreed", "14%"], ["Date", "18%"], ["Notes", "44%"]],
+      review.reviews.map(r => [pageEl("div", "rt-name", pageName(r.stakeholder)),
+        r.agreed ? "Yes" : "Not yet", r.date, r.notes])));
+  }
+  return box;
+}
+
 function renderReqTable() {
-  const nameText = n => (typeof shownName === "function" ? shownName(n.name) : n.name);
+  const nameText = n => pageName(n.name);
   const panel = document.getElementById("reqTable");
   if (!panel) return;
-  const shown = reqTableShown();
+  const life = lifeCycleShown();
+  const shown = life || reqTableShown();
   panel.hidden = !shown;
   document.body.classList.toggle("req-table", shown);
   if (!shown) { panel.replaceChildren(); return; }
-  // the table has no detail card (spec 0087)
+  panel.setAttribute("aria-label", life ? "Life cycle" : "Requirements table");
+  // a page has no detail card (spec 0087)
   if (typeof hideSheet === "function") hideSheet();
+  if (life) { renderLifeCycle(panel); return; }
   const t = requirementTable(model.nodes || [], model.edges || [],
     (activeView && activeView.elements) || []);
-  const el = (tag, cls, text) => {
-    const x = document.createElement(tag);
-    if (cls) x.className = cls;
-    if (text != null) x.textContent = text;
-    return x;
-  };
+  const el = pageEl;
   const idPill = (n, need) => n.shortName ? el("span", "rt-id" + (need ? " need" : ""), n.shortName) : null;
   const chips = list => {
     const td = el("td");
@@ -5678,6 +5934,8 @@ function renderReqTable() {
   } else {
     wrap.append(table);
   }
+  const review = reviewSection();
+  if (review) wrap.append(review);
   panel.replaceChildren(wrap);
   markReqTableRow();
 }
@@ -5991,6 +6249,18 @@ async function refreshAfterAssistantEdit(preferView) {
   if (historyReady) settled = captureClient();
 }
 
+// One undo step for everything a chat turn wrote (spec 0123). `before` is
+// what was on screen when the message went out.
+function recordChatEdit(before, files) {
+  if (!historyReady || applyingHistory || !before || !files || !files.length) return;
+  const after = captureClient();
+  history.push({ before, after, files });
+  if (history.length > 40) history.shift();
+  future = [];
+  settled = after;
+  updateHistoryButtons();
+}
+
 // The chat's Write-to-diagram button (spec 0089). The view on screen, so
 // the request can name it, or null while the Overview covers the canvas.
 function currentCanvasView() {
@@ -6263,7 +6533,11 @@ async function openProject(id) {
     return;
   }
   hideLinkNotice();
-  window.history.pushState(null, "", deepLinkPath(opened.id || id, ""));
+  // A link that names a view and no project asks which project first. The
+  // view is still the one to open (spec 0123).
+  const link = linkQuery();
+  const view = !currentProjectId && !link.project ? link.view : "";
+  window.history.pushState(null, "", deepLinkPath(opened.id || id, view));
   await leaveProject();
 }
 
@@ -6850,13 +7124,14 @@ async function init() {
   if (listed && listed.current && listed.current.locked) {
     setOverviewOpen(false, { keepUrl: true });
     showLockScreen(listed.current.name);
-    syncDeepLink(false);
+    // The view a link names stays in the address until the page is open
+    // (spec 0123).
+    if (!projectOk) syncDeepLink(false);
     return;
   }
   if (listed && projectOk && needsName(listed.current)) {
     setOverviewOpen(false, { keepUrl: true });
     showNameScreen(listed.current);
-    syncDeepLink(false);
     return;
   }
   try {
@@ -6878,7 +7153,7 @@ async function init() {
   if (m && m.locked) {
     setOverviewOpen(false, { keepUrl: true });
     showLockScreen(m.name || (listed && listed.current && listed.current.name));
-    syncDeepLink(false);
+    if (!projectOk) syncDeepLink(false);
     return;
   }
   const errEl = document.getElementById("error");
@@ -7220,6 +7495,7 @@ function projectInitials(name) {
 function viewKindLabel(kind) {
   if (kind === "activity") return "Activity";
   if (kind === "traceability") return "Traceability";
+  if (kind === "life-cycle") return "Table";
   return "Diagram";
 }
 
@@ -7732,56 +8008,97 @@ function syncArrangeButton() {
     || !ARRANGE_VIEWS[activeViewId];
 }
 
-function boxesOverlap(a, b) {
-  const gap = 8;
+function boxesOverlap(a, b, gap) {
   return a.x < b.x + b.w + gap && a.x + a.w + gap > b.x
     && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y;
 }
 
-// Move boxes that overlap, down the column they are already in. A box
-// that overlaps nothing stays where the team put it.
-function autoArrange() {
-  if (!activeView || !ARRANGE_VIEWS[activeViewId]) return;
-  const ids = [...visibleIds()].filter(id => nodes[id]);
-  const cols = new Map();
-  for (const id of ids) {
-    const key = Math.round(nodes[id].x / 160);
-    if (!cols.has(key)) cols.set(key, []);
-    cols.get(key).push(id);
+const ARRANGE_GAP = 24;
+
+// The free place nearest to `box`: where it is, or beside, above or below
+// the boxes in `placed`. Staying in its column counts as nearer.
+function nearestFreeSpot(box, placed) {
+  const free = (x, y) => !placed.some(p =>
+    boxesOverlap({ x, y, w: box.w, h: box.h }, p, ARRANGE_GAP - 1));
+  if (free(box.x, box.y)) return { x: box.x, y: box.y };
+  const xs = [box.x], ys = [box.y];
+  for (const p of placed) {
+    xs.push(p.x - box.w - ARRANGE_GAP, p.x + p.w + ARRANGE_GAP);
+    ys.push(p.y - box.h - ARRANGE_GAP, p.y + p.h + ARRANGE_GAP);
   }
-  let moved = false;
-  for (const group of cols.values()) {
-    group.sort((a, b) => nodes[a].y - nodes[b].y || nodes[a].x - nodes[b].x);
-    const overlaps = group.some((id, index) =>
-      group.slice(0, index).some(other => boxesOverlap(nodes[id], nodes[other])));
-    if (!overlaps) continue;
-    let y = Math.min(...group.map(id => nodes[id].y));
-    for (const id of group) {
-      const n = nodes[id];
-      if (n.y !== y) {
-        n.y = y;
-        moved = true;
-      }
-      y += (n.h || 80) + 36;
-      posMap()[id] = { x: n.x, y: n.y };
-      n.el.setAttribute("transform", `translate(${n.x},${n.y})`);
+  let best = null;
+  for (const x of xs) {
+    for (const y of ys) {
+      const cost = Math.abs(x - box.x) * 1.5 + Math.abs(y - box.y);
+      if ((!best || cost < best.cost) && free(x, y)) best = { x, y, cost };
     }
   }
-  if (!moved) {
+  return best || { x: box.x, y: box.y };
+}
+
+// Move the boxes that overlap another one, each to the nearest free place.
+// A box that overlaps nothing stays where the team put it, and so does the
+// first one of those that overlap (spec 0123).
+function autoArrange() {
+  if (!activeView || !ARRANGE_VIEWS[activeViewId]) return;
+  const all = [...visibleIds()].map(id => nodes[id]).filter(Boolean);
+  const boxOf = n => ({ x: n.x, y: n.y, w: n.w || 110, h: n.h || 80 });
+  const crowded = all.filter(n => all.some(other =>
+    other !== n && boxesOverlap(boxOf(n), boxOf(other), 0)));
+  if (!crowded.length) {
     flash("Nothing overlaps.");
     return;
+  }
+  const placed = all.filter(n => !crowded.includes(n)).map(boxOf);
+  crowded.sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const n of crowded) {
+    const here = boxOf(n);
+    const spot = placed.some(p => boxesOverlap(here, p, 0))
+      ? nearestFreeSpot(here, placed) : here;
+    placed.push({ ...here, x: spot.x, y: spot.y });
+    if (spot.x === n.x && spot.y === n.y) continue;
+    n.x = Math.round(spot.x);
+    n.y = Math.round(spot.y);
+    posMap()[n.data.id] = { x: n.x, y: n.y };
+    n.el.setAttribute("transform", `translate(${n.x},${n.y})`);
   }
   updateAllEdges();
   save();
 }
 
+// The trace shows a part once it satisfies a requirement (spec 0062). Say
+// which parts are not there yet, so they do not look lost (spec 0123).
+function untracedParts() {
+  if (!model || !isTraceView(activeView)) return [];
+  const ends = (kind, end) => new Set(
+    model.edges.filter(e => e.kind === kind).map(e => e[end]));
+  const satisfies = ends("satisfy", "from"), inside = ends("composition", "to");
+  // the architecture of the system is a kind of the system, not a part of it
+  const kinds = ends("specialization", "from");
+  return model.nodes.filter(n => n.kind === "part def" && !n.usageOwner
+    && inside.has(n.id) && !kinds.has(n.id)
+    && (n.packagePath || n.package || "").split("::").includes("Architecture")
+    && !satisfies.has(n.id));
+}
+
 function showActivityChecks() {
   const box = document.getElementById("activityChecks");
   if (!box) return;
+  placeActivityChecks();
   const rows = (overviewData && overviewData.method) || [];
   const row = !overviewOpen && rows.find(item =>
     item.view && item.view === activeViewId && item.status !== "done"
     && (item.open || []).length);
+  const untraced = overviewOpen ? [] : untracedParts();
+  if (!row && untraced.length) {
+    box.hidden = false;
+    box.replaceChildren(
+      ovEl("strong", "", "Not on this view: parts that satisfy no requirement"));
+    const names = document.createElement("ul");
+    for (const n of untraced) names.appendChild(ovEl("li", "", shownName(n.name)));
+    box.appendChild(names);
+    return;
+  }
   if (!row) {
     box.hidden = true;
     box.replaceChildren();
@@ -8700,11 +9017,20 @@ async function applyHistory(entry, which) {
       await loadModel();
     }
     const snap = entry[which];
-    if (snap && snap.viewId && snap.viewId !== activeViewId)
+    const put = (entry.files || []).map(f => f.name);
+    if (put.some(name => name.startsWith("views/"))) {
+      views = await (await fetch("/api/views")).json();
+      sortViews();
+      fillViewSel();
+    }
+    if (snap && snap.viewId && (snap.viewId !== activeViewId
+        || put.includes("views/" + snap.viewId + ".json")))
       await switchToView(snap.viewId, true);
     applySnapshot(snap);
-    if (entry.files) await save();
-    else setDirty(true);
+    if (entry.files) {
+      await save();
+      if (typeof loadOverview === "function") loadOverview();
+    } else setDirty(true);
   } catch (err) {
     setSaveStatus("error");
   } finally {
