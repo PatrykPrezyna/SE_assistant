@@ -18,12 +18,12 @@ package NewProject {
             perform ScanToy;
             perform BringToUnknownShelf;
             perform CheckForDamage;
-            perform SendPictureToDirector;
-            perform BringToDangerousShelf;
+            perform SendPictureToPersonnel;
             perform BringToShelf;
             perform CheckFloorIsClear;
             perform ReturnToChargingStation;
             perform UploadReport;
+            perform AlarmCleaningPersonnel;
         }
         actor chargingStation : ChargingStation {
             perform DetectOpenDoor;
@@ -32,9 +32,12 @@ package NewProject {
             perform SendEmailToService;
         }
         actor cleaningPersonnel : CleaningPersonnel {
+            perform CloseShelf;
+            perform InspectToyManually;
+            perform TrashToy;
+            perform TeachNotDangerous;
             perform ReviewCleaningReport;
         }
-        actor toys : Toys;
         action DetectOpenDoor;
         action CheckCleaningTime;
         action DispatchVacuum;
@@ -48,16 +51,20 @@ package NewProject {
         action ScanToy;
         action BringToUnknownShelf;
         action CheckForDamage;
-        action SendPictureToDirector;
-        action BringToDangerousShelf;
+        action SendPictureToPersonnel;
         action BringToShelf;
         action CheckFloorIsClear;
         action ReturnToChargingStation;
         action UploadReport;
         action ReviewCleaningReport;
+        action AlarmCleaningPersonnel;
+        action CloseShelf;
+        action InspectToyManually;
+        action TrashToy;
+        action TeachNotDangerous;
         decide decide1;
         if timeIsGood then DispatchVacuum;
-        else merge3;
+        else AlarmCleaningPersonnel;
         decide decide2;
         if checkIsOk then MoveOutOfCloset;
         else StayInStation;
@@ -68,11 +75,14 @@ package NewProject {
         if recognised then CheckForDamage;
         else BringToUnknownShelf;
         decide decide5;
-        if damaged then SendPictureToDirector;
+        if damaged then SendPictureToPersonnel;
         else BringToShelf;
         decide decide6;
         if floorIsClear then ReturnToChargingStation;
         else merge1;
+        decide decide7;
+        if dangerous then TrashToy;
+        else TeachNotDangerous;
         merge merge1;
         merge merge2;
         merge merge3;
@@ -82,24 +92,29 @@ package NewProject {
         attribute recognised : Boolean;
         attribute damaged : Boolean;
         attribute floorIsClear : Boolean;
+        attribute dangerous : Boolean;
         first start then DetectOpenDoor;
         first DetectOpenDoor then CheckCleaningTime;
         first CheckCleaningTime then decide1;
         first DispatchVacuum then InitialCheck;
+        first AlarmCleaningPersonnel then CloseShelf;
         first InitialCheck then decide2;
         first StayInStation then ReportFaultToStation;
         first ReportFaultToStation then SendEmailToService;
         first SendEmailToService then merge3;
+        first CloseShelf then merge3;
         first MoveOutOfCloset then ScanClassroom;
         first ScanClassroom then merge1;
         first merge1 then CleanFloor;
         first CleanFloor then decide3;
         first ScanToy then decide4;
         first CheckForDamage then decide5;
-        first SendPictureToDirector then BringToDangerousShelf;
-        first BringToDangerousShelf then merge2;
+        first SendPictureToPersonnel then InspectToyManually;
+        first InspectToyManually then decide7;
         first BringToShelf then merge2;
         first BringToUnknownShelf then merge2;
+        first TrashToy then merge2;
+        first TeachNotDangerous then merge2;
         first merge2 then CheckFloorIsClear;
         first CheckFloorIsClear then decide6;
         first ReturnToChargingStation then UploadReport;
