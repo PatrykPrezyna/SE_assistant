@@ -12,7 +12,7 @@ what only the register holds is written to the model. When they differ, the
 differences are listed and the team picks one with ``keep``.
 
 The helpers at the end of this module are the ones every activity script
-had copied (spec 0128): the result of check and apply, a path that stays
+had copied (spec 0129): the result of check and apply, a path that stays
 inside the model folder, a doc without a comment delimiter, a saved view
 position, and the top-left of a view box. The supertypes of a definition
 are in ``sysml_text``.

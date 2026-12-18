@@ -3314,6 +3314,30 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             else:
                 self.send_error(exc.status, exc.message)
 
+        def _model_edit_route(self, apply_fn, body, failure_text, default_message,
+                              *, log_prefix):
+            """Answer one structured edit the way the three POST routes do.
+
+            failure_text is the fixed 500 sentence ("Could not update the
+            model."). default_message is the commit message when the edit
+            names none ("Update model"). log_prefix is the stderr line that
+            route already printed ("model edit failed"). Spec 0128.
+            """
+            try:
+                result = apply_fn(self.model_folder, body)
+            except Exception as exc:
+                print(f"{log_prefix}: {exc}", file=sys.stderr)
+                self._send(json.dumps({"ok": False, "error": failure_text}),
+                           status=500)
+                return
+            if result.get("ok") and result.get("changed"):
+                self._saved(
+                    [self.model_folder / name for name in result["changed"]],
+                    result.get("message") or default_message,
+                )
+            self._send(json.dumps(self._note_switch(result)),
+                       status=200 if result.get("ok") else 400)
+
         def _assistant_complete(self, messages, tools):
             """Wrapper for assistant complete that handles model writes in hosted mode."""
             from assistant.provider import complete
@@ -3444,56 +3468,32 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 return
             if path == "/api/model/edit":
                 from .model_edit import apply_edit
-                try:
-                    result = apply_edit(self.model_folder, body)
-                except Exception as exc:
-                    print(f"model edit failed: {exc}", file=sys.stderr)
-                    self._send('{"ok": false, "error": "Could not update the model."}',
-                               status=500)
-                    return
-                if result.get("ok") and result.get("changed"):
-                    self._saved(
-                        [self.model_folder / name for name in result["changed"]],
-                        result.get("message") or "Update model",
-                    )
-                self._send(json.dumps(self._note_switch(result)),
-                           status=200 if result.get("ok") else 400)
+                self._model_edit_route(
+                    apply_edit, body,
+                    "Could not update the model.",
+                    "Update model",
+                    log_prefix="model edit failed",
+                )
                 return
             if path == "/api/stakeholders":
                 # The Stakeholders view edits the list (spec 0037).
                 from .stakeholder_edit import apply_edit as stakeholder_edit
-                try:
-                    result = stakeholder_edit(self.model_folder, body)
-                except Exception as exc:
-                    print(f"stakeholder edit failed: {exc}", file=sys.stderr)
-                    self._send('{"ok": false, "error": "Could not update the stakeholders."}',
-                               status=500)
-                    return
-                if result.get("ok") and result.get("changed"):
-                    self._saved(
-                        [self.model_folder / name for name in result["changed"]],
-                        result.get("message") or "Update stakeholders",
-                    )
-                self._send(json.dumps(self._note_switch(result)),
-                           status=200 if result.get("ok") else 400)
+                self._model_edit_route(
+                    stakeholder_edit, body,
+                    "Could not update the stakeholders.",
+                    "Update stakeholders",
+                    log_prefix="stakeholder edit failed",
+                )
                 return
             if path == "/api/context":
                 # The Context view adds external entities (spec 0038).
                 from .context_edit import apply_edit as context_edit
-                try:
-                    result = context_edit(self.model_folder, body)
-                except Exception as exc:
-                    print(f"context edit failed: {exc}", file=sys.stderr)
-                    self._send('{"ok": false, "error": "Could not update the context."}',
-                               status=500)
-                    return
-                if result.get("ok") and result.get("changed"):
-                    self._saved(
-                        [self.model_folder / name for name in result["changed"]],
-                        result.get("message") or "Update context",
-                    )
-                self._send(json.dumps(self._note_switch(result)),
-                           status=200 if result.get("ok") else 400)
+                self._model_edit_route(
+                    context_edit, body,
+                    "Could not update the context.",
+                    "Update context",
+                    log_prefix="context edit failed",
+                )
                 return
             if path == "/api/overview":
                 # one operation: each changes only its own fields, so a
