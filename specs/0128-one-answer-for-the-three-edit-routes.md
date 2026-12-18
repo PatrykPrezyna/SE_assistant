@@ -1,4 +1,4 @@
-# Spec 0127: One answer for the three edit routes
+# Spec 0128: One answer for the three edit routes
 
 **Status:** Implemented
 **Date:** 2026-12-18

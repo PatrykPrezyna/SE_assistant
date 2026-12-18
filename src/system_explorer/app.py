@@ -3321,7 +3321,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
             failure_text is the fixed 500 sentence ("Could not update the
             model."). default_message is the commit message when the edit
             names none ("Update model"). log_prefix is the stderr line that
-            route already printed ("model edit failed"). Spec 0127.
+            route already printed ("model edit failed"). Spec 0128.
             """
             try:
                 result = apply_fn(self.model_folder, body)

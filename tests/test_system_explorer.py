@@ -14391,7 +14391,7 @@ class ModelEditTests(unittest.TestCase):
 
 
 class EditRouteSharedAnswerTests(unittest.TestCase):
-    """Spec 0127: the three POST edit routes share one answer path.
+    """Spec 0128: the three POST edit routes share one answer path.
 
     Status codes, the fixed 500 sentence, the default commit message,
     and a body that is not JSON stay what each route answered on its own.
@@ -15846,6 +15846,82 @@ class BaselineNameTests(unittest.TestCase):
         self.assertIn(got["value"], (got["before"], got["after"]))
         self.assertRegex(got["value"], r"^Meeting \d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
         self.assertNotRegex(got["value"], r"^Meeting \d{4}-\d{2}-\d{2}$")
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class SaveVersionBaselineTests(unittest.TestCase):
+    """Spec 0127: Save version in the header sets a baseline."""
+
+    def test_save_version_sets_a_baseline_with_the_suggested_name(self):
+        setup = "\n".join([
+            "document.body.insertAdjacentHTML('beforeend',"
+            " '<div id=\"modalBody\"></div>"
+            "<button id=\"saveVersionBtn\" hidden></button>');",
+            "const modalBody = document.getElementById('modalBody');",
+            "const opened = [], posted = [], flashed = [];",
+            "let overviewOpen = false, overviewSince = 'visit';",
+            "let rendered = 0, checked = 0, asked = [];",
+            "function formModal(title, fields, onSubmit) {",
+            "  opened.push({ title: title, fields: fields, onSubmit: onSubmit });",
+            "  modalBody.innerHTML = '<input id=\"fld-name\">';",
+            "}",
+            "async function postOverview(op) {",
+            "  posted.push(op);",
+            "  return { ok: true, changes: { since: { id: 'b1' } } };",
+            "}",
+            "function renderOverview() { rendered += 1; }",
+            "function flash(msg) { flashed.push(msg); }",
+            "function loadOfficialCheck() { checked += 1; }",
+            "window.fetch = async (url, init) => {",
+            "  asked.push([url, (init && init.method) || 'GET']);",
+            "  return { ok: true, json: async () => ({ deferred: true,",
+            "    pending: false, unnamedSeconds: null, remindSeconds: 300 }) };",
+            "};",
+            viewer_js("function baselineGitNote", "const OVERVIEW_TOOLS"),
+            viewer_js("const SAVE_STATUS_POLL_MS", "async function pollSaveStatus"),
+        ])
+        got = run_js_async(setup, """(async () => {
+            const btn = document.getElementById('saveVersionBtn');
+            saveStatus = { deferred: true, pending: true, unnamedSeconds: 420,
+                           remindSeconds: 300 };
+            renderSaveStatus();
+            const before = { text: btn.textContent, title: btn.title,
+                             hidden: btn.hidden };
+            openSaveVersion(false);
+            const plain = !!document.getElementById('saveReminder');
+            openSaveVersion(true);
+            const reminder = document.getElementById('saveReminder').textContent;
+            const name = opened[1].fields[0].value;
+            await opened[1].onSubmit({ name: name });
+            await new Promise(done => setTimeout(done, 20));
+            return {
+                before: before, plain: plain, reminder: reminder, name: name,
+                titles: opened.map(o => o.title),
+                labels: opened.map(o => o.fields[0].label),
+                first: opened[0].fields[0].value,
+                posted: posted, flashed: flashed, rendered: rendered,
+                checked: checked, asked: asked, since: overviewSince,
+                after: { text: btn.textContent, title: btn.title },
+            };
+        })()""")
+        self.assertEqual(got["before"]["text"], "Save version •")
+        self.assertFalse(got["before"]["hidden"])
+        self.assertIn("set a baseline", got["before"]["title"])
+        # the dialog of Set a baseline, with its suggested name
+        self.assertEqual(got["titles"], ["Set a baseline", "Set a baseline"])
+        self.assertEqual(got["labels"][0], "Name of the meeting or review")
+        for name in (got["first"], got["name"]):
+            self.assertRegex(name, r"^Meeting \d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
+        self.assertFalse(got["plain"])
+        self.assertIn("7 min without a baseline", got["reminder"])
+        # OK sets the baseline; no commit message is asked for
+        self.assertEqual(got["posted"], [{"op": "baseline", "name": got["name"]}])
+        self.assertEqual(got["asked"], [["/api/save-status", "GET"]])
+        self.assertEqual(got["since"], "b1")
+        self.assertEqual(got["flashed"], ["Baseline set"])
+        self.assertEqual(got["checked"], 1)
+        self.assertEqual(got["rendered"], 0)  # the Overview is not open
+        self.assertEqual(got["after"]["text"], "Save version")
 
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
@@ -17809,6 +17885,66 @@ class DeferredCommitTests(unittest.TestCase):
         self.assertTrue(self.remote_subjects()[0].startswith("Autosave: "))
         shown = _git(self.bare, "show", "--name-only", "--format=", "main")
         self.assertIn("views/context.json", shown)
+
+    def test_autosave_waits_until_the_changes_are_old_enough(self):
+        """Spec 0127: the timer commits a project once its oldest pending
+        save is AUTOSAVE_MINUTES old, and not before."""
+        base = _git(self.bare, "rev-parse", "main")
+        cookie = self.login()
+        self.save_view(cookie)
+        # what the timer runs: nothing has waited five minutes yet
+        self.assertFalse(self.sync.autosave(min_age=300))
+        self.assertEqual(_git(self.bare, "rev-parse", "main"), base)
+        self.assertTrue(self.status(cookie)["pending"])
+        # the timer sleeps until the oldest save is due
+        self.assertLessEqual(self.sync._autosave_delay(), 300)
+        self.assertGreater(self.sync._autosave_delay(), 290)
+        for scope in self.sync._pending_since:
+            self.sync._pending_since[scope] -= 301
+        self.assertEqual(self.sync._autosave_delay(), 1.0)
+        self.assertTrue(self.sync.autosave(min_age=300))
+        self.assertTrue(self.remote_subjects()[0].startswith("Autosave: "))
+        self.assertFalse(self.status(cookie)["pending"])
+        # nothing pending: a whole period again
+        self.assertEqual(self.sync._autosave_delay(), 300)
+
+    def test_autosave_leaves_a_project_with_newer_changes(self):
+        work = self.sync.repo_dir
+        for name in ("old", "new"):
+            (work / f"{name}.txt").write_text(name, encoding="utf-8")
+            self.sync.record([work / f"{name}.txt"], f"Edit {name}", None, name)
+        self.sync._pending_since["old"] -= 301
+        self.assertTrue(self.sync.autosave(min_age=300))
+        log = _git(self.bare, "log", "-1", "--format=%s%n%b", "main")
+        self.assertTrue(log.startswith("Autosave: 1 change(s)"), log)
+        self.assertIn("Edit old", log)
+        self.assertNotIn("Edit new", log)
+        files = _git(self.bare, "show", "--name-only", "--format=", "main")
+        self.assertIn("old.txt", files)
+        self.assertNotIn("new.txt", files)
+        self.assertEqual(self.sync._scope_pending("new"), ["new.txt"])
+        self.assertFalse(self.sync.autosave(min_age=300))
+        # shutdown does not wait
+        self.sync.flush()
+        files = _git(self.bare, "show", "--name-only", "--format=", "main")
+        self.assertIn("new.txt", files)
+
+    def test_the_timer_asks_for_changes_that_have_waited(self):
+        from unittest.mock import patch
+        called = threading.Event()
+        seen = []
+
+        def fake(min_age=0.0):
+            seen.append(min_age)
+            self.sync.autosave_seconds = 0  # the timer does not start again
+            called.set()
+            return False
+
+        self.sync.autosave_seconds = 0.05
+        with patch.object(self.sync, "autosave", side_effect=fake):
+            self.sync.start_autosave()
+            self.assertTrue(called.wait(10))
+        self.assertEqual(seen, [0.05])
 
     def test_immediate_mode_reports_not_deferred(self):
         self.sync.autosave_seconds = 0
