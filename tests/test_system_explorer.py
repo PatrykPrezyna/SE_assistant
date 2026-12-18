@@ -5952,7 +5952,9 @@ class ViewsPanelTests(unittest.TestCase):
         ])
         out = run_js(setup, "({ standard, expert, kept: v.name })")
         self.assertEqual(out["standard"], ["Serve bread", "My flow", "Activity — notes"])
-        self.assertEqual(out["expert"], ["ServeBread", "My flow", "Activity — notes"])
+        # Expert mode keeps the identifier on the diagram. The panel uses words
+        # so a long name wraps on spaces (spec 0124).
+        self.assertEqual(out["expert"], ["Serve bread", "My flow", "Activity — notes"])
         self.assertEqual(out["kept"], "Activity — ServeBread")
         # the list is filled again when the mode changes
         self.assertIn("fillViewSel();",
@@ -5970,7 +5972,7 @@ class ViewsPanelTests(unittest.TestCase):
             "function switchToView(id) { opened.push(id); }",
             "function viewKindLabel(kind) {"
             " return kind === 'activity' ? 'Activity' : 'Diagram'; }",
-            viewer_js("function breakableName(", "function readableWords("),
+            viewer_js("function breakableName(", "function sheetTitle("),
             viewer_js("function fillViewSel() {", "async function switchToView("),
             "function marks() {",
             "  return [...document.querySelectorAll('#navViews button')].map(",
@@ -13020,8 +13022,7 @@ class AssistantTests(unittest.TestCase):
     def test_a_done_claim_is_tied_to_the_tool_report(self):
         from assistant.agent import _open_claimed_done, _tie_claims
         tied = _tie_claims("NEED-14 is now in the model.", ["Nothing was changed."])
-        self.assertIn("does not name NEED-14", tied)
-        self.assertIn("was not written in this turn", tied)
+        self.assertIn("NEED-14 was not written in this turn.", tied)
         kept = _tie_claims("NEED-14 is now in the model.", ["Added NEED-14."])
         self.assertNotIn("was not written", kept)
         with tempfile.TemporaryDirectory() as tmp:
@@ -15098,6 +15099,16 @@ class DeepLinkDomTests(unittest.TestCase):
             dom = dump_dom(srv.url + "/?view=missing")
             self.assertEqual(self._title(dom), "Alpha")
             self.assertEqual(self._notice(dom), "That view is not in this project.")
+        finally:
+            srv.close()
+
+    def test_view_overview_opens_the_overview(self):
+        srv = self._serve()
+        try:
+            dom = dump_dom(srv.url + "/?view=overview")
+            self.assertIn("overview-open", dom)
+            self.assertEqual(self._notice(dom), "")
+            self.assertIn('id="linkNotice" class="hidden"', dom)
         finally:
             srv.close()
 
@@ -20591,7 +20602,7 @@ class LiveRunFindingTests(unittest.TestCase):
         # The forged note line was not kept in what the model is shown.
         self.assertNotIn("(Updated the model", self.requests[1][-2]["content"])
 
-    def test_a_repeated_claim_without_a_write_gets_the_explorer_note(self):
+    def test_a_repeated_claim_without_a_write_says_nothing_changed(self):
         from assistant.agent import NOTHING_WRITTEN, run_turn
         fake = self.scripted([
             {"content": "The list is recorded.", "tool_calls": []},
@@ -20601,10 +20612,74 @@ class LiveRunFindingTests(unittest.TestCase):
         updated, notes, _view = run_turn(
             [{"role": "user", "content": "Record it"}], self.settings, fake)
         reply = updated[-1]["content"]
-        self.assertTrue(reply.startswith("Yes, the list is recorded."))
-        self.assertTrue(reply.endswith(NOTHING_WRITTEN))
+        self.assertEqual(reply, NOTHING_WRITTEN)
+        self.assertNotIn("Note from the explorer", reply)
+        self.assertNotIn("recorded", reply.lower())
         self.assertNotIn("(Checked:", reply)
         self.assertEqual(notes, [])
+        # The check does not invite a guess that an earlier turn wrote it.
+        self.assertNotIn("earlier turn, say", self.requests[1][-1]["content"])
+
+    def test_removed_and_reversed_are_claims_too(self):
+        from assistant.agent import NOTHING_WRITTEN, run_turn
+        fake = self.scripted([
+            {"content": "Done. The arrow from CleanUVLamp to RunTestCycle is removed.",
+             "tool_calls": []},
+            {"content": "Done. It is removed.", "tool_calls": []},
+        ])
+        updated, _notes, _view = run_turn(
+            [{"role": "user", "content": "Remove that arrow"}], self.settings, fake)
+        self.assertEqual(updated[-1]["content"], NOTHING_WRITTEN)
+        fake = self.scripted([
+            {"content": "Done. The display signal interface is now reversed.",
+             "tool_calls": []},
+            {"content": "It is now reversed.", "tool_calls": []},
+        ])
+        updated, _notes, _view = run_turn(
+            [{"role": "user", "content": "Reverse it"}], self.settings, fake)
+        self.assertEqual(updated[-1]["content"], NOTHING_WRITTEN)
+        self.assertNotIn("Note from the explorer", updated[-1]["content"])
+
+    def test_a_status_line_alone_is_not_the_whole_reply(self):
+        from assistant.agent import run_turn
+        fake = self.scripted([
+            {"content": "", "tool_calls": [
+                {"id": "1", "name": "stakeholder_apply", "arguments": {}}]},
+            {"content": "Updated the model: Identify stakeholders.", "tool_calls": []},
+        ])
+        updated, _notes, _view = run_turn(
+            [{"role": "user", "content": "Record them"}], self.settings, fake)
+        reply = updated[-1]["content"]
+        self.assertNotEqual(reply, "Updated the model: Identify stakeholders.")
+        self.assertTrue(reply.startswith("Recorded that."))
+
+    def test_a_yes_or_no_without_a_replies_line_gets_buttons(self):
+        from assistant.server import chat_payload
+        payload = chat_payload(
+            {"messages": [{"role": "user", "content": "Reverse it?"}]},
+            self.settings,
+            lambda messages, tools: {
+                "content": "Would you like me to reverse it back, or keep it?",
+                "tool_calls": [],
+            })
+        self.assertEqual(payload["suggestions"], ["Yes", "No, change it"])
+        payload = chat_payload(
+            {"messages": [{"role": "user", "content": "Go on"}]},
+            self.settings,
+            lambda messages, tools: {
+                "content": "What subsystems would you group these into?",
+                "tool_calls": [],
+            })
+        self.assertEqual(payload["suggestions"], [])
+
+    def test_the_prompt_lists_requirement_ids_with_their_names(self):
+        from assistant.agent import system_message
+        content = system_message(self.settings)["content"]
+        self.assertIn("REQ-1 SetTemperatureInTheField", content)
+        self.assertIn("NEED-1 SetTargetTemperature", content)
+        self.assertIn("an id from memory", content)
+        self.assertIn("Direction is from the system", content)
+        self.assertIn("do not attach one id's name to another", content)
 
     def test_a_question_or_a_real_write_is_not_corrected(self):
         from assistant.agent import run_turn
@@ -20678,7 +20753,7 @@ class LiveRunFindingTests(unittest.TestCase):
         self.assertIn("An apply adds or changes the entries it is given.", content)
         self.assertIn("An entry goes only when\n  remove names it", content)
         self.assertIn("with keep set to register or to model", content)
-        self.assertIn("only when a tool\n  in this turn did it", content)
+        self.assertIn("only when a tool in this turn did it", content)
         self.assertIn("writes the activity view of each use case", content)
 
     def test_prompt_tells_the_assistant_to_challenge_an_open_answer(self):
@@ -24781,6 +24856,34 @@ class StepOrderTests(unittest.TestCase):
         self.assertEqual(sorted(result["loose"]), ["Assess", "Operate"])
         self.assertIn("no arrow", self.refused("disconnect", source="Assess", target="Operate"))
 
+    def test_disconnect_finds_a_step_by_the_words_the_team_said(self):
+        text = (self.MODEL
+                .replace("perform Assess;", "perform CleanUVLamp;")
+                .replace("perform Operate;", "perform RunTestCycle;")
+                .replace("action Assess;", "action CleanUVLamp;")
+                .replace("action Operate;", "action RunTestCycle;")
+                .replace("then Assess;", "then CleanUVLamp;")
+                .replace("Assess then", "CleanUVLamp then")
+                .replace("then Operate;", "then RunTestCycle;")
+                .replace("Operate then", "RunTestCycle then"))
+        (self.folder / "clinic.sysml").write_text(text, encoding="utf-8")
+        from assistant.config import load_settings
+        from assistant.tools import run_tool
+        settings = load_settings(environ={
+            "ASSISTANT_BASE_URL": "https://example.test/v1",
+            "ASSISTANT_MODEL": "test-model",
+            "MODEL_FOLDER": str(self.folder),
+        }, files={})
+        output = run_tool("edit_activity", {
+            "op": "disconnect", "owner": "Treat",
+            "source": "Clean UV lamp", "target": "Run test cycle",
+        }, settings)
+        self.assertIn("Took out the arrow from 'CleanUVLamp' to 'RunTestCycle'", output)
+        written = (self.folder / "clinic.sysml").read_text(encoding="utf-8")
+        self.assertNotIn("first CleanUVLamp then RunTestCycle;", written)
+        self.assertIn("action CleanUVLamp;", written)
+        self.assertIn("action RunTestCycle;", written)
+
 
 class ChatKeepsToTheRecordTests(unittest.TestCase):
     """Spec 0123: what the chat says and does follows the project's record."""
@@ -25000,13 +25103,15 @@ class LocalSignInTests(unittest.TestCase):
 class ReportedViewerBugsDomTests(unittest.TestCase):
     """Spec 0123: placement, names, labels and links in the page."""
 
-    def arrange(self, boxes):
+    def arrange(self, boxes, view="context"):
+        src = VIEWER_HTML.read_text(encoding="utf-8")
+        declared = re.search(r"const ARRANGE_VIEWS = \{.*?\};", src, re.S).group(0)
         return run_js("""
 const nodes = {}, moved = {}, said = [];
 for (const [id, x, y, w, h] of %s)
   nodes[id] = { data: { id }, x, y, w, h, el: { setAttribute() {} } };
-let activeView = {}, activeViewId = "context";
-const ARRANGE_VIEWS = { context: true };
+let activeView = {}, activeViewId = %s;
+%s
 const visibleIds = () => new Set(Object.keys(nodes));
 const posMap = () => moved;
 const flash = text => said.push(text);
@@ -25014,7 +25119,8 @@ function updateAllEdges() {}
 function save() { said.push("saved"); }
 %s
 autoArrange();
-""" % (json.dumps(boxes), viewer_js("function boxesOverlap(", "// The trace shows a part once")),
+""" % (json.dumps(boxes), json.dumps(view), declared,
+       viewer_js("function boxesOverlap(", "// The trace shows a part once")),
             "{ moved, said, boxes: Object.values(nodes).map(n => [n.x, n.y, n.w, n.h]) }")
 
     def test_auto_arrange_moves_only_what_overlaps(self):
@@ -25029,6 +25135,25 @@ autoArrange();
         self.assertEqual(result["said"], ["saved"])
         result = self.arrange([["c", 0, 0, 200, 80], ["d", 0, 84, 200, 80]])
         self.assertEqual((result["moved"], result["said"]), ({}, ["Nothing overlaps."]))
+
+    def test_auto_arrange_on_decomposition_moves_only_the_overlap(self):
+        result = self.arrange(
+            [["solar", 0, 0, 180, 70], ["battery", 40, 20, 180, 70],
+             ["controller", 400, 0, 180, 70]],
+            "decomposition")
+        self.assertEqual(list(result["moved"]), ["battery"])
+        boxes = result["boxes"]
+        for i, (x, y, w, h) in enumerate(boxes):
+            for x2, y2, w2, h2 in boxes[:i]:
+                self.assertFalse(x < x2 + w2 and x2 < x + w and y < y2 + h2 and y2 < y + h)
+        self.assertEqual(result["said"], ["saved"])
+
+    def test_the_views_panel_spells_an_activity_in_words(self):
+        words = viewer_js("function readableWords(", "function sheetTitle(")
+        nav = viewer_js("function navViewName(", "function setNavDrawer(")
+        result = run_js(words + "\nlet expertMode = true;\n" + nav,
+                        'navViewName({ kind: "activity", name: "Activity — ProduceDrinkingWater" })')
+        self.assertEqual(result, "Produce drinking water")
 
     def test_the_end_is_under_no_step(self):
         # W is not connected, and the end is reached before the other steps

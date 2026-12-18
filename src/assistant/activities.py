@@ -388,7 +388,10 @@ ACTIVITIES = [
 - If the team names a person who is not on the stakeholder list, say so and
   offer to add that person to the list with stakeholder_apply.
 - For each entity, one short line on what flows or happens across the
-  boundary. Direction is optional: in, out, or both.
+  boundary. Direction is optional. Direction is from the system: out when
+  the system sends something (treated water to a tank or to taps), in when
+  something enters the system, both either way. "Receives" in the outside
+  party's own sentence is not in.
 - Do not invent entities, interactions, or directions the team did not state.
 - These questions are prompts, not exit rules. Ask them once if the list does
   not already answer them. They do not block apply:

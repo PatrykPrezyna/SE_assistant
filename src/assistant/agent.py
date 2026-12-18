@@ -131,15 +131,17 @@ _MODEL_TOOLS = [
                     "source": {
                         "type": "string",
                         "description": (
-                            "The step an arrow leaves. For reorder and insert-action, "
-                            "the step before the new place."
+                            "The step an arrow leaves. The team's words are enough: "
+                            "Clean UV lamp is the step CleanUVLamp. For reorder and "
+                            "insert-action, the step before the new place."
                         ),
                     },
                     "target": {
                         "type": "string",
                         "description": (
-                            "The step an arrow goes to. For reorder and insert-action, "
-                            "the step after the new place."
+                            "The step an arrow goes to. The team's words are enough, "
+                            "as for source. For reorder and insert-action, the step "
+                            "after the new place."
                         ),
                     },
                     "guard": {
@@ -763,12 +765,52 @@ def _rules_block():
     return "\n\n".join(blocks)
 
 
+def _id_index(folder):
+    """Each requirement and need id with its name, for the prompt.
+
+    The model files are not in the prompt (spec 0124). Without this list
+    the assistant pairs an id with the wrong name.
+    """
+    folder = Path(folder)
+    paths = sorted(folder.glob("*.sysml"), key=lambda p: p.name)
+    if not paths:
+        return "(none yet)"
+    try:
+        from system_explorer.app import parse_models
+        model = parse_models(
+            [p.read_text(encoding="utf-8") for p in paths],
+            [p.name for p in paths],
+        )
+    except (OSError, ValueError):
+        return "(the model could not be read)"
+    rows = []
+    for node in model.get("nodes") or []:
+        short = node.get("shortName") or ""
+        if node.get("usageOwner") or not re.fullmatch(r"(?:REQ|NEED)-\d+", short):
+            continue
+        doc = " ".join((node.get("doc") or "").split())
+        if len(doc) > 140:
+            doc = doc[:137].rstrip() + "..."
+        rows.append((short, node.get("name") or "", doc))
+
+    def order(row):
+        kind, number = row[0].split("-")
+        return (0 if kind == "NEED" else 1, int(number))
+
+    lines = [
+        f"- {short} {name}" + (f" — {doc}" if doc else "")
+        for short, name, doc in sorted(rows, key=order)[:80]
+    ]
+    return "\n".join(lines) if lines else "(none yet)"
+
+
 def system_message(settings):
     methodology = Path(settings.methodology).read_text(encoding="utf-8")
     documents = folder_context(
         Path(settings.model_folder),
         exclude=getattr(settings, "context_exclude", ()),
     )
+    id_index = _id_index(Path(settings.model_folder))
     scenarios = activity_brief(Path(settings.model_folder))
     current, _state = current_activity(settings.model_folder)
     if current is None:
@@ -799,6 +841,10 @@ Files in the model folder (quote a text file when you use it; PDFs are names onl
 
 Activities already in the model:
 {scenarios}
+
+Ids already in the model. Use these ids. Do not give a requirement or a need
+an id from memory, and do not attach one id's name to another:
+{id_index}
 
 Rules for all activities:
 - The order is: {order}.
@@ -931,8 +977,10 @@ Rules for all activities:
 - A tool may refuse a change because somebody wrote something in the file by
   hand that would be lost. Tell the team which line it names and ask.
 - Do not write SysML yourself.
-- Say that something was written, changed, or is now visible only when a tool
-  in this turn did it and reported it. When the team asks to see something
+- Say that something was written, changed, removed, reversed, or is now
+  visible only when a tool in this turn did it and reported it. When the
+  team asks to change something, call that tool in this turn. Do not say
+  an earlier turn already did it. When the team asks to see something
   that is not there yet, call the tool that writes it, or say it is not there.
 - When the folder already has .sysml files and the team asks to add a person or
   another element, use add_model_element. Do not call stakeholder_apply for that,
@@ -966,7 +1014,10 @@ Rules for all activities:
 - A step that is on the diagram is never added again. Use reorder (name,
   source, target) to move it between two steps, move-lane (name, lane) when
   somebody else does it, and connect or disconnect (source, target) for one
-  arrow. delete takes a step out and joins what is left.
+  arrow. The team's words are enough for those steps. Call disconnect in
+  the same turn the team confirms the removal, and do not say the arrow is
+  gone until the tool report says it was taken out. delete takes a step out
+  and joins what is left.
 - The steps and their order are listed above, and each edit_activity report
   gives the order as it is now. Read it before the next edit. When the order
   is already right, do not edit. Do not send an edit again because the team
@@ -1095,17 +1146,32 @@ def _with_offer(text, handoff):
     return text.rstrip() + "\n\n" + sentence
 
 
-# A reply that says the model changed. Spec 0028: such a reply is only
-# allowed in a turn where a tool wrote something.
+# A reply that says the model changed. Such a reply is only allowed in a
+# turn where a tool wrote something (specs 0028 and 0124). "Removed" and
+# "reversed" count: the team was told an arrow was gone, and an interface
+# turned round, when no tool had written.
 _CLAIM = re.compile(
-    r"\b(?:is|are|was|were|has been|have been|now)\s+(?:recorded|saved|written|"
-    r"updated|applied|stored|added|renamed)\b"
+    r"\b(?:is|are|was|were|has been|have been|now)\s+"
+    r"(?:recorded|saved|written|updated|applied|stored|added|renamed|"
+    r"removed|reversed|disconnected|deleted|changed|turned)\b"
+    r"|\b(?:I|I've|I have)\s+(?:removed|reversed|disconnected|deleted|"
+    r"recorded|updated|added|renamed|changed|turned)\b"
     r"|\bdiagram updates on its own\b"
     r"|\bupdated the (?:model|activity|diagram)\b"
     r"|\bthe activity is (?:now )?done\b"
     r"|\bnow in the model\b",
     re.IGNORECASE,
 )
+# A sentence that says the write did not happen, or that is only "Done".
+_NO_WRITE = re.compile(
+    r"\bnothing (?:was|has been|is) (?:changed|written|recorded|removed|"
+    r"updated|reversed|disconnected)\b"
+    r"|\b(?:not|never) (?:been )?(?:recorded|written|removed|reversed|"
+    r"changed|updated|disconnected)\b"
+    r"|\bwas not\b",
+    re.IGNORECASE,
+)
+_JUST_DONE = re.compile(r"^\W*done\W*$", re.IGNORECASE)
 _DONE_CLAIM = re.compile(
     r"\b(?:activity|activities)\b[^.?\n]{0,80}\b(?:done|complete|finished)\b"
     r"|\ball\b[^.?\n]{0,40}\bexit (?:checks?|rules?)\b[^.?\n]{0,20}"
@@ -1133,15 +1199,14 @@ _NOT_WRITTEN = ("Not written", "Rejected", "No change.")
 # How a methodology script ends its report when it refuses (spec 0113)
 _NOTHING_CHANGED = "Nothing was changed."
 NOTHING_WRITTEN = (
-    "(Note from the explorer: no tool wrote to the model in this turn. If you "
-    "asked me to record something, ask again.)"
+    "Nothing was changed. If you still want that, ask again."
 )
 _CORRECTION = (
     "(Check before you answer: no tool wrote anything to the model in this "
     "turn. If the team asked to record or change something, call the apply "
-    "or edit tool now with the confirmed data. If it was recorded in an "
-    "earlier turn, say that plainly. Do not say it was recorded in this "
-    "turn.)"
+    "or edit tool now with the confirmed data. Do not say it was recorded, "
+    "removed, reversed, or otherwise changed until a tool in this turn "
+    "reports that. Do not say an earlier turn did it.)"
 )
 
 
@@ -1214,10 +1279,84 @@ _RENAME_CORRECTION = (
 )
 
 
+def _sentences(text):
+    return [sentence.strip() for sentence in re.split(r"(?<=[.!?])\s+|\n+", text or "")
+            if sentence.strip()]
+
+
+def _claims_write(text):
+    """True when a reply says this turn changed the model."""
+    for sentence in _sentences(text):
+        if sentence.rstrip("*_ )").endswith("?"):
+            continue
+        if _NO_WRITE.search(sentence) or _JUST_DONE.search(sentence):
+            continue
+        if _CLAIM.search(sentence):
+            return True
+    return False
+
+
+def _without_false_writes(text):
+    """The reply with the claims of a write taken out (spec 0124).
+
+    What the team reads says that nothing changed. It does not quote the check.
+    """
+    kept = []
+    for sentence in _sentences(text):
+        if _JUST_DONE.search(sentence):
+            continue
+        if _CLAIM.search(sentence) and not _NO_WRITE.search(sentence):
+            continue
+        kept.append(sentence)
+    body = " ".join(kept).strip()
+    if not body or NOTHING_WRITTEN.lower() in body.lower():
+        return NOTHING_WRITTEN
+    return body + "\n\n" + NOTHING_WRITTEN
+
+
+def _status_only(text):
+    """True when a reply is only the line the panel already shows as a note."""
+    line = " ".join((text or "").split())
+    line = re.sub(r"^\((.*)\)$", r"\1", line).rstrip(".")
+    line = re.sub(r" \(\d+ times\)$", "", line)
+    return any(line == note.rstrip(".") for note in (*_NOTES.values(), _DETAIL_NOTE))
+
+
+def _answer_from_tools(outputs, touched):
+    """One sentence for a turn whose reply was only the status line."""
+    blob = "\n".join(outputs or [])
+    for line in blob.splitlines():
+        line = line.strip()
+        if line.startswith(("Added ", "Took out ", "Connected ", "Renamed ",
+                            "Deleted ", "Inserted ", "Moved ", "Removed ")):
+            return line if line.endswith(".") else line + "."
+    name = touched or "the model"
+    if "Status: done" in blob:
+        return f"Recorded that. {name} is done."
+    if "Status: open" in blob or "Completion refused" in blob:
+        return f"Recorded that. {name} is still open."
+    return f"Recorded that in {name}."
+
+
+def _yes_no_replies(text):
+    """Buttons for a yes-or-no question that forgot the replies line.
+
+    An open question ("what subsystems…") is left without them.
+    """
+    if not asks_something(text):
+        return []
+    last = _sentences(text)[-1]
+    if re.search(r"\bor\b", last, re.IGNORECASE) or re.match(
+            r"^(?:would you|do you|should I|shall I|is that|are you)\b",
+            last, re.IGNORECASE):
+        return ["Yes", "No, change it"]
+    return []
+
+
 def _false_claim(text, outputs, wrote, model_folder, touched=""):
     """(kind, what the model is told, what the team reads) of the first false
     claim of a reply, or None."""
-    if not wrote and _CLAIM.search(text):
+    if not wrote and _claims_write(text):
         return "written", _CORRECTION, NOTHING_WRITTEN
     if _RENAME_CLAIM.search(text) and not any(
             re.search(r"\brenamed\b", output or "", re.IGNORECASE) for output in outputs):
@@ -1239,10 +1378,7 @@ def _tie_claims(text, outputs):
                 missing.append(item)
         if missing:
             named = ", ".join(missing)
-            notes.append(
-                f"(The tool report does not name {named}. "
-                "It was not written in this turn.)"
-            )
+            notes.append(f"{named} was not written in this turn.")
     if not notes:
         return text
     return (text or "").rstrip() + "\n\n" + "\n".join(notes)
@@ -1283,6 +1419,7 @@ def _strip_forged_notes(text):
 # how the assistant is steered (spec 0123).
 _INSTRUCTIONS = re.compile(
     r"\(Check before you answer.*?\)(?=\s|$)"
+    r"|\(Note from the explorer:.*?\)"
     r"|\(The explorer did not mark an activity done\..*?\)"
     r"|\(?(?:Name|Tell the team) the (?:exit|failing) checks (?:that are still open|by name)"
     r"[^.\n]*\.\)?"
@@ -1402,8 +1539,13 @@ def run_turn(messages, settings, complete_fn=None):
                     working.append({"role": "assistant", "content": text})
                     working.append({"role": "user", "content": correction})
                     continue
-                text = (text + "\n\n" + note).strip()
+                text = (_without_false_writes(text) if kind == "written"
+                        else (text + "\n\n" + note).strip())
+            if wrote and (not (text or "").strip() or _status_only(text)):
+                text = _answer_from_tools(outputs, touched)
             text, replies = split_replies(text)
+            if not replies:
+                replies = _yes_no_replies(text)
             text = _tie_claims(text, outputs)
             text = _with_offer(text, handoff)
             reply = {"role": "assistant", "content": text}
@@ -1486,7 +1628,12 @@ def run_turn(messages, settings, complete_fn=None):
         text = _strip_instructions(split_replies(result.get("content") or "")[0])
         false = _false_claim(text, outputs, wrote, settings.model_folder, touched)
         if text and false:
-            text += "\n\n" + false[2]
+            text = (_without_false_writes(text) if false[0] == "written"
+                    else text + "\n\n" + false[2])
+        # An empty closing answer keeps the list of changes below. A reply
+        # that is only the status line does not.
+        if wrote and _status_only(text):
+            text = _answer_from_tools(outputs, touched)
     except Exception:  # a failed summary must not lose the work already done
         text = ""
     if not text:

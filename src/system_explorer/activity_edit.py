@@ -638,9 +638,28 @@ def _known(behavior, name):
     return False
 
 
+def _named(behavior, name):
+    """The step ``name`` spells, or ``name`` when it is not on the diagram.
+
+    The team says "Clean UV lamp". The file has ``CleanUVLamp`` (spec 0124).
+    """
+    if _known(behavior, name):
+        return name
+    found = []
+    for action in behavior.get("actions") or []:
+        if use_case.same_name(action.get("name"), name):
+            found.append(action["name"])
+    for key in ("decisions", "forks", "joins", "merges"):
+        for item in behavior.get(key) or []:
+            if use_case.same_name(item, name):
+                found.append(item)
+    return found[0] if len(found) == 1 else name
+
+
 def _connect(behavior, command):
-    source = _need(command, "source", "Which step does the arrow leave?")
-    target = _need(command, "target", "Which step does the arrow go to?")
+    source = _named(behavior, _need(command, "source", "Which step does the arrow leave?"))
+    target = _named(behavior, _need(command, "target", "Which step does the arrow go to?"))
+    command["source"], command["target"] = source, target
     if not _known(behavior, source) or not _known(behavior, target):
         raise ActivityEditError(
             "One of those steps is not on the diagram. Ask which steps to connect."
@@ -665,8 +684,9 @@ def _connect(behavior, command):
 
 
 def _disconnect(behavior, command):
-    source = _need(command, "source", "Which step does the arrow leave?")
-    target = _need(command, "target", "Which step does the arrow go to?")
+    source = _named(behavior, _need(command, "source", "Which step does the arrow leave?"))
+    target = _named(behavior, _need(command, "target", "Which step does the arrow go to?"))
+    command["source"], command["target"] = source, target
     left = [e for e in behavior["edges"]
             if not (e["from"] == source and e["to"] == target)]
     if len(left) == len(behavior["edges"]):

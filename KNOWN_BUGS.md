@@ -625,6 +625,48 @@ Filed from use, then fixed in spec 0015. They are not open bugs.
 - **Requirements:** REQ-ACTV-045, REQ-HOST-026
 - **Source:** specs/0123
 
+### BUG-096 — The assistant claimed a change no tool wrote
+
+- **Status:** fixed
+- **Description:** A reply could say an arrow was removed, a requirement was recorded, or an interface was reversed when nothing was written. "Removed" and "reversed" were not treated as claims, and a second claim quoted the check and could say an earlier turn had written it.
+- **Requirements:** REQ-ASSIST-021
+- **Source:** specs/0124
+
+### BUG-097 — Requirement ids were paired with the wrong names
+
+- **Status:** fixed
+- **Description:** The prompt did not list requirement and need ids, so the assistant attached one id to another requirement's name.
+- **Requirements:** REQ-ASSIST-038
+- **Source:** specs/0124
+
+### BUG-098 — Auto-arrange was missing on Decomposition
+
+- **Status:** fixed
+- **Description:** Overlapping component boxes on the Decomposition view stayed overlapped, and the Auto-arrange button was hidden on that view.
+- **Requirements:** REQ-VIEW-072
+- **Source:** specs/0124
+
+### BUG-099 — ?view=overview said the view was missing
+
+- **Status:** fixed
+- **Description:** A link with `view=overview` was treated as the name of a view file, so the page said that view is not in the project.
+- **Requirements:** REQ-VIEW-073
+- **Source:** specs/0124
+
+### BUG-100 — Expert mode broke activity names in the views panel
+
+- **Status:** fixed
+- **Description:** The views panel showed `ProduceDrinkingWater` and wrapped it in the middle of the identifier.
+- **Requirements:** REQ-VIEW-073
+- **Source:** specs/0124
+
+### BUG-101 — A reply was only the status line
+
+- **Status:** fixed
+- **Description:** After a tool wrote, the reply could be only "Updated the model: …", and a yes-or-no question with no replies line had no buttons for a reload to restore.
+- **Requirements:** REQ-ASSIST-040
+- **Source:** specs/0124
+
 ## Checked, and not current
 
 These TODO.md notes are already addressed. They are not open bugs.
