@@ -9,8 +9,9 @@ does not rebuild the service. A folder already under `projects/` in this
 repository stays here and keeps being committed here. See
 [Moving a project](#moving-a-project-that-is-already-here).
 
-Saves of a new project are autosaved to that project's `main` every 5
-minutes (`AUTOSAVE_MINUTES`); **Set baseline** and **Save version** commit
+Saves of a new project are autosaved to that project's `main` once they
+have waited 5 minutes (`AUTOSAVE_MINUTES`); **Set baseline**, and
+**Save version** in the header, which opens the same dialog, commit
 there at once with a name, and the page reminds you after 5 minutes of
 unnamed changes (`REMIND_MINUTES`). Set `AUTOSAVE_MINUTES=0` to commit
 every save instead. Signing in creates nothing: it opens the project that

@@ -15,7 +15,7 @@ stakeholder is. It knows three things:
   and refuses, naming the line, when it cannot do that safely.
 
 ``ancestors`` lists the supertypes of a definition, the nearest first
-(spec 0127).
+(spec 0128).
 
 It uses the standard library only and does not depend on the explorer.
 """

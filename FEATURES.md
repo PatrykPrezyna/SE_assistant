@@ -902,7 +902,9 @@ same product are.
   and only it, as `Set baseline <name>` with your git identity, and
   pushes the branch (spec 0085); the toast says whether the commit and
   the push went through. A failed push keeps the commit. On the hosted
-  site the baseline is committed and pushed by the server (spec 0082).
+  site the baseline is committed and pushed by the server (spec 0082),
+  and **Save version** in the header opens the same dialog from any page
+  (spec 0127).
   A baseline also starts the official SysML v2 check (see **Validation**).
 - **History of a connected model** (spec 0049): every report is kept,
   newest first, and a card shows **History · N reports**: a
@@ -1718,22 +1720,27 @@ truth — the container holds only a disposable clone:
   (spec 0101): everyone else sees the project read-only, and a save from
   an older copy of the model is refused. A project opened on one machine,
   with no signed-in team, still saves as before.
-- **Deferred commits** (spec 0082, REQ-HOST-015..017) — with
+- **Deferred commits** (spec 0082, spec 0127, REQ-HOST-015..017,
+  REQ-HOST-027, REQ-HOST-028) — with
   `AUTOSAVE_MINUTES` above 0 (the Render blueprint sets 5), a save is
   written in the container and recorded as pending instead of committed.
-  Every `AUTOSAVE_MINUTES` the pending files are committed as the bot in
-  one `Autosave: N change(s)` commit, whose body lists the saves and who
-  made them, and pushed. **Set baseline** commits the project's pending
-  files with the baseline at once, as the person. **Save version** in the
-  toolbar (hosted, deferred only) asks *What did you change?* and commits
-  the project's pending files with that message as the person; after an
-  autosave the commit is empty and carries only the message. When a
-  project has had changes without a baseline or a Save version for
-  `REMIND_MINUTES` (default 5), the page opens that dialog with a
-  reminder; Cancel asks again after another `REMIND_MINUTES`. The button
-  shows a dot while such changes exist. Shutdown autosaves before it
-  pushes. `GET /api/save-status` and `POST /api/save-version` back the
-  button. Without `AUTOSAVE_MINUTES`, every save is committed as above.
+  A project is autosaved once its oldest pending save is
+  `AUTOSAVE_MINUTES` old, and not before: the pending files are
+  committed as the bot in an `Autosave: N change(s)` commit, whose body
+  lists the saves and who made them, and pushed. A project whose changes
+  are newer waits for its own five minutes. **Set baseline** commits the
+  project's pending files with the baseline at once, as the person.
+  **Save version** in the toolbar (hosted, deferred only) opens the same
+  dialog as **Set a baseline**, with the suggested name
+  `Meeting YYYY-MM-DD HH:MM`, and sets that baseline from any page. When
+  a project has had changes without a baseline for `REMIND_MINUTES`
+  (default 5), the page opens that dialog with a reminder; Cancel asks
+  again after another `REMIND_MINUTES`. The button shows a dot while
+  such changes exist. Shutdown autosaves every pending file before it
+  pushes. `GET /api/save-status` backs the button.
+  `POST /api/save-version {"message"}` still commits the open project
+  with a message, for a script; the page does not call it. Without
+  `AUTOSAVE_MINUTES`, every save is committed as above.
 - **Sign-in** — every page and API request needs a session; signed out, `/`
   redirects to `/auth/login` and the API returns 401. `/auth/login` asks
   for a name and offers **Continue as guest**, with a **Sign in with

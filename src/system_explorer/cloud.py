@@ -109,6 +109,8 @@ class GitSync:
         self.remind_seconds = float(remind_seconds)
         self._pending = {}    # repo-relative path -> scope
         self._scopes = {}     # scope -> {"since", "notes", "autosaved"}
+        # scope -> time.monotonic() of its oldest pending save (spec 0127)
+        self._pending_since = {}
         self._autosave_timer = None
         self._lock = threading.RLock()  # serializes every git command
         self._last_pull = 0.0
@@ -275,6 +277,7 @@ class GitSync:
                 return False  # saved content identical to what's committed
             for r in rel:
                 self._pending[r] = scope
+            self._pending_since.setdefault(scope, time.monotonic())
             state = self._scopes.setdefault(
                 scope, {"since": time.time(), "notes": [], "autosaved": False})
             who = ""
@@ -304,19 +307,34 @@ class GitSync:
                                         push_now=True)
             for r in rel:
                 self._pending.pop(r, None)
+            self._pending_since.pop(scope, None)
             self._scopes.pop(scope, None)
             return made
 
-    def autosave(self):
-        """Commit every pending file as the bot, and push. True if it did."""
+    def autosave(self, min_age=0.0):
+        """Commit pending files as the bot, and push. True if it did.
+
+        `min_age` (seconds) leaves a project alone until its oldest
+        pending save is that old (spec 0127): the timer passes
+        `autosave_seconds`. The default commits every pending file, as
+        shutdown does.
+        """
         with self._lock:
             if not self._pending:
                 if self._ahead():
                     self.push()  # an earlier push failed: try again
                 return False
-            rel = list(self._pending)
+            now = time.monotonic()
+            scopes = [
+                scope for scope in dict.fromkeys(self._pending.values())
+                if scope not in self._pending_since
+                or now - self._pending_since[scope] >= min_age
+            ]
+            if not scopes:
+                return False  # every pending save is younger than min_age
+            rel = [r for r, scope in self._pending.items() if scope in scopes]
             notes = []
-            for scope in dict.fromkeys(self._pending.values()):
+            for scope in scopes:
                 state = self._scopes.get(scope)
                 if state:
                     notes += state["notes"]
@@ -326,8 +344,10 @@ class GitSync:
             message = f"Autosave: {count} change(s)"
             if body:
                 message += "\n\n" + body
-            scopes = list(dict.fromkeys(self._pending.values()))
-            self._pending.clear()  # committed below, or nothing to commit
+            for r in rel:  # committed below, or nothing to commit
+                self._pending.pop(r, None)
+            for scope in scopes:
+                self._pending_since.pop(scope, None)
             made = self.commit_and_push([self.repo_dir / r for r in rel],
                                         message, None, push_now=True)
             for scope in scopes:
@@ -359,19 +379,34 @@ class GitSync:
                 "remindSeconds": self.remind_seconds,
             }
 
+    def _autosave_delay(self):
+        """Seconds until the oldest pending save is `autosave_seconds` old.
+
+        A whole period when nothing is pending: a save made meanwhile is
+        younger than that when the timer wakes, and the timer then sleeps
+        for the rest.
+        """
+        with self._lock:
+            if not self._pending_since:
+                return self.autosave_seconds
+            due = min(self._pending_since.values()) + self.autosave_seconds
+        floor = min(1.0, self.autosave_seconds)
+        return min(self.autosave_seconds, max(floor, due - time.monotonic()))
+
     def start_autosave(self):
-        """Run autosave() every autosave_seconds, on a daemon timer."""
+        """Autosave a project once its pending saves are autosave_seconds
+        old (spec 0127), on a daemon timer."""
         if not self.deferred:
             return
 
         def tick():
             try:
-                self.autosave()
+                self.autosave(min_age=self.autosave_seconds)
             except RuntimeError as exc:
                 print(f"warning: autosave failed: {exc}", file=sys.stderr)
             self.start_autosave()
 
-        timer = threading.Timer(self.autosave_seconds, tick)
+        timer = threading.Timer(self._autosave_delay(), tick)
         timer.daemon = True
         self._autosave_timer = timer
         timer.start()

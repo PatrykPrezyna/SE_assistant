@@ -1,4 +1,4 @@
-# Spec 0127: Shared helpers in the methodology scripts
+# Spec 0128: Shared helpers in the methodology scripts
 
 **Status:** Implemented
 **Date:** 2026-12-18

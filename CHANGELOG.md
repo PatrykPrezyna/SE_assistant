@@ -7,7 +7,7 @@ number can contain a breaking change; those are marked **Breaking**. Since
 adds its section here; see
 [docs/development.md](docs/development.md), *Versions*.
 
-## [0.3.1] - 2026-12-18
+## [0.3.2] - 2026-12-18
 
 ### Changed
 
@@ -16,6 +16,18 @@ adds its section here; see
   a doc without a comment delimiter, a saved view position, the top-left of
   a view box, and the supertypes of a definition. Describe the project's
   result keeps code, report, and files. A check report is the same text.
+
+## [0.3.1] - 2026-12-18
+
+### Changed
+
+- **Save version** in the header sets a baseline. It opens the dialog of
+  **Set a baseline**, with the suggested name `Meeting YYYY-MM-DD HH:MM`,
+  and no longer asks for a commit message. The reminder after five
+  minutes of unnamed changes opens the same dialog.
+- On the hosted site a project is autosaved once its changes have been
+  uncommitted for `AUTOSAVE_MINUTES` (5), not on a fixed clock. A change
+  made a moment ago is no longer committed with the next tick.
 
 ## [0.3.0] - 2026-12-17
 

@@ -43,11 +43,11 @@ services:
       # The rest of that repository is left alone.
       - key: PROJECTS_MODEL_DIR
         value: model
-      # Deferred commits (spec 0082): saves are committed as "Autosave"
-      # every AUTOSAVE_MINUTES; Set baseline and Save version commit at
-      # once with a name. After REMIND_MINUTES of changes without a name
-      # the page asks for a commit message. AUTOSAVE_MINUTES=0 commits
-      # every save instead.
+      # Deferred commits (spec 0082, spec 0127): saves are committed as
+      # "Autosave" once they have waited AUTOSAVE_MINUTES; Set baseline
+      # and Save version (the same dialog) commit at once with a name.
+      # After REMIND_MINUTES of changes without a name the page asks for
+      # a baseline. AUTOSAVE_MINUTES=0 commits every save instead.
       - key: AUTOSAVE_MINUTES
         value: "5"
       - key: REMIND_MINUTES
