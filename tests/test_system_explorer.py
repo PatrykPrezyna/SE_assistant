@@ -14536,6 +14536,155 @@ class EditRouteSharedAnswerTests(unittest.TestCase):
                 server.server_close()
 
 
+class ViewerEditPostHelperTests(unittest.TestCase):
+    """Spec 0132: model, stakeholder, and context edits post through one helper.
+
+    save() keeps the revision inline, because the layout-save harness runs
+    that function alone. The activity edit keeps its own request.
+    """
+
+    def test_the_three_writes_share_post_edit_and_save_stays_inline(self):
+        helper = viewer_js("async function postEdit(", "async function postModelEdit")
+        self.assertIn(
+            'typeof withRevision === "function" ? withRevision(body) : body',
+            helper)
+        self.assertIn(
+            'if (res.ok && typeof noteRevision === "function") noteRevision(data);',
+            helper)
+        model = viewer_js("async function postModelEdit(", "async function commitModelEdit")
+        self.assertEqual(
+            model.strip(),
+            'async function postModelEdit(body) {\n'
+            '  return postEdit("/api/model/edit", body, "Could not update the model.");\n'
+            '}')
+        stake = viewer_js(
+            "async function stakeholderEdit(", "function finishStakeholderConnect")
+        self.assertIn(
+            'await postEdit("/api/stakeholders", body, "Could not update the stakeholders.");',
+            stake)
+        self.assertNotIn("fetch(", stake)
+        bar = viewer_js(
+            "// ---------------------------------------------------------------- stakeholder edits",
+            "function wireStakeholderEditing")
+        self.assertIn("function finishStakeholderConnect", bar)
+        self.assertIn("function disconnectStakeholderEdge", bar)
+        self.assertNotIn("wireStakeholderEditing();", bar)
+        ctx = viewer_js(
+            "async function submitExternalEntity(",
+            'document.getElementById("addEntityBtn")')
+        self.assertIn('await postEdit("/api/context",', ctx)
+        self.assertIn('"Could not update the context."', ctx)
+        self.assertIn("{ action: \"add_entity\", ...values }", ctx)
+        self.assertNotIn("fetch(", ctx)
+        save = viewer_js(
+            "async function save(opts)", '// "Go back to the last saved version"')
+        self.assertNotIn("postEdit(", save)
+        self.assertIn("Kept inline so the layout-save harness", save)
+        self.assertIn(
+            'if (typeof modelRevision === "string" && modelRevision)', save)
+        self.assertIn(
+            'if (res.ok && data && typeof data.modelRevision === "string"'
+            ' && data.modelRevision)', save)
+        activity = viewer_js("async function activityEdit(", "function formModal")
+        self.assertIn('fetch("/api/activity"', activity)
+        self.assertNotIn("postEdit(", activity)
+        self.assertIn('typeof withRevision === "function"', activity)
+        self.assertIn('typeof noteRevision === "function"', activity)
+
+    @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+    def test_a_sliced_helper_posts_the_revision_and_reports_a_refusal(self):
+        """The slice from postEdit through postModelEdit runs on its own."""
+        js = viewer_js("async function postEdit(", "async function commitModelEdit")
+        setup = "\n".join([
+            "let posted = null, noted = [], switches = [];",
+            "function withRevision(body) {",
+            "  return Object.assign({ modelRevision: 'rev-1' }, body);",
+            "}",
+            "function noteRevision(data) {",
+            "  if (data && data.modelRevision) noted.push(data.modelRevision);",
+            "}",
+            "function switchedAway(data) {",
+            "  const away = !!(data && data.switchedProject);",
+            "  switches.push(away);",
+            "  return away;",
+            "}",
+            "const answers = [];",
+            "window.fetch = async (url, opts) => {",
+            "  posted = { url: url, method: opts.method,",
+            "    type: opts.headers['Content-Type'], body: JSON.parse(opts.body) };",
+            "  const next = answers.shift();",
+            "  return { ok: next.ok, json: async () => {",
+            "    if (next.badJson) throw new Error('not json');",
+            "    return next.data;",
+            "  }};",
+            "};",
+            js,
+            "(async () => {",
+            "  const out = {};",
+            "  answers.push({ ok: true, data: { ok: true, modelRevision: 'rev-2',",
+            "    addedIds: ['Stakeholders::Nurse'] } });",
+            "  out.saved = await postEdit('/api/stakeholders',",
+            "    { action: 'add_stakeholder' }, 'Could not update the stakeholders.');",
+            "  out.savedPost = posted;",
+            "  out.noted = noted.slice();",
+            "  out.switches = switches.slice();",
+            "  answers.push({ ok: false, data: { ok: false, error: 'Type a name.',",
+            "    ask: 'system', choices: ['Pump'], switchedProject: 'copy-1' } });",
+            "  try { await postModelEdit({ action: 'add_use_case' }); out.refused = null; }",
+            "  catch (err) { out.refused = { message: err.message, choices: err.systemChoices }; }",
+            "  out.refusedPost = posted;",
+            "  out.switchesAfterRefuse = switches.slice();",
+            "  out.notedAfterRefuse = noted.slice();",
+            "  answers.push({ ok: false, data: {} });",
+            "  try { await postEdit('/api/context', { action: 'add_entity' },",
+            "    'Could not update the context.'); out.fallback = null; }",
+            "  catch (err) { out.fallback = err.message; }",
+            "  answers.push({ ok: true, badJson: true, data: {} });",
+            "  try { await postEdit('/api/stakeholders', { action: 'connect' },",
+            "    'Could not update the stakeholders.'); out.badJson = null; }",
+            "  catch (err) { out.badJson = err.message; }",
+            "  answers.push({ ok: true, data: { ok: true, switchedProject: 'copy-2',",
+            "    modelRevision: 'rev-9' } });",
+            "  out.switched = await postEdit('/api/context', { action: 'add_entity' },",
+            "    'Could not update the context.');",
+            "  out.switchesAfter = switches.slice();",
+            "  withRevision = null;",
+            "  noteRevision = null;",
+            "  answers.push({ ok: true, data: { ok: true, modelRevision: 'rev-3', message: 'Saved' } });",
+            "  out.plain = await postModelEdit({ action: 'add_use_case', name: 'Clean' });",
+            "  out.plainPost = posted;",
+            "  out.notedAfterPlain = noted.slice();",
+            "  document.getElementById('out').textContent = JSON.stringify(out);",
+            "})();",
+        ])
+        got = run_js(setup, "null")
+        self.assertEqual(got["saved"]["addedIds"], ["Stakeholders::Nurse"])
+        self.assertEqual(got["savedPost"], {
+            "url": "/api/stakeholders",
+            "method": "POST",
+            "type": "application/json",
+            "body": {"modelRevision": "rev-1", "action": "add_stakeholder"},
+        })
+        self.assertEqual(got["noted"], ["rev-2"])
+        self.assertEqual(got["switches"], [False])
+        self.assertEqual(got["refused"], {"message": "Type a name.", "choices": ["Pump"]})
+        self.assertEqual(got["refusedPost"]["url"], "/api/model/edit")
+        self.assertEqual(got["refusedPost"]["body"]["action"], "add_use_case")
+        self.assertEqual(got["switchesAfterRefuse"], [False])
+        self.assertEqual(got["notedAfterRefuse"], ["rev-2"])
+        self.assertEqual(got["fallback"], "Could not update the context.")
+        self.assertEqual(got["badJson"], "Could not update the stakeholders.")
+        self.assertIsNone(got["switched"])
+        self.assertEqual(got["switchesAfter"], [False, True])
+        self.assertEqual(got["plain"]["message"], "Saved")
+        self.assertEqual(got["plainPost"]["body"],
+                         {"action": "add_use_case", "name": "Clean"})
+        # rev-9 is the successful switch, noted before the guards were
+        # cleared. rev-3 is the plain post, and noteRevision was not a
+        # function, so it is not recorded.
+        self.assertEqual(got["notedAfterPlain"], ["rev-2", "rev-9"])
+
+
 def _stakeholder_project(folder):
     """A copy of the worked example's stakeholder files: SysML, state, view."""
     example = Path(__file__).resolve().parents[1] / "methodology" / "example"

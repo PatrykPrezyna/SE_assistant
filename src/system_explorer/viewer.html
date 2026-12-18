@@ -9078,8 +9078,14 @@ async function redo() {
   await applyHistory(entry, "after");
 }
 
-async function postModelEdit(body) {
-  const res = await fetch("/api/model/edit", {
+// Spec 0132. A model edit, a stakeholder edit, and a context edit post
+// through here. The revision is added only when this page has
+// withRevision, and a good answer is noted only when it has
+// noteRevision, so a slice of this function still runs where those two
+// are absent. save() keeps its own copy: the layout-save harness runs
+// that function alone.
+async function postEdit(url, body, failureText) {
+  const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(typeof withRevision === "function" ? withRevision(body) : body),
@@ -9089,12 +9095,16 @@ async function postModelEdit(body) {
   catch (err) { data = {}; }
   if (res.ok && typeof noteRevision === "function") noteRevision(data);
   if (!res.ok || !data.ok) {
-    const refused = new Error(data.error || "Could not update the model.");
+    const refused = new Error(data.error || failureText);
     if (data.ask === "system") refused.systemChoices = data.choices || [];
     throw refused;
   }
   if (switchedAway(data)) return null;
   return data;
+}
+
+async function postModelEdit(body) {
+  return postEdit("/api/model/edit", body, "Could not update the model.");
 }
 
 async function commitModelEdit(body) {
@@ -9289,18 +9299,8 @@ async function stakeholderEdit(body, ownerName) {
   shConnectFrom = null;
   setShHint("");
   try {
-    const res = await fetch("/api/stakeholders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(typeof withRevision === "function" ? withRevision(body) : body),
-    });
-    let data = {};
-    try { data = await res.json(); }
-    catch (err) { data = {}; }
-    if (res.ok && typeof noteRevision === "function") noteRevision(data);
-    if (switchedAway(data)) return;
-    if (!res.ok || !data.ok)
-      throw new Error(data.error || "Could not update the stakeholders.");
+    const data = await postEdit("/api/stakeholders", body, "Could not update the stakeholders.");
+    if (!data) return;
     await loadModel();
     if (mode === "bdd" && activeView) {
       for (const id of data.showIds || []) {
@@ -9434,18 +9434,9 @@ async function submitExternalEntity(values, at) {
   submitExternalEntity.busy = true;
   setContextHint("", false);
   try {
-    const res = await fetch("/api/context", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(typeof withRevision === "function"
-        ? withRevision({ action: "add_entity", ...values })
-        : { action: "add_entity", ...values }),
-    });
-    let data = {};
-    try { data = await res.json(); } catch (err) { data = {}; }
-    if (res.ok && typeof noteRevision === "function") noteRevision(data);
-    if (switchedAway(data)) return;
-    if (!res.ok || !data.ok) throw new Error(data.error || "Could not update the context.");
+    const data = await postEdit("/api/context",
+      { action: "add_entity", ...values }, "Could not update the context.");
+    if (!data) return;
     await loadModel();
     const added = data.addedIds || [];
     if (mode === "bdd" && activeView) {
