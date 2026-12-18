@@ -23,7 +23,7 @@
       "y": 291
     },
     "NewProject::CleanClassroom::act::AlarmCleaningPersonnel": {
-      "x": 35,
+      "x": 43,
       "y": 376
     },
     "NewProject::CleanClassroom::act::DispatchVacuum": {
@@ -51,7 +51,7 @@
       "y": 686
     },
     "NewProject::CleanClassroom::act::ReportFaultToStation": {
-      "x": 45,
+      "x": 48,
       "y": 761
     },
     "NewProject::CleanClassroom::act::ScanClassroom": {
@@ -83,7 +83,7 @@
       "y": 1219
     },
     "NewProject::CleanClassroom::act::BringToUnknownShelf": {
-      "x": 42,
+      "x": 48,
       "y": 1304
     },
     "NewProject::CleanClassroom::act::CheckForDamage": {
@@ -99,7 +99,7 @@
       "y": 1539
     },
     "NewProject::CleanClassroom::act::SendPictureToPersonnel": {
-      "x": 35,
+      "x": 42,
       "y": 1614
     },
     "NewProject::CleanClassroom::act::InspectToyManually": {
@@ -131,7 +131,7 @@
       "y": 2147
     },
     "NewProject::CleanClassroom::act::ReturnToChargingStation": {
-      "x": 32,
+      "x": 41,
       "y": 2232
     },
     "NewProject::CleanClassroom::act::UploadReport": {
@@ -139,7 +139,7 @@
       "y": 2307
     },
     "NewProject::CleanClassroom::act::ReviewCleaningReport": {
-      "x": 483,
+      "x": 488,
       "y": 2382
     },
     "NewProject::CleanClassroom::act::merge3": {
@@ -152,7 +152,11 @@
     }
   },
   "hiddenEdges": [],
-  "view": null,
+  "view": {
+    "tx": 377.07221999105764,
+    "ty": -20.823145229721717,
+    "s": 0.3765912957965887
+  },
   "options": {
     "attrs": true,
     "parts": false,
