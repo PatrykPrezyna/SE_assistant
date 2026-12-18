@@ -7,6 +7,17 @@ number can contain a breaking change; those are marked **Breaking**. Since
 adds its section here; see
 [docs/development.md](docs/development.md), *Versions*.
 
+## [0.3.5] - 2026-12-18
+
+### Changed
+
+- The page posts a model edit, a stakeholder edit, and a context edit
+  through one helper. The request still carries the model revision, a
+  good answer still notes the new revision, and a refusal still uses the
+  same sentence. A refused stakeholder or context edit is now reported
+  before a project switch, as a refused model edit already was. Saving
+  the diagram still adds the revision inside `save()` (spec 0131).
+
 ## [0.3.4] - 2026-12-18
 
 ### Removed
