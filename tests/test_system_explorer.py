@@ -14390,6 +14390,160 @@ class ModelEditTests(unittest.TestCase):
                 server.server_close()
 
 
+class EditRouteSharedAnswerTests(unittest.TestCase):
+    """Spec 0128: the three POST edit routes share one answer path.
+
+    Status codes, the fixed 500 sentence, the default commit message,
+    and a body that is not JSON stay what each route answered on its own.
+    """
+
+    ROUTES = (
+        ("/api/model/edit", "system_explorer.model_edit.apply_edit",
+         "Could not update the model.", "Update model", "model edit failed"),
+        ("/api/stakeholders", "system_explorer.stakeholder_edit.apply_edit",
+         "Could not update the stakeholders.", "Update stakeholders",
+         "stakeholder edit failed"),
+        ("/api/context", "system_explorer.context_edit.apply_edit",
+         "Could not update the context.", "Update context", "context edit failed"),
+    )
+
+    def _serve(self, folder, cloud=None):
+        handler = make_handler(folder, folder / "layout.json", cloud)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        return server
+
+    def test_a_raised_edit_is_500_with_the_fixed_sentence(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "m.sysml").write_text(
+                "package M { part def A; }\n", encoding="utf-8")
+            before = sorted(p.relative_to(folder).as_posix()
+                            for p in folder.rglob("*") if p.is_file())
+            server = self._serve(folder)
+            port = server.server_address[1]
+            try:
+                for path, target, sentence, _default, log_prefix in self.ROUTES:
+                    with patch(target, side_effect=RuntimeError("boom")), \
+                         contextlib.redirect_stderr(io.StringIO()) as err:
+                        status, _headers, body = _http(
+                            port, "POST", path, {"action": "add"})
+                    self.assertEqual(status, 500, (path, body))
+                    self.assertEqual(
+                        body,
+                        '{"ok": false, "error": "%s"}' % sentence,
+                        path)
+                    self.assertNotIn("modelRevision", body, path)
+                    self.assertIn("%s: boom" % log_prefix, err.getvalue(), path)
+                after = sorted(p.relative_to(folder).as_posix()
+                               for p in folder.rglob("*") if p.is_file())
+                self.assertEqual(after, before)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_a_change_without_a_message_uses_the_default(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "m.sysml").write_text(
+                "package M { part def A; }\n", encoding="utf-8")
+            commits = []
+
+            class Sync:
+                def pull(self):
+                    return None
+
+                def commit_and_push(self, paths, message, user=None):
+                    commits.append((list(paths), message, user))
+
+            class Auth:
+                def session_user(self, cookie):
+                    return {"login": "ada", "name": "Ada", "id": 7}
+
+            cloud = SimpleNamespace(sync=Sync(), auth=Auth(), repo_root=folder)
+            server = self._serve(folder, cloud)
+            port = server.server_address[1]
+            changed = ["a.sysml", "process/state.yaml"]
+            expected = [folder / name for name in changed]
+            try:
+                for path, target, _sentence, default, _log in self.ROUTES:
+                    commits.clear()
+                    with patch(target, return_value={
+                        "ok": True, "changed": list(changed),
+                    }):
+                        status, _, body = _http(port, "POST", path, {"action": "add"})
+                    payload = json.loads(body)
+                    self.assertEqual(status, 200, (path, body))
+                    self.assertTrue(payload["ok"], payload)
+                    self.assertIn("modelRevision", payload)
+                    self.assertEqual(len(commits), 1, path)
+                    self.assertEqual(commits[0][0], expected, path)
+                    self.assertEqual(commits[0][1], default, path)
+                    self.assertEqual(commits[0][2]["login"], "ada")
+
+                    commits.clear()
+                    with patch(target, return_value={
+                        "ok": True, "changed": ["named.sysml"],
+                        "message": "Named edit",
+                    }):
+                        status, _, body = _http(port, "POST", path, {"action": "add"})
+                    self.assertEqual(status, 200, body)
+                    self.assertEqual(commits[0][0], [folder / "named.sysml"])
+                    self.assertEqual(commits[0][1], "Named edit")
+
+                    commits.clear()
+                    with patch(target, return_value={
+                        "ok": True, "changed": ["blank.sysml"], "message": "",
+                    }):
+                        status, _, body = _http(port, "POST", path, {"action": "add"})
+                    self.assertEqual(status, 200, body)
+                    self.assertEqual(commits[0][1], default, path)
+
+                    commits.clear()
+                    with patch(target, return_value={"ok": True, "changed": []}):
+                        status, _, body = _http(port, "POST", path, {"action": "add"})
+                    self.assertEqual(status, 200, body)
+                    self.assertEqual(commits, [], path)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_a_refused_edit_is_400_and_a_bad_body_stays_400(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "m.sysml").write_text(
+                "package M { part def A; }\n", encoding="utf-8")
+            server = self._serve(folder)
+            port = server.server_address[1]
+            try:
+                for path, target, _sentence, _default, _log in self.ROUTES:
+                    with patch(target, return_value={
+                        "ok": False, "error": "refused on purpose",
+                    }):
+                        status, _, body = _http(port, "POST", path, {"action": "add"})
+                    payload = json.loads(body)
+                    self.assertEqual(status, 400, (path, body))
+                    self.assertFalse(payload["ok"])
+                    self.assertEqual(payload["error"], "refused on purpose")
+                    self.assertIn("modelRevision", payload)
+                    status, raw = _raw_request(
+                        port, "POST", path, b"{not json",
+                        headers={"Content-Type": "application/json"})
+                    self.assertEqual(status, 400, path)
+                    self.assertEqual(
+                        raw,
+                        '{"ok": false, "error": "Request body must be JSON."}',
+                        path)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
 def _stakeholder_project(folder):
     """A copy of the worked example's stakeholder files: SysML, state, view."""
     example = Path(__file__).resolve().parents[1] / "methodology" / "example"

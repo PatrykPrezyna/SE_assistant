@@ -7,6 +7,15 @@ number can contain a breaking change; those are marked **Breaking**. Since
 adds its section here; see
 [docs/development.md](docs/development.md), *Versions*.
 
+## [0.3.2] - 2026-12-18
+
+### Changed
+
+- `POST /api/model/edit`, `POST /api/stakeholders`, and `POST /api/context`
+  share one answer path. Status codes, the fixed error sentences, the
+  default commit messages, and a body that is not JSON are unchanged
+  (spec 0128).
+
 ## [0.3.1] - 2026-12-18
 
 ### Changed
