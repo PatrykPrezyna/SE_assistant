@@ -2,6 +2,10 @@
 
 **Status:** Implemented
 **Date:** 2026-12-10
+**Updated:** 2026-12-18 (spec 0127). **Save version** and the reminder
+open the Set a baseline dialog and no longer ask for a commit message.
+An autosave commits a project once its oldest pending save is
+`AUTOSAVE_MINUTES` old, not on a fixed clock.
 
 Requirements: REQ-HOST-015, REQ-HOST-016, REQ-HOST-017.
 
