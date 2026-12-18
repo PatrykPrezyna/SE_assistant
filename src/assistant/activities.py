@@ -12,8 +12,6 @@ themselves, with their methods and sources, are in
 methodology/product-development.yaml.
 """
 
-from pathlib import Path
-
 
 class Activity:
     def __init__(
@@ -1294,10 +1292,6 @@ def view_rank(view_id, kind=None):
                 kind == "activity" and activity.writes_activity_views):
             return index
     return len(ACTIVITIES)
-
-
-def state_path(model_folder, activity):
-    return Path(model_folder) / activity.state_file
 
 
 def count_word():

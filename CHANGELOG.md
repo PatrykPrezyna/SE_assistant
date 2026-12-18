@@ -7,6 +7,16 @@ number can contain a breaking change; those are marked **Breaking**. Since
 adds its section here; see
 [docs/development.md](docs/development.md), *Versions*.
 
+## [0.3.4] - 2026-12-18
+
+### Removed
+
+- Unused code that nothing in the tool called: `packagePathsOf` in the
+  viewer, `state_path`, `overview.DECLARED`, `overview.REPORT_NAMES`,
+  `traceability.VIEW_ID`, the unused `LINE` color in the progress deck,
+  and an unused `os` import in the assistant server. What the page draws
+  and what the server answers are unchanged (spec 0130).
+
 ## [0.3.3] - 2026-12-18
 
 ### Changed
