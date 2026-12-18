@@ -4852,6 +4852,38 @@ def run_js(setup, expr):
     return json.loads(body)
 
 
+def run_js_async(setup, expr):
+    """Like run_js, but `expr` may be a promise.
+
+    The page writes the settled value before the load event. Headless
+    Chrome's virtual-time budget waits for that.
+    """
+    page = (
+        "<!doctype html><meta charset=\"utf-8\"><body><pre id=\"out\"></pre><script>\n"
+        + setup
+        + "\n(async () => {\n"
+        + "  try {\n"
+        + "    const value = await (" + expr + ");\n"
+        + "    document.getElementById('out').textContent = JSON.stringify(value);\n"
+        + "  } catch (err) {\n"
+        + "    document.getElementById('out').textContent = JSON.stringify("
+        + "{error: String(err && err.stack || err)});\n"
+        + "  }\n"
+        + "})();\n</script></body>"
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "harness.html"
+        path.write_text(page, encoding="utf-8")
+        dom = dump_dom(path.resolve().as_uri())
+    match = re.search(r'<pre id="out">(.*?)</pre>', dom, re.S)
+    if not match:
+        raise AssertionError("the page wrote no result:\n" + (dom or "")[:500])
+    body = match.group(1)
+    for esc, ch in (("&quot;", '"'), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")):
+        body = body.replace(esc, ch)
+    return json.loads(body)
+
+
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
 class DocCloudLinkTests(unittest.TestCase):
     """Spec 0064: the documentation-link dialog guides the user to a
@@ -6871,6 +6903,19 @@ class OverviewProgressTests(unittest.TestCase):
         result = overview_mod.diff(fresh, replaced)
         self.assertEqual([r["id"] for r in result["added"]], ["REQ-2"])
         self.assertEqual([r["id"] for r in result["removed"]], ["REQ-1"])
+
+    def test_a_meeting_name_with_the_date_and_time_is_kept(self):
+        """Spec 0125: Meeting YYYY-MM-DD HH:MM is a legal baseline name."""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            record, path = overview_mod.create_baseline(
+                folder, "Meeting 2026-12-17 21:11", self.MODEL,
+                now="2026-12-17T21:11:00Z")
+            self.assertEqual(record["name"], "Meeting 2026-12-17 21:11")
+            self.assertEqual(record["id"],
+                             "20261217-211100-meeting-2026-12-17-21-11")
+            self.assertEqual(path.name, record["id"] + ".json")
+            self.assertLessEqual(len(record["name"]), 80)
 
     def test_baseline_keeps_the_state_and_changes_are_told_against_it(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -15293,7 +15338,7 @@ class ReviewDomTests(unittest.TestCase):
             + code
             + "\nreviewConfig = "
             + json.dumps(review_mod.review_config("review@example.org"))
-            + ";\ntry { localStorage.removeItem(REVIEW_DRAFT_KEY); } catch (err) {}\nopenReviewForm();\n"
+            + ";\ntry { localStorage.removeItem(reviewDraftKey()); } catch (err) {}\nopenReviewForm();\n"
             "document.querySelector('input[name=rv-q2][value=\"in part\"]').checked = true;\n"
             "document.getElementById('rv-q2-reason').value = 'Noise.';\n"
             "document.querySelector('input[name=rv-about-se][value=none]').checked = true;\n"
@@ -15301,7 +15346,7 @@ class ReviewDomTests(unittest.TestCase):
             "const before = document.getElementById('rvSaved').textContent;\n"
             "const progressBefore = document.getElementById('rvProgress').textContent;\n"
             "saveReviewProgress();\n"
-            "const draft = JSON.parse(localStorage.getItem(REVIEW_DRAFT_KEY));\n"
+            "const draft = JSON.parse(localStorage.getItem(reviewDraftKey()));\n"
         )
         result = run_js(setup, "{questions: document.querySelectorAll('.rv-q').length,"
                         " save: !!document.getElementById('reviewSave'),"
@@ -15337,6 +15382,307 @@ class ReviewDomTests(unittest.TestCase):
         self.assertTrue(result["saved"].endswith("1 of 6 questions answered."),
                         result["saved"])
         self.assertEqual(result["draft"], {"answer": "in part", "reason": "Noise."})
+
+    def _harness(self, body):
+        from system_explorer import review as review_mod
+        code = viewer_js("// Spec 0081: the review form",
+                         'document.getElementById("reviewBtn").addEventListener')
+        return (
+            "document.body.innerHTML = '<div id=modalOverlay class=hidden>"
+            "<div id=modalBox><div id=modalHead></div><div id=modalBody></div>"
+            "<div id=modalFoot></div></div></div>"
+            "<div id=toast></div><button id=reviewBtn hidden></button>"
+            "<pre id=out></pre>';\n"
+            "const modalOverlay = document.getElementById('modalOverlay');\n"
+            "const modalHead = document.getElementById('modalHead');\n"
+            "const modalBody = document.getElementById('modalBody');\n"
+            "const modalFoot = document.getElementById('modalFoot');\n"
+            "function closeMenus() {}\n"
+            "let closed = false;\n"
+            "function closeModal() { closed = true;"
+            " modalOverlay.classList.add('hidden'); }\n"
+            "const flashes = [];\n"
+            "function flash(msg) { flashes.push(String(msg)); }\n"
+            "let reviewerName = '';\n"
+            "function storedPersonName() { return reviewerName; }\n"
+            "function escapeHtml(s) { return String(s).replace(/&/g, '&amp;')"
+            ".replace(/</g, '&lt;').replace(/>/g, '&gt;')"
+            ".replace(/\"/g, '&quot;'); }\n"
+            "var currentProjectId = null;\n"
+            "var currentProject = null;\n"
+            "try { localStorage.clear(); } catch (err) {}\n"
+            + code
+            + "\nreviewConfig = "
+            + json.dumps(review_mod.review_config("review@example.org"))
+            + ";\n"
+            + body
+        )
+
+    def test_an_empty_review_is_not_sent_or_copied(self):
+        """Spec 0125: Send and Copy do nothing until one question is answered."""
+        got = run_js(self._harness("""
+            let fetches = 0;
+            window.fetch = async () => { fetches += 1; return { ok: false }; };
+            openReviewForm();
+            document.getElementById('rv-about-role').value = 'Student';
+            document.getElementById('rv-remarks').value = 'A note.';
+            document.getElementById('reviewCopy').click();
+            const copied = document.getElementById('reviewStatus').textContent;
+            const copyWarn = document.getElementById('reviewStatus').classList.contains('warn');
+            document.getElementById('reviewSend').click();
+            const sent = document.getElementById('reviewStatus').textContent;
+            const sendWarn = document.getElementById('reviewStatus').classList.contains('warn');
+        """), """({
+            fetches,
+            flashes,
+            copied,
+            copyWarn,
+            sent,
+            sendWarn,
+            open: !modalOverlay.classList.contains('hidden'),
+            toast: document.getElementById('toast').textContent,
+        })""")
+        self.assertEqual(got["fetches"], 0)
+        self.assertEqual(got["flashes"], [])
+        self.assertEqual(got["toast"], "")
+        self.assertTrue(got["open"])
+        self.assertTrue(got["copyWarn"])
+        self.assertTrue(got["sendWarn"])
+        self.assertIn("Answer at least one question before you copy the answers.",
+                      got["copied"])
+        self.assertIn("Save progress still keeps what you have typed.", got["copied"])
+        self.assertIn("Answer at least one question before you send the e-mail.",
+                      got["sent"])
+
+    def test_save_progress_says_so_in_the_dialog(self):
+        """Spec 0125: Save progress keeps the form open and says so above the buttons."""
+        got = run_js(self._harness("""
+            openReviewForm();
+            document.getElementById('rv-remarks').value = 'So far.';
+            document.getElementById('reviewSave').click();
+            const saved = document.getElementById('reviewStatus').textContent;
+            const savedNote = document.getElementById('reviewStatus').classList.contains('note');
+            const above = document.getElementById('reviewStatus')
+                .compareDocumentPosition(document.getElementById('reviewSave'))
+                & Node.DOCUMENT_POSITION_FOLLOWING;
+            saveReviewDraft = () => false;
+            document.getElementById('reviewSave').click();
+            const failed = document.getElementById('reviewStatus').textContent;
+            const failedWarn = document.getElementById('reviewStatus').classList.contains('warn');
+            document.querySelector('input[name=rv-q1][value="yes"]').checked = true;
+            document.querySelector('input[name=rv-q1][value="yes"]')
+                .dispatchEvent(new Event('change', { bubbles: true }));
+            const cleared = document.getElementById('reviewStatus').textContent;
+        """), """({
+            saved, savedNote, above: !!above, failed, failedWarn, cleared,
+            closed, flashes,
+            open: !modalOverlay.classList.contains('hidden'),
+            count: document.getElementById('rvSaved').textContent,
+            draft: JSON.parse(localStorage.getItem(reviewDraftKey())),
+        })""")
+        self.assertEqual(got["saved"],
+                         "Progress saved. The answers stay in this browser.")
+        self.assertTrue(got["savedNote"])
+        self.assertTrue(got["above"])
+        self.assertFalse(got["closed"])
+        self.assertTrue(got["open"])
+        self.assertEqual(got["flashes"], [])
+        self.assertEqual(got["draft"]["remarks"], "So far.")
+        self.assertIn("This browser does not keep the answers.", got["failed"])
+        self.assertTrue(got["failedWarn"])
+        self.assertEqual(got["cleared"], "")
+        self.assertTrue(got["count"].endswith("1 of 6 questions answered."),
+                        got["count"])
+
+    def test_send_and_copy_say_so_in_the_dialog(self):
+        """Spec 0125: a progress e-mail's confirmation stays in the dialog."""
+        got = run_js_async(self._harness("""
+            let fetches = 0;
+            let opened = "";
+            window.fetch = async () => {
+              fetches += 1;
+              return { ok: true, json: async () => ({
+                to: "review@example.org",
+                subject: "Expert review: Pump (progress: 1 of 6 answered)",
+                body: "Progress",
+                mailto: "mailto:review@example.org?subject=Expert",
+                answered: 1,
+                total: 6,
+              }) };
+            };
+            function deepLinkPath() { return "/?project=pump"; }
+            currentProjectId = "pump";
+            currentProject = { name: "Pump" };
+            openReviewMail = href => { opened = href; };
+            copyText = async () => true;
+            openReviewForm();
+            document.querySelector('input[name=rv-q1][value="yes"]').checked = true;
+            document.getElementById('rv-q1-reason').value =
+                "One sentence of the reason. A second sentence as well.";
+        """), """(async () => {
+            await copyReview();
+            const copied = document.getElementById('reviewStatus').textContent;
+            const copyNote = document.getElementById('reviewStatus').classList.contains('note');
+            await sendReview();
+            return {
+              fetches, opened, copied, copyNote, flashes, closed,
+              sent: document.getElementById('reviewStatus').textContent,
+              sentNote: document.getElementById('reviewStatus').classList.contains('note'),
+              toast: document.getElementById('toast').textContent,
+              open: !modalOverlay.classList.contains('hidden'),
+            };
+        })()""")
+        self.assertNotIn("error", got)
+        self.assertEqual(got["fetches"], 2)
+        self.assertEqual(got["opened"], "mailto:review@example.org?subject=Expert")
+        self.assertEqual(got["flashes"], [])
+        self.assertEqual(got["toast"], "")
+        self.assertFalse(got["closed"])
+        self.assertTrue(got["open"])
+        self.assertTrue(got["copyNote"])
+        self.assertTrue(got["sentNote"])
+        self.assertIn("Answers copied. Paste them into an e-mail to review@example.org.",
+                      got["copied"])
+        self.assertIn("1 of 6 are answered", got["copied"])
+        self.assertIn("Your e-mail program opens with the answers. Check them, then send.",
+                      got["sent"])
+        self.assertIn("1 of 6 are answered", got["sent"])
+
+    def test_a_reason_fits_one_or_two_sentences(self):
+        """Spec 0125: a normal reason is not cut off at two lines."""
+        sample = ("The guided questions covered the school caretaker, clinic "
+                  "staff, the village water committee, the district water office "
+                  "and the regulator, which is a broad set. The activity did not "
+                  "explicitly push me to look for a stakeholder who is usually "
+                  "consulted late.")
+        got = run_js(self._harness(
+            "openReviewForm();\n"
+            "const sample = " + json.dumps(sample) + ";\n"
+            "const el = document.getElementById('rv-q1-reason');\n"
+            "el.style.width = '420px';\n"
+            "el.style.font = '14px sans-serif';\n"
+            "const rows = Number(el.getAttribute('rows'));\n"
+            "const klass = el.classList.contains('rv-reason');\n"
+            "el.value = 'Short.';\n"
+            "fitReviewReason(el);\n"
+            "const shortPx = parseFloat(el.style.height);\n"
+            "el.value = sample;\n"
+            "fitReviewReason(el);\n"
+            "const midPx = el.getBoundingClientRect().height;\n"
+            "const midFits = el.scrollHeight <= el.clientHeight + 4;\n"
+            "const two = document.createElement('textarea');\n"
+            "two.rows = 2;\n"
+            "two.style.width = '420px';\n"
+            "two.style.font = '14px sans-serif';\n"
+            "two.value = sample;\n"
+            "document.body.appendChild(two);\n"
+            "const twoPx = two.getBoundingClientRect().height;\n"
+            "el.value = 'word '.repeat(500);\n"
+            "fitReviewReason(el);\n"
+            "const scrolls = el.style.overflowY === 'auto'"
+            " && el.scrollHeight > el.clientHeight + 4;\n"
+        ), """({ rows, klass, shortPx, midPx, midFits, twoPx, scrolls })""")
+        self.assertEqual(got["rows"], 4)
+        self.assertTrue(got["klass"])
+        self.assertGreaterEqual(got["shortPx"], 96)
+        self.assertGreater(got["midPx"], got["twoPx"] + 8)
+        self.assertTrue(got["midFits"], got)
+        self.assertTrue(got["scrolls"], got)
+
+    def test_the_draft_stays_with_its_project_and_person(self):
+        """Spec 0125: a draft for one project is not the next project's."""
+        got = run_js(self._harness("""
+            localStorage.setItem('sx-review-draft', JSON.stringify({
+              q1: { answer: 'yes', reason: 'from the old key' },
+            }));
+            currentProjectId = 'solar';
+            currentProject = { people: ['Ada'] };
+            reviewerName = 'Ada Lovelace';
+            const named = reviewDraftKey();
+            reviewerName = '  ada   lovelace ';
+            const samePerson = reviewDraftKey();
+            reviewerName = 'Ada Lovelace';
+            openReviewForm();
+            const loaded = document.getElementById('rv-q1-reason').value;
+            document.querySelector('input[name=rv-q1][value="no"]').checked = true;
+            document.getElementById('rv-q1-reason').value = 'Only solar.';
+            saveReviewProgress();
+            currentProjectId = 'battery';
+            openReviewForm();
+            const batteryReason = document.getElementById('rv-q1-reason').value;
+            const batteryChecked = !!document.querySelector('input[name=rv-q1]:checked');
+            const batteryKey = reviewDraftKey();
+            reviewerName = 'Bob';
+            openReviewForm();
+            const bobReason = document.getElementById('rv-q1-reason').value;
+            const bobKey = reviewDraftKey();
+            reviewerName = 'Ada Lovelace';
+            currentProjectId = 'solar';
+            openReviewForm();
+            const back = document.getElementById('rv-q1-reason').value;
+            const backAnswer = (document.querySelector('input[name=rv-q1]:checked') || {}).value;
+            currentProject = { id: 'solar' };
+            const unnamed = reviewDraftKey();
+            reviewerName = '';
+            currentProject = { people: [] };
+            const noName = reviewDraftKey();
+            currentProjectId = '';
+            currentProject = null;
+            const modelKey = reviewDraftKey();
+            const legacy = localStorage.getItem('sx-review-draft');
+        """), """({
+            named, samePerson, loaded, batteryReason, batteryChecked, batteryKey,
+            bobReason, bobKey, back, backAnswer, unnamed, noName, modelKey, legacy,
+        })""")
+        self.assertEqual(got["loaded"], "")
+        self.assertEqual(got["named"], "sx-review-draft:solar:ada%20lovelace")
+        self.assertEqual(got["samePerson"], got["named"])
+        self.assertEqual(got["batteryKey"], "sx-review-draft:battery:ada%20lovelace")
+        self.assertEqual(got["batteryReason"], "")
+        self.assertFalse(got["batteryChecked"])
+        self.assertEqual(got["bobKey"], "sx-review-draft:battery:bob")
+        self.assertEqual(got["bobReason"], "")
+        self.assertEqual(got["back"], "Only solar.")
+        self.assertEqual(got["backAnswer"], "no")
+        self.assertEqual(got["unnamed"], "sx-review-draft:solar")
+        self.assertEqual(got["noName"], "sx-review-draft:solar")
+        self.assertEqual(got["modelKey"], "sx-review-draft:model")
+        self.assertIn("from the old key", got["legacy"])
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class BaselineNameTests(unittest.TestCase):
+    """Spec 0125: Set a baseline suggests the UTC date and the time."""
+
+    def test_the_suggested_name_has_the_date_and_the_time(self):
+        code = viewer_js("function baselineNameSuggestion", "const OVERVIEW_TOOLS")
+        got = run_js(
+            "const opened = [];\n"
+            "function formModal(title, fields) { opened.push({ title: title, fields: fields }); }\n"
+            + code,
+            """(() => {
+                const before = baselineNameSuggestion();
+                setBaseline();
+                const after = baselineNameSuggestion();
+                return {
+                    fixed: baselineNameSuggestion(new Date('2026-12-17T21:11:00Z')),
+                    padded: baselineNameSuggestion(new Date('2026-01-05T09:03:00Z')),
+                    fallback: baselineNameSuggestion(new Date('nope')),
+                    title: opened[0].title,
+                    value: opened[0].fields[0].value,
+                    label: opened[0].fields[0].label,
+                    before: before,
+                    after: after,
+                };
+            })()""")
+        self.assertEqual(got["fixed"], "Meeting 2026-12-17 21:11")
+        self.assertEqual(got["padded"], "Meeting 2026-01-05 09:03")
+        self.assertRegex(got["fallback"], r"^Meeting \d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
+        self.assertEqual(got["title"], "Set a baseline")
+        self.assertEqual(got["label"], "Name of the meeting or review")
+        self.assertIn(got["value"], (got["before"], got["after"]))
+        self.assertRegex(got["value"], r"^Meeting \d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
+        self.assertNotRegex(got["value"], r"^Meeting \d{4}-\d{2}-\d{2}$")
 
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")

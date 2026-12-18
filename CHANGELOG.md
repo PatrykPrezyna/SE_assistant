@@ -81,6 +81,11 @@ release is in [docs/development.md](docs/development.md), *Versions*.
 
 ### Fixed
 
+- The Review form does not send or copy an empty form. Each reason fits
+  one or two sentences. Save, copy, send, and a warning show in the
+  dialog, and a draft stays with its project.
+- **Set a baseline** suggests `Meeting YYYY-MM-DD HH:MM` (UTC).
+
 - The assistant no longer says it changed the model when no tool wrote.
   A second claim says that nothing was changed, and does not show the
   check. Removing an activity arrow accepts the words of the step

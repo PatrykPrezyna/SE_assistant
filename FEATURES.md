@@ -891,7 +891,8 @@ same product are.
   it: `GET /api/overview` is not refused, and while the view-only banner
   is up the Overview starts below that banner.
 - **Baselines** (spec 0049): **Set a baseline** asks for a name (a
-  meeting, a review) and writes
+  meeting, a review). The field starts as `Meeting YYYY-MM-DD HH:MM`
+  in UTC (spec 0125). It writes
   `<folder>/baselines/<date>-<time>-<name>.json` with the status counts
   and a fingerprint of every element. Everyone who opens the project
   sees them. A project keeps at most 60. The page does not delete one;
@@ -1630,7 +1631,8 @@ e-mail.
   account: the reviewer's own e-mail program sends the message.
   Then the toolbar shows **Review**, before **Chat**.
 - **The form.** The six questions of Appendix B, each with *yes*, *in
-  part* and *no* and a field for the reason; **About you** (role,
+  part* and *no* and a field for the reason, tall enough for one or two
+  sentences; **About you** (role,
   industry, years of experience in product development, experience with
   systems engineering: none, have used it, have introduced it); and
   **Other remarks**. The text is in `review.py`; keep it identical to the
@@ -1638,22 +1640,29 @@ e-mail.
   shows alternative A. The introduction says there are six questions,
   and the dialog title shows `N of 6 answered` so a short window still
   says how many there are (spec 0100). What the reviewer types is kept
-  in the browser (`localStorage`, `sx-review-draft`) as it is typed.
+  in the browser as it is typed (`localStorage`). The key is
+  `sx-review-draft:<project id>`, and, when the project records people
+  and this browser has a name, `sx-review-draft:<project id>:<name>`
+  (spec 0125). A draft from another project is not shown. The older
+  unscoped key is not read.
 - **Send by e-mail** opens a `mailto:` link: the reviewer's e-mail
   program opens a message to the review address, subject `Expert review:
   <project>`, with the project name and link, the name given on the link
   (spec 0080), each question with its answer and reason, About you and
   Other remarks. The reviewer sends it. **Copy answers** puts the same
   text on the clipboard, for a browser with no e-mail program set up.
-- **Progress over several days** (spec 0084). A status line under the
-  questions says *Saved in this browser at HH:MM. N of 6 questions
-  answered.* and changes with every edit. **Save progress** saves and
-  closes the form. Send and Copy work at any time: while a question is
-  open, the subject ends with `(progress: N of 6 answered)` and the body
+- **Progress over several days** (spec 0084, spec 0125). A status line
+  under the questions says *Saved in this browser at HH:MM. N of 6
+  questions answered.* and changes with every edit. **Save progress**
+  saves and says so in the dialog; it leaves the form open. **Send by
+  e-mail** and **Copy answers** do nothing until at least one question
+  is answered, and the dialog says so. With some questions still open,
+  the subject ends with `(progress: N of 6 answered)` and the body
   starts with *Progress: N of 6 questions answered. More answers will
-  follow.*, and the answers stay in the form for the next sitting. The
-  answers are kept in this browser only; another browser or device does
-  not see them.
+  follow.*, and the answers stay in the form for the next sitting.
+  Those messages, and a warning, sit in the dialog footer above the
+  buttons. The answers are kept in this browser only; another browser
+  or device does not see them.
 - **Routes.** `GET /api/review` returns `{enabled, to, intro, answers,
   questions, about}`. `POST /api/review/mail` with `{answers, project,
   link, reviewer}` returns `{to, subject, body, mailto, answered, total}` (404 when no

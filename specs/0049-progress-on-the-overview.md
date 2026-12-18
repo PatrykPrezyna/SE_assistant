@@ -2,6 +2,8 @@
 
 **Status:** Implemented
 **Date:** 2026-12-09
+**Updated:** 2026-12-18 (spec 0125). The name field starts as
+`Meeting YYYY-MM-DD HH:MM` in UTC.
 
 Requirements: REQ-VIEW-035, REQ-VIEW-036, REQ-VIEW-037, REQ-LINK-003.
 It builds on spec 0048 (the Overview page) and takes four of the ideas
@@ -48,7 +50,8 @@ The reference is chosen in a list:
   has nothing to compare with and says so.
 - **Since <baseline>**. A baseline is the state of the model at a
   meeting or a review, kept for everyone. **Set a baseline** asks for a
-  name and writes `<folder>/baselines/<date>-<time>-<name>.json` (the
+  name. The field starts as `Meeting YYYY-MM-DD HH:MM` in UTC (spec
+  0125). It writes `<folder>/baselines/<date>-<time>-<name>.json` (the
   name, the time, the status counts, and a fingerprint of every
   element). A project keeps at most 60. The page does not delete one;
   removing the file does.

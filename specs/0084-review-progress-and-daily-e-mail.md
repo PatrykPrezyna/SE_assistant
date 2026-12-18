@@ -2,6 +2,9 @@
 
 **Status:** Implemented
 **Date:** 2026-12-10
+**Updated:** 2026-12-18 (spec 0125). Save progress leaves the form open
+and the confirmation is in the dialog. Send and Copy wait until one
+question is answered.
 
 Requirements: REQ-VIEW-051 (changed).
 
@@ -19,10 +22,12 @@ an e-mail with what is there so far.
 - Under the questions, the form shows a status line: *Saved in this
   browser at HH:MM. N of 6 questions answered.* It is updated on every
   change. Before the first change it shows the count only.
-- **Save progress** saves the answers in this browser, closes the form,
-  and says *Progress saved. Open Review to go on.*
-- **Send by e-mail** and **Copy answers** may be used at any time. While
-  a question is not answered, the e-mail is a progress e-mail:
+- **Save progress** saves the answers in this browser and says
+  *Progress saved. The answers stay in this browser.* in the dialog.
+  It leaves the form open (spec 0125). Close is how the reviewer leaves.
+- **Send by e-mail** and **Copy answers** may be used once at least one
+  question is answered (spec 0125). While a question is still open, the
+  e-mail is a progress e-mail:
   - the subject ends with `(progress: N of 6 answered)`;
   - the body starts, after the project lines, with *Progress: N of 6
     questions answered. More answers will follow.*;

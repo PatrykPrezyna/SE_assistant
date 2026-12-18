@@ -498,6 +498,23 @@
   #modalBody h3 { font-size: 14px; margin: 10px 0 8px; }
   #modalBody .rv-note { font-size: 13px; }
   #modalBody .rv-saved { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+  /* Spec 0125: a reason is one or two sentences. Four lines to start,
+     then it grows, and past the limit it scrolls instead of clipping. */
+  #modalBody textarea.rv-reason {
+    min-height: 7.2em; max-height: 16em; overflow-y: auto; }
+  /* Spec 0125: the page toast sits under the dialog overlay. Confirmations
+     and warnings go in the footer, above the buttons. */
+  #modalFoot:has(.rv-actions) { flex-direction: column; align-items: stretch; }
+  #modalFoot .rv-actions { display: flex; justify-content: flex-end;
+    flex-wrap: wrap; gap: 8px; }
+  #reviewStatus { margin: 0; min-height: 0; font-size: 13px; line-height: 1.4;
+    text-align: left; overflow-wrap: anywhere; }
+  #reviewStatus:empty { display: none; }
+  #modalFoot:has(#reviewStatus:empty) { gap: 0; }
+  #reviewStatus.note, #reviewStatus.warn {
+    margin-bottom: 8px; padding: 8px 10px; border-radius: var(--r); }
+  #reviewStatus.note { background: #e7f6ec; color: #146c36; }
+  #reviewStatus.warn { background: #fdecec; color: #a12622; font-weight: 650; }
   /* Spec 0100: the count stays in view while the questions scroll. */
   #modalHead .rv-progress { display: block; margin-top: 4px; font-size: 13px;
     font-weight: 650; color: var(--ink); }
@@ -8644,11 +8661,18 @@ function baselineGitNote(git) {
   return "Baseline set (no changes to commit)";
 }
 
+// Spec 0125: UTC date and time, the same clock as the stored baseline.
+// "Meeting 2026-12-17 21:11". The reviewer can change it.
+function baselineNameSuggestion(now) {
+  const when = now instanceof Date && !isNaN(now.getTime()) ? now : new Date();
+  const iso = when.toISOString();
+  return "Meeting " + iso.slice(0, 10) + " " + iso.slice(11, 16);
+}
+
 function setBaseline() {
-  const today = new Date().toISOString().slice(0, 10);
   formModal("Set a baseline", [
     { id: "name", label: "Name of the meeting or review",
-      value: "Meeting " + today,
+      value: baselineNameSuggestion(),
       required: "Give the baseline a name, such as the meeting." },
   ], async values => {
     const data = await postOverview({ op: "baseline", name: values.name });
@@ -9483,8 +9507,25 @@ document.getElementById("qaActorBtn").addEventListener("click", askActorLink);
 // Spec 0081: the review form of the expert review. The questions come
 // from the server (review.py, the thesis's Appendix B). The answers stay
 // in this browser until the reviewer sends them from their e-mail program.
-const REVIEW_DRAFT_KEY = "sx-review-draft";
+// Spec 0125: one draft per project, and per person when the project
+// records people, so one project's answers do not open in another.
+const REVIEW_DRAFT_PREFIX = "sx-review-draft:";
+const REASON_MIN_PX = 96;
+const REASON_MAX_PX = 280;
 let reviewConfig = null;
+
+function reviewDraftKey() {
+  const id = (typeof currentProjectId !== "undefined" && currentProjectId)
+    ? String(currentProjectId) : "model";
+  const hasPeople = typeof currentProject !== "undefined" && currentProject
+    && Array.isArray(currentProject.people);
+  let person = "";
+  if (hasPeople && typeof storedPersonName === "function") {
+    person = String(storedPersonName() || "").replace(/\s+/g, " ").trim().toLowerCase();
+  }
+  if (!person) return REVIEW_DRAFT_PREFIX + id;
+  return REVIEW_DRAFT_PREFIX + id + ":" + encodeURIComponent(person.slice(0, 80));
+}
 
 async function loadReviewConfig() {
   try {
@@ -9499,14 +9540,14 @@ async function loadReviewConfig() {
 
 function reviewDraft() {
   try {
-    const draft = JSON.parse(localStorage.getItem(REVIEW_DRAFT_KEY) || "null");
+    const draft = JSON.parse(localStorage.getItem(reviewDraftKey()) || "null");
     return draft && typeof draft === "object" ? draft : {};
   } catch (err) { return {}; }
 }
 
 function saveReviewDraft(answers) {
   try {
-    localStorage.setItem(REVIEW_DRAFT_KEY, JSON.stringify(answers));
+    localStorage.setItem(reviewDraftKey(), JSON.stringify(answers));
     return true;
   } catch (err) { return false; /* the form still works without a draft */ }
 }
@@ -9586,7 +9627,7 @@ function openReviewForm() {
       + `<p class="rv-text">${i + 1}. ${escapeHtml(q.text)}</p>`
       + reviewRadios("rv-" + q.id, reviewConfig.answers, given.answer,
                      "Answer to question " + (i + 1))
-      + `<textarea id="rv-${q.id}-reason" rows="2" maxlength="2000"`
+      + `<textarea id="rv-${q.id}-reason" class="rv-reason" rows="4" maxlength="2000"`
       + ` placeholder="The reason, in one or two sentences"`
       + ` aria-label="Reason for question ${i + 1}">${escapeHtml(given.reason || "")}</textarea>`
       + `</div>`;
@@ -9618,23 +9659,75 @@ function openReviewForm() {
     + `<p id="rvSaved" class="rv-saved" role="status" aria-live="polite"></p>`;
   modalBody.innerHTML = html;
   modalFoot.innerHTML =
-    `<button type="button" id="reviewClose">Close</button>`
+    `<div id="reviewStatus" role="status" aria-live="polite"></div>`
+    + `<div class="rv-actions">`
+    + `<button type="button" id="reviewClose">Close</button>`
     + `<button type="button" id="reviewSave">Save progress</button>`
     + `<button type="button" id="reviewCopy">Copy answers</button>`
-    + `<button type="button" id="reviewSend">Send by e-mail</button>`;
-  modalBody.oninput = saveReviewProgress;
-  modalBody.onchange = saveReviewProgress;
+    + `<button type="button" id="reviewSend">Send by e-mail</button>`
+    + `</div>`;
+  modalBody.oninput = onReviewEdit;
+  modalBody.onchange = onReviewEdit;
+  modalBody.querySelectorAll("textarea.rv-reason").forEach(fitReviewReason);
   showReviewSaved(readReviewForm(), false);
   document.getElementById("reviewClose").onclick = closeModal;
   document.getElementById("reviewSave").onclick = () => {
     const saved = saveReviewProgress();
-    closeModal();
-    flash(saved ? "Progress saved. Open Review to go on."
-      : "This browser does not keep the answers. Copy them before you close the page.");
+    reviewNotice(saved
+      ? "Progress saved. The answers stay in this browser."
+      : "This browser does not keep the answers. Copy them before you close the page.",
+      !saved);
   };
   document.getElementById("reviewCopy").onclick = copyReview;
   document.getElementById("reviewSend").onclick = sendReview;
   modalOverlay.classList.remove("hidden");
+}
+
+// Spec 0125: four lines at least, then the text, and a scroll past the limit.
+function fitReviewReason(el) {
+  if (!el) return;
+  el.style.overflowY = "auto";
+  el.style.height = "auto";
+  let border = 0;
+  let min = REASON_MIN_PX;
+  let max = REASON_MAX_PX;
+  try {
+    const style = window.getComputedStyle(el);
+    border = (parseFloat(style.borderTopWidth) || 0)
+      + (parseFloat(style.borderBottomWidth) || 0);
+    const cssMin = parseFloat(style.minHeight);
+    const cssMax = parseFloat(style.maxHeight);
+    if (cssMin) min = cssMin;
+    if (cssMax && isFinite(cssMax)) max = cssMax;
+  } catch (err) { /* the constants stand */ }
+  const needed = el.scrollHeight + border;
+  el.style.height = Math.min(Math.max(needed, min), Math.max(max, min)) + "px";
+}
+
+// Spec 0125: the line sits in the dialog footer. The page toast is under
+// the overlay while the form is open, so it is not used here.
+function reviewNotice(message, warn) {
+  const el = document.getElementById("reviewStatus");
+  if (!el) return;
+  el.classList.toggle("note", !!message && !warn);
+  el.classList.toggle("warn", !!message && !!warn);
+  el.setAttribute("role", message && warn ? "alert" : "status");
+  el.textContent = message || "";
+}
+
+function reviewNeedsAnAnswer(action) {
+  if (reviewAnswered(readReviewForm()) > 0) return false;
+  reviewNotice("Answer at least one question before you " + action
+    + ". Save progress still keeps what you have typed.", true);
+  return true;
+}
+
+function onReviewEdit(evt) {
+  const target = evt && evt.target;
+  if (target && target.classList && target.classList.contains("rv-reason"))
+    fitReviewReason(target);
+  reviewNotice("");
+  saveReviewProgress();
 }
 
 async function composeReview() {
@@ -9676,27 +9769,40 @@ async function copyText(text) {
   return copied;
 }
 
-async function copyReview() {
-  const mail = await composeReview();
-  if (!mail) { flash("The answers could not be prepared. Try again."); return; }
-  const text = "To: " + mail.to + "\nSubject: " + mail.subject + "\n\n" + mail.body;
-  flash(await copyText(text)
-    ? "Answers copied. Paste them into an e-mail to " + mail.to + "."
-      + reviewKeptNote(mail)
-    : "The answers could not be copied.");
-}
-
-async function sendReview() {
-  const mail = await composeReview();
-  if (!mail) { flash("The answers could not be prepared. Try again."); return; }
+function openReviewMail(href) {
   const link = document.createElement("a");
-  link.href = mail.mailto;
+  link.href = href;
   link.rel = "noopener";
   document.body.appendChild(link);
   link.click();
   link.remove();
-  flash("Your e-mail program opens with the answers. Check them, then send."
-    + reviewKeptNote(mail));
+}
+
+async function copyReview() {
+  if (reviewNeedsAnAnswer("copy the answers")) return;
+  const mail = await composeReview();
+  if (!mail) {
+    reviewNotice("The answers could not be prepared. Try again.", true);
+    return;
+  }
+  const text = "To: " + mail.to + "\nSubject: " + mail.subject + "\n\n" + mail.body;
+  const copied = await copyText(text);
+  reviewNotice(copied
+    ? "Answers copied. Paste them into an e-mail to " + mail.to + "."
+      + reviewKeptNote(mail)
+    : "The answers could not be copied.", !copied);
+}
+
+async function sendReview() {
+  if (reviewNeedsAnAnswer("send the e-mail")) return;
+  const mail = await composeReview();
+  if (!mail) {
+    reviewNotice("The answers could not be prepared. Try again.", true);
+    return;
+  }
+  openReviewMail(mail.mailto);
+  reviewNotice("Your e-mail program opens with the answers. Check them, then send."
+    + reviewKeptNote(mail), false);
 }
 
 // A progress e-mail (spec 0084) leaves the answers in the form for later.
