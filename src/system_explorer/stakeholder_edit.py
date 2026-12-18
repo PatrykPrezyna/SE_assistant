@@ -92,13 +92,7 @@ def options(folder):
 
 def apply_edit(folder, body):
     """Run one edit. Returns {ok, message, changed, files, addedIds, showIds}."""
-    folder = Path(folder)
-    if not isinstance(body, dict):
-        return _err("Request body must be a JSON object.")
-    try:
-        return _apply(folder, body)
-    except af.ActivityFileError as exc:
-        return _err(str(exc))
+    return af.apply_edit(folder, body, _apply, _err)
 
 
 def _apply(folder, body):
@@ -143,13 +137,13 @@ def _add_stakeholder(tool, people, body):
     if _need_named(people, name):
         raise StakeholderEditError(f"{name} is already the name of a need.")
     person = {"name": name}
-    category = _text(body.get("category"))
+    category = af.clipped_text(body.get("category"))
     if category:
         person["category"] = category
-    relation = _text(body.get("relation"))
+    relation = af.clipped_text(body.get("relation"))
     if relation:
         person["relation"] = relation
-    description = _text(body.get("description"))
+    description = af.clipped_text(body.get("description"))
     if description:
         person["description"] = description
     person["needs"] = []
@@ -162,7 +156,7 @@ def _add_need(tool, people, body):
     owner = _find(people, _ident(body.get("stakeholder")))
     if owner is None:
         raise StakeholderEditError("Pick the stakeholder who states the need.")
-    text = _text(body.get("text"))
+    text = af.clipped_text(body.get("text"))
     if not text:
         raise StakeholderEditError("Write the need in a sentence.")
     name = _ident(body.get("name")) or _name_from_text(text)
@@ -170,7 +164,7 @@ def _add_need(tool, people, body):
         raise StakeholderEditError("Give the need a short name, like Stable temperature.")
     if _need_named(people, name) or _find(people, name):
         raise StakeholderEditError(f"{name} is already used. Pick another short name.")
-    need_id = _text(body.get("id")) or _next_need_id(people)
+    need_id = af.clipped_text(body.get("id")) or _next_need_id(people)
     if any(n.get("id") == need_id for p in people for n in p["needs"]):
         raise StakeholderEditError(f"{need_id} is already used.")
     owner["needs"].append({"id": need_id, "name": name, "text": text})
@@ -226,37 +220,20 @@ def _disconnect(people, body):
 # ---------------------------------------------------------------- writing
 
 def _write(folder, register, touches_needs, message, added, show):
-    from .model_edit import _ids_for, _warnings, new_warnings
-    before = af.Snapshot(folder)
-    before_warnings = _warnings(folder)
     # The needs activity keeps its own state. Bring it up to date when the
     # team has started it, or when this edit is about needs.
     wanted = [IDENTIFY]
     if touches_needs or (folder / NEEDS_STATE).is_file():
         wanted.append(NEEDS)
-    try:
-        for activity in af.activities():
-            if activity.id in wanted:
-                af.run(folder, activity, register)
-        extra = new_warnings(folder, before_warnings)
-        if extra:
-            raise StakeholderEditError(extra[0])
-    except Exception:
-        before.restore()
-        raise
-    # The open view is left out: the viewer owns it and saves it after the edit.
-    files = [row for row in before.changed() if not row["name"].startswith("views/")]
-    if not files:
-        return _err("No change.")
-    added_ids = _ids_for(folder, added)
-    return {
-        "ok": True,
-        "message": message,
-        "changed": [f["name"] for f in files],
-        "files": files,
-        "addedIds": added_ids,
-        "showIds": _ids_for(folder, show) or added_ids,
-    }
+
+    def ids_of(where):
+        from .model_edit import _ids_for
+        added_ids = _ids_for(where, added)
+        return added_ids, _ids_for(where, show) or added_ids
+
+    return af.commit_edit(
+        folder, register, activity_ids=wanted, error=StakeholderEditError,
+        message=message, ids_of=ids_of, refuse=_err)
 
 
 # ---------------------------------------------------------------- helpers
@@ -267,12 +244,10 @@ def _load(folder):
     Refused for a stakeholders.sysml in another form. An edit would add a
     second list next to the one that is there.
     """
-    register = af.load(SCRIPT, folder)
-    if register is None and (folder / PEOPLE_FILE).is_file():
-        raise StakeholderEditError(
-            f"{PEOPLE_FILE} has no package Stakeholders, so this view cannot "
-            "edit it. Edit the SysML text instead.")
-    return register
+    return af.load_for_edit(
+        SCRIPT, folder, PEOPLE_FILE, StakeholderEditError,
+        f"{PEOPLE_FILE} has no package Stakeholders, so this view cannot "
+        "edit it. Edit the SysML text instead.")
 
 
 def _people(register):
@@ -310,12 +285,6 @@ def _next_need_id(people):
         for m in [_NEED_ID.match(n["id"])] if m
     ]
     return f"NEED-{max(numbers, default=0) + 1}"
-
-
-def _text(value):
-    if not isinstance(value, str):
-        return ""
-    return " ".join(value.split())[:500]
 
 
 def _ident(raw):

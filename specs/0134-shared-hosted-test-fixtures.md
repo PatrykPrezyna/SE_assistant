@@ -1,9 +1,9 @@
-# Spec 0133: Shared hosted test fixtures
+# Spec 0134: Shared hosted test fixtures
 
 **Status:** Implemented
 **Date:** 2026-12-18
 
-Requirements: REQ-CLI-009.
+Requirements: REQ-CLI-010.
 
 Simplification review item T2-5. No new behavior.
 
@@ -88,6 +88,6 @@ These are not the same scaffolding:
 ## Tests
 
 No new test. The existing suite is the check that a hosted request
-still gets the same status, body, and commit record. REQ-CLI-009 names
+still gets the same status, body, and commit record. REQ-CLI-010 names
 the tests that cover each recording mode and each hosted server the
 fixture now starts, and the flush test that stays on its own stub.

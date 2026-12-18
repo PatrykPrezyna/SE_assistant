@@ -23541,6 +23541,304 @@ class SharedEditHelperTests(unittest.TestCase):
         self.assertIsNot(first, second)
 
 
+class SharedViewEditTests(unittest.TestCase):
+    """One skeleton for the stakeholder and context edits (spec 0133)."""
+
+    def _bytes(self, folder):
+        return {p.relative_to(folder).as_posix(): p.read_bytes()
+                for p in folder.rglob("*") if p.is_file()}
+
+    def _folder(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        (folder / "a.sysml").write_text("old\n", encoding="utf-8")
+        (folder / "views").mkdir()
+        (folder / "views" / "open.json").write_text("{}\n", encoding="utf-8")
+        return folder
+
+    def test_a_body_that_is_not_an_object_is_refused_before_the_edit(self):
+        from system_explorer import activity_files as af
+        from system_explorer.context_edit import apply_edit as context
+        from system_explorer.stakeholder_edit import apply_edit as stakeholders
+        expected = {"ok": False, "error": "Request body must be a JSON object."}
+        for body in (None, [], "add", 1):
+            def edit(folder, got, body=body):
+                raise AssertionError(body)
+            self.assertEqual(af.apply_edit(".", body, edit, af_err), expected)
+            self.assertEqual(stakeholders(".", body), expected)
+            self.assertEqual(context(".", body), expected)
+
+    def test_an_activity_error_is_refused_and_any_other_error_propagates(self):
+        from system_explorer import activity_files as af
+
+        def refuse(message):
+            return {"ok": False, "error": message}
+
+        def broken(folder, body):
+            self.assertEqual(folder, Path("/tmp/model"))
+            raise af.ActivityFileError("Unknown edit.")
+
+        self.assertEqual(
+            af.apply_edit("/tmp/model", {"action": "nope"}, broken, refuse),
+            {"ok": False, "error": "Unknown edit."})
+        sent = {"ok": True, "message": "Add", "changed": [], "files": [],
+                "addedIds": [], "showIds": []}
+        self.assertIs(af.apply_edit(".", {"a": 1}, lambda folder, body: sent, refuse), sent)
+
+        def explode(folder, body):
+            raise RuntimeError("boom")
+
+        with self.assertRaises(RuntimeError):
+            af.apply_edit(".", {}, explode, refuse)
+
+    def test_a_short_field_is_one_clipped_line(self):
+        from system_explorer import activity_files as af
+        self.assertEqual(af.clipped_text(None), "")
+        self.assertEqual(af.clipped_text(3), "")
+        self.assertEqual(af.clipped_text("  a \n  b\tc  "), "a b c")
+        self.assertEqual(af.clipped_text(""), "")
+        self.assertEqual(af.clipped_text("x" * 600), "x" * 500)
+
+    def test_a_foreign_file_is_refused_and_a_missing_list_is_none(self):
+        from unittest.mock import patch
+        from system_explorer import activity_files as af
+
+        class Boom(af.ActivityFileError):
+            pass
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            message = "context.sysml has no SystemContext"
+            with patch.object(af, "load", return_value=None) as load:
+                self.assertIsNone(af.load_for_edit(
+                    "context_diagram.py", folder, "context.sysml", Boom, message))
+                load.assert_called_once_with("context_diagram.py", folder)
+                (folder / "context.sysml").write_text(
+                    "package Other {}\n", encoding="utf-8")
+                with self.assertRaises(Boom) as ctx:
+                    af.load_for_edit(
+                        "context_diagram.py", folder, "context.sysml", Boom, message)
+                self.assertEqual(str(ctx.exception), message)
+            with patch.object(af, "load", return_value={"system": "Pump"}):
+                self.assertEqual(af.load_for_edit(
+                    "context_diagram.py", folder, "context.sysml", Boom, message),
+                    {"system": "Pump"})
+
+    def test_named_activities_run_in_handbook_order_and_views_stay_out(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from system_explorer import activity_files as af
+        folder = self._folder()
+        register = {"entities": ["Nurse"]}
+        order = []
+        pair = ["Context::Nurse"]
+
+        def run(where, activity, got=None):
+            order.append(activity.id)
+            self.assertIs(got, register)
+            (where / "a.sysml").write_text("new\n", encoding="utf-8")
+            (where / "extra.sysml").write_text("made\n", encoding="utf-8")
+            (where / "views" / "open.json").write_text(
+                '{"moved": true}\n', encoding="utf-8")
+
+        def ids_of(where):
+            self.assertEqual((where / "a.sysml").read_text(encoding="utf-8"), "new\n")
+            return pair, pair
+
+        def warnings(where):
+            order.append("warnings")
+            return ["already"]
+
+        def new_warnings(where, prior):
+            order.append(("new", prior))
+            return []
+
+        acts = [SimpleNamespace(id="second"), SimpleNamespace(id="first"),
+                SimpleNamespace(id="other")]
+        with patch.object(af, "activities", return_value=acts), \
+             patch.object(af, "run", side_effect=run), \
+             patch("system_explorer.model_edit._warnings", side_effect=warnings), \
+             patch("system_explorer.model_edit.new_warnings", side_effect=new_warnings):
+            result = af.commit_edit(
+                folder, register, activity_ids=["first", "second"],
+                error=af.ActivityFileError, message="Add external entity Nurse",
+                ids_of=ids_of, refuse=af_err)
+        self.assertEqual(order, ["warnings", "second", "first", ("new", ["already"])])
+        self.assertEqual(result, {
+            "ok": True,
+            "message": "Add external entity Nurse",
+            "changed": ["a.sysml", "extra.sysml"],
+            "files": [
+                {"name": "a.sysml", "before": "old\n", "after": "new\n"},
+                {"name": "extra.sysml", "before": "", "after": "made\n"},
+            ],
+            "addedIds": pair,
+            "showIds": pair,
+        })
+        self.assertEqual(
+            list(result),
+            ["ok", "message", "changed", "files", "addedIds", "showIds"])
+        self.assertIs(result["addedIds"], pair)
+        self.assertIs(result["showIds"], pair)
+        self.assertEqual(
+            (folder / "views" / "open.json").read_text(encoding="utf-8"),
+            '{"moved": true}\n')
+
+    def test_a_new_warning_puts_every_file_back(self):
+        from system_explorer import activity_files as af
+        folder = self._folder()
+        before = self._bytes(folder)
+
+        class Warn(af.ActivityFileError):
+            pass
+
+        def run(where, activity, register=None):
+            (where / "a.sysml").write_text("new\n", encoding="utf-8")
+            (where / "extra.sysml").write_text("made\n", encoding="utf-8")
+            (where / "views" / "open.json").write_text(
+                '{"moved": true}\n', encoding="utf-8")
+
+        def ids_of(where):
+            raise AssertionError("ids are not read after a warning")
+
+        with self._patched(run, warnings_after=["line 3: new warning"]):
+            with self.assertRaises(Warn) as ctx:
+                af.commit_edit(
+                    folder, {}, activity_ids=["only"], error=Warn,
+                    message="Add", ids_of=ids_of, refuse=af_err)
+        self.assertEqual(str(ctx.exception), "line 3: new warning")
+        self.assertIs(type(ctx.exception), Warn)
+        self.assertEqual(self._bytes(folder), before)
+        self.assertFalse((folder / "extra.sysml").exists())
+
+    def test_a_failed_run_puts_every_file_back(self):
+        from system_explorer import activity_files as af
+        folder = self._folder()
+        before = self._bytes(folder)
+
+        class Refused(af.ActivityFileError):
+            pass
+
+        def run(where, activity, register=None):
+            (where / "a.sysml").write_text("new\n", encoding="utf-8")
+            (where / "extra.sysml").write_text("made\n", encoding="utf-8")
+            raise Refused("The activity refused the change.")
+
+        def ids_of(where):
+            raise AssertionError("ids are not read after a failure")
+
+        with self._patched(run):
+            with self.assertRaises(Refused) as ctx:
+                af.commit_edit(
+                    folder, {}, activity_ids=["only"], error=af.ActivityFileError,
+                    message="Add", ids_of=ids_of, refuse=af_err)
+        self.assertEqual(str(ctx.exception), "The activity refused the change.")
+        self.assertEqual(self._bytes(folder), before)
+
+    def test_only_a_view_change_answers_no_change(self):
+        from system_explorer.model_edit import _err
+        from system_explorer import activity_files as af
+        folder = self._folder()
+
+        def run(where, activity, register=None):
+            (where / "views" / "open.json").write_text(
+                '{"moved": true}\n', encoding="utf-8")
+
+        def ids_of(where):
+            raise AssertionError("ids are not read when nothing outside views changed")
+
+        with self._patched(run):
+            result = af.commit_edit(
+                folder, {}, activity_ids=["only"], error=af.ActivityFileError,
+                message="Add", ids_of=ids_of, refuse=_err)
+        self.assertEqual(result, {"ok": False, "error": "No change."})
+        self.assertEqual(list(result), ["ok", "error"])
+        self.assertEqual(
+            (folder / "views" / "open.json").read_text(encoding="utf-8"),
+            '{"moved": true}\n')
+        self.assertEqual((folder / "a.sysml").read_text(encoding="utf-8"), "old\n")
+
+    def _patched(self, run, warnings_after=None):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from system_explorer import activity_files as af
+        stack = contextlib.ExitStack()
+        stack.enter_context(patch.object(
+            af, "activities", return_value=[SimpleNamespace(id="only")]))
+        stack.enter_context(patch.object(af, "run", side_effect=run))
+        stack.enter_context(patch(
+            "system_explorer.model_edit._warnings", return_value=["already"]))
+        stack.enter_context(patch(
+            "system_explorer.model_edit.new_warnings",
+            return_value=list(warnings_after or [])))
+        return stack
+
+    def test_both_views_call_the_shared_skeleton(self):
+        import inspect
+        from system_explorer import context_edit, stakeholder_edit
+        for module in (stakeholder_edit, context_edit):
+            source = inspect.getsource(module)
+            self.assertIn("af.apply_edit(", source)
+            self.assertIn("af.clipped_text(", source)
+            self.assertIn("af.load_for_edit(", source)
+            self.assertIn("af.commit_edit(", source)
+            self.assertNotIn("\ndef _text(", "\n" + source)
+            self.assertNotIn("af.Snapshot(", source)
+
+    def test_a_spaced_stakeholder_field_is_clipped_before_it_is_written(self):
+        from system_explorer.stakeholder_edit import apply_edit
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = _stakeholder_project(tmp)
+            added = apply_edit(folder, {
+                "action": "add_stakeholder", "name": "ward clerk",
+                "description": "  moves   the pump.  ",
+                "category": "  customer  ", "relation": "  affected  ",
+            })
+            self.assertTrue(added["ok"], added)
+            self.assertEqual(added["message"], "Add stakeholder WardClerk")
+            self.assertEqual(added["addedIds"], ["Stakeholders::WardClerk"])
+            self.assertEqual(added["showIds"], ["Stakeholders::WardClerk"])
+            self.assertEqual(
+                list(added),
+                ["ok", "message", "changed", "files", "addedIds", "showIds"])
+            self.assertFalse(any(name.startswith("views/") for name in added["changed"]))
+            text = (folder / "stakeholders.sysml").read_text(encoding="utf-8")
+            self.assertIn("part def WardClerk :> Customer", text)
+            self.assertIn("doc /* moves the pump. */", text)
+            self.assertNotIn("moves   the pump", text)
+
+    def test_a_reused_part_def_is_looked_up_by_name(self):
+        from system_explorer.context_edit import apply_edit
+        from system_explorer.model_edit import _ids_for
+        example = Path(__file__).resolve().parents[1] / "methodology" / "example"
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "model"
+            shutil.copytree(example, folder)
+            fresh = apply_edit(folder, {
+                "action": "add_entity", "name": "Grid", "kind": "  System  ",
+                "direction": "  IN ", "interaction": "supplies power",
+            })
+            self.assertTrue(fresh["ok"], fresh)
+            self.assertEqual(fresh["addedIds"], ["Context::Grid"])
+            self.assertIs(fresh["showIds"], fresh["addedIds"])
+            self.assertFalse(any(name.startswith("views/") for name in fresh["changed"]))
+            self.assertIn(
+                "part def Grid :> ExternalSystem",
+                (folder / "context.sysml").read_text(encoding="utf-8"))
+            reused = apply_edit(folder, {
+                "action": "add_entity", "name": "SystemsEngineer", "kind": "person",
+            })
+            self.assertTrue(reused["ok"], reused)
+            looked = _ids_for(folder, ["Context::SystemsEngineer"])
+            self.assertEqual(reused["addedIds"], looked)
+            self.assertNotEqual(looked, ["Context::SystemsEngineer"])
+            self.assertIs(reused["showIds"], reused["addedIds"])
+
+
+def af_err(message):
+    return {"ok": False, "error": message}
+
+
 class SingleSourceTests(unittest.TestCase):
     """The gate of spec 0113, on the worked example with its old registers."""
 
