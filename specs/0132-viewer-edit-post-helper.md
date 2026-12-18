@@ -1,4 +1,4 @@
-# Spec 0131: One post for a viewer edit
+# Spec 0132: One post for a viewer edit
 
 **Status:** Implemented
 **Date:** 2026-12-18

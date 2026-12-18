@@ -7,7 +7,7 @@ number can contain a breaking change; those are marked **Breaking**. Since
 adds its section here; see
 [docs/development.md](docs/development.md), *Versions*.
 
-## [0.3.5] - 2026-12-18
+## [0.3.6] - 2026-12-18
 
 ### Changed
 
@@ -16,7 +16,17 @@ adds its section here; see
   good answer still notes the new revision, and a refusal still uses the
   same sentence. A refused stakeholder or context edit is now reported
   before a project switch, as a refused model edit already was. Saving
-  the diagram still adds the revision inside `save()` (spec 0131).
+  the diagram still adds the revision inside `save()` (spec 0132).
+
+## [0.3.5] - 2026-12-18
+
+### Changed
+
+- A refused edit from the model, the stakeholders, an element, or the
+  context uses one error helper. A requirement's text in a snapshot is
+  cut with the same rule as other shown text, at 300 characters. The
+  tests load the stakeholder script through the shared methodology
+  loader. What a person sees is unchanged (spec 0131).
 
 ## [0.3.4] - 2026-12-18
 

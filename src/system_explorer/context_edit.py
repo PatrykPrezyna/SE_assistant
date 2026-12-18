@@ -22,6 +22,7 @@ can put every written file back.
 from pathlib import Path
 
 from . import activity_files as af
+from .model_edit import _err
 
 SCRIPT = "context_diagram.py"
 ACTIVITY = "define-system-context"
@@ -208,7 +209,3 @@ def _ident(raw):
     if not isinstance(raw, str):
         return None
     return upper_camel(raw)
-
-
-def _err(message):
-    return {"ok": False, "error": message}

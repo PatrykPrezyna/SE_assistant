@@ -18,6 +18,7 @@ from pathlib import Path
 
 from . import activity_files as af
 from . import system_element as se
+from .model_edit import _err
 
 NAME_MAX = 80
 DOC_MAX = 2000
@@ -357,7 +358,3 @@ def _remap_views(folder, ids):
         if changed != data:
             with path.open("w", encoding="utf-8", newline="\n") as handle:
                 handle.write(json.dumps(changed, indent=2) + "\n")
-
-
-def _err(message):
-    return {"ok": False, "error": message}
