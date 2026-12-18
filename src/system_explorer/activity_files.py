@@ -9,6 +9,9 @@ A project from before spec 0113 can still have a list in a register
 (``process/*.yaml``). ``convert`` moves it into the model first. When the
 register and the model disagree the edit is refused: the team says which
 one is right, in the chat.
+
+The Stakeholders view and the Context view share ``apply_edit``,
+``clipped_text``, ``load_for_edit``, and ``commit_edit`` (spec 0133).
 """
 
 import os
@@ -220,3 +223,79 @@ def follow(folder, files):
     for activity in activities():
         if activity.id in names and _was_run(folder, activity):
             run(folder, activity)
+
+
+# ------------------------------------------------------------ view edits
+
+def clipped_text(value):
+    """One line of at most 500 characters. Anything but a string is empty."""
+    if not isinstance(value, str):
+        return ""
+    return " ".join(value.split())[:500]
+
+
+def apply_edit(folder, body, edit, refuse):
+    """Run ``edit`` on one JSON object. A bad body or an activity error is refused."""
+    folder = Path(folder)
+    if not isinstance(body, dict):
+        return refuse("Request body must be a JSON object.")
+    try:
+        return edit(folder, body)
+    except ActivityFileError as exc:
+        return refuse(str(exc))
+
+
+def load_for_edit(script, folder, marker, error, message):
+    """The list the model has, or None before there is one.
+
+    When ``marker`` is already a file and the tool reads no list, raise
+    ``error(message)``. An edit would add a second list next to the one
+    that is there.
+    """
+    folder = Path(folder)
+    register = load(script, folder)
+    if register is None and (folder / marker).is_file():
+        raise error(message)
+    return register
+
+
+def commit_edit(folder, register, *, activity_ids, error, message, ids_of, refuse):
+    """Snapshot, run the named activities, and collect what they wrote.
+
+    Activities run in the handbook's order, and only when their id is in
+    ``activity_ids``. Any error puts the folder back and is raised again.
+    A new parser warning is that kind of error: ``error`` is raised with
+    the warning text.
+
+    ``ids_of(folder)`` runs only after a change outside ``views/``. It
+    returns ``(addedIds, showIds)``. The open view is left out of the
+    result: the viewer owns it and saves it after the edit. When nothing
+    outside ``views/`` changed, the result is ``refuse("No change.")``.
+    """
+    from .model_edit import _warnings, new_warnings
+    folder = Path(folder)
+    before = Snapshot(folder)
+    before_warnings = _warnings(folder)
+    try:
+        for activity in activities():
+            if activity.id in activity_ids:
+                run(folder, activity, register)
+        extra = new_warnings(folder, before_warnings)
+        if extra:
+            raise error(extra[0])
+    except Exception:
+        before.restore()
+        raise
+    # The open view is left out: the viewer owns it and saves it after the edit.
+    files = [row for row in before.changed() if not row["name"].startswith("views/")]
+    if not files:
+        return refuse("No change.")
+    added_ids, show_ids = ids_of(folder)
+    return {
+        "ok": True,
+        "message": message,
+        "changed": [f["name"] for f in files],
+        "files": files,
+        "addedIds": added_ids,
+        "showIds": show_ids,
+    }
