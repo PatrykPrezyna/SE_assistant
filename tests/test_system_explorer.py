@@ -2604,6 +2604,68 @@ class ServerFixture:
         self.dir.cleanup()
 
 
+class HostedServerFixture:
+    """Serves one already-built handler on 127.0.0.1 and an ephemeral port.
+
+    Hosted tests build the handler themselves (cloud context, library,
+    assistant settings). This only binds, serves on a daemon thread, and
+    stops: shutdown, then server_close. A `with` block stops the server
+    when the block ends, including when the test fails. Each fixture
+    listens on its own port.
+    """
+
+    def __init__(self, handler):
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self.port = self.server.server_address[1]
+        self.url = f"http://127.0.0.1:{self.port}"
+        self.thread = threading.Thread(
+            target=self.server.serve_forever, daemon=True)
+        try:
+            self.thread.start()
+        except BaseException:
+            # serve_forever never ran, so shutdown() would wait forever.
+            self.server.server_close()
+            raise
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        self.close()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class SyncStub:
+    """Git sync stand-in for a hosted test.
+
+    pull() returns None. commit_and_push() returns None. `commits`, when
+    given a list, gains one `(paths, message, user)` per call. `copy_paths`
+    stores `list(paths)` so a later edit of the list the server passed does
+    not change the recorded paths. `committed`, when given a dict, receives
+    the file names and the message of the latest call.
+    """
+
+    def __init__(self, commits=None, committed=None, copy_paths=False):
+        self._commits = commits
+        self._committed = committed
+        self._copy_paths = copy_paths
+
+    def pull(self):
+        return None
+
+    def commit_and_push(self, paths, message, user=None):
+        if self._commits is not None:
+            recorded = list(paths) if self._copy_paths else paths
+            self._commits.append((recorded, message, user))
+        if self._committed is not None:
+            self._committed["paths"] = [Path(path).name for path in paths]
+            self._committed["message"] = message
+        return None
+
+
 class ServerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -8118,11 +8180,10 @@ class CloudFixture:
         self.folder = self.work / "model"
         self.auth = _stub_auth() if auth == "stub" else auth
         ctx = cloud_mod.CloudContext(self.sync, self.auth, self.work)
-        self.server = ThreadingHTTPServer(
-            ("127.0.0.1", 0),
+        self.hosted = HostedServerFixture(
             make_handler(self.folder, self.folder / "layout.json", ctx))
-        self.port = self.server.server_address[1]
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server = self.hosted.server
+        self.port = self.hosted.port
 
     def session(self, login="alice"):
         cookie = self.auth.make_session({"login": login, "name": "Alice",
@@ -8155,8 +8216,7 @@ class CloudFixture:
         return _git(self.bare, "log", "--format=%an <%ae>|%s", "main")
 
     def close(self):
-        self.server.shutdown()
-        self.server.server_close()
+        self.hosted.close()
         try:
             self.dir.cleanup()
         except OSError:
@@ -13553,21 +13613,11 @@ class EmbeddedAssistantTests(unittest.TestCase):
                 "team/model", allowed_users=["ada"],
             )
 
-            class Sync:
-                def pull(self):
-                    return None
-
-                def commit_and_push(self, paths, message, user=None):
-                    return None
-
-            cloud = CloudContext(Sync(), auth, folder)
+            cloud = CloudContext(SyncStub(), auth, folder)
             handler = make_handler(
                 folder, folder / "layout.json", cloud, assistant_settings=settings)
-            server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            try:
-                base = f"http://127.0.0.1:{server.server_address[1]}"
+            with HostedServerFixture(handler) as hosted:
+                base = hosted.url
                 cookie = SESSION_COOKIE + "=" + auth.make_session(
                     {"login": "ada", "name": "Ada", "id": 7})
                 request = urllib.request.Request(
@@ -13577,9 +13627,6 @@ class EmbeddedAssistantTests(unittest.TestCase):
                 body = json.dumps(session)
                 self.assertNotIn(secret, body)
                 self.assertNotIn("api_key", body)
-            finally:
-                server.shutdown()
-                server.server_close()
 
     def test_local_explorer_reads_assistant_settings_from_env_file(self):
         """REQ-ASSIST-020: .env values enable the chat; the environment wins."""
@@ -13903,26 +13950,16 @@ class EmbeddedAssistantTests(unittest.TestCase):
                 },
             )
 
-            class Sync:
-                def pull(self):
-                    return None
-
-                def commit_and_push(self, paths, message, user=None):
-                    return None
-
             auth = GitHubAuth(
                 "cid", "csec", "session-secret", "https://explorer.example",
                 "PatrykPrezyna/spine-cooling-model", allowed_users=["ada"],
             )
-            cloud = CloudContext(Sync(), auth, folder)
+            cloud = CloudContext(SyncStub(), auth, folder)
             handler = make_handler(
                 folder, folder / "layout.json", cloud, assistant_settings=settings
             )
-            server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            try:
-                port = server.server_address[1]
+            with HostedServerFixture(handler) as hosted:
+                port = hosted.port
                 base = f"http://127.0.0.1:{port}"
                 try:
                     urllib.request.urlopen(base + "/api/session", timeout=10)
@@ -13951,9 +13988,6 @@ class EmbeddedAssistantTests(unittest.TestCase):
                 with patch("assistant.provider.complete", fake):
                     payload = json.load(urllib.request.urlopen(request, timeout=10))
                 self.assertEqual(payload["messages"][-1]["content"], "What does the nurse do?")
-            finally:
-                server.shutdown()
-                server.server_close()
 
     def test_hosted_anonymous_access_can_call_chat(self):
         """ALLOW_ANONYMOUS lets the page through, so the assistant must too."""
@@ -13972,22 +14006,12 @@ class EmbeddedAssistantTests(unittest.TestCase):
                 },
             )
 
-            class Sync:
-                def pull(self):
-                    return None
-
-                def commit_and_push(self, paths, message, user=None):
-                    return None
-
-            cloud = CloudContext(Sync(), None, folder)
+            cloud = CloudContext(SyncStub(), None, folder)
             handler = make_handler(
                 folder, folder / "layout.json", cloud, assistant_settings=settings
             )
-            server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            try:
-                port = server.server_address[1]
+            with HostedServerFixture(handler) as hosted:
+                port = hosted.port
 
                 def fake(messages, bound, tools=None, timeout=90, urlopen=None):
                     return {"content": "pong", "tool_calls": []}
@@ -14003,9 +14027,6 @@ class EmbeddedAssistantTests(unittest.TestCase):
                 with patch("assistant.provider.complete", fake):
                     payload = json.load(urllib.request.urlopen(request, timeout=10))
                 self.assertEqual(payload["messages"][-1]["content"], "pong")
-            finally:
-                server.shutdown()
-                server.server_close()
 
     def test_hosted_chat_commits_the_requirements_register_and_view(self):
         """A chat that writes the model also commits the register and the table view."""
@@ -14034,23 +14055,12 @@ class EmbeddedAssistantTests(unittest.TestCase):
             )
             committed = {}
 
-            class Sync:
-                def pull(self):
-                    return None
-
-                def commit_and_push(self, paths, message, user=None):
-                    committed["paths"] = [Path(path).name for path in paths]
-                    committed["message"] = message
-
-            cloud = CloudContext(Sync(), None, folder)
+            cloud = CloudContext(SyncStub(committed=committed), None, folder)
             handler = make_handler(
                 folder, folder / "layout.json", cloud, assistant_settings=settings
             )
-            server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            try:
-                port = server.server_address[1]
+            with HostedServerFixture(handler) as hosted:
+                port = hosted.port
 
                 def fake(body, bound, complete):
                     return {
@@ -14078,9 +14088,6 @@ class EmbeddedAssistantTests(unittest.TestCase):
                 self.assertIn("context.json", committed["paths"])
                 self.assertIn("stakeholders.json", committed["paths"])
                 self.assertNotIn("other.json", committed["paths"])
-            finally:
-                server.shutdown()
-                server.server_close()
 
     def test_panel_assets_are_in_the_wheel(self):
         """pip install (the Docker image) must ship the chat panel files."""
@@ -14343,24 +14350,15 @@ class ModelEditTests(unittest.TestCase):
             )
             commits = []
 
-            class Sync:
-                def pull(self):
-                    return None
-
-                def commit_and_push(self, paths, message, user=None):
-                    commits.append((paths, message, user))
-
             class Auth:
                 def session_user(self, cookie):
                     return {"login": "ada", "name": "Ada", "id": 7}
 
-            cloud = SimpleNamespace(sync=Sync(), auth=Auth(), repo_root=folder)
+            cloud = SimpleNamespace(
+                sync=SyncStub(commits=commits), auth=Auth(), repo_root=folder)
             handler = make_handler(folder, folder / "layout.json", cloud)
-            server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            try:
-                port = server.server_address[1]
+            with HostedServerFixture(handler) as hosted:
+                port = hosted.port
                 body = json.dumps({
                     "action": "add_stakeholder",
                     "name": "Surgeon",
@@ -14377,9 +14375,6 @@ class ModelEditTests(unittest.TestCase):
                 self.assertEqual(commits[0][2]["login"], "ada")
                 text = (folder / "SystemContext.sysml").read_text(encoding="utf-8")
                 self.assertIn("part def Surgeon", text)
-            finally:
-                server.shutdown()
-                server.server_close()
 
 
 class EditRouteSharedAnswerTests(unittest.TestCase):
@@ -14400,11 +14395,8 @@ class EditRouteSharedAnswerTests(unittest.TestCase):
     )
 
     def _serve(self, folder, cloud=None):
-        handler = make_handler(folder, folder / "layout.json", cloud)
-        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        return server
+        return HostedServerFixture(
+            make_handler(folder, folder / "layout.json", cloud))
 
     def test_a_raised_edit_is_500_with_the_fixed_sentence(self):
         from unittest.mock import patch
@@ -14415,7 +14407,7 @@ class EditRouteSharedAnswerTests(unittest.TestCase):
             before = sorted(p.relative_to(folder).as_posix()
                             for p in folder.rglob("*") if p.is_file())
             server = self._serve(folder)
-            port = server.server_address[1]
+            port = server.port
             try:
                 for path, target, sentence, _default, log_prefix in self.ROUTES:
                     with patch(target, side_effect=RuntimeError("boom")), \
@@ -14433,8 +14425,7 @@ class EditRouteSharedAnswerTests(unittest.TestCase):
                                for p in folder.rglob("*") if p.is_file())
                 self.assertEqual(after, before)
             finally:
-                server.shutdown()
-                server.server_close()
+                server.close()
 
     def test_a_change_without_a_message_uses_the_default(self):
         from types import SimpleNamespace
@@ -14445,20 +14436,15 @@ class EditRouteSharedAnswerTests(unittest.TestCase):
                 "package M { part def A; }\n", encoding="utf-8")
             commits = []
 
-            class Sync:
-                def pull(self):
-                    return None
-
-                def commit_and_push(self, paths, message, user=None):
-                    commits.append((list(paths), message, user))
-
             class Auth:
                 def session_user(self, cookie):
                     return {"login": "ada", "name": "Ada", "id": 7}
 
-            cloud = SimpleNamespace(sync=Sync(), auth=Auth(), repo_root=folder)
+            cloud = SimpleNamespace(
+                sync=SyncStub(commits=commits, copy_paths=True),
+                auth=Auth(), repo_root=folder)
             server = self._serve(folder, cloud)
-            port = server.server_address[1]
+            port = server.port
             changed = ["a.sysml", "process/state.yaml"]
             expected = [folder / name for name in changed]
             try:
@@ -14501,8 +14487,7 @@ class EditRouteSharedAnswerTests(unittest.TestCase):
                     self.assertEqual(status, 200, body)
                     self.assertEqual(commits, [], path)
             finally:
-                server.shutdown()
-                server.server_close()
+                server.close()
 
     def test_a_refused_edit_is_400_and_a_bad_body_stays_400(self):
         from unittest.mock import patch
@@ -14511,7 +14496,7 @@ class EditRouteSharedAnswerTests(unittest.TestCase):
             (folder / "m.sysml").write_text(
                 "package M { part def A; }\n", encoding="utf-8")
             server = self._serve(folder)
-            port = server.server_address[1]
+            port = server.port
             try:
                 for path, target, _sentence, _default, _log in self.ROUTES:
                     with patch(target, return_value={
@@ -14532,8 +14517,7 @@ class EditRouteSharedAnswerTests(unittest.TestCase):
                         '{"ok": false, "error": "Request body must be JSON."}',
                         path)
             finally:
-                server.shutdown()
-                server.server_close()
+                server.close()
 
 
 class ViewerEditPostHelperTests(unittest.TestCase):
@@ -17070,16 +17054,13 @@ class ProjectCloudTests(unittest.TestCase):
         self.auth = _stub_auth()
 
         ctx = cloud_mod.CloudContext(self.sync, self.auth, self.work)
-        self.server = ThreadingHTTPServer(
-            ("127.0.0.1", 0),
-            make_handler(self.work, self.work / "layout.json", ctx, library=self.library),
-        )
-        self.port = self.server.server_address[1]
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.hosted = HostedServerFixture(make_handler(
+            self.work, self.work / "layout.json", ctx, library=self.library))
+        self.server = self.hosted.server
+        self.port = self.hosted.port
 
     def tearDown(self):
-        self.server.shutdown()
-        self.server.server_close()
+        self.hosted.close()
         self.tmp.cleanup()
 
     def request(self, method, path, body=None, cookie=None):
@@ -17518,38 +17499,31 @@ class ProjectCloudTests(unittest.TestCase):
         self.sync.commit_and_push(info["files"], "Create project 'Fixture'")
         env = "PROJECT_PASSWORD_" + info["id"].upper().replace("-", "_")
         os.environ[env] = "dummy-secret"
-        server = None
         try:
             cookie = f"{projects_mod.PROJECT_COOKIE}={info['id']}"
             ctx = cloud_mod.CloudContext(self.sync, None, self.work)
-            server = ThreadingHTTPServer(
-                ("127.0.0.1", 0),
-                make_handler(
-                    self.work, self.work / "layout.json", ctx, library=self.library),
-            )
-            port = server.server_address[1]
-            threading.Thread(target=server.serve_forever, daemon=True).start()
-            status, headers, body = _http(
-                port, "POST", "/api/projects/open", {"id": info["id"]}, cookie)
-            self.assertEqual(status, 200, body)
-            self.assertTrue(json.loads(body)["locked"])
-            pinned = _cookie_pair([
-                c for c in headers.get_all("Set-Cookie")
-                if c.startswith(projects_mod.PROJECT_COOKIE + "=")
-            ][0])
-            status, _, body = _http(port, "GET", "/api/model", cookie=pinned)
-            self.assertEqual(status, 403)
-            self.assertNotIn('"nodes"', body)
-            status, _, body = _http(
-                port, "POST", "/api/projects/unlock",
-                {"password": "dummy-secret"}, cookie=pinned)
-            self.assertEqual(status, 401)
-            self.assertNotIn("dummy-secret", body)
-            self.assertEqual(self.sentinel.read_bytes(), self.before)
+            with HostedServerFixture(make_handler(
+                    self.work, self.work / "layout.json", ctx,
+                    library=self.library)) as hosted:
+                port = hosted.port
+                status, headers, body = _http(
+                    port, "POST", "/api/projects/open", {"id": info["id"]}, cookie)
+                self.assertEqual(status, 200, body)
+                self.assertTrue(json.loads(body)["locked"])
+                pinned = _cookie_pair([
+                    c for c in headers.get_all("Set-Cookie")
+                    if c.startswith(projects_mod.PROJECT_COOKIE + "=")
+                ][0])
+                status, _, body = _http(port, "GET", "/api/model", cookie=pinned)
+                self.assertEqual(status, 403)
+                self.assertNotIn('"nodes"', body)
+                status, _, body = _http(
+                    port, "POST", "/api/projects/unlock",
+                    {"password": "dummy-secret"}, cookie=pinned)
+                self.assertEqual(status, 401)
+                self.assertNotIn("dummy-secret", body)
+                self.assertEqual(self.sentinel.read_bytes(), self.before)
         finally:
-            if server is not None:
-                server.shutdown()
-                server.server_close()
             os.environ.pop(env, None)
 
     def test_a_locked_project_is_not_readable_from_another_project(self):
@@ -18229,8 +18203,7 @@ class ProjectRepoTests(unittest.TestCase):
 
     def tearDown(self):
         if self.server is not None:
-            self.server.shutdown()
-            self.server.server_close()
+            self.hosted.close()
         store = getattr(self, "store", None)
         if store is not None:
             for sync in list(store._syncs.values()):
@@ -18252,13 +18225,10 @@ class ProjectRepoTests(unittest.TestCase):
     def _serve(self, store):
         auth = _stub_auth()
         ctx = cloud_mod.CloudContext(self.sync, auth, self.work, store)
-        self.server = ThreadingHTTPServer(
-            ("127.0.0.1", 0),
-            make_handler(self.work, self.work / "layout.json", ctx,
-                         library=self.library),
-        )
-        self.port = self.server.server_address[1]
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.hosted = HostedServerFixture(make_handler(
+            self.work, self.work / "layout.json", ctx, library=self.library))
+        self.server = self.hosted.server
+        self.port = self.hosted.port
         self.session = f"{cloud_mod.SESSION_COOKIE}=" + auth.make_session(
             {"login": "alice", "name": "Alice", "id": 42})
 
@@ -22766,12 +22736,10 @@ class EditLeaseTests(unittest.TestCase):
         self.library = projects_mod.ProjectLibrary(self.work)
         self.auth = _stub_auth()
         ctx = cloud_mod.CloudContext(self.sync, self.auth, self.work)
-        self.server = ThreadingHTTPServer(
-            ("127.0.0.1", 0),
-            make_handler(self.work, self.work / "layout.json", ctx, library=self.library),
-        )
-        self.port = self.server.server_address[1]
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.hosted = HostedServerFixture(make_handler(
+            self.work, self.work / "layout.json", ctx, library=self.library))
+        self.server = self.hosted.server
+        self.port = self.hosted.port
 
     def tearDown(self):
         app_mod.edit_leases.now = time.monotonic
@@ -22781,8 +22749,7 @@ class EditLeaseTests(unittest.TestCase):
                 os.environ.pop(name, None)
             else:
                 os.environ[name] = value
-        self.server.shutdown()
-        self.server.server_close()
+        self.hosted.close()
         self.tmp.cleanup()
 
     def request(self, method, path, body=None, cookie=None):
