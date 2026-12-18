@@ -26,6 +26,7 @@ import re
 from pathlib import Path
 
 from . import activity_files as af
+from .model_edit import _err
 
 SCRIPT = "stakeholder_analysis.py"
 PEOPLE_FILE = "stakeholders.sysml"
@@ -337,7 +338,3 @@ def _name_from_text(text):
         picked.pop()
     from .model_edit import upper_camel
     return upper_camel(" ".join(picked)) if picked else None
-
-
-def _err(message):
-    return {"ok": False, "error": message}

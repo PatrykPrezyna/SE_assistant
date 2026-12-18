@@ -521,13 +521,6 @@ def _facts(model):
             for nid, items in found.items()}
 
 
-def _cap_doc(text):
-    text = " ".join(str(text).split())
-    if len(text) <= DOC_CAP:
-        return text
-    return text[:DOC_CAP - 1] + "…"
-
-
 def _unquote_attr(value):
     value = value.strip()
     if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
@@ -555,7 +548,7 @@ def _attr_values(node):
 def _fields_of(node):
     doc = node.get("doc") if isinstance(node.get("doc"), str) else ""
     qualified = node.get("id") if isinstance(node.get("id"), str) else ""
-    return {"doc": _cap_doc(doc), "attrs": _attr_values(node),
+    return {"doc": _show(doc, DOC_CAP), "attrs": _attr_values(node),
             "qualified": qualified}
 
 
