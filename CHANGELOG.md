@@ -2,13 +2,16 @@
 
 What each version of System Explorer changed, newest first. The numbers
 follow [semantic versioning](https://semver.org/). Before 1.0.0 a new minor
-number can contain a breaking change; those are marked **Breaking**. How to
-release is in [docs/development.md](docs/development.md), *Versions*.
+number can contain a breaking change; those are marked **Breaking**. Since
+0.3.0 every commit raises the third number (a major feature the second) and
+adds its section here; see
+[docs/development.md](docs/development.md), *Versions*.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-17
 
 ### Added
 
+- **Help** shows the version of System Explorer at the bottom left.
 - A **Use cases** view, written by Define operational scenarios: every use
   case and who takes part in it, with the stakeholders who are in none yet.
 - Notes on a stakeholder who is connected to a use case and does nothing in

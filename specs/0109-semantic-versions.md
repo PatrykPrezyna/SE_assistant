@@ -25,10 +25,16 @@ model repository could not say which version it needs.
 - `system-explorer --version` prints the number.
 - A release is tagged `vX.Y.Z`.
 
+**Changed 2026-12-17:** every commit now raises the patch number, a major
+feature raises the minor number, and the major number is raised only when
+the owner decides to release. Each commit adds its own section to the
+changelog; there is no **Unreleased** section. 0.3.0 is the first version
+under this rule.
+
 ## Not in scope
 
 - Showing the version in the page. The header carries no version label, as
-  before.
+  before. (Spec 0126 later put it in the Help popup.)
 - The `version` field of `layout.json`, the views and `overview.json`. It is
   a file-format number.
 - Publishing to PyPI, and raising the number automatically.

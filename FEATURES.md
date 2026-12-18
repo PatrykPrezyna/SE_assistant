@@ -487,7 +487,8 @@ after a check.
   gestures. The numbered picture of the page is at the top
   (`/user-interface.png`, the one the README shows), and each row carries
   its number. **Save version** and **Review** are listed where their button
-  is shown.
+  is shown. The bottom left of the popup reads **System Explorer X.Y.Z**,
+  the version the server runs (`#helpVersion`, spec 0126).
 - **Undo** and **Redo** sit on the toolbar as the icon buttons ↶ and ↷,
   named Undo and Redo for screen readers (also Ctrl+Z and Ctrl+Shift+Z,
   or Command on a Mac). One step is one edit: a move, a membership change,
@@ -1295,9 +1296,12 @@ chat or in the SysML text.
 
 The package version lives only in `src/system_explorer/version.py`
 (`__version__`); `pyproject.toml` reads it from there
-(`dynamic = ["version"]`), so there is no second copy to keep in sync. It is
-not shown in the viewer UI; `system-explorer --version` prints it and
-`GET /api/model` reports it as `explorerVersion`.
+(`dynamic = ["version"]`), so there is no second copy to keep in sync.
+`system-explorer --version` prints it, `GET /api/model` reports it as
+`explorerVersion`, and the page's **Help** popup shows it at the bottom
+left, locally and on the hosted site. The server writes it into the
+`<meta name="explorer-version">` tag of the page when it serves `/`
+(spec 0126), so it is there before any project is open.
 
 It follows [semantic versioning](https://semver.org/) (spec 0109,
 REQ-CLI-005). [CHANGELOG.md](CHANGELOG.md) says what each version changed;

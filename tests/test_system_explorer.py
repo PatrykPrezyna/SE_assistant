@@ -2692,6 +2692,15 @@ class ServerTests(unittest.TestCase):
         model = json.loads(self.srv.get("/api/model"))
         self.assertEqual(model["explorerVersion"], __version__)
 
+    def test_page_carries_the_version_for_help(self):
+        # spec 0126: the served page names the version; the file does not
+        page = self.srv.get("/")
+        self.assertIn(
+            f'<meta name="explorer-version" content="{__version__}">', page)
+        self.assertEqual(page.count('<meta name="explorer-version"'), 1)
+        source = VIEWER_HTML.read_text(encoding="utf-8")
+        self.assertIn('<meta name="explorer-version" content="">', source)
+
     def test_root_serves_click_to_highlight_feature(self):
         # click-to-highlight can't be exercised via a real mouse event in
         # these tests (see ViewerRenderingTests docstring for why), so check
@@ -19033,10 +19042,15 @@ class SaveWarningAndHelpTests(unittest.TestCase):
             "const modalBody = document.getElementById('modalBody');",
             "const modalFoot = document.getElementById('modalFoot');",
             "function closeModal() {}",
+            "document.head.insertAdjacentHTML('beforeend',"
+            " '<meta name=\"explorer-version\" content=\"9.8.7\">');",
+            viewer_js("function escapeHtml(s)", "\n}\n") + "\n}",
             viewer_js("const SHORTCUT_ROWS", "// Cloud drives a documentation link"),
             "showHelp();",
         ])
         got = run_js(setup, "({ head: modalHead.textContent,"
+                            " version: (document.getElementById('helpVersion')"
+                            " || {}).textContent,"
                             " open: !modalOverlay.classList.contains('hidden'),"
                             " names: [...modalBody.querySelectorAll('td:first-child')]"
                             ".map(td => td.lastChild.textContent),"
@@ -19045,6 +19059,7 @@ class SaveWarningAndHelpTests(unittest.TestCase):
                             " picture: modalBody.querySelector('img').getAttribute('src'),"
                             " text: modalBody.textContent })")
         self.assertEqual(got["head"], "Help")
+        self.assertEqual(got["version"], "System Explorer 9.8.7")
         self.assertTrue(got["open"])
         for name in ("Overview", "Views", "Projects", "Share a view", "Chat",
                      "Guided activities", "Saving", "Expert", "Review"):

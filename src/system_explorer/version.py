@@ -3,4 +3,4 @@
 Semantic versioning; when to raise which number is in docs/development.md.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

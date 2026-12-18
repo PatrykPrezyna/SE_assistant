@@ -1750,6 +1750,16 @@ def parse_sysml(text):
 # ----------------------------------------------------------------------
 
 VIEWER = Path(__file__).with_name("viewer.html")
+VERSION_META = '<meta name="explorer-version" content="">'
+
+
+def viewer_page() -> str:
+    """viewer.html with the package version in its explorer-version meta
+    tag, so Help can show it before any project is open (spec 0126)."""
+    page = VIEWER.read_text(encoding="utf-8")
+    return page.replace(
+        VERSION_META,
+        f'<meta name="explorer-version" content="{__version__}">', 1)
 
 
 def _sysml_files(folder: Path):
@@ -3019,7 +3029,7 @@ def make_handler(folder: Path, layout_path: Path, cloud=None, assistant_settings
                 self._send_locked()
                 return
             if path == "/":
-                self._send(VIEWER.read_text(encoding="utf-8"), "text/html")
+                self._send(viewer_page(), "text/html")
             elif path == "/assistant_panel.css":
                 css_path = Path(__file__).parent / "assistant_panel.css"
                 if css_path.is_file():

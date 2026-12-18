@@ -34,9 +34,12 @@ are in `tests/test_system_explorer.py`. Dev install: `pip install -e .`, then
    names the test that verifies it, or `none` when nothing asserts it yet.
 3. Update `FEATURES.md`, `KNOWN_BUGS.md`, and `ROADMAP.md` when the change
    affects behavior, a defect, or the backlog.
-4. Add a line under **Unreleased** in `CHANGELOG.md` when a user would
-   notice the change. The version number is raised only at a release
-   (`docs/development.md`, *Versions*).
+4. Raise the version in **every commit** (`src/system_explorer/version.py`):
+   the third number for any commit (0.3.0 to 0.3.1), the second for a
+   major feature (0.3.4 to 0.4.0), the first only when the owner decides to
+   release. Add a `## [X.Y.Z] - YYYY-MM-DD` section at the top of
+   `CHANGELOG.md` saying what the commit changed (`docs/development.md`,
+   *Versions*).
 
 The feature rule above still applies: a new feature gets a test in the
 same change. The pull-request template under `.github/` repeats this

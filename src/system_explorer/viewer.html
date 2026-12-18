@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="explorer-version" content="">
 <title>System Explorer</title>
 <style>
   /* One look for the controls (spec 0046): the colors, radii and shadows
@@ -532,6 +533,8 @@
     border-color: var(--accent); box-shadow: var(--focus); }
   #modalFoot { padding: 14px 20px 18px;
     display: flex; justify-content: flex-end; gap: 8px; }
+  #helpVersion { margin-right: auto; align-self: center;
+    font-size: 13px; color: var(--muted); }
   #modalFoot button, #modalBody button { font: inherit; font-size: 14px;
     min-height: 36px; padding: 6px 14px; cursor: pointer;
     border-radius: var(--r); border: 1px solid var(--line-strong);
@@ -4661,7 +4664,12 @@ function showHelp() {
     row.length === 1
       ? `<tr class="group"><td colspan="2">${row[0]}</td></tr>`
       : `<tr><td>${mark(row[2])}${row[0]}</td><td>${row[1]}</td></tr>`).join("") + `</table>`;
-  modalFoot.innerHTML = `<button type="button" id="helpClose">Close</button>`;
+  // Spec 0126: the server writes the package version into the meta tag.
+  const versionTag = document.querySelector('meta[name="explorer-version"]');
+  const version = versionTag ? versionTag.getAttribute("content") : "";
+  modalFoot.innerHTML = (version
+      ? `<span id="helpVersion">System Explorer ${escapeHtml(version)}</span>` : "")
+    + `<button type="button" id="helpClose">Close</button>`;
   const close = document.getElementById("helpClose");
   close.onclick = closeModal;
   modalOverlay.classList.remove("hidden");
