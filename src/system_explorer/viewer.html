@@ -988,7 +988,7 @@
   <button id="skippedBtn" type="button" hidden title="Statements of the model that no view shows. Click for the list."></button>
   <button id="officialBtn" type="button" hidden></button>
   <span class="grow"></span>
-  <button id="saveVersionBtn" type="button" hidden title="Commit this project's changes to the repository with a message">Save version</button>
+  <button id="saveVersionBtn" type="button" hidden title="Set a baseline: name this state of the project and commit it to the repository">Save version</button>
   <button id="reviewBtn" type="button" hidden title="Answer the review questions and send them by e-mail">Review</button>
   <button type="button" id="helpBtn" title="What each function does, and the keyboard shortcuts (?)">Help</button>
   <button id="assistantToggle" title="Open the SE Assistant chat">Chat</button>
@@ -4616,8 +4616,8 @@ const HELP_ROWS = [
   ["More"],
   ["Set a baseline", "On the Overview: keep the state of the model now, so "
     + "<b>What changed</b> can compare with it later."],
-  ["Save version", "Commit the project to its repository, with a message.",
-    0, "saveVersionBtn"],
+  ["Save version", "Sets a baseline from any page: it suggests a name and "
+    + "commits the project to its repository.", 0, "saveVersionBtn"],
   ["SysML check", "After a baseline or a saved version, the official SysML v2 "
     + "parser checks the model in the background. Click the result in the header "
     + "to read it.", 0, "officialBtn"],
@@ -8668,9 +8668,11 @@ function setBaseline() {
     const data = await postOverview({ op: "baseline", name: values.name });
     if (!data || !data.changes || !data.changes.since) return;
     overviewSince = data.changes.since.id;
-    renderOverview();
+    // Save version in the header sets a baseline from any page (spec 0127)
+    if (overviewOpen) renderOverview();
     flash(baselineGitNote(data.git));
     loadOfficialCheck();
+    if (typeof loadSaveStatus === "function") loadSaveStatus();
   }, values => (values.name.length > 80
     ? { field: "name", message: "The name is longer than 80 characters." } : null));
 }
@@ -9806,9 +9808,10 @@ function reviewKeptNote(mail) {
 document.getElementById("reviewBtn").addEventListener("click", openReviewForm);
 loadReviewConfig();
 
-// Spec 0082: hosted saves are deferred. They are autosaved every few
-// minutes; a baseline or Save version commits them with a name. After
-// REMIND_MINUTES of changes without a name, the page asks for a message.
+// Spec 0082: hosted saves are deferred. A change that has waited
+// AUTOSAVE_MINUTES is autosaved (spec 0127); a baseline commits the
+// changes with a name. After REMIND_MINUTES of changes without a name,
+// the page asks for a baseline.
 const SAVE_STATUS_POLL_MS = 30000;
 let saveStatus = null;
 let saveReminderSnoozedUntil = 0;
@@ -9820,8 +9823,8 @@ function renderSaveStatus() {
   const unnamed = saveStatus.unnamedSeconds != null;
   btn.textContent = unnamed ? "Save version \u2022" : "Save version";
   btn.title = unnamed
-    ? "Changes not saved with a message yet (they are autosaved). Click to save a version."
-    : "No changes since the last saved version or baseline.";
+    ? "Changes not in a baseline yet (they are only autosaved). Click to set a baseline."
+    : "No changes since the last baseline. Click to set a baseline.";
 }
 
 async function loadSaveStatus() {
@@ -9834,38 +9837,16 @@ async function loadSaveStatus() {
   return saveStatus;
 }
 
+// Spec 0127: Save version sets a baseline. It is the dialog of Set a
+// baseline on the Overview, with the same suggested name.
 function openSaveVersion(reminder) {
-  formModal("Save version", [
-    { id: "message", label: "What did you change?", value: "",
-      required: "Write a short message about the changes." },
-  ], async values => {
-    try {
-      const res = await fetch("/api/save-version", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(typeof withRevision === "function"
-          ? withRevision({ message: values.message })
-          : { message: values.message }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && typeof noteRevision === "function") noteRevision(data);
-      if (!res.ok || !data.ok) {
-        flash((data && data.error) || "The version could not be saved.");
-        return;
-      }
-      saveStatus = data;
-      renderSaveStatus();
-      flash("Version saved to the repository");
-      loadOfficialCheck();
-    } catch (err) { flash("The version could not be saved."); }
-  }, values => (values.message.length > 200
-    ? { field: "message", message: "The message is longer than 200 characters." } : null));
+  setBaseline();
   if (reminder) {
-    const minutes = Math.round((saveStatus.unnamedSeconds || 0) / 60);
+    const minutes = Math.round(((saveStatus && saveStatus.unnamedSeconds) || 0) / 60);
     modalBody.insertAdjacentHTML("afterbegin",
       `<p id="saveReminder" style="margin:0 0 8px">You have changed this project for `
-      + `${minutes} min without saving a version. The changes are only autosaved. `
-      + `Write what you changed to save them permanently.</p>`);
+      + `${minutes} min without a baseline. The changes are only autosaved. `
+      + `Name a baseline to keep this state of the project.</p>`);
   }
 }
 

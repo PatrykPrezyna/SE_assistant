@@ -7,7 +7,7 @@ number can contain a breaking change; those are marked **Breaking**. Since
 adds its section here; see
 [docs/development.md](docs/development.md), *Versions*.
 
-## [0.3.1] - 2026-12-18
+## [0.3.4] - 2026-12-18
 
 ### Removed
 
@@ -15,7 +15,38 @@ adds its section here; see
   viewer, `state_path`, `overview.DECLARED`, `overview.REPORT_NAMES`,
   `traceability.VIEW_ID`, the unused `LINE` color in the progress deck,
   and an unused `os` import in the assistant server. What the page draws
-  and what the server answers are unchanged.
+  and what the server answers are unchanged (spec 0130).
+
+## [0.3.3] - 2026-12-18
+
+### Changed
+
+- The activity scripts share one definition of the helpers that each file
+  had copied: the check result, a path that stays inside the model folder,
+  a doc without a comment delimiter, a saved view position, the top-left of
+  a view box, and the supertypes of a definition. Describe the project's
+  result keeps code, report, and files. A check report is the same text.
+
+## [0.3.2] - 2026-12-18
+
+### Changed
+
+- `POST /api/model/edit`, `POST /api/stakeholders`, and `POST /api/context`
+  share one answer path. Status codes, the fixed error sentences, the
+  default commit messages, and a body that is not JSON are unchanged
+  (spec 0128).
+
+## [0.3.1] - 2026-12-18
+
+### Changed
+
+- **Save version** in the header sets a baseline. It opens the dialog of
+  **Set a baseline**, with the suggested name `Meeting YYYY-MM-DD HH:MM`,
+  and no longer asks for a commit message. The reminder after five
+  minutes of unnamed changes opens the same dialog.
+- On the hosted site a project is autosaved once its changes have been
+  uncommitted for `AUTOSAVE_MINUTES` (5), not on a fixed clock. A change
+  made a moment ago is no longer committed with the next tick.
 
 ## [0.3.0] - 2026-12-17
 

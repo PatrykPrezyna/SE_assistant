@@ -14390,6 +14390,160 @@ class ModelEditTests(unittest.TestCase):
                 server.server_close()
 
 
+class EditRouteSharedAnswerTests(unittest.TestCase):
+    """Spec 0128: the three POST edit routes share one answer path.
+
+    Status codes, the fixed 500 sentence, the default commit message,
+    and a body that is not JSON stay what each route answered on its own.
+    """
+
+    ROUTES = (
+        ("/api/model/edit", "system_explorer.model_edit.apply_edit",
+         "Could not update the model.", "Update model", "model edit failed"),
+        ("/api/stakeholders", "system_explorer.stakeholder_edit.apply_edit",
+         "Could not update the stakeholders.", "Update stakeholders",
+         "stakeholder edit failed"),
+        ("/api/context", "system_explorer.context_edit.apply_edit",
+         "Could not update the context.", "Update context", "context edit failed"),
+    )
+
+    def _serve(self, folder, cloud=None):
+        handler = make_handler(folder, folder / "layout.json", cloud)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        return server
+
+    def test_a_raised_edit_is_500_with_the_fixed_sentence(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "m.sysml").write_text(
+                "package M { part def A; }\n", encoding="utf-8")
+            before = sorted(p.relative_to(folder).as_posix()
+                            for p in folder.rglob("*") if p.is_file())
+            server = self._serve(folder)
+            port = server.server_address[1]
+            try:
+                for path, target, sentence, _default, log_prefix in self.ROUTES:
+                    with patch(target, side_effect=RuntimeError("boom")), \
+                         contextlib.redirect_stderr(io.StringIO()) as err:
+                        status, _headers, body = _http(
+                            port, "POST", path, {"action": "add"})
+                    self.assertEqual(status, 500, (path, body))
+                    self.assertEqual(
+                        body,
+                        '{"ok": false, "error": "%s"}' % sentence,
+                        path)
+                    self.assertNotIn("modelRevision", body, path)
+                    self.assertIn("%s: boom" % log_prefix, err.getvalue(), path)
+                after = sorted(p.relative_to(folder).as_posix()
+                               for p in folder.rglob("*") if p.is_file())
+                self.assertEqual(after, before)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_a_change_without_a_message_uses_the_default(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "m.sysml").write_text(
+                "package M { part def A; }\n", encoding="utf-8")
+            commits = []
+
+            class Sync:
+                def pull(self):
+                    return None
+
+                def commit_and_push(self, paths, message, user=None):
+                    commits.append((list(paths), message, user))
+
+            class Auth:
+                def session_user(self, cookie):
+                    return {"login": "ada", "name": "Ada", "id": 7}
+
+            cloud = SimpleNamespace(sync=Sync(), auth=Auth(), repo_root=folder)
+            server = self._serve(folder, cloud)
+            port = server.server_address[1]
+            changed = ["a.sysml", "process/state.yaml"]
+            expected = [folder / name for name in changed]
+            try:
+                for path, target, _sentence, default, _log in self.ROUTES:
+                    commits.clear()
+                    with patch(target, return_value={
+                        "ok": True, "changed": list(changed),
+                    }):
+                        status, _, body = _http(port, "POST", path, {"action": "add"})
+                    payload = json.loads(body)
+                    self.assertEqual(status, 200, (path, body))
+                    self.assertTrue(payload["ok"], payload)
+                    self.assertIn("modelRevision", payload)
+                    self.assertEqual(len(commits), 1, path)
+                    self.assertEqual(commits[0][0], expected, path)
+                    self.assertEqual(commits[0][1], default, path)
+                    self.assertEqual(commits[0][2]["login"], "ada")
+
+                    commits.clear()
+                    with patch(target, return_value={
+                        "ok": True, "changed": ["named.sysml"],
+                        "message": "Named edit",
+                    }):
+                        status, _, body = _http(port, "POST", path, {"action": "add"})
+                    self.assertEqual(status, 200, body)
+                    self.assertEqual(commits[0][0], [folder / "named.sysml"])
+                    self.assertEqual(commits[0][1], "Named edit")
+
+                    commits.clear()
+                    with patch(target, return_value={
+                        "ok": True, "changed": ["blank.sysml"], "message": "",
+                    }):
+                        status, _, body = _http(port, "POST", path, {"action": "add"})
+                    self.assertEqual(status, 200, body)
+                    self.assertEqual(commits[0][1], default, path)
+
+                    commits.clear()
+                    with patch(target, return_value={"ok": True, "changed": []}):
+                        status, _, body = _http(port, "POST", path, {"action": "add"})
+                    self.assertEqual(status, 200, body)
+                    self.assertEqual(commits, [], path)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_a_refused_edit_is_400_and_a_bad_body_stays_400(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "m.sysml").write_text(
+                "package M { part def A; }\n", encoding="utf-8")
+            server = self._serve(folder)
+            port = server.server_address[1]
+            try:
+                for path, target, _sentence, _default, _log in self.ROUTES:
+                    with patch(target, return_value={
+                        "ok": False, "error": "refused on purpose",
+                    }):
+                        status, _, body = _http(port, "POST", path, {"action": "add"})
+                    payload = json.loads(body)
+                    self.assertEqual(status, 400, (path, body))
+                    self.assertFalse(payload["ok"])
+                    self.assertEqual(payload["error"], "refused on purpose")
+                    self.assertIn("modelRevision", payload)
+                    status, raw = _raw_request(
+                        port, "POST", path, b"{not json",
+                        headers={"Content-Type": "application/json"})
+                    self.assertEqual(status, 400, path)
+                    self.assertEqual(
+                        raw,
+                        '{"ok": false, "error": "Request body must be JSON."}',
+                        path)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
 def _stakeholder_project(folder):
     """A copy of the worked example's stakeholder files: SysML, state, view."""
     example = Path(__file__).resolve().parents[1] / "methodology" / "example"
@@ -15692,6 +15846,82 @@ class BaselineNameTests(unittest.TestCase):
         self.assertIn(got["value"], (got["before"], got["after"]))
         self.assertRegex(got["value"], r"^Meeting \d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
         self.assertNotRegex(got["value"], r"^Meeting \d{4}-\d{2}-\d{2}$")
+
+
+@unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
+class SaveVersionBaselineTests(unittest.TestCase):
+    """Spec 0127: Save version in the header sets a baseline."""
+
+    def test_save_version_sets_a_baseline_with_the_suggested_name(self):
+        setup = "\n".join([
+            "document.body.insertAdjacentHTML('beforeend',"
+            " '<div id=\"modalBody\"></div>"
+            "<button id=\"saveVersionBtn\" hidden></button>');",
+            "const modalBody = document.getElementById('modalBody');",
+            "const opened = [], posted = [], flashed = [];",
+            "let overviewOpen = false, overviewSince = 'visit';",
+            "let rendered = 0, checked = 0, asked = [];",
+            "function formModal(title, fields, onSubmit) {",
+            "  opened.push({ title: title, fields: fields, onSubmit: onSubmit });",
+            "  modalBody.innerHTML = '<input id=\"fld-name\">';",
+            "}",
+            "async function postOverview(op) {",
+            "  posted.push(op);",
+            "  return { ok: true, changes: { since: { id: 'b1' } } };",
+            "}",
+            "function renderOverview() { rendered += 1; }",
+            "function flash(msg) { flashed.push(msg); }",
+            "function loadOfficialCheck() { checked += 1; }",
+            "window.fetch = async (url, init) => {",
+            "  asked.push([url, (init && init.method) || 'GET']);",
+            "  return { ok: true, json: async () => ({ deferred: true,",
+            "    pending: false, unnamedSeconds: null, remindSeconds: 300 }) };",
+            "};",
+            viewer_js("function baselineGitNote", "const OVERVIEW_TOOLS"),
+            viewer_js("const SAVE_STATUS_POLL_MS", "async function pollSaveStatus"),
+        ])
+        got = run_js_async(setup, """(async () => {
+            const btn = document.getElementById('saveVersionBtn');
+            saveStatus = { deferred: true, pending: true, unnamedSeconds: 420,
+                           remindSeconds: 300 };
+            renderSaveStatus();
+            const before = { text: btn.textContent, title: btn.title,
+                             hidden: btn.hidden };
+            openSaveVersion(false);
+            const plain = !!document.getElementById('saveReminder');
+            openSaveVersion(true);
+            const reminder = document.getElementById('saveReminder').textContent;
+            const name = opened[1].fields[0].value;
+            await opened[1].onSubmit({ name: name });
+            await new Promise(done => setTimeout(done, 20));
+            return {
+                before: before, plain: plain, reminder: reminder, name: name,
+                titles: opened.map(o => o.title),
+                labels: opened.map(o => o.fields[0].label),
+                first: opened[0].fields[0].value,
+                posted: posted, flashed: flashed, rendered: rendered,
+                checked: checked, asked: asked, since: overviewSince,
+                after: { text: btn.textContent, title: btn.title },
+            };
+        })()""")
+        self.assertEqual(got["before"]["text"], "Save version •")
+        self.assertFalse(got["before"]["hidden"])
+        self.assertIn("set a baseline", got["before"]["title"])
+        # the dialog of Set a baseline, with its suggested name
+        self.assertEqual(got["titles"], ["Set a baseline", "Set a baseline"])
+        self.assertEqual(got["labels"][0], "Name of the meeting or review")
+        for name in (got["first"], got["name"]):
+            self.assertRegex(name, r"^Meeting \d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
+        self.assertFalse(got["plain"])
+        self.assertIn("7 min without a baseline", got["reminder"])
+        # OK sets the baseline; no commit message is asked for
+        self.assertEqual(got["posted"], [{"op": "baseline", "name": got["name"]}])
+        self.assertEqual(got["asked"], [["/api/save-status", "GET"]])
+        self.assertEqual(got["since"], "b1")
+        self.assertEqual(got["flashed"], ["Baseline set"])
+        self.assertEqual(got["checked"], 1)
+        self.assertEqual(got["rendered"], 0)  # the Overview is not open
+        self.assertEqual(got["after"]["text"], "Save version")
 
 
 @unittest.skipUnless(EDGE, "Microsoft Edge not found; skipping rendering tests")
@@ -17655,6 +17885,66 @@ class DeferredCommitTests(unittest.TestCase):
         self.assertTrue(self.remote_subjects()[0].startswith("Autosave: "))
         shown = _git(self.bare, "show", "--name-only", "--format=", "main")
         self.assertIn("views/context.json", shown)
+
+    def test_autosave_waits_until_the_changes_are_old_enough(self):
+        """Spec 0127: the timer commits a project once its oldest pending
+        save is AUTOSAVE_MINUTES old, and not before."""
+        base = _git(self.bare, "rev-parse", "main")
+        cookie = self.login()
+        self.save_view(cookie)
+        # what the timer runs: nothing has waited five minutes yet
+        self.assertFalse(self.sync.autosave(min_age=300))
+        self.assertEqual(_git(self.bare, "rev-parse", "main"), base)
+        self.assertTrue(self.status(cookie)["pending"])
+        # the timer sleeps until the oldest save is due
+        self.assertLessEqual(self.sync._autosave_delay(), 300)
+        self.assertGreater(self.sync._autosave_delay(), 290)
+        for scope in self.sync._pending_since:
+            self.sync._pending_since[scope] -= 301
+        self.assertEqual(self.sync._autosave_delay(), 1.0)
+        self.assertTrue(self.sync.autosave(min_age=300))
+        self.assertTrue(self.remote_subjects()[0].startswith("Autosave: "))
+        self.assertFalse(self.status(cookie)["pending"])
+        # nothing pending: a whole period again
+        self.assertEqual(self.sync._autosave_delay(), 300)
+
+    def test_autosave_leaves_a_project_with_newer_changes(self):
+        work = self.sync.repo_dir
+        for name in ("old", "new"):
+            (work / f"{name}.txt").write_text(name, encoding="utf-8")
+            self.sync.record([work / f"{name}.txt"], f"Edit {name}", None, name)
+        self.sync._pending_since["old"] -= 301
+        self.assertTrue(self.sync.autosave(min_age=300))
+        log = _git(self.bare, "log", "-1", "--format=%s%n%b", "main")
+        self.assertTrue(log.startswith("Autosave: 1 change(s)"), log)
+        self.assertIn("Edit old", log)
+        self.assertNotIn("Edit new", log)
+        files = _git(self.bare, "show", "--name-only", "--format=", "main")
+        self.assertIn("old.txt", files)
+        self.assertNotIn("new.txt", files)
+        self.assertEqual(self.sync._scope_pending("new"), ["new.txt"])
+        self.assertFalse(self.sync.autosave(min_age=300))
+        # shutdown does not wait
+        self.sync.flush()
+        files = _git(self.bare, "show", "--name-only", "--format=", "main")
+        self.assertIn("new.txt", files)
+
+    def test_the_timer_asks_for_changes_that_have_waited(self):
+        from unittest.mock import patch
+        called = threading.Event()
+        seen = []
+
+        def fake(min_age=0.0):
+            seen.append(min_age)
+            self.sync.autosave_seconds = 0  # the timer does not start again
+            called.set()
+            return False
+
+        self.sync.autosave_seconds = 0.05
+        with patch.object(self.sync, "autosave", side_effect=fake):
+            self.sync.start_autosave()
+            self.assertTrue(called.wait(10))
+        self.assertEqual(seen, [0.05])
 
     def test_immediate_mode_reports_not_deferred(self):
         self.sync.autosave_seconds = 0
@@ -22969,6 +23259,139 @@ class ModelRecordTests(unittest.TestCase):
     def test_the_lists_of_files_agree(self):
         from system_explorer import activity_files
         self.assertEqual(set(self.rec.ACTIVITY_FILES), set(activity_files.FILES))
+
+
+class SharedMethodologyHelperTests(unittest.TestCase):
+    """One definition of the helpers the activity scripts had copied (spec 0129)."""
+
+    SCRIPTS = (
+        "stakeholder_analysis.py",
+        "context_diagram.py",
+        "operational_scenarios.py",
+        "system_requirements.py",
+        "system_architecture.py",
+        "competitive_benchmarking.py",
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rec = _methodology_module("model_record")
+        cls.st = _methodology_module("sysml_text")
+        cls.tools = {name: _load_methodology_tool(name) for name in cls.SCRIPTS}
+        cls.describe = _load_methodology_tool("project_description.py")
+
+    def test_one_result_and_describe_the_project_keeps_its_own(self):
+        for name, tool in self.tools.items():
+            self.assertIs(tool.Result, self.rec.Result, name)
+            self.assertIs(tool.Result, tool.record.Result, name)
+        result = self.rec.Result(2, "open\n", [("views/a.json", "{}\n")])
+        self.assertEqual(
+            (result.code, result.report, result.files, result.removed),
+            (2, "open\n", [("views/a.json", "{}\n")], []),
+        )
+        kept = self.rec.Result(0, "", [], ["process/old.yaml"])
+        self.assertEqual(kept.removed, ["process/old.yaml"])
+        own = self.describe.Result(0, "done\n", [])
+        self.assertEqual((own.code, own.report, own.files), (0, "done\n", []))
+        self.assertFalse(hasattr(own, "removed"))
+        self.assertIsNot(self.describe.Result, self.rec.Result)
+
+    def test_a_path_and_a_doc_raise_the_scripts_own_error(self):
+        error_of = {
+            "stakeholder_analysis.py": lambda tool: tool.MethodologyError,
+            "context_diagram.py": lambda tool: tool._sa().MethodologyError,
+            "operational_scenarios.py": lambda tool: tool._sa().MethodologyError,
+            "system_requirements.py": lambda tool: tool._stakeholder().MethodologyError,
+            "system_architecture.py": lambda tool: tool._sa().MethodologyError,
+            "competitive_benchmarking.py": lambda tool: tool._stakeholder().MethodologyError,
+        }
+        errors = []
+        for name, lookup in error_of.items():
+            tool = self.tools[name]
+            error = lookup(tool)
+            errors.append(error)
+            self.assertEqual(
+                tool._relative_path("process/state.yaml", "outputs.state"),
+                Path("process/state.yaml"),
+                name,
+            )
+            for relative in ("../out", "/tmp/out", ""):
+                with self.subTest(script=name, relative=relative):
+                    with self.assertRaises(error) as caught:
+                        tool._relative_path(relative, "register")
+                    self.assertEqual(
+                        str(caught.exception),
+                        f"register must stay inside the model folder: {relative}",
+                    )
+            if not hasattr(tool, "_reject_doc"):
+                continue
+            tool._reject_doc("plain words", "doc")
+            with self.assertRaises(error) as caught:
+                tool._reject_doc("a /* note", "category 'x' doc")
+            self.assertEqual(
+                str(caught.exception),
+                "category 'x' doc cannot contain a comment delimiter",
+            )
+            with self.assertRaises(error):
+                tool._reject_doc("end */", "analysis")
+        self.assertEqual(len(set(errors)), len(errors))
+
+    def test_a_saved_position_a_box_corner_and_the_supertypes(self):
+        self.assertIsNone(self.rec.point(["x"]))
+        self.assertIsNone(self.rec.point({"x": True, "y": 1}))
+        self.assertIsNone(self.rec.point({"x": 1, "y": "2"}))
+        self.assertEqual(self.rec.point({"x": 1, "y": 2.5, "w": 9}), {"x": 1, "y": 2.5})
+        for name in (
+            "stakeholder_analysis.py", "context_diagram.py",
+            "system_architecture.py", "system_requirements.py",
+        ):
+            self.assertIs(self.tools[name]._point, self.rec.point, name)
+        from system_explorer import traceability
+        self.assertIsNot(traceability._point, self.rec.point)
+        self.assertNotIn(
+            "model_record", Path(traceability.__file__).read_text(encoding="utf-8"))
+        self.assertEqual(self.rec.top_left(640, 420), {"x": 540, "y": 372})
+        self.assertEqual(self.rec.top_left(10.4, 20.6, 200, 96), {"x": -90, "y": -27})
+        for name in ("context_diagram.py", "system_architecture.py"):
+            tool = self.tools[name]
+            self.assertEqual(
+                tool._top_left(640, 420),
+                self.rec.top_left(640, 420, tool.BOX_W, tool.BOX_H),
+                name,
+            )
+        supers = {"A": ("B",), "B": ("C", "A"), "C": ()}
+        self.assertEqual(self.st.ancestors("A", supers), ["B", "C", "A"])
+        self.assertEqual(self.st.ancestors("Missing", supers), [])
+        for name in ("stakeholder_analysis.py", "context_diagram.py"):
+            self.assertIs(self.tools[name]._ancestors, self.st.ancestors, name)
+
+    def test_each_script_keeps_its_own_stakeholder_module(self):
+        loaded = {
+            "context_diagram.py": (
+                "stakeholder_analysis_for_context", lambda tool: tool._sa()),
+            "operational_scenarios.py": (
+                "stakeholder_analysis_for_scenarios", lambda tool: tool._sa()),
+            "system_architecture.py": (
+                "stakeholder_analysis_for_architecture", lambda tool: tool._sa()),
+            "system_requirements.py": (
+                "stakeholder_analysis_for_requirements", lambda tool: tool._stakeholder()),
+            "competitive_benchmarking.py": (
+                "stakeholder_analysis_for_benchmarking", lambda tool: tool._stakeholder()),
+        }
+        seen = []
+        for script, (module_name, load) in loaded.items():
+            module = load(self.tools[script])
+            self.assertEqual(module.__name__, module_name, script)
+            seen.append(module)
+        described = self.describe._sa()
+        self.assertEqual(described.__name__, "stakeholder_analysis_for_description")
+        seen.append(described)
+        self.assertEqual(len({id(module) for module in seen}), len(seen))
+        scenarios = self.tools["operational_scenarios.py"]
+        architecture = self.tools["system_architecture.py"]
+        self.assertEqual(scenarios._context_tool().__name__, "context_for_scenarios")
+        self.assertEqual(architecture._context_tool().__name__, "context_for_architecture")
+        self.assertIsNot(scenarios._context_tool(), architecture._context_tool())
 
 
 class SingleSourceTests(unittest.TestCase):

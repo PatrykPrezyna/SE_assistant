@@ -107,12 +107,7 @@ TOP = 40
 _STAKEHOLDER = None
 
 
-class Result:
-    def __init__(self, code, report, files, removed=None):
-        self.code = code
-        self.report = report
-        self.files = files  # list of (relative Path, text) to write on apply
-        self.removed = removed or []  # relative Paths to delete on apply
+Result = record.Result
 
 
 def _stakeholder():
@@ -142,19 +137,11 @@ def dump_yaml(value):
 
 
 def _relative_path(relative, label):
-    path = Path(relative)
-    if path.is_absolute() or ".." in path.parts or path.parts == ():
-        raise _stakeholder().MethodologyError(
-            f"{label} must stay inside the model folder: {relative}"
-        )
-    return path
+    return record.relative_path(relative, label, _stakeholder().MethodologyError)
 
 
 def _reject_doc(text, where):
-    if "/*" in text or "*/" in text:
-        raise _stakeholder().MethodologyError(
-            f"{where} cannot contain a comment delimiter"
-        )
+    record.reject_doc(text, where, _stakeholder().MethodologyError)
 
 
 def load_methodology(path):
@@ -1386,15 +1373,7 @@ def _merge_view(existing, existed, elements, positions):
     return json.dumps(document, indent=2) + "\n"
 
 
-def _point(value):
-    if not isinstance(value, dict):
-        return None
-    x, y = value.get("x"), value.get("y")
-    if isinstance(x, bool) or isinstance(y, bool):
-        return None
-    if isinstance(x, (int, float)) and isinstance(y, (int, float)):
-        return {"x": x, "y": y}
-    return None
+_point = record.point
 
 
 def _state(methodology_id, activity, status, system, needs, requirements, deferred, rules, hints, wrote_model,

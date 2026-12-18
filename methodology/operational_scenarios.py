@@ -93,12 +93,7 @@ _SA = None
 _CONTEXT = None
 
 
-class Result:
-    def __init__(self, code, report, files, removed=None):
-        self.code = code
-        self.report = report
-        self.files = files  # list of (relative Path, text) to write on apply
-        self.removed = removed or []  # relative Paths to delete on apply
+Result = record.Result
 
 
 def _sa():
@@ -136,12 +131,7 @@ def dump_yaml(value):
 
 
 def _relative_path(relative, label):
-    path = Path(relative)
-    if path.is_absolute() or ".." in path.parts or path.parts == ():
-        raise _sa().MethodologyError(
-            f"{label} must stay inside the model folder: {relative}"
-        )
-    return path
+    return record.relative_path(relative, label, _sa().MethodologyError)
 
 
 def load_methodology(path):

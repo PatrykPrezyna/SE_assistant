@@ -1,9 +1,9 @@
-# Spec 0127: Remove verified dead code
+# Spec 0130: Remove verified dead code
 
 **Status:** Implemented
 **Date:** 2026-12-18
 
-Requirements: REQ-CLI-006.
+Requirements: REQ-CLI-007.
 
 ## Problem
 
@@ -40,5 +40,5 @@ no route, flag, environment variable, or file format, changes.
 ## Tests
 
 No new test. The existing suite is the check that behavior is unchanged.
-REQ-CLI-006 names `none` because nothing asserts the absence of these
+REQ-CLI-007 names `none` because nothing asserts the absence of these
 names.
