@@ -95,12 +95,7 @@ _SA = None
 _CONTEXT = None
 
 
-class Result:
-    def __init__(self, code, report, files, removed=None):
-        self.code = code
-        self.report = report
-        self.files = files  # list of (relative Path, text) to write on apply
-        self.removed = removed or []  # relative Paths to delete on apply
+Result = record.Result
 
 
 def _sa():
@@ -142,19 +137,11 @@ def dump_yaml(value):
 
 
 def _relative_path(relative, label):
-    path = Path(relative)
-    if path.is_absolute() or ".." in path.parts or path.parts == ():
-        raise _sa().MethodologyError(
-            f"{label} must stay inside the model folder: {relative}"
-        )
-    return path
+    return record.relative_path(relative, label, _sa().MethodologyError)
 
 
 def _reject_doc(text, where):
-    if "/*" in text or "*/" in text:
-        raise _sa().MethodologyError(
-            f"{where} cannot contain a comment delimiter"
-        )
+    record.reject_doc(text, where, _sa().MethodologyError)
 
 
 # ---------------------------------------------------------------- methodology
@@ -1385,10 +1372,7 @@ def _architecture_sysml(facts, system, chunks, interfaces, context_none=False,
 
 
 def _top_left(center_x, center_y):
-    return {
-        "x": int(round(center_x - BOX_W / 2)),
-        "y": int(round(center_y - BOX_H / 2)),
-    }
+    return record.top_left(center_x, center_y, BOX_W, BOX_H)
 
 
 def _view_text(path, phase, whole_name, chunks, interfaces=None):
@@ -1495,15 +1479,7 @@ def _merge_view(existing, existed, elements, positions, phase):
     return json.dumps(document, indent=2) + "\n"
 
 
-def _point(value):
-    if not isinstance(value, dict):
-        return None
-    x, y = value.get("x"), value.get("y")
-    if isinstance(x, bool) or isinstance(y, bool):
-        return None
-    if isinstance(x, (int, float)) and isinstance(y, (int, float)):
-        return {"x": x, "y": y}
-    return None
+_point = record.point
 
 
 # ---------------------------------------------------------------- state and report

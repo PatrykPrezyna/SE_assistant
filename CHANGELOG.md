@@ -7,6 +7,16 @@ number can contain a breaking change; those are marked **Breaking**. Since
 adds its section here; see
 [docs/development.md](docs/development.md), *Versions*.
 
+## [0.3.1] - 2026-12-18
+
+### Changed
+
+- The activity scripts share one definition of the helpers that each file
+  had copied: the check result, a path that stays inside the model folder,
+  a doc without a comment delimiter, a saved view position, the top-left of
+  a view box, and the supertypes of a definition. Describe the project's
+  result keeps code, report, and files. A check report is the same text.
+
 ## [0.3.0] - 2026-12-17
 
 ### Added

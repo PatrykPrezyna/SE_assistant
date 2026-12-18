@@ -69,12 +69,7 @@ _STAKEHOLDER = None
 _REQUIREMENTS = None
 
 
-class Result:
-    def __init__(self, code, report, files, removed=None):
-        self.code = code
-        self.report = report
-        self.files = files  # list of (relative Path, text) to write on apply
-        self.removed = removed or []  # relative Paths to delete on apply
+Result = record.Result
 
 
 def _load_sibling(file_name, module_name):
@@ -118,10 +113,7 @@ def _error(message):
 
 
 def _relative_path(relative, label):
-    path = Path(relative)
-    if path.is_absolute() or ".." in path.parts or path.parts == ():
-        raise _error(f"{label} must stay inside the model folder: {relative}")
-    return path
+    return record.relative_path(relative, label, _stakeholder().MethodologyError)
 
 
 def load_methodology(path):

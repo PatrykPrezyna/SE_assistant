@@ -10,6 +10,12 @@ register, what the old tool would have written from it, and what the model
 says. When the last two are equal, nobody edited the SysML by hand, and
 what only the register holds is written to the model. When they differ, the
 differences are listed and the team picks one with ``keep``.
+
+The helpers at the end of this module are the ones every activity script
+had copied (spec 0127): the result of check and apply, a path that stays
+inside the model folder, a doc without a comment delimiter, a saved view
+position, and the top-left of a view box. The supertypes of a definition
+are in ``sysml_text``.
 """
 
 import json
@@ -432,3 +438,59 @@ def write(folder, files, removed=()):
             (folder / relative).unlink()
         except OSError:
             pass
+
+
+# ------------------------------------------------------- shared by the scripts
+
+
+class Result:
+    """What check and apply return."""
+
+    def __init__(self, code, report, files, removed=None):
+        self.code = code
+        self.report = report
+        self.files = files  # list of (relative Path, text) to write on apply
+        self.removed = removed or []  # relative Paths to delete on apply
+
+
+def relative_path(relative, label, error):
+    """A path that stays inside the model folder.
+
+    ``error`` is the methodology error of the script that asked. Each script
+    loads stakeholder analysis under its own module name, so that error is
+    the class from the copy it loaded.
+    """
+    path = Path(relative)
+    if path.is_absolute() or ".." in path.parts or path.parts == ():
+        raise error(f"{label} must stay inside the model folder: {relative}")
+    return path
+
+
+def reject_doc(text, where, error):
+    """Refuse a doc that would break the comment it is written into.
+
+    ``error`` is the methodology error of the script that asked, as for
+    ``relative_path``.
+    """
+    if "/*" in text or "*/" in text:
+        raise error(f"{where} cannot contain a comment delimiter")
+
+
+def point(value):
+    """A saved view position, or None when the value is not a point."""
+    if not isinstance(value, dict):
+        return None
+    x, y = value.get("x"), value.get("y")
+    if isinstance(x, bool) or isinstance(y, bool):
+        return None
+    if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+        return {"x": x, "y": y}
+    return None
+
+
+def top_left(center_x, center_y, box_w=200, box_h=96):
+    """The top-left corner of a box whose centre is the point given."""
+    return {
+        "x": int(round(center_x - box_w / 2)),
+        "y": int(round(center_y - box_h / 2)),
+    }
