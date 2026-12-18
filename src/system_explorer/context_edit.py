@@ -71,13 +71,7 @@ def options(folder):
 
 def apply_edit(folder, body):
     """Run one edit. Returns {ok, message, changed, files, addedIds, showIds}."""
-    folder = Path(folder)
-    if not isinstance(body, dict):
-        return _err("Request body must be a JSON object.")
-    try:
-        return _apply(folder, body)
-    except af.ActivityFileError as exc:
-        return _err(str(exc))
+    return af.apply_edit(folder, body, _apply, _err)
 
 
 def _apply(folder, body):
@@ -116,14 +110,14 @@ def _new_entity(tool, methodology, folder, register, entities, body):
     if name == register.get("system"):
         raise ContextEditError(f"{name} is the system of interest.")
     entity = {"name": name}
-    kind = _text(body.get("kind")).lower()
+    kind = af.clipped_text(body.get("kind")).lower()
     if kind:
         ids = [k["id"] for k in _kinds(tool, methodology, folder)]
         if kind not in ids:
             raise ContextEditError(f"Pick a kind: {', '.join(ids)}.")
         entity["kind"] = kind
-    entity["interaction"] = _text(body.get("interaction"))
-    direction = _text(body.get("direction")).lower()
+    entity["interaction"] = af.clipped_text(body.get("interaction"))
+    direction = af.clipped_text(body.get("direction")).lower()
     if direction:
         if direction not in tool.DIRECTIONS:
             raise ContextEditError("Direction is in, out, or both.")
@@ -134,34 +128,16 @@ def _new_entity(tool, methodology, folder, register, entities, body):
 # ---------------------------------------------------------------- writing
 
 def _write(folder, register, message, name):
-    from .model_edit import _ids_for, _warnings, new_warnings
-    before = af.Snapshot(folder)
-    before_warnings = _warnings(folder)
-    try:
-        for activity in af.activities():
-            if activity.id == ACTIVITY:
-                af.run(folder, activity, register)
-        extra = new_warnings(folder, before_warnings)
-        if extra:
-            raise ContextEditError(extra[0])
-    except Exception:
-        before.restore()
-        raise
-    # The open view is left out: the viewer owns it and saves it after the edit.
-    files = [row for row in before.changed() if not row["name"].startswith("views/")]
-    if not files:
-        return _err("No change.")
-    # The tool reuses a part def another file already has (a stakeholder),
-    # so the id is looked up by name, not assumed to be Context::<name>.
-    added = _ids_for(folder, [f"Context::{name}"])
-    return {
-        "ok": True,
-        "message": message,
-        "changed": [f["name"] for f in files],
-        "files": files,
-        "addedIds": added,
-        "showIds": added,
-    }
+    def ids_of(where):
+        # The tool reuses a part def another file already has (a stakeholder),
+        # so the id is looked up by name, not assumed to be Context::<name>.
+        from .model_edit import _ids_for
+        added = _ids_for(where, [f"Context::{name}"])
+        return added, added
+
+    return af.commit_edit(
+        folder, register, activity_ids=[ACTIVITY], error=ContextEditError,
+        message=message, ids_of=ids_of, refuse=_err)
 
 
 # ---------------------------------------------------------------- helpers
@@ -172,12 +148,10 @@ def _load(folder):
     Refused for a context.sysml in another form. An edit would add a
     second context next to the one that is there.
     """
-    register = af.load(SCRIPT, folder)
-    if register is None and (folder / CONTEXT_FILE).is_file():
-        raise ContextEditError(
-            f"{CONTEXT_FILE} has no SystemContext in a package Context, so this "
-            "view cannot edit it. Edit the SysML text instead.")
-    return register
+    return af.load_for_edit(
+        SCRIPT, folder, CONTEXT_FILE, ContextEditError,
+        f"{CONTEXT_FILE} has no SystemContext in a package Context, so this "
+        "view cannot edit it. Edit the SysML text instead.")
 
 
 def _system(folder):
@@ -196,12 +170,6 @@ def _system(folder):
 def _entities(register):
     raw = (register or {}).get("entities") or []
     return [dict(e) for e in raw if isinstance(e, dict)] if isinstance(raw, list) else []
-
-
-def _text(value):
-    if not isinstance(value, str):
-        return ""
-    return " ".join(value.split())[:500]
 
 
 def _ident(raw):
