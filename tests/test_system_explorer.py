@@ -23261,6 +23261,139 @@ class ModelRecordTests(unittest.TestCase):
         self.assertEqual(set(self.rec.ACTIVITY_FILES), set(activity_files.FILES))
 
 
+class SharedMethodologyHelperTests(unittest.TestCase):
+    """One definition of the helpers the activity scripts had copied (spec 0129)."""
+
+    SCRIPTS = (
+        "stakeholder_analysis.py",
+        "context_diagram.py",
+        "operational_scenarios.py",
+        "system_requirements.py",
+        "system_architecture.py",
+        "competitive_benchmarking.py",
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rec = _methodology_module("model_record")
+        cls.st = _methodology_module("sysml_text")
+        cls.tools = {name: _load_methodology_tool(name) for name in cls.SCRIPTS}
+        cls.describe = _load_methodology_tool("project_description.py")
+
+    def test_one_result_and_describe_the_project_keeps_its_own(self):
+        for name, tool in self.tools.items():
+            self.assertIs(tool.Result, self.rec.Result, name)
+            self.assertIs(tool.Result, tool.record.Result, name)
+        result = self.rec.Result(2, "open\n", [("views/a.json", "{}\n")])
+        self.assertEqual(
+            (result.code, result.report, result.files, result.removed),
+            (2, "open\n", [("views/a.json", "{}\n")], []),
+        )
+        kept = self.rec.Result(0, "", [], ["process/old.yaml"])
+        self.assertEqual(kept.removed, ["process/old.yaml"])
+        own = self.describe.Result(0, "done\n", [])
+        self.assertEqual((own.code, own.report, own.files), (0, "done\n", []))
+        self.assertFalse(hasattr(own, "removed"))
+        self.assertIsNot(self.describe.Result, self.rec.Result)
+
+    def test_a_path_and_a_doc_raise_the_scripts_own_error(self):
+        error_of = {
+            "stakeholder_analysis.py": lambda tool: tool.MethodologyError,
+            "context_diagram.py": lambda tool: tool._sa().MethodologyError,
+            "operational_scenarios.py": lambda tool: tool._sa().MethodologyError,
+            "system_requirements.py": lambda tool: tool._stakeholder().MethodologyError,
+            "system_architecture.py": lambda tool: tool._sa().MethodologyError,
+            "competitive_benchmarking.py": lambda tool: tool._stakeholder().MethodologyError,
+        }
+        errors = []
+        for name, lookup in error_of.items():
+            tool = self.tools[name]
+            error = lookup(tool)
+            errors.append(error)
+            self.assertEqual(
+                tool._relative_path("process/state.yaml", "outputs.state"),
+                Path("process/state.yaml"),
+                name,
+            )
+            for relative in ("../out", "/tmp/out", ""):
+                with self.subTest(script=name, relative=relative):
+                    with self.assertRaises(error) as caught:
+                        tool._relative_path(relative, "register")
+                    self.assertEqual(
+                        str(caught.exception),
+                        f"register must stay inside the model folder: {relative}",
+                    )
+            if not hasattr(tool, "_reject_doc"):
+                continue
+            tool._reject_doc("plain words", "doc")
+            with self.assertRaises(error) as caught:
+                tool._reject_doc("a /* note", "category 'x' doc")
+            self.assertEqual(
+                str(caught.exception),
+                "category 'x' doc cannot contain a comment delimiter",
+            )
+            with self.assertRaises(error):
+                tool._reject_doc("end */", "analysis")
+        self.assertEqual(len(set(errors)), len(errors))
+
+    def test_a_saved_position_a_box_corner_and_the_supertypes(self):
+        self.assertIsNone(self.rec.point(["x"]))
+        self.assertIsNone(self.rec.point({"x": True, "y": 1}))
+        self.assertIsNone(self.rec.point({"x": 1, "y": "2"}))
+        self.assertEqual(self.rec.point({"x": 1, "y": 2.5, "w": 9}), {"x": 1, "y": 2.5})
+        for name in (
+            "stakeholder_analysis.py", "context_diagram.py",
+            "system_architecture.py", "system_requirements.py",
+        ):
+            self.assertIs(self.tools[name]._point, self.rec.point, name)
+        from system_explorer import traceability
+        self.assertIsNot(traceability._point, self.rec.point)
+        self.assertNotIn(
+            "model_record", Path(traceability.__file__).read_text(encoding="utf-8"))
+        self.assertEqual(self.rec.top_left(640, 420), {"x": 540, "y": 372})
+        self.assertEqual(self.rec.top_left(10.4, 20.6, 200, 96), {"x": -90, "y": -27})
+        for name in ("context_diagram.py", "system_architecture.py"):
+            tool = self.tools[name]
+            self.assertEqual(
+                tool._top_left(640, 420),
+                self.rec.top_left(640, 420, tool.BOX_W, tool.BOX_H),
+                name,
+            )
+        supers = {"A": ("B",), "B": ("C", "A"), "C": ()}
+        self.assertEqual(self.st.ancestors("A", supers), ["B", "C", "A"])
+        self.assertEqual(self.st.ancestors("Missing", supers), [])
+        for name in ("stakeholder_analysis.py", "context_diagram.py"):
+            self.assertIs(self.tools[name]._ancestors, self.st.ancestors, name)
+
+    def test_each_script_keeps_its_own_stakeholder_module(self):
+        loaded = {
+            "context_diagram.py": (
+                "stakeholder_analysis_for_context", lambda tool: tool._sa()),
+            "operational_scenarios.py": (
+                "stakeholder_analysis_for_scenarios", lambda tool: tool._sa()),
+            "system_architecture.py": (
+                "stakeholder_analysis_for_architecture", lambda tool: tool._sa()),
+            "system_requirements.py": (
+                "stakeholder_analysis_for_requirements", lambda tool: tool._stakeholder()),
+            "competitive_benchmarking.py": (
+                "stakeholder_analysis_for_benchmarking", lambda tool: tool._stakeholder()),
+        }
+        seen = []
+        for script, (module_name, load) in loaded.items():
+            module = load(self.tools[script])
+            self.assertEqual(module.__name__, module_name, script)
+            seen.append(module)
+        described = self.describe._sa()
+        self.assertEqual(described.__name__, "stakeholder_analysis_for_description")
+        seen.append(described)
+        self.assertEqual(len({id(module) for module in seen}), len(seen))
+        scenarios = self.tools["operational_scenarios.py"]
+        architecture = self.tools["system_architecture.py"]
+        self.assertEqual(scenarios._context_tool().__name__, "context_for_scenarios")
+        self.assertEqual(architecture._context_tool().__name__, "context_for_architecture")
+        self.assertIsNot(scenarios._context_tool(), architecture._context_tool())
+
+
 class SingleSourceTests(unittest.TestCase):
     """The gate of spec 0113, on the worked example with its old registers."""
 

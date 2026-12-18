@@ -14,6 +14,9 @@ stakeholder is. It knows three things:
   that people may have edited. It changes only what differs between the two
   and refuses, naming the line, when it cannot do that safely.
 
+``ancestors`` lists the supertypes of a definition, the nearest first
+(spec 0129).
+
 It uses the standard library only and does not depend on the explorer.
 """
 
@@ -451,6 +454,21 @@ def _paths(tokens, i):
 def last(path):
     """The last name of a path: A::B.c -> c."""
     return re.split(r"::|\.", path)[-1] if path else ""
+
+
+def ancestors(name, supers):
+    """The supertypes of a definition, the nearest first.
+
+    ``supers`` maps a name to the names it specializes. A name already
+    listed is not listed again.
+    """
+    found, queue = [], list(supers.get(name, ()))
+    while queue:
+        parent = queue.pop(0)
+        if parent not in found:
+            found.append(parent)
+            queue.extend(supers.get(parent, ()))
+    return found
 
 
 def comment_text(source):

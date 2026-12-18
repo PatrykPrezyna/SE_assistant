@@ -224,12 +224,7 @@ class MethodologyError(Exception):
     pass
 
 
-class Result:
-    def __init__(self, code, report, files, removed=None):
-        self.code = code
-        self.report = report
-        self.files = files  # list of (relative Path, text) to write on apply
-        self.removed = removed or []  # relative Paths to delete on apply
+Result = record.Result
 
 
 def load_yaml(text):
@@ -936,15 +931,11 @@ def _require_needs(activity, identify, path):
 
 
 def _relative_path(relative, label):
-    path = Path(relative)
-    if path.is_absolute() or ".." in path.parts or path.parts == ():
-        raise MethodologyError(f"{label} must stay inside the model folder: {relative}")
-    return path
+    return record.relative_path(relative, label, MethodologyError)
 
 
 def _reject_doc(text, where):
-    if "/*" in text or "*/" in text:
-        raise MethodologyError(f"{where} cannot contain a comment delimiter")
+    record.reject_doc(text, where, MethodologyError)
 
 
 def validate_register(register, methodology_path=None):
@@ -1214,15 +1205,7 @@ class Places:
         return found + sorted(set(self.elsewhere.values()) - set(found))
 
 
-def _ancestors(name, supers):
-    """The supertypes of a definition, the nearest first."""
-    found, queue = [], list(supers.get(name, ()))
-    while queue:
-        parent = queue.pop(0)
-        if parent not in found:
-            found.append(parent)
-            queue.extend(supers.get(parent, ()))
-    return found
+_ancestors = st.ancestors
 
 
 _CONTEXT_KINDS = {"ExternalEntity", "Person", "ExternalSystem", "Environment"}
@@ -2255,15 +2238,7 @@ def _merge_view(existing, existed, elements, positions):
     return json.dumps(document, indent=2) + "\n"
 
 
-def _point(value):
-    if not isinstance(value, dict):
-        return None
-    x, y = value.get("x"), value.get("y")
-    if isinstance(x, bool) or isinstance(y, bool):
-        return None
-    if isinstance(x, (int, float)) and isinstance(y, (int, float)):
-        return {"x": x, "y": y}
-    return None
+_point = record.point
 
 
 def _state(methodology_id, activity, status, system, people, rules, model_outputs):
