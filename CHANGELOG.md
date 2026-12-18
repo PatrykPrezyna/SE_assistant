@@ -7,6 +7,13 @@ number can contain a breaking change; those are marked **Breaking**. Since
 adds its section here; see
 [docs/development.md](docs/development.md), *Versions*.
 
+## [0.3.7] - 2026-12-18
+
+### Changed
+
+- Hosted tests share one server fixture and one git-sync stub. A hosted
+  request still gets the same status, body, and commit record (spec 0133).
+
 ## [0.3.6] - 2026-12-18
 
 ### Changed
