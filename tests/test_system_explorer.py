@@ -8555,14 +8555,6 @@ class NotationProfileTests(unittest.TestCase):
         self.assertEqual(got, [True] + [False] * 5)
 
 
-def _load_stakeholder_tool():
-    path = Path(__file__).resolve().parents[1] / "methodology" / "stakeholder_analysis.py"
-    spec = importlib.util.spec_from_file_location("stakeholder_analysis", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def _report_section(report, heading):
     lines = report.splitlines()
     start = lines.index(heading)
@@ -8598,7 +8590,7 @@ class StakeholderAnalysisTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tool = _load_stakeholder_tool()
+        cls.tool = _load_methodology_tool("stakeholder_analysis.py")
         cls.root = Path(__file__).resolve().parents[1]
         cls.example = cls.root / "methodology" / "example"
         cls.methodology = cls.root / "methodology" / "product-development.yaml"
@@ -9728,7 +9720,7 @@ class SystemRequirementsTests(unittest.TestCase):
             [pattern["id"] for pattern in activity["method"]["patterns"]],
             ["ubiquitous", "event", "state", "unwanted", "optional"],
         )
-        stakeholder = _load_stakeholder_tool()
+        stakeholder = _load_methodology_tool("stakeholder_analysis.py")
         _, earlier = stakeholder.load_methodology(
             self.methodology, stakeholder.NEEDS_ACTIVITY_ID
         )
@@ -9755,7 +9747,7 @@ class SystemRequirementsTests(unittest.TestCase):
         self.assertEqual({path: path.read_bytes() for path in before}, before)
 
     def test_apply_reproduces_the_example(self):
-        tool = _load_stakeholder_tool()
+        tool = _load_methodology_tool("stakeholder_analysis.py")
         *_before, result = _converts_to_the_example(
             self, ("system_requirements.sysml", "views/system-requirements.json",
                    "process/system_requirements_state.yaml"),
@@ -10303,7 +10295,7 @@ class ContextDiagramTests(unittest.TestCase):
             [rule["id"] for rule in activity["method"]["exit"]],
             ["has-system", "has-entity", "each-has-kind", "each-has-interaction"],
         )
-        stakeholder_tool = _load_stakeholder_tool()
+        stakeholder_tool = _load_methodology_tool("stakeholder_analysis.py")
         _, stakeholder = stakeholder_tool.load_methodology(self.methodology)
         self.assertLess(stakeholder["order"], activity["order"])
         _, needs = stakeholder_tool.load_methodology(
@@ -10334,7 +10326,7 @@ class ContextDiagramTests(unittest.TestCase):
         self.assertEqual({path: path.read_bytes() for path in watched}, before)
 
     def test_apply_reproduces_the_example(self):
-        stakeholder = _load_stakeholder_tool()
+        stakeholder = _load_methodology_tool("stakeholder_analysis.py")
         _listed, result = _converts_to_the_example(
             self, ("context.sysml", "views/context.json", "process/context_state.yaml"),
             lambda folder: stakeholder.execute("apply", folder, self.methodology),
@@ -10575,7 +10567,7 @@ class ContextDiagramTests(unittest.TestCase):
         })
 
     def test_a_person_on_the_context_moves_to_the_stakeholder_list(self):
-        stakeholder = _load_stakeholder_tool()
+        stakeholder = _load_methodology_tool("stakeholder_analysis.py")
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             (folder / "process").mkdir()
@@ -11554,7 +11546,7 @@ class SystemArchitectureTests(unittest.TestCase):
             self.assertIn("is inside itself", refused.report)
 
     def test_apply_reproduces_the_example(self):
-        stakeholder = _load_stakeholder_tool()
+        stakeholder = _load_methodology_tool("stakeholder_analysis.py")
         context = _load_methodology_tool("context_diagram.py")
         requirements = _load_methodology_tool("system_requirements.py")
         *_before, first, second = _converts_to_the_example(
@@ -14564,7 +14556,7 @@ class StakeholderViewEditTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tool = _load_stakeholder_tool()
+        cls.tool = _load_methodology_tool("stakeholder_analysis.py")
 
     def _register(self, folder):
         return self.tool.load(Path(folder))
@@ -20836,7 +20828,7 @@ class ActivityMethodTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tool = _load_stakeholder_tool()
+        cls.tool = _load_methodology_tool("stakeholder_analysis.py")
         cls.root = Path(__file__).resolve().parents[1]
         cls.example = cls.root / "methodology" / "example"
         cls.methodology = cls.root / "methodology" / "product-development.yaml"
@@ -21057,7 +21049,7 @@ class ActivityMethodAssistantTests(unittest.TestCase):
             "ASSISTANT_MODEL": "test-model",
             "MODEL_FOLDER": str(self.folder),
         }, files={})
-        self.sa = _load_stakeholder_tool()
+        self.sa = _load_methodology_tool("stakeholder_analysis.py")
 
     def register(self):
         return self.sa.load(self.folder)
@@ -22382,7 +22374,7 @@ class ElementEditTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tool = _load_stakeholder_tool()
+        cls.tool = _load_methodology_tool("stakeholder_analysis.py")
 
     def _first_need(self, folder):
         register = self.tool.load(Path(folder))
@@ -23392,6 +23384,45 @@ class SharedMethodologyHelperTests(unittest.TestCase):
         self.assertEqual(scenarios._context_tool().__name__, "context_for_scenarios")
         self.assertEqual(architecture._context_tool().__name__, "context_for_architecture")
         self.assertIsNot(scenarios._context_tool(), architecture._context_tool())
+
+
+class SharedEditHelperTests(unittest.TestCase):
+    """One error helper, one text cap, one methodology loader (spec 0131)."""
+
+    def test_the_edit_modules_share_one_error_object(self):
+        from system_explorer import context_edit, element_edit, model_edit, stakeholder_edit
+        self.assertIs(stakeholder_edit._err, model_edit._err)
+        self.assertIs(element_edit._err, model_edit._err)
+        self.assertIs(context_edit._err, model_edit._err)
+        self.assertEqual(
+            model_edit._err("Use a name like Nurse."),
+            {"ok": False, "error": "Use a name like Nurse."})
+
+    def test_a_requirement_doc_is_capped_with_show(self):
+        self.assertFalse(hasattr(overview_mod, "_cap_doc"))
+        self.assertEqual(
+            overview_mod._show("  keep   the flow  ", overview_mod.DOC_CAP),
+            "keep the flow")
+        long = "w" * (overview_mod.DOC_CAP + 20)
+        capped = overview_mod._show(long, overview_mod.DOC_CAP)
+        self.assertEqual(capped, "w" * (overview_mod.DOC_CAP - 1) + "…")
+        self.assertEqual(len(capped), overview_mod.DOC_CAP)
+        fields = overview_mod._fields_of(
+            {"doc": long, "id": "Pkg::Need", "attributes": []})
+        self.assertEqual(fields["doc"], capped)
+
+    def test_the_stakeholder_script_loads_by_file_name_without_a_cache(self):
+        # The old helper was the file_name="stakeholder_analysis.py" case.
+        # The module name stays the stem, and a second load is a new module:
+        # nothing in the suite reads a cached stakeholder_analysis.
+        self.assertFalse(hasattr(sys.modules[__name__], "_load_stakeholder_tool"))
+        first = _load_methodology_tool("stakeholder_analysis.py")
+        first.ACTIVITY_ID = "mutated"
+        second = _load_methodology_tool("stakeholder_analysis.py")
+        self.assertEqual(first.__name__, "stakeholder_analysis")
+        self.assertEqual(second.__name__, "stakeholder_analysis")
+        self.assertEqual(second.ACTIVITY_ID, "identify-stakeholders")
+        self.assertIsNot(first, second)
 
 
 class SingleSourceTests(unittest.TestCase):

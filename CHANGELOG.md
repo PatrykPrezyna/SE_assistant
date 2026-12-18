@@ -7,6 +7,16 @@ number can contain a breaking change; those are marked **Breaking**. Since
 adds its section here; see
 [docs/development.md](docs/development.md), *Versions*.
 
+## [0.3.5] - 2026-12-18
+
+### Changed
+
+- A refused edit from the model, the stakeholders, an element, or the
+  context uses one error helper. A requirement's text in a snapshot is
+  cut with the same rule as other shown text, at 300 characters. The
+  tests load the stakeholder script through the shared methodology
+  loader. What a person sees is unchanged (spec 0131).
+
 ## [0.3.4] - 2026-12-18
 
 ### Removed
