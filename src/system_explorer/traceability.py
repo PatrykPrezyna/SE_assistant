@@ -7,7 +7,6 @@ The logical components (the chunks of the Architecture package) are not
 on the trace unless one satisfies a requirement (spec 0062).
 """
 
-VIEW_ID = "traceability"
 KIND = "traceability"
 NAME = "Traceability"
 DESCRIPTION = (

@@ -33,7 +33,6 @@ IMAGE_TYPES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 # in the page, or that names the page's own data, is never stored.
 REFUSED_SCHEMES = ("javascript", "data", "vbscript", "blob", "about")
 
-DECLARED = ("name", "tool", "discipline", "url")
 REPORTED = ("via", "lastSync", "artifacts")
 
 # Every report a connector made, newest first, like a commit log.
@@ -44,7 +43,6 @@ MESSAGE_MAX = 200
 # so that progress can be told against it.
 BASELINES_DIR = "baselines"
 MAX_BASELINES = 60
-REPORT_NAMES = 8
 
 
 class OverviewError(ValueError):

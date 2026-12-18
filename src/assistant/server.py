@@ -3,7 +3,6 @@
 import argparse
 import base64
 import json
-import os
 import shutil
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

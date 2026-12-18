@@ -338,7 +338,7 @@
     text-anchor: middle; dominant-baseline: hanging; }
   .edge.flow path.wire { stroke: #243044; stroke-width: 1.6; fill: none; }
   .edge.flow text { fill: #243044; font-size: 11px; font-weight: 650; }
-  .edge.flow:hover path.wire, .edge.flow.hot path.wire { stroke: #1a6fd4; stroke-width: 2.6; }
+  .edge.flow:hover path.wire { stroke: #1a6fd4; stroke-width: 2.6; }
   .lane.target rect.lane-body { stroke: #1a6fd4; stroke-width: 2.5; }
   .lane.target rect.lane-head { stroke: #1a6fd4; stroke-width: 1.5; }
   .node.lifting { opacity: .35; }
@@ -1606,24 +1606,6 @@ function plainEdgeKey(key) {
 }
 function edgeKey(d) {
   return plainEdgeKey(d.kind + "|" + d.from + "|" + d.to + "|" + (d.label || ""));
-}
-
-// every package path an element belongs to, plus all of its ancestor
-// package paths (so an empty "wrapper" package with only subpackages is
-// still a header worth showing even though no element sits directly in it)
-// — used by the element tree, not by view membership
-function packagePathsOf(nodeList) {
-  const set = new Set();
-  for (const n of nodeList) {
-    const p = n.packagePath || "";
-    if (!p) continue;
-    let acc = "";
-    for (const part of p.split("::")) {
-      acc = acc ? acc + "::" + part : part;
-      set.add(acc);
-    }
-  }
-  return set;
 }
 
 // a View's visible elements are exactly its curated membership set,

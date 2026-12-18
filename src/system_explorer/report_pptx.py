@@ -22,7 +22,7 @@ LEFT = int(0.7 * EMU)
 INNER = WIDTH - 2 * LEFT
 
 INK, MUTED, ACCENT = "1B2330", "5B6676", "1A62B8"
-OK, WARN, TRACK, LINE = "1E7B46", "B25E09", "E6EAF0", "D5DAE2"
+OK, WARN, TRACK = "1E7B46", "B25E09", "E6EAF0"
 
 NS = ('xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
       'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
